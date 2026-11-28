@@ -1,7 +1,7 @@
 "use client";
 
 import { useKeptState } from "@/lib/dataReload";
-import { rowDeviceEmail, rowHasPhoto, rowProofPlan } from "@/lib/repRowExtras";
+import { rowDeviceEmail, rowDeviceId, rowHasPhoto, rowProofPlan } from "@/lib/repRowExtras";
 import { loadOpLog, type OpLogStore } from "@/lib/repOpLog";
 import { RepProfitAuditSheet } from "@/components/RepProfitAuditSheet";
 import { accountEmail as deviceEmail } from "@/lib/dayActions";
@@ -28,6 +28,8 @@ import { loadProfitReset } from "@/lib/profitReset";
 import { applyRepReset, inRepVersion, pickRepReset, repResetPoints, repVersions, seedRepResetHistory, undoRepReset, type RepVersion } from "@/lib/repResets";
 import { applyRepRatePlans, stampRepRates, withBaseRates, type RepRatePlan } from "@/lib/repRates";
 import { RepRequestsSection } from "@/components/RepRequestsSection";
+import { DuplicatesButton } from "@/components/DuplicatesButton";
+import { duplicateMark, duplicatesByDevice, findDuplicates } from "@/lib/duplicateDevices";
 import { SendRatesToReps } from "@/components/SendRatesToReps";
 import { PrintableDocument } from "@/lib/pdfDocument";
 import { loadCashEntries, postRepSettlementToCash, removeLinkedCashEntries, saveCashEntries } from "@/lib/cashStore";
@@ -513,6 +515,7 @@ export default function RepresentativesPage() {
       {!repView && (
         <div className="agent-actions">
           <SendRatesToReps reps={representatives} accounts={accounts} />
+          <DuplicatesButton accounts={accounts} />
         </div>
       )}
 
@@ -927,9 +930,11 @@ function RepCard({
     setOpLog(loadOpLog());
     void listProofIds().then((ids) => setKeptProofs(new Set(ids)));
   }, [rowSheet]);
+  const dupByDevice = useMemo(() => duplicatesByDevice(findDuplicates(accounts)), [accounts]);
   const rowExtras: RowExtras = {
     email: (row) => rowDeviceEmail(row, accounts),
     hasPhoto: (row) => rowHasPhoto(row, opLog, rep.id, keptProofs),
+    dup: (row) => duplicateMark(rowDeviceId(row), dupByDevice, (id) => accounts.find((a) => a.id === id)?.name ?? ""),
   };
   // 💱 «⚠️ عملة مختلفة» on a line whose operation is in another currency than his.
   const wrongRow = (row: RepStatementRow) =>
@@ -2863,7 +2868,12 @@ function BalanceCell({ values }: { values: Record<string, number> }) {
 }
 
 /** 🧾 The statement as a small table like his PDF: operation · before · movement · after, newest first. */
-type RowExtras = { email: (row: RepStatementRow) => string | undefined; hasPhoto: (row: RepStatementRow) => boolean };
+type RowExtras = {
+  email: (row: RepStatementRow) => string | undefined;
+  hasPhoto: (row: RepStatementRow) => boolean;
+  /** 🔁 «مكرر · نفس الإيميل في: …» when the row's device shares its email / name with another (his Nov 28 2026 ask) */
+  dup?: (row: RepStatementRow) => string | null;
+};
 
 /** 📸 The payment's photo inside «العملية» (kept on the phone, or fetched again from Telegram once). */
 function RowPhoto({ plan }: { plan: { keys: string[]; fileId?: string; bot?: "reps" | "money" } }) {
@@ -2973,13 +2983,17 @@ function RepStatementTable({
         </thead>
         <tbody>
           {lines.map((line) => (
-            <tr key={line.key} className={onOpen ? "is-tappable" : undefined} onClick={onOpen ? () => onOpen(line) : undefined}>
+            <tr key={line.key} className={`${onOpen ? "is-tappable" : ""}${extras?.dup?.(line.row) ? " rep-table-dup-row" : ""}`.trim() || undefined} onClick={onOpen ? () => onOpen(line) : undefined}>
               <td>
                 <span className="rep-table-date" dir="ltr">{line.row.date}</span>
                 {wrong?.(line.row) && <span className="rep-table-wrong">⚠️ عملة مختلفة · </span>}
                 {describe(line.row)}
                 {extras?.hasPhoto(line.row) && <span className="rep-table-photo" aria-label="معها صورة"> 📸</span>}
                 {handoverTag(line.row)}
+                {(() => {
+                  const mark = extras?.dup?.(line.row);
+                  return mark ? <small className="rep-table-dup">{mark}</small> : null;
+                })()}
                 {(() => {
                   const email = extras?.email(line.row);
                   return email ? <small className="rep-table-email" dir="ltr">{email}</small> : null;

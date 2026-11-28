@@ -4103,3 +4103,15 @@ is never pressed while a field is empty - it refills and saves on the next try (
   cloned WhatsApp is the same package under another user, only the system's list can show it.
 - Not covered: `exportPrintableImage` (a transfer receipt / a rep operation receipt) still goes to Android's share sheet.
 
+## 🔁 Duplicated devices marked in the reps' accounts (Nov 28 2026)
+
+- His «أريد أن يظهر لي المتكرر، الإيميلات أو أسماء مكرر، وخط أو شيء يظهر أنه مكرر هنا وهنا، واضح في كل الحسابات التي عند المندوبين»
+  (screenshot: a rep's «ما عليه الآن · سيفا» table with the last 24 hours, each row a device name + its email).
+- lib/duplicateDevices.ts (pure, tested): over every device not deleted, an EMAIL shared by 2+ devices (`starlinkAccountEmail || expectedEmail`,
+  any case / spaces) and a NAME shared by 2+ devices (lower case, Arabic forms joined: أ/إ/آ→ا, ى→ي, ة→ه, no marks / spaces; a
+  one-letter name ignored). In the reps' tables (`RepStatementTable`, every statement table of every rep) a row of such a device
+  gets a red line on its side and «🔁 مكرر · نفس الإيميل في: <other device names>» under its name; at the top of المندوبون the
+  chip «🔁 N إيميل مكرر · M اسم مكرر» (components/DuplicatesButton.tsx) opens the list of every group with its devices.
+- It is device-level: it does not say WHICH rep holds the other device (a device's rep comes from its operations) - ask him if he wants
+  that. Rows that are not about a device (settlements, cash) are never marked.
+

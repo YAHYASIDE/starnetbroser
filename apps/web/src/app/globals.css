@@ -21038,3 +21038,39 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .team-log-del-badge {
   color: var(--red);
 }
+
+/* 🔁 Duplicated devices (his Nov 28 2026): a red line on the row + the mark under its name */
+.rep-table tr.rep-table-dup-row > td:first-child {
+  border-inline-start: 4px solid var(--red);
+}
+.rep-table-dup {
+  display: block;
+  margin-top: 2px;
+  color: var(--red);
+  font-weight: 700;
+  font-size: 0.74rem;
+  overflow-wrap: anywhere;
+}
+.rep-dup-chip {
+  border-color: var(--red);
+  color: var(--red);
+  font-weight: 700;
+}
+.rep-dup-list {
+  list-style: none;
+  margin: 8px 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.rep-dup-list > li {
+  padding: 8px 10px;
+  border: 1px solid var(--red);
+  border-radius: var(--radius-sm);
+  background: var(--red-bg);
+  font-size: 0.84rem;
+}
+.rep-dup-list ul {
+  margin: 4px 0 0;
+  padding-inline-start: 18px;
+}
