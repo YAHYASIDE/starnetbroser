@@ -29,6 +29,8 @@ import { applyRepReset, inRepVersion, pickRepReset, repResetPoints, repVersions,
 import { applyRepRatePlans, stampRepRates, withBaseRates, type RepRatePlan } from "@/lib/repRates";
 import { RepRequestsSection } from "@/components/RepRequestsSection";
 import { DuplicatesButton } from "@/components/DuplicatesButton";
+import { RepDuplicateOpsButton } from "@/components/RepDuplicateOpsButton";
+import { findDuplicateOps, opDuplicateMarks } from "@/lib/repDuplicateOps";
 import { duplicateMark, duplicatesByDevice, findDuplicates } from "@/lib/duplicateDevices";
 import { SendRatesToReps } from "@/components/SendRatesToReps";
 import { PrintableDocument } from "@/lib/pdfDocument";
@@ -931,10 +933,13 @@ function RepCard({
     void listProofIds().then((ids) => setKeptProofs(new Set(ids)));
   }, [rowSheet]);
   const dupByDevice = useMemo(() => duplicatesByDevice(findDuplicates(accounts)), [accounts]);
+  // 🔁 the same operation twice on his account (his Nov 29 2026): marked on its rows, listed under «🔁 عمليات مكررة»
+  const opGroups = useMemo(() => findDuplicateOps(allDays.flatMap((day) => day.rows)), [allDays]);
+  const opMarks = useMemo(() => opDuplicateMarks(opGroups), [opGroups]);
   const rowExtras: RowExtras = {
     email: (row) => rowDeviceEmail(row, accounts),
     hasPhoto: (row) => rowHasPhoto(row, opLog, rep.id, keptProofs),
-    dup: (row) => duplicateMark(rowDeviceId(row), dupByDevice, (id) => accounts.find((a) => a.id === id)?.name ?? ""),
+    dup: (row) => [opMarks.get(row.id), duplicateMark(rowDeviceId(row), dupByDevice, (id) => accounts.find((a) => a.id === id)?.name ?? "")].filter(Boolean).join(" · ") || null,
   };
   // 💱 «⚠️ عملة مختلفة» on a line whose operation is in another currency than his.
   const wrongRow = (row: RepStatementRow) =>
@@ -1173,6 +1178,7 @@ function RepCard({
               🔍 فحص حساب الربح
             </button>
           )}
+          <RepDuplicateOpsButton groups={opGroups} />
           {/* 🧾 His Oct 29 2026 design: only what's on him / his profit now, each with the last 24 hours as a
               small statement (before · movement · after); older periods folded below. */}
           {/* 💱 one block per currency (his Nov 2 2026 ask: a أوقية loan sat among his سيفا renewals) */}

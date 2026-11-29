@@ -4126,3 +4126,16 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the copy another phone holds). A remedy to consider once seen: after taking a session do not treat a ticket change within N minutes as
   a new sign-in unless he really signed in there.
 
+## 🔁 The same OPERATION twice on a rep's account (Nov 29 2026)
+
+- His «ما زالت عمليات المندوب يمكن أن تتكرر، عمليات أضيفها عليه تتكرر وأنا لا أجدها ولا أتعرف عليها» (after the Nov 28 device marks, which were about
+  devices, not operations).
+- lib/repDuplicateOps.ts (pure, tested): rows of a rep's statement that agree on everything but the id - a settlement (kind, amount, currency,
+  day, note, toDebt), an operation on his customers' devices (device, amount, currency, day, byRep, note), a shipment of one device (amount,
+  currency, day, kind); settlements recorded from different bot messages are separate rows too (botId differs) so a real repeat is
+  still seen. Deleted rows are never compared. It only SHOWS: red line + «🔁 تتكرر ×2 · نفس المبلغ واليوم · سُجلت 10:02 و 10:05» on every
+  statement table row (`RowExtras.dup`, with the device mark), and «🔁 N عملية مكررة في حسابه» above «ما عليه الآن» opens the list
+  (components/RepDuplicateOpsButton.tsx). Tap the row → the operation sheet → edit / delete the extra copy.
+- NOT known yet: HOW the copies are created (a double tap, the same bot message recorded twice, the team link merging an operation entered on
+  two phones, a rep's change applied twice). Ask him for ONE real example (rep, amount, day, how he added it) and the times shown by the mark.
+
