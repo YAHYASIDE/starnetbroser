@@ -3,7 +3,8 @@
 import { useEffect, useState } from "react";
 import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT } from "@/components/DeviceLinkRunner";
 import { CLOUD_RULES, diagnoseFirebase } from "@/lib/cloudDb";
-import { browserLinkStorage, isMainMember, loadCloud, moveTeamToCloud, type CloudState, type LinkConfig } from "@/lib/deviceLink";
+import { browserLinkStorage, isMainMember, loadCloud, loadTeam, moveTeamToCloud, type CloudState, type LinkConfig } from "@/lib/deviceLink";
+import { diagnoseSessions } from "@/lib/teamSessions";
 
 /**
  * ☁️ «Firebase القاعدة الرئيسية» (his Nov 25 2026 choice - lib/cloudDb.ts): on the main phone the steps (Blaze with a
@@ -42,7 +43,9 @@ export function CloudDbSection({ config }: { config: LinkConfig }) {
   async function check() {
     setBusy(true);
     setDiag(["⏳ يفحص…"]);
-    setDiag(await diagnoseFirebase(config, config.spaceId, undefined, config.memberId));
+    const storage = browserLinkStorage();
+    const base = await diagnoseFirebase(config, config.spaceId, undefined, config.memberId);
+    setDiag([...base, "— الجلسات —", ...(await diagnoseSessions(config, loadTeam(storage), (k) => storage.getSetting(k)))]);
     setBusy(false);
   }
 

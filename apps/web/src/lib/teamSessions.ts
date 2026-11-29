@@ -331,3 +331,49 @@ export async function runFastSessionRound(d: SessionDeps, touched: string[]): Pr
   }
 }
 
+/**
+ * 🔍 «افحص الجلسات» (his Nov 29 2026 «ما زالت الجلسات لا تأتي منهم وإليهم وصراعات كثيرة»): what each member has offered on the
+ * server (how many devices' sessions, the newest send) and what this phone sent / took - so we see where a session stops
+ * instead of guessing. Counts and times only; never a cookie. Never throws.
+ */
+export async function diagnoseSessions(
+  config: LinkConfig,
+  team: TeamMember[],
+  getSetting: (key: string) => string | null,
+  fetchFn: FetchFn = fetch,
+  now = Date.now(),
+): Promise<string[]> {
+  const lines: string[] = [];
+  const ago = (at: number) => {
+    const min = Math.max(0, Math.round((now - at) / 60_000));
+    return min < 60 ? `منذ ${min} د` : min < 1440 ? `منذ ${Math.round(min / 60)} س` : `منذ ${Math.round(min / 1440)} يوم`;
+  };
+  const sent = parse<SentSessions>(getSetting(SENT), {});
+  const taken = parse<TakenSessions>(getSetting(TAKEN), {});
+  lines.push(`هذا الهاتف: أرسل ${Object.keys(sent).length} جلسة · أخذ ${Object.keys(taken).length}`);
+  const newestSent = Math.max(0, ...Object.values(sent).map((x) => x.at));
+  if (newestSent) lines.push(`آخر ما أرسله هذا الهاتف: ${ago(newestSent)}`);
+  for (const m of team) {
+    if (m.id === config.memberId) continue;
+    try {
+      const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
+      if (!doc.ok) {
+        lines.push(`${m.name}: ${doc.message}`);
+        continue;
+      }
+      if (!doc.value?.iv) {
+        lines.push(`${m.name}: لم يعرض أي جلسة على الخادم بعد`);
+        continue;
+      }
+      const index = JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number>;
+      const ats = Object.values(index);
+      const newer = Object.entries(index).filter(([id, at]) => at > (taken[id] ?? 0) && at > (sent[id]?.at ?? 0)).length;
+      lines.push(`${m.name}: يعرض ${ats.length} جلسة · آخر إرسال ${ats.length ? ago(Math.max(...ats)) : "-"} · أحدث مما عندي: ${newer}`);
+    } catch {
+      lines.push(`${m.name}: تعذّر فك فهرسه (مفتاح مختلف؟)`);
+    }
+  }
+  if (team.filter((m) => m.id !== config.memberId).length === 0) lines.push("لا يرى هذا الهاتف عضواً آخر في الفريق");
+  return lines;
+}
+

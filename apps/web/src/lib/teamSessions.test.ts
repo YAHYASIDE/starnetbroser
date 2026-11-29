@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./firestoreRest";
 import type { LinkConfig, TeamMember } from "./deviceLink";
-import { cleanSent, isSignedInSession, runFastSessionRound, runSessionRound, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
+import { cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
 
 // Fake data only - no real cookie.
 const IN = (v: string) => ({ "https://starlink.com": `_ga=x; Starlink.Com.Access.V1=chunks-2; Starlink.Com.Access.V1C1=${v}` });
@@ -186,6 +186,22 @@ describe("🔐 Starlink sessions in the team (his Oct 31 2026 choice)", () => {
     const r = await runFastSessionRound(deps, []);
     expect(r).toMatchObject({ ok: true, sent: 0, taken: 0 });
     expect(reads).toBe(0);
+  });
+
+  it("🔍 the check says what each member offers and what is newer than what this phone holds (counts only)", async () => {
+    const fb = fakeFirebase();
+    const phone = member("phone", { d1: IN("1"), d2: IN("2") });
+    await runSessionRound(phone.deps(fb, 5 * 60_000));
+    const m1 = member("m1", {});
+    const lines = await diagnoseSessions({ ...base, memberId: "m1", name: "m1" } as LinkConfig, team, (k) => m1.deps(fb, 0).getSetting(k), fb, 10 * 60_000);
+    expect(lines[0]).toContain("أرسل 0");
+    expect(lines.join("\n")).toContain("هاتفي: يعرض 2 جلسة");
+    expect(lines.join("\n")).toContain("أحدث مما عندي: 2");
+    expect(lines.join("\n")).toContain("منذ 5 د");
+    expect(lines.join("\n")).not.toContain("Starlink.Com");
+    // a member that never offered anything
+    const alone = await diagnoseSessions({ ...base, memberId: "phone", name: "phone" } as LinkConfig, [{ id: "phone", name: "هاتفي", at: "" }, { id: "zz", name: "جديد", at: "" }], () => null, fb, 0);
+    expect(alone.join("\n")).toContain("جديد: لم يعرض أي جلسة على الخادم بعد");
   });
 });
 

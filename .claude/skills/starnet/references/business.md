@@ -4115,3 +4115,14 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - It is device-level: it does not say WHICH rep holds the other device (a device's rep comes from its operations) - ask him if he wants
   that. Rows that are not about a device (settlements, cash) are never marked.
 
+## 🔍 Sessions still late and fighting - the check first (Nov 29 2026)
+
+- His «ما زالت الجلسات لا تأتي من المسؤولين ومني لا تذهب إليهم ومن المندوبين، وصراعات كثيرة». Not guessed: «🔍 افحص اتصال Firebase» (الإعدادات ← النسخ ←
+  ربط الأجهزة) now ends with «— الجلسات —»: this phone's sent / taken counts and last send, and for each other member how many sessions it
+  OFFERS on the server, its last send and how many are newer than what this phone holds (`diagnoseSessions`, counts and times only).
+- Hypotheses to test with his numbers (NOT built): (1) the fast round needs the new build on EVERY phone; (2) the reps' sessions travel in the rep
+  copy / rep changes, not the team link, so «من المندوبين» is a separate path; (3) a ping-pong: a session taken from another phone is used
+  → Starlink re-issues the ticket → `ticketFingerprint` differs → it is «sent as new» → the other takes it → … (each rotation may end
+  the copy another phone holds). A remedy to consider once seen: after taking a session do not treat a ticket change within N minutes as
+  a new sign-in unless he really signed in there.
+
