@@ -101,3 +101,7 @@ into the working session) and whenever a task closes - short, the open lines onl
 5. Earlier, still unanswered: Telegram money bot (sequential numbers per type, colour/bot per type), the Cloud API agent
    setup (number 47420288), the card question ("كل مندوب").
 
+
+## Shop (Nov 30 2026) - what is left
+- Test the whole path on his phone: settings ← «🌐 رابط الزبائن» ← copy rules again (version 2) ← «✓ نشرتها» ← «💳 طرق الدفع والمنتجات» ← save ← open the link ← order.
+- Not built: bank-notice matching to orders, price list for the WhatsApp agent, automatic device verification by Starlink login, the domain.
