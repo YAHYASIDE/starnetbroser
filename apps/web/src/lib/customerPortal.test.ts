@@ -25,6 +25,7 @@ import {
   joinLink,
   parseFirebaseConfig,
   portalRules,
+  PORTAL_RULES_VERSION,
   requestLines,
   requestNotice,
   rulesNeedPublishing,
@@ -115,6 +116,7 @@ describe("setup", () => {
     const rules = portalRules(["uidA", "uidB"]);
     expect(rules).toContain("request.auth.uid in ['uidA', 'uidB']");
     expect(rules).toContain("allow get: if true;");
+    expect(rules).toContain("match /portal/{space}/catalog/{doc}");
     expect(rules).not.toMatch(/views\/\{token\} \{\s*allow (list|read)/);
   });
 
@@ -122,6 +124,9 @@ describe("setup", () => {
     let s = await setup();
     expect(rulesNeedPublishing(s)).toBe(true);
     s = { ...s, rulesOwners: ["uidA"] };
+    // published with the older rules (no shop catalog): again
+    expect(rulesNeedPublishing(s)).toBe(true);
+    s = { ...s, rulesVersion: PORTAL_RULES_VERSION };
     expect(rulesNeedPublishing(s)).toBe(false);
     s = withOwner(s, "uidB");
     expect(rulesNeedPublishing(s)).toBe(true);

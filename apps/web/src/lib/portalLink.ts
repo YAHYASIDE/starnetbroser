@@ -7,7 +7,11 @@
 import { demoAccounts } from "./demoData";
 import { loadDemoAccounts, saveDemoAccounts } from "./demoAccountStore";
 import { loadClientStore, saveClientStore } from "./clientStore";
-import { loadLedgerStore } from "./ledgerStore";
+import { LEDGER_CURRENCY_LABELS, loadLedgerStore, type LedgerCurrency } from "./ledgerStore";
+import { computeStockByItem, loadStoreItems, loadStoreTransactions } from "./storeStore";
+import { isStarlinkItem } from "./saleDevices";
+import { buildCatalog, catalogFingerprint } from "./portalCatalog";
+import { loadPayWays } from "./paymentRefs";
 import { loadInvoices } from "./invoiceStore";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { clientDevicesWithHistory, loadClientMoves } from "./clientMoves";
@@ -36,6 +40,7 @@ import {
   PORTAL_KEY,
   PORTAL_LOG_KEY,
   PORTAL_REQUESTS_KEY,
+  PORTAL_RULES_VERSION,
   requestNotice,
   viewFingerprint,
   withOwner,
@@ -158,6 +163,10 @@ function reqPath(setup: PortalSetup, id?: string): string {
   return `portal/${setup.space}/requests${id ? `/${id}` : ""}`;
 }
 
+function catalogPath(setup: PortalSetup): string {
+  return `portal/${setup.space}/catalog/items`;
+}
+
 function viewPath(setup: PortalSetup, token: string): string {
   return `portal/${setup.space}/views/${token}`;
 }
@@ -183,7 +192,7 @@ export async function savePortalSetup(configText: string): Promise<Result<Portal
 /** «📋 نسخت القواعد ونشرتها». */
 export function markRulesPublished(): void {
   const store = loadPortalStore();
-  if (store.setup) savePortalStore({ ...store, setup: { ...store.setup, rulesOwners: [...store.setup.owners] } });
+  if (store.setup) savePortalStore({ ...store, setup: { ...store.setup, rulesOwners: [...store.setup.owners], rulesVersion: PORTAL_RULES_VERSION } });
 }
 
 export function removePortalSetup(): void {
@@ -365,6 +374,38 @@ export async function stopClientPortalLink(clientId: string, fetchFn: FetchFn = 
 }
 
 /** Every customer's page that changed since it was last sent. */
+const CATALOG_SENT_KEY = "starnet.portalCatalogSent";
+
+/**
+ * 🛍️ «نشر المنتجات»: the store's products (price + in stock, with a small photo) and his payment ways as the page's catalog.
+ * Not sent again while unchanged (`force` = the button). The page only reads it; the rules let only his phones write it.
+ */
+export async function publishCatalog(force = false, fetchFn: FetchFn = timedFetch): Promise<Result<{ items: number; sent: boolean }>> {
+  const store = loadPortalStore();
+  if (!store.setup) return { ok: false, message: "فعّل «🌐 رابط الزبائن» أولًا" };
+  const items = loadStoreItems();
+  const catalog = buildCatalog(
+    Object.values(items),
+    computeStockByItem(items, loadStoreTransactions()),
+    loadPayWays(),
+    (code) => LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code,
+    (it) => isStarlinkItem(it as { name: string; isStarlinkDevice?: boolean }),
+    new Date().toISOString(),
+  );
+  const print = catalogFingerprint(catalog);
+  if (!force && readJson<string>(CATALOG_SENT_KEY, "") === print) return { ok: true, value: { items: catalog.items.length, sent: false } };
+  const auth = await portalToken(store.setup, fetchFn);
+  if (!auth.ok) return auth;
+  const r = await call(fetchFn, documentUrl(store.setup, catalogPath(store.setup)), {
+    method: "PATCH",
+    headers: { Authorization: `Bearer ${auth.value.token}`, "Content-Type": "application/json" },
+    body: JSON.stringify({ fields: { c: { stringValue: JSON.stringify(catalog) } } }),
+  });
+  if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
+  writeJson(CATALOG_SENT_KEY, print);
+  return { ok: true, value: { items: catalog.items.length, sent: true } };
+}
+
 export async function refreshPortalViews(fetchFn: FetchFn = timedFetch): Promise<number> {
   const store = loadPortalStore();
   if (!store.setup) return 0;
@@ -377,5 +418,7 @@ export async function refreshPortalViews(fetchFn: FetchFn = timedFetch): Promise
       sent++;
     }
   }
+  // the shop's catalog follows the store (only when it changed)
+  await publishCatalog(false, fetchFn).catch(() => undefined);
   return sent;
 }

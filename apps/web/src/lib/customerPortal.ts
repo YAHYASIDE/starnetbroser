@@ -43,6 +43,8 @@ export interface PortalSetup {
   owners: string[];
   /** The owners the rules he last copied had - a new one means «انشر القواعد من جديد». */
   rulesOwners?: string[];
+  /** The rules' version he last published (PORTAL_RULES_VERSION): a newer one asks him to publish again (his Nov 30 2026 shop). */
+  rulesVersion?: number;
   createdAt: string;
 }
 
@@ -156,6 +158,9 @@ export function parseFirebaseConfig(text: string): { apiKey: string; projectId: 
 
 /** The Firestore rules he pastes in the portal project: anyone with the link may only ADD a sealed request; only his
  * phones read / delete requests and write the customers' pages; a page is read only by its unguessable name. */
+/** 2 = the shop's public catalog (`portal/{space}/catalog`). */
+export const PORTAL_RULES_VERSION = 2;
+
 export function portalRules(owners: string[]): string {
   const ids = owners.length ? owners.map((u) => `'${u.replace(/[^\w-]/g, "")}'`).join(", ") : "'-'";
   return `rules_version = '2';
@@ -170,13 +175,17 @@ service cloud.firestore {
       allow get: if true;
       allow create, update, delete: if owner();
     }
+    match /portal/{space}/catalog/{doc} {
+      allow get: if true;
+      allow create, update, delete: if owner();
+    }
   }
 }`;
 }
 
 export function rulesNeedPublishing(setup: PortalSetup): boolean {
   const done = new Set(setup.rulesOwners ?? []);
-  return setup.owners.some((u) => !done.has(u));
+  return setup.owners.some((u) => !done.has(u)) || (setup.rulesVersion ?? 1) < PORTAL_RULES_VERSION;
 }
 
 export function withOwner(setup: PortalSetup, uid: string): PortalSetup {
