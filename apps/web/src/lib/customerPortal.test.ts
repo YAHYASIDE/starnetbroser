@@ -223,29 +223,30 @@ describe("requests", () => {
 });
 
 describe("🕘 «آخر ما أُضيف» - the customers' requests he decided (his Nov 30 2026)", () => {
-  const waiting = (id: string, over: object = {}) =>
-    ({ id, at: "2026-11-30T10:00:00.000Z", request: { kind: "new", name: "تجربة", phone: "22222205105", kit: "KIT-1", ...over } }) as never;
+  type FakeWaiting = { id: string; at: string; request: Record<string, unknown> };
+  const waiting = (id: string, over: Record<string, unknown> = {}): FakeWaiting => ({ id, at: "2026-11-30T10:00:00.000Z", request: { kind: "new", name: "تجربة", phone: "22222205105", kit: "KIT-1", ...over } });
+  const logOf = (w: FakeWaiting, status: "added" | "existing" | "declined", at: string, device?: string) => logEntryOf(w as never, status, at, device);
 
   it("an entry has names and numbers only - never an email or a code", () => {
-    const e = logEntryOf({ ...waiting("a"), request: { kind: "existing", name: "أحمد", phone: "22222205105", email: "x@gmail.com", emailPassword: "SECRET", wifiPassword: "SECRET2" } } as never, "added", "2026-11-30T10:05:00.000Z", "جهاز أحمد");
+    const e = logOf({ ...waiting("a"), request: { kind: "existing", name: "أحمد", phone: "22222205105", email: "x@gmail.com", emailPassword: "SECRET", wifiPassword: "SECRET2" } }, "added", "2026-11-30T10:05:00.000Z", "جهاز أحمد");
     expect(e).toEqual({ id: "a", at: "2026-11-30T10:00:00.000Z", decidedAt: "2026-11-30T10:05:00.000Z", kind: "existing", name: "أحمد", phone: "22222205105", status: "added", deviceName: "جهاز أحمد" });
     expect(JSON.stringify(e)).not.toMatch(/SECRET|x@gmail/);
   });
 
   it("the newest first, one per request, the newest PORTAL_LOG_SIZE kept", () => {
-    let list = addLogEntry([], logEntryOf(waiting("a"), "added", "t1", "d1"));
-    list = addLogEntry(list, logEntryOf(waiting("b"), "declined", "t2"));
+    let list = addLogEntry([], logOf(waiting("a"), "added", "t1", "d1"));
+    list = addLogEntry(list, logOf(waiting("b"), "declined", "t2"));
     expect(list.map((e) => e.id)).toEqual(["b", "a"]);
     // a second decision about the same request replaces the first
-    list = addLogEntry(list, logEntryOf(waiting("a"), "existing", "t3", "d9"));
+    list = addLogEntry(list, logOf(waiting("a"), "existing", "t3", "d9"));
     expect(list.map((e) => [e.id, e.status])).toEqual([["a", "existing"], ["b", "declined"]]);
-    for (let i = 0; i < PORTAL_LOG_SIZE + 20; i++) list = addLogEntry(list, logEntryOf(waiting(`n${i}`), "declined", "t"));
+    for (let i = 0; i < PORTAL_LOG_SIZE + 20; i++) list = addLogEntry(list, logOf(waiting(`n${i}`), "declined", "t"));
     expect(list).toHaveLength(PORTAL_LOG_SIZE);
   });
 
   it("says what happened in words", () => {
-    expect(logStatusText(logEntryOf(waiting("a"), "added", "t", "تجربة"))).toBe("✓ أُضيف: تجربة");
-    expect(logStatusText(logEntryOf(waiting("a"), "existing", "t", "قديم"))).toBe("⏭️ موجود من قبل: قديم - لم يُضف شيء");
-    expect(logStatusText(logEntryOf(waiting("a"), "declined", "t"))).toBe("✕ رُفض");
+    expect(logStatusText(logOf(waiting("a"), "added", "t", "تجربة"))).toBe("✓ أُضيف: تجربة");
+    expect(logStatusText(logOf(waiting("a"), "existing", "t", "قديم"))).toBe("⏭️ موجود من قبل: قديم - لم يُضف شيء");
+    expect(logStatusText(logOf(waiting("a"), "declined", "t"))).toBe("✕ رُفض");
   });
 });
