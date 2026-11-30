@@ -261,3 +261,10 @@ mind). Exact texts and numbers live in the code - this file says where.
 - **Season 2 (his choices):** winner = **most subscription renewals**; **current reps only**;
   prizes = SIS recharges. Proposed and awaiting his confirmation: 1–31 December 2026, prizes
   30/20/15/10/5, results on 1 January 2027.
+- **TikTok presenter (his choices):** a real friend of his films himself and speaks **Hassaniya**; he
+  consented. Published videos must show a **different face and a different voice**: a fictional AI man
+  (navy polo, green trim) replaces him via Higgsfield Genjutsu motion transfer, and voice_change swaps
+  the voice (his own Hassaniya words kept). Videos carry TikTok's AI-generated label. Plan, hooks and
+  schedule: `marketing/tiktok-plan.md`. Higgsfield balance 0 → needs PLUS ($35 first month, 1000
+  credits); 3 character options quoted at 4.1 credits; always quote each video before generating.
+
