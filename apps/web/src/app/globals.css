@@ -21074,3 +21074,35 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   margin: 4px 0 0;
   padding-inline-start: 18px;
 }
+
+/* 🌐 The customers' requests list: waiting + the last decided (his Nov 30 2026) */
+.portal-list-title {
+  margin: 12px 0 6px;
+  font-size: 0.95rem;
+}
+.portal-log {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 6px;
+}
+.portal-log li {
+  display: grid;
+  gap: 2px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  font-size: 0.84rem;
+  overflow-wrap: anywhere;
+}
+.portal-log li small {
+  color: var(--text-muted);
+}
+.portal-log li.portal-log-added {
+  border-color: var(--green);
+}
+.portal-log li.portal-log-declined {
+  border-color: var(--red);
+}

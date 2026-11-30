@@ -21,21 +21,25 @@ import { documentUrl, explainFirebaseError, type FetchFn, type Result } from "./
 import { timedFetch } from "./lowNet";
 import { cleanRequest, makeOwnerKeys, openFromCustomer, randomToken, sealForOwner, sealView } from "../../public/c/portal.js";
 import {
+  addLogEntry,
   addPortalRequest,
   addWaiting,
   buildPortalView,
   cleanPortalStore,
   clientLink,
   joinLink,
+  logEntryOf,
   parseFirebaseConfig,
   PORTAL_AUTH_KEY,
   PORTAL_EVENT,
   PORTAL_KEY,
+  PORTAL_LOG_KEY,
   PORTAL_REQUESTS_KEY,
   requestNotice,
   viewFingerprint,
   withOwner,
   type PortalClientLink,
+  type PortalLogEntry,
   type PortalSetup,
   type PortalStore,
   type PortalWaiting,
@@ -75,6 +79,15 @@ export function savePortalStore(store: PortalStore): void {
 export function loadPortalWaiting(): PortalWaiting[] {
   const list = readJson<unknown>(PORTAL_REQUESTS_KEY, []);
   return Array.isArray(list) ? (list as PortalWaiting[]) : [];
+}
+
+export function loadPortalLog(): PortalLogEntry[] {
+  const list = readJson<unknown>(PORTAL_LOG_KEY, []);
+  return Array.isArray(list) ? (list as PortalLogEntry[]) : [];
+}
+
+function logDecision(w: PortalWaiting, status: PortalLogEntry["status"], deviceName?: string): void {
+  writeJson(PORTAL_LOG_KEY, addLogEntry(loadPortalLog(), logEntryOf(w, status, new Date().toISOString(), deviceName)));
 }
 
 function saveWaiting(list: PortalWaiting[]): void {
@@ -253,18 +266,26 @@ export function acceptPortalRequest(id: string): PortalAcceptResult {
   const now = new Date().toISOString();
   const result = addPortalRequest(loadDemoAccounts(demoAccounts), loadClientStore(), w, now, () => crypto.randomUUID());
   saveWaiting(list.filter((x) => x.id !== id));
-  if (result.existing) return { made: false, existing: result.existing.name || result.existing.expectedEmail };
+  if (result.existing) {
+    logDecision(w, "existing", result.existing.name || result.existing.expectedEmail);
+    return { made: false, existing: result.existing.name || result.existing.expectedEmail };
+  }
   if (result.newClient) saveClientStore(result.clients);
   if (result.created) {
     saveDemoAccounts(result.accounts);
     addLocalEvent(`🌐 أُضيف جهاز من رابط الزبائن: ${result.created.name}${w.request.kind === "new" ? " («غير مفعّل»)" : ""}`, "/");
+    logDecision(w, "added", result.created.name);
     requestDataReload();
+  } else {
+    logDecision(w, "added");
   }
   return { made: true, name: result.created?.name ?? w.request.name };
 }
 
 /** «✕ لا». */
 export function dismissPortalRequest(id: string): void {
+  const w = loadPortalWaiting().find((x) => x.id === id);
+  if (w) logDecision(w, "declined");
   saveWaiting(loadPortalWaiting().filter((x) => x.id !== id));
 }
 

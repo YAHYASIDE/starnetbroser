@@ -68,6 +68,53 @@ export interface PortalWaiting {
   request: PortalRequest;
 }
 
+/**
+ * 🕘 «آخر ما أُضيف» (his Nov 30 2026 «اجعل له قائمة جديدة مع تنبيهات وآخر مضافة»): every request he decided on, kept - added (with the
+ * device it became), already here, or declined. Names and numbers only: never an email or a code. A business store (backed up,
+ * shared with his team).
+ */
+export const PORTAL_LOG_KEY = "starnet_portal_log_v1";
+export const PORTAL_LOG_SIZE = 200;
+
+export interface PortalLogEntry {
+  /** The request's id. */
+  id: string;
+  /** When the customer sent it / when he decided (ISO). */
+  at: string;
+  decidedAt: string;
+  kind: "new" | "existing";
+  name: string;
+  phone?: string;
+  status: "added" | "existing" | "declined";
+  /** The device that was made («added») or the one already here («existing»). */
+  deviceName?: string;
+}
+
+/** The new entry first; one per request (a second decision replaces the first); the newest PORTAL_LOG_SIZE kept. */
+export function addLogEntry(list: PortalLogEntry[], entry: PortalLogEntry): PortalLogEntry[] {
+  return [entry, ...list.filter((e) => e.id !== entry.id)].slice(0, PORTAL_LOG_SIZE);
+}
+
+export function logEntryOf(w: PortalWaiting, status: PortalLogEntry["status"], decidedAt: string, deviceName?: string): PortalLogEntry {
+  return {
+    id: w.id,
+    at: w.at,
+    decidedAt,
+    kind: w.request.kind === "new" ? "new" : "existing",
+    name: w.request.name,
+    ...(w.request.phone ? { phone: w.request.phone } : {}),
+    status,
+    ...(deviceName ? { deviceName } : {}),
+  };
+}
+
+/** «✓ أُضيف: جهاز X» / «⏭️ موجود من قبل: X» / «✕ رُفض». */
+export function logStatusText(e: PortalLogEntry): string {
+  if (e.status === "added") return `✓ أُضيف${e.deviceName ? `: ${e.deviceName}` : ""}`;
+  if (e.status === "existing") return `⏭️ موجود من قبل${e.deviceName ? `: ${e.deviceName}` : ""} - لم يُضف شيء`;
+  return "✕ رُفض";
+}
+
 export function emptyPortalStore(): PortalStore {
   return { links: {} };
 }

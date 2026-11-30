@@ -4153,3 +4153,10 @@ is never pressed while a field is empty - it refills and saves on the next try (
      a way to order, WhatsApp buttons. NOT built: large and ambiguous - asked him for his directions first (brand name / logo / colours, what
      is sold and where the list comes from, which WhatsApp number, order of work).
 
+- Nov 30 (his «ضغطت أضف فاختفى الطلب، أين يذهب؟ اجعل له قائمة جديدة مع تنبيهات وآخر مضافة»): a request that was added / found / declined just vanished from the
+  waiting list. Now every decision is kept: `starnet_portal_log_v1` (`PortalLogEntry`: name, phone, kind, status added / existing / declined, the device
+  name, the two times - never an email or a code; newest 200; a business store, backed up and team-shared). The sheet «🌐 قائمة طلبات الزبائن»
+  (the badge, or the new button «🌐 القائمة (N بانتظارك · M سُجّل)» in settings ← البوتات ← رابط الزبائن) shows «⏳ بانتظارك» (أضف / راسله / لا) and
+  «🕘 آخر ما أُضيف» (green = added, red = declined). The alerts stay: the badge «🌐 N طلب من رابط الزبائن» and the phone notification per request,
+  every 15 s while the app is open.
+

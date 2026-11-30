@@ -10,10 +10,12 @@ import type { Client } from "@/lib/clientStore";
 import {
   clientLinkMessage,
   joinLinkMessage,
+  logStatusText,
   portalRules,
   PORTAL_EVENT,
   requestLines,
   rulesNeedPublishing,
+  type PortalLogEntry,
   type PortalStore,
   type PortalWaiting,
 } from "@/lib/customerPortal";
@@ -22,6 +24,7 @@ import {
   clientPortalLink,
   dismissPortalRequest,
   drainPortalRequests,
+  loadPortalLog,
   loadPortalStore,
   loadPortalWaiting,
   markRulesPublished,
@@ -34,10 +37,13 @@ import {
   testPortal,
 } from "@/lib/portalLink";
 
-function usePortal(): { store: PortalStore; waiting: PortalWaiting[] } {
-  const [state, setState] = useState<{ store: PortalStore; waiting: PortalWaiting[] }>({ store: { links: {} }, waiting: [] });
+/** The settings button opens the same list as the badge. */
+export const PORTAL_OPEN_EVENT = "starnet:portal-open";
+
+function usePortal(): { store: PortalStore; waiting: PortalWaiting[]; log: PortalLogEntry[] } {
+  const [state, setState] = useState<{ store: PortalStore; waiting: PortalWaiting[]; log: PortalLogEntry[] }>({ store: { links: {} }, waiting: [], log: [] });
   useEffect(() => {
-    const reload = () => setState({ store: loadPortalStore(), waiting: loadPortalWaiting() });
+    const reload = () => setState({ store: loadPortalStore(), waiting: loadPortalWaiting(), log: loadPortalLog() });
     reload();
     window.addEventListener(PORTAL_EVENT, reload);
     window.addEventListener("storage", reload);
@@ -111,11 +117,16 @@ function when(at: string): string {
 
 /** 🌐 The customers' requests waiting for him - a badge on every page, each «➕ أضف» or «✕ لا». */
 export function PortalRequestsBadge() {
-  const { waiting } = usePortal();
+  const { waiting, log } = usePortal();
   const [open, setOpen] = useState(false);
   const [done, setDone] = useState<string | null>(null);
   const [rep, setRep] = useState(true);
   useEffect(() => setRep(isRepWorkspace()), []);
+  useEffect(() => {
+    const onOpen = () => setOpen(true);
+    window.addEventListener(PORTAL_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(PORTAL_OPEN_EVENT, onOpen);
+  }, []);
   if (rep || (!waiting.length && !open)) return null;
   return (
     <>
@@ -125,9 +136,10 @@ export function PortalRequestsBadge() {
         </button>
       )}
       {open && (
-        <PartySheet title="🌐 طلبات رابط الزبائن" onClose={() => { setOpen(false); setDone(null); }}>
+        <PartySheet title="🌐 قائمة طلبات الزبائن" onClose={() => { setOpen(false); setDone(null); }}>
           <p className="settings-hint">لا يُضاف شيء وحده: «➕ أضف» ينشئ الجهاز على الزبون صاحب الرقم (أو زبونًا جديدًا باسمه). جهاز جديد بـ KIT / SN يُضاف «غير مفعّل».</p>
           {done && <p className="account-card-alert backup-restored">{done}</p>}
+          <h4 className="portal-list-title">⏳ بانتظارك ({waiting.length})</h4>
           {waiting.length === 0 ? (
             <p className="settings-hint">✓ لا شيء ينتظر.</p>
           ) : (
@@ -166,6 +178,22 @@ export function PortalRequestsBadge() {
               ))}
             </ul>
           )}
+          <h4 className="portal-list-title">🕘 آخر ما أُضيف ({log.length})</h4>
+          {log.length === 0 ? (
+            <p className="settings-hint">لم تقرّر في أي طلب بعد.</p>
+          ) : (
+            <ul className="portal-log">
+              {log.slice(0, 30).map((e) => (
+                <li key={e.id} className={`portal-log-${e.status}`}>
+                  <strong>{e.name}</strong> <small>{e.kind === "new" ? "🆕 جهاز جديد" : "📡 حساب موجود"}</small>
+                  <span>{logStatusText(e)}</span>
+                  <small>
+                    وصل <bdi dir="ltr">{when(e.at)}</bdi> · قُرّر <bdi dir="ltr">{when(e.decidedAt)}</bdi>
+                  </small>
+                </li>
+              ))}
+            </ul>
+          )}
         </PartySheet>
       )}
     </>
@@ -174,7 +202,7 @@ export function PortalRequestsBadge() {
 
 /** ⚙️ «🌐 رابط الزبائن» in settings: the steps, his project, the rules, a test, and the link to share. */
 export function PortalSection() {
-  const { store } = usePortal();
+  const { store, waiting, log } = usePortal();
   const [config, setConfig] = useState("");
   const [busy, setBusy] = useState(false);
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
@@ -242,6 +270,9 @@ export function PortalSection() {
             </button>
             <button type="button" className="dialog-secondary" disabled={busy} onClick={() => void run(() => drainPortalRequests(), (v) => (Number(v) ? `✓ وصل ${v} طلب` : "✓ لا طلبات جديدة"))}>
               📥 الطلبات الآن
+            </button>
+            <button type="button" className="dialog-primary" onClick={() => window.dispatchEvent(new Event(PORTAL_OPEN_EVENT))}>
+              🌐 القائمة ({waiting.length} بانتظارك · {log.length} سُجّل)
             </button>
           </div>
           {link && (
