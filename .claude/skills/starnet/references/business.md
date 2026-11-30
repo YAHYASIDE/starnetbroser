@@ -4160,3 +4160,8 @@ is never pressed while a field is empty - it refills and saves on the next try (
   «🕘 آخر ما أُضيف» (green = added, red = declined). The alerts stay: the badge «🌐 N طلب من رابط الزبائن» and the phone notification per request,
   every 15 s while the app is open.
 
+- Nov 30 (he installed it: «لم تظهر القائمة الجديدة المضافات من الرابط»): two causes. (1) what he added BEFORE the log existed left no entry: the list now
+  also rebuilds «أُضيف» rows from the devices marked `fromPortal` (`mergePortalLog`; declined ones left no trace and cannot come back); (2) on «➕ أضف» the
+  waiting list's save fired its change event BEFORE the log line was written, so the sheet did not show the new row until the next refresh: `logDecision`
+  now fires the event after writing.
+

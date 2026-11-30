@@ -108,6 +108,26 @@ export function logEntryOf(w: PortalWaiting, status: PortalLogEntry["status"], d
   };
 }
 
+/**
+ * The log plus what was added from the link BEFORE the log existed: every device with `fromPortal` (the time it was added) that no log
+ * entry already covers (same device name). Newest decision first. Declined requests cannot be rebuilt - they left no trace.
+ */
+export function mergePortalLog(log: PortalLogEntry[], accounts: Pick<StarlinkAccountSummary, "id" | "name" | "fromPortal" | "deletedAt" | "expectedEmail">[]): PortalLogEntry[] {
+  const known = new Set(log.filter((e) => e.status === "added" && e.deviceName).map((e) => e.deviceName));
+  const rebuilt: PortalLogEntry[] = accounts
+    .filter((a) => a.fromPortal && !known.has(a.name))
+    .map((a) => ({
+      id: `device:${a.id}`,
+      at: a.fromPortal!,
+      decidedAt: a.fromPortal!,
+      kind: a.expectedEmail ? ("existing" as const) : ("new" as const),
+      name: a.name,
+      status: "added" as const,
+      deviceName: a.deletedAt ? `${a.name} (🗑️ محذوف)` : a.name,
+    }));
+  return [...log, ...rebuilt].sort((x, y) => (x.decidedAt < y.decidedAt ? 1 : x.decidedAt > y.decidedAt ? -1 : 0));
+}
+
 /** «✓ أُضيف: جهاز X» / «⏭️ موجود من قبل: X» / «✕ رُفض». */
 export function logStatusText(e: PortalLogEntry): string {
   if (e.status === "added") return `✓ أُضيف${e.deviceName ? `: ${e.deviceName}` : ""}`;

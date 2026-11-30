@@ -6,11 +6,14 @@ import { isRepWorkspace } from "@/lib/repMode";
 import { lowNetOn } from "@/lib/lowNet";
 import { shareText } from "@/lib/shareText";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { demoAccounts } from "@/lib/demoData";
+import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import type { Client } from "@/lib/clientStore";
 import {
   clientLinkMessage,
   joinLinkMessage,
   logStatusText,
+  mergePortalLog,
   portalRules,
   PORTAL_EVENT,
   requestLines,
@@ -43,7 +46,8 @@ export const PORTAL_OPEN_EVENT = "starnet:portal-open";
 function usePortal(): { store: PortalStore; waiting: PortalWaiting[]; log: PortalLogEntry[] } {
   const [state, setState] = useState<{ store: PortalStore; waiting: PortalWaiting[]; log: PortalLogEntry[] }>({ store: { links: {} }, waiting: [], log: [] });
   useEffect(() => {
-    const reload = () => setState({ store: loadPortalStore(), waiting: loadPortalWaiting(), log: loadPortalLog() });
+    // the log + what was added from the link before the log existed (devices marked `fromPortal`)
+    const reload = () => setState({ store: loadPortalStore(), waiting: loadPortalWaiting(), log: mergePortalLog(loadPortalLog(), loadDemoAccounts(demoAccounts)) });
     reload();
     window.addEventListener(PORTAL_EVENT, reload);
     window.addEventListener("storage", reload);

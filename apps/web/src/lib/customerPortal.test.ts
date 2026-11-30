@@ -12,6 +12,7 @@ import {
 } from "../../public/c/portal.js";
 import {
   addLogEntry,
+  mergePortalLog,
   logEntryOf,
   logStatusText,
   PORTAL_LOG_SIZE,
@@ -249,4 +250,18 @@ describe("🕘 «آخر ما أُضيف» - the customers' requests he decided (
     expect(logStatusText(logOf(waiting("a"), "existing", "t", "قديم"))).toBe("⏭️ موجود من قبل: قديم - لم يُضف شيء");
     expect(logStatusText(logOf(waiting("a"), "declined", "t"))).toBe("✕ رُفض");
   });
+
+  it("what was added from the link before the log existed comes back from the devices' fromPortal mark", () => {
+    const log = [logOf(waiting("a"), "added", "2026-11-30T10:30:00.000Z", "جهاز مسجّل")];
+    const merged = mergePortalLog(log, [
+      { id: "d1", name: "جهاز مسجّل", fromPortal: "2026-11-30T10:30:00.000Z" },
+      { id: "d2", name: "تجربة قديمة", fromPortal: "2026-11-29T08:00:00.000Z" },
+      { id: "d3", name: "محذوف", fromPortal: "2026-11-28T08:00:00.000Z", deletedAt: "2026-11-29" },
+      { id: "d4", name: "عادي" },
+    ] as never);
+    // the logged one is not doubled; the older ones are rebuilt, newest first; a device not from the link is ignored
+    expect(merged.map((e) => e.deviceName)).toEqual(["جهاز مسجّل", "تجربة قديمة", "محذوف (🗑️ محذوف)"]);
+    expect(merged[1]).toMatchObject({ id: "device:d2", status: "added", kind: "new" });
+  });
 });
+

@@ -88,6 +88,8 @@ export function loadPortalLog(): PortalLogEntry[] {
 
 function logDecision(w: PortalWaiting, status: PortalLogEntry["status"], deviceName?: string): void {
   writeJson(PORTAL_LOG_KEY, addLogEntry(loadPortalLog(), logEntryOf(w, status, new Date().toISOString(), deviceName)));
+  // the screens read again AFTER the line is written (the waiting list's own save fires before it)
+  changed();
 }
 
 function saveWaiting(list: PortalWaiting[]): void {
