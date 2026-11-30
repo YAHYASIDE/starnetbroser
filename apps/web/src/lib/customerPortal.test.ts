@@ -12,6 +12,7 @@ import {
 } from "../../public/c/portal.js";
 import {
   addLogEntry,
+  portalContacts,
   mergePortalLog,
   logEntryOf,
   logStatusText,
@@ -262,6 +263,14 @@ describe("🕘 «آخر ما أُضيف» - the customers' requests he decided (
     // the logged one is not doubled; the older ones are rebuilt, newest first; a device not from the link is ignored
     expect(merged.map((e) => e.deviceName)).toEqual(["جهاز مسجّل", "تجربة قديمة", "محذوف (🗑️ محذوف)"]);
     expect(merged[1]).toMatchObject({ id: "device:d2", status: "added", kind: "new" });
+  });
+});
+
+describe("📞 the WhatsApp numbers the customers' page offers (his Nov 30 2026 page redesign)", () => {
+  it("his two public numbers become international (+222 / +223); empty or short ones are left out", () => {
+    expect(portalContacts({ whatsappMauritania: "22227268", whatsappMali: "74646158" })).toEqual({ a: "22222227268", m: "22374646158" });
+    expect(portalContacts({ whatsappMauritania: "+222 22 22 72 68", whatsappMali: "" })).toEqual({ a: "22222227268" });
+    expect(portalContacts({ whatsappMauritania: "123", whatsappMali: undefined })).toEqual({});
   });
 });
 

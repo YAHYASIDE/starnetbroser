@@ -7,14 +7,49 @@ const link = readHash(location.hash);
 
 const esc = (s) => String(s ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
 
-function shell(inner) {
-  const biz = esc((link && link.data.n) || "STAR NET");
-  document.title = biz;
-  app.innerHTML = `<header><div class="logo" aria-hidden="true">📡</div><div><h1>${biz}</h1><p class="sub">ستارلينك</p></div></header>${inner}`;
+const biz = () => (link && link.data.n) || "STAR NET";
+
+/** The WhatsApp numbers he published (international digits): Mauritania `a`, Mali `m`. */
+function waNumbers() {
+  const d = (link && link.data) || {};
+  return [
+    d.a && { n: d.a, label: "🇲🇷 موريتانيا", show: `+${d.a}` },
+    d.m && { n: d.m, label: "🇲🇱 مالي", show: `+${d.m}` },
+  ].filter(Boolean);
+}
+const waHref = (n, text) => `https://wa.me/${n}?text=${encodeURIComponent(text)}`;
+
+/** The page: a hero (brand + a title and a line), then the content; a floating WhatsApp button when he gave a number. */
+function shell(inner, hero = {}) {
+  const name = esc(biz());
+  document.title = biz();
+  const nums = waNumbers();
+  const fab = nums.length ? `<a class="fab" href="${waHref(nums[0].n, `السلام عليكم، أريد الاستفسار - ${biz()}`)}" target="_blank" rel="noopener"><span aria-hidden="true">💬</span>واتساب</a>` : "";
+  app.innerHTML = `<div class="hero"><div class="brand"><div class="logo" aria-hidden="true">📡</div><div><h1>${name}</h1><p class="tag">خدمات ستارلينك</p></div></div>${hero.title ? `<h2>${hero.title}</h2>` : ""}${hero.lead ? `<p class="lead">${hero.lead}</p>` : ""}</div>${inner}${fab}`;
+  window.scrollTo(0, 0);
+}
+
+/** Welcome: three big choices - register a device he has, a new device, or WhatsApp - then how it works. */
+function landing() {
+  const nums = waNumbers();
+  const wa = nums.length
+    ? `<h2 class="sec">💬 تواصل معنا مباشرة</h2>${nums.map((x) => `<a class="pick wa" href="${waHref(x.n, `السلام عليكم، أريد الاستفسار - ${biz()}`)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true">💬</span><span><b>واتساب ${x.label}</b><small><bdi dir="ltr">${esc(x.show)}</bdi></small></span><span class="go" aria-hidden="true">‹</span></a>`).join("")}`
+    : "";
+  shell(
+    `<h2 class="sec">ماذا تريد أن تفعل؟</h2>
+    <button type="button" class="pick" data-kind="existing"><span class="ic" aria-hidden="true">📡</span><span><b>عندي جهاز ستارلينك</b><small>سجّل جهازك عندنا لنتابع اشتراكك وتجديده</small></span><span class="go" aria-hidden="true">‹</span></button>
+    <button type="button" class="pick" data-kind="new"><span class="ic" aria-hidden="true">🆕</span><span><b>جهاز جديد أريد تفعيله</b><small>أرسل رقم KIT أو SN الذي على العلبة</small></span><span class="go" aria-hidden="true">‹</span></button>
+    ${wa}
+    <h2 class="sec">كيف يعمل؟</h2>
+    <div class="steps"><div class="step"><i>1</i>تسجّل بياناتك</div><div class="step"><i>2</i>نراجع طلبك</div><div class="step"><i>3</i>نتواصل معك</div></div>
+    <p class="note">🔒 بياناتك تُقفَل على هاتفك قبل أن تُرسل، ولا يقرؤها إلا ${esc(biz())}.</p>`,
+    { title: "أهلًا بك 👋", lead: "سجّل جهازك أو فعّل جهازًا جديدًا في دقيقة، ونردّ عليك بسرعة." },
+  );
+  for (const b of app.querySelectorAll(".pick[data-kind]")) b.addEventListener("click", () => form(b.dataset.kind));
 }
 
 function fail(text) {
-  shell(`<div class="card"><p>${esc(text)}</p></div>`);
+  shell(`<div class="card"><p>${esc(text)}</p></div>`, { title: "عذرًا" });
 }
 
 function digitsLatin(s) {
@@ -25,12 +60,9 @@ function digitsLatin(s) {
 
 function form(kind, prefill = {}) {
   const existing = kind === "existing";
-  shell(`
-    <p class="sub" style="margin-top:4px">سجّل جهازك عندنا - نراجع طلبك ونتواصل معك.</p>
-    <div class="tabs" role="group">
-      <button type="button" class="tab" data-kind="existing" aria-pressed="${existing}">📡 عندي حساب</button>
-      <button type="button" class="tab" data-kind="new" aria-pressed="${!existing}">🆕 جهاز جديد</button>
-    </div>
+  shell(
+    `<button type="button" class="back" id="back">› رجوع</button>
+    <p class="sub">${existing ? "اكتب بيانات حساب ستارلينك لجهازك." : "اكتب رقم KIT أو SN لجهازك الجديد."}</p>
     <form class="card" id="f" novalidate>
       <label for="name">الاسم الكامل</label>
       <input id="name" name="name" autocomplete="name" required maxlength="80" value="${esc(prefill.name)}">
@@ -44,15 +76,17 @@ function form(kind, prefill = {}) {
       <input id="emailCode" name="emailCode" dir="ltr" autocomplete="off" maxlength="120">
       <label for="wifiCode">كود الواي فاي</label>
       <input id="wifiCode" name="wifiCode" dir="ltr" autocomplete="off" maxlength="120">
-      <p class="hint">🔒 تُقفَل بياناتك على هاتفك ولا يقرؤها إلا ${esc((link && link.data.n) || "STAR NET")}.</p>`
+      <p class="hint">🔒 تُقفَل بياناتك على هاتفك ولا يقرؤها إلا ${esc(biz())}.</p>`
           : `<label for="kit">رقم KIT أو SN</label>
       <input id="kit" name="kit" dir="ltr" autocomplete="off" required maxlength="60" placeholder="KIT… / SN">
       <p class="hint">تجده على علبة الجهاز أو على ملصق خلف الطبق.</p>`
       }
-      <button class="go" type="submit">إرسال</button>
+      <button class="send" type="submit">إرسال الطلب</button>
       <div id="err" class="err" hidden></div>
-    </form>`);
-  for (const b of app.querySelectorAll(".tab")) b.addEventListener("click", () => form(b.dataset.kind, { name: app.querySelector("#name").value, phone: app.querySelector("#phone").value }));
+    </form>`,
+    { title: existing ? "سجّل جهازك" : "فعّل جهازك الجديد", lead: "نراجع طلبك ونتواصل معك." },
+  );
+  app.querySelector("#back").addEventListener("click", landing);
   const f = app.querySelector("#f");
   f.addEventListener("submit", async (ev) => {
     ev.preventDefault();
@@ -64,7 +98,7 @@ function form(kind, prefill = {}) {
       err.textContent = !val("name").trim() ? "اكتب اسمك الكامل." : existing ? "اكتب إيميلًا صحيحًا مثل name@gmail.com" : "اكتب رقم KIT أو SN.";
       return;
     }
-    const btn = f.querySelector("button.go");
+    const btn = f.querySelector("button.send");
     btn.disabled = true;
     btn.textContent = "⏳ جارِ الإرسال…";
     err.hidden = true;
@@ -76,11 +110,13 @@ function form(kind, prefill = {}) {
         body: JSON.stringify({ fields: { c: { stringValue: sealed } } }),
       });
       if (!res.ok) throw new Error(String(res.status));
-      shell(`<div class="card ok"><div class="big">✅</div><h2>وصل طلبك</h2><p>شكرًا ${esc(req.name)}، سنراجعه ونتواصل معك قريبًا.</p><button type="button" class="link" id="again">إرسال طلب آخر</button></div>`);
+      const nums = waNumbers();
+      const chat = nums.length ? `<a class="pick wa" href="${waHref(nums[0].n, `السلام عليكم، أنا ${req.name}، أرسلت طلبي الآن من الرابط - ${biz()}`)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true">💬</span><span><b>تابع معنا على واتساب</b><small>أخبرنا أنك أرسلت الطلب لنراجعه أسرع</small></span><span class="go" aria-hidden="true">‹</span></a>` : "";
+      shell(`<div class="card ok"><div class="big">✅</div><h2>وصل طلبك</h2><p>شكرًا ${esc(req.name)}، سنراجعه ونتواصل معك قريبًا.</p></div>${chat}<p style="text-align:center"><button type="button" class="link" id="again">إرسال طلب آخر</button></p>`, { title: "تم ✅" });
       app.querySelector("#again").addEventListener("click", () => form(kind, { name: req.name, phone: req.phone }));
     } catch {
       btn.disabled = false;
-      btn.textContent = "إرسال";
+      btn.textContent = "إرسال الطلب";
       err.hidden = false;
       err.textContent = "لم يُرسل - تأكد من الإنترنت وحاول مرة أخرى.";
     }
@@ -131,19 +167,22 @@ async function account() {
         .join("")
     : `<p class="muted">لا يوجد جهاز مسجّل باسمك بعد.</p>`;
   const rows = v.rows.length
-    ? `<div class="card"><h2>🧾 آخر العمليات</h2>${v.rows
+    ? `<div class="card"><h2 class="card-t">🧾 آخر العمليات</h2>${v.rows
         .map((r) => `<div class="row"><span class="l">${esc(r.label)}<br><span class="muted"><bdi dir="ltr">${esc(r.date.replace(/-/g, "/"))}</bdi></span></span><span class="a ${r.paid ? "paid" : ""}">${amountHtml(r.amount)}</span></div>`)
         .join("")}</div>`
     : "";
   const at = new Date(v.at);
   const updated = Number.isNaN(at.getTime()) ? "" : at.toLocaleString("ar", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  const nums = waNumbers();
+  const talk = nums.length ? `<a class="pick wa" href="${waHref(nums[0].n, `السلام عليكم، أنا ${v.name}`)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true">💬</span><span><b>تواصل معنا</b><small>أي سؤال عن حسابك أو أجهزتك</small></span><span class="go" aria-hidden="true">‹</span></a>` : "";
   shell(`
-    <div class="card"><h2>مرحبًا ${esc(v.name)} 👋</h2>${owed}${credit}</div>
-    <div class="card"><h2>📡 أجهزتك</h2>${devices}</div>
+    <div class="card">${owed}${credit}</div>
+    <div class="card"><h2 class="card-t">📡 أجهزتك</h2>${devices}</div>
     ${rows}
-    ${v.pay ? `<div class="card"><h2>💳 طرق الدفع</h2><p class="pay">${esc(v.pay)}</p></div>` : ""}
+    ${v.pay ? `<div class="card"><h2 class="card-t">💳 طرق الدفع</h2><p class="pay">${esc(v.pay)}</p></div>` : ""}
+    ${talk}
     ${link.data.e ? `<p style="text-align:center"><button type="button" class="link" id="add">➕ أضف جهازًا آخر</button></p>` : ""}
-    <p class="muted" style="text-align:center">آخر تحديث: <bdi>${esc(updated)}</bdi></p>`);
+    <p class="muted" style="text-align:center">آخر تحديث: <bdi>${esc(updated)}</bdi></p>`, { title: `مرحبًا ${esc(v.name)} 👋`, lead: "حسابك وأجهزتك عندنا." });
   const add = app.querySelector("#add");
   if (add) add.addEventListener("click", () => form("new", { name: v.name }));
 }
@@ -151,7 +190,7 @@ async function account() {
 if (!link || !link.data.p || !link.data.k || !link.data.s) fail("افتح الرابط الذي وصلك من STAR NET كما هو.");
 else if (link.kind === "j") {
   if (!link.data.e) fail("الرابط ناقص - اطلب رابطًا جديدًا.");
-  else form("existing");
+  else landing();
 } else if (!link.data.t || !link.data.x) fail("الرابط ناقص - اطلب رابطًا جديدًا.");
 else void account();
 

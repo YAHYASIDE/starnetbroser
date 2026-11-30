@@ -183,14 +183,33 @@ export function withOwner(setup: PortalSetup, uid: string): PortalSetup {
   return setup.owners.includes(uid) ? setup : { ...setup, owners: [...setup.owners, uid] };
 }
 
+/** The WhatsApp numbers the page offers (international, digits only): `a` Mauritania, `m` Mali - his two public business numbers. */
+export interface PortalContacts {
+  a?: string;
+  m?: string;
+}
+
+/** «22227268» → «22222227268» (+222), «74646158» → «22374646158» (+223); nothing when empty / too short. */
+export function portalContacts(profile: { whatsappMauritania?: string; whatsappMali?: string }): PortalContacts {
+  const digits = (v: string | undefined) => (v ?? "").replace(/[^\d]/g, "");
+  const full = (v: string | undefined, dial: string) => {
+    const d = digits(v);
+    if (d.length < 8) return undefined;
+    return d.startsWith(dial) && d.length > 8 ? d : `${dial}${d}`;
+  };
+  const a = full(profile.whatsappMauritania, "222");
+  const m = full(profile.whatsappMali, "223");
+  return { ...(a ? { a } : {}), ...(m ? { m } : {}) };
+}
+
 /** The link anyone may get (WhatsApp status, ads): the two request forms. */
-export function joinLink(setup: PortalSetup, business: string): string {
-  return `${PORTAL_SITE}#j.${packJson({ p: setup.projectId, k: setup.apiKey, s: setup.space, e: setup.publicKey, n: business })}`;
+export function joinLink(setup: PortalSetup, business: string, contacts: PortalContacts = {}): string {
+  return `${PORTAL_SITE}#j.${packJson({ p: setup.projectId, k: setup.apiKey, s: setup.space, e: setup.publicKey, n: business, ...contacts })}`;
 }
 
 /** One customer's own «حسابي» link - whoever has it sees his page, so it goes to him alone. */
-export function clientLink(setup: PortalSetup, link: PortalClientLink, business: string): string {
-  return `${PORTAL_SITE}#v.${packJson({ p: setup.projectId, k: setup.apiKey, s: setup.space, e: setup.publicKey, t: link.token, x: link.key, n: business })}`;
+export function clientLink(setup: PortalSetup, link: PortalClientLink, business: string, contacts: PortalContacts = {}): string {
+  return `${PORTAL_SITE}#v.${packJson({ p: setup.projectId, k: setup.apiKey, s: setup.space, e: setup.publicKey, t: link.token, x: link.key, n: business, ...contacts })}`;
 }
 
 // ---- «حسابي»: what his page shows ----

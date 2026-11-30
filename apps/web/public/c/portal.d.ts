@@ -17,6 +17,8 @@ export interface PortalLinkData {
   /** «حسابي»: the view's token and key */ t?: string;
   x?: string;
   /** business name */ n?: string;
+  /** WhatsApp numbers (international digits): Mauritania / Mali */ a?: string;
+  m?: string;
 }
 export function readHash(hash: string): { kind: "j" | "v"; data: PortalLinkData } | null;
 export function firestoreDocUrl(projectId: string, path: string, apiKey?: string): string;

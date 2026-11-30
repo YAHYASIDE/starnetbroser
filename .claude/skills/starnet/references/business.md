@@ -4165,3 +4165,15 @@ is never pressed while a field is empty - it refills and saves on the next try (
   waiting list's save fired its change event BEFORE the log line was written, so the sheet did not show the new row until the next refresh: `logDecision`
   now fires the event after writing.
 
+## 🌐 The customers' page - phase 1 of the redesign (Nov 30 2026)
+
+- His «ايو دعنا نبدأ في تطوير الموقع» (after «ليس سريعًا، مظهره غير جيد وغير راضٍ، يحتاج تطويرًا وإكسسوارات وأجهزة وعروض وإضافات واتساب»). He has NOT answered the
+  six questions (brand, what is sold, offers, how an order works, which WhatsApp, order of work) - phase 1 is what needed no answer.
+- apps/web/public/c/ (plain HTML/JS, no library, no web font - opens at once): a hero (brand + title + line), «ماذا تريد أن تفعل؟» with big choices - «📡 عندي جهاز
+  ستارلينك» / «🆕 جهاز جديد أريد تفعيله» - the form behind a «› رجوع», «💬 تواصل معنا» (his two public numbers), «كيف يعمل؟» (3 steps), the privacy line,
+  and a floating green WhatsApp button; «حسابي» keeps its content in cards with a hero (his name), the amount owed, and «💬 تواصل معنا»; light/dark.
+  Colours are a gradient of the app's blue + teal (CSS variables at the top of index.html) - a placeholder until he says his colours.
+- The WhatsApp numbers travel IN the link (`a` = Mauritania +222, `m` = Mali +223, from his business profile's public numbers: `portalContacts`): a link copied from the app
+  before this update still opens the new page but without WhatsApp buttons - copy it again from البوتات ← «🌐 رابط الزبائن».
+- Phase 2 (NOT built, needs his answers): a catalog (devices, accessories), offers, an order flow.
+

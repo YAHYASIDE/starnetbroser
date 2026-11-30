@@ -30,6 +30,7 @@ import {
   joinLink,
   logEntryOf,
   parseFirebaseConfig,
+  portalContacts,
   PORTAL_AUTH_KEY,
   PORTAL_EVENT,
   PORTAL_KEY,
@@ -222,7 +223,7 @@ export async function testPortal(fetchFn: FetchFn = timedFetch): Promise<Result<
 
 export function portalJoinLink(): string | null {
   const setup = loadPortalStore().setup;
-  return setup ? joinLink(setup, portalBusinessName()) : null;
+  return setup ? joinLink(setup, portalBusinessName(), portalContacts(loadBusinessProfile())) : null;
 }
 
 // ---- requests ----
@@ -347,7 +348,7 @@ export async function clientPortalLink(clientId: string, fetchFn: FetchFn = time
   const sent = await sendView(store.setup, clientId, link, true, fetchFn);
   if (!sent.ok) return sent;
   saveLink(clientId, sent.value);
-  return { ok: true, value: clientLink(store.setup, sent.value, portalBusinessName()) };
+  return { ok: true, value: clientLink(store.setup, sent.value, portalBusinessName(), portalContacts(loadBusinessProfile())) };
 }
 
 /** «🚫 أوقف رابطه»: his page deleted - the old link opens nothing. */
