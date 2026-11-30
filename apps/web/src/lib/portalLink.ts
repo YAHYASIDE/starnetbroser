@@ -11,8 +11,15 @@ import { LEDGER_CURRENCY_LABELS, loadLedgerStore, type LedgerCurrency } from "./
 import { computeStockByItem, loadStoreItems, loadStoreTransactions } from "./storeStore";
 import { isStarlinkItem } from "./saleDevices";
 import { buildCatalog, catalogFingerprint } from "./portalCatalog";
-import { loadPayWays } from "./paymentRefs";
-import { loadInvoices } from "./invoiceStore";
+import { addUsedRef, loadPayWays, loadUsedRefs, methodLabel, saveUsedRefs } from "./paymentRefs";
+import { createInvoice, loadInvoices } from "./invoiceStore";
+import { loadCashEntries } from "./cashStore";
+import { syncInvoiceCash } from "./invoiceEdit";
+import { commitInvoiceWithDevices } from "./saleDevicesStore";
+import { getProof, putProof } from "./paymentProofStore";
+import { checkOrder, type OrderCheck } from "./portalOrders";
+import { clientByPhone, phoneKey } from "./whatsappDesk";
+import type { Client } from "./clientStore";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { clientDevicesWithHistory, loadClientMoves } from "./clientMoves";
 import { buildClientCombinedStatement, computeClientCombinedTotals } from "./clientAccount";
@@ -256,6 +263,11 @@ export async function drainPortalRequests(fetchFn: FetchFn = timedFetch): Promis
     } catch {
       request = null; // not sealed for him (or broken) - dropped
     }
+    if (request && request.kind === "order" && request.proof?.startsWith("data:")) {
+      // the photo goes to the photo store (kept for good, prefix «order:»); the waiting record only points at it
+      const kept = await putProof(`order:${id}`, request.proof);
+      request = { ...request, proof: kept ? `order:${id}` : "" };
+    }
     if (request) fresh.push({ id, at: d.createTime ?? new Date().toISOString(), request });
     await call(fetchFn, documentUrl(setup, reqPath(setup, id)), { method: "DELETE", headers: { Authorization: `Bearer ${auth.value.token}` } });
   }
@@ -268,13 +280,14 @@ export async function drainPortalRequests(fetchFn: FetchFn = timedFetch): Promis
   return { ok: true, value: fresh.length };
 }
 
-export type PortalAcceptResult = { made: true; name: string } | { made: false; existing: string } | { made: false; existing?: undefined };
+export type PortalAcceptResult = { made: true; name: string } | { made: false; existing: string; error?: undefined } | { made: false; existing?: undefined; error?: string };
 
 /** «➕ أضف». */
 export function acceptPortalRequest(id: string): PortalAcceptResult {
   const list = loadPortalWaiting();
   const w = list.find((x) => x.id === id);
   if (!w) return { made: false };
+  if (w.request.kind === "order") return acceptPortalOrder(w);
   const now = new Date().toISOString();
   const result = addPortalRequest(loadDemoAccounts(demoAccounts), loadClientStore(), w, now, () => crypto.randomUUID());
   saveWaiting(list.filter((x) => x.id !== id));
@@ -292,6 +305,56 @@ export function acceptPortalRequest(id: string): PortalAcceptResult {
     logDecision(w, "added");
   }
   return { made: true, name: result.created?.name ?? w.request.name };
+}
+
+/** The checks of one waiting order against his own store and the used transfer numbers (the sheet shows them; «➕ أضف» obeys them). */
+export function orderCheckOf(w: PortalWaiting): OrderCheck {
+  const items = loadStoreItems();
+  const pending = loadPortalWaiting().filter((x) => x.request.kind === "order").map((x) => ({ id: x.id, method: x.request.method ?? "", ref: x.request.ref ?? "" }));
+  return checkOrder(w.request, items, computeStockByItem(items, loadStoreTransactions()), isStarlinkItem, loadUsedRefs(), pending, w.id);
+}
+
+/** The order's photo (its data URL), if it came with one. */
+export function orderProof(w: PortalWaiting): Promise<string | undefined> {
+  return w.request.proof?.startsWith("order:") ? getProof(w.request.proof) : Promise.resolve(w.request.proof || undefined);
+}
+
+/** «➕ أضف» on an order: a sale invoice (his prices, paid in full by the transfer he checked) on the customer, its cash, and the
+ * transfer number kept as used so nobody can send it again. A device line has no KIT yet - he adds it by editing the invoice. */
+function acceptPortalOrder(w: PortalWaiting): PortalAcceptResult {
+  const check = orderCheckOf(w);
+  const stop = check.problems[0] ?? check.refProblem;
+  if (stop || check.lines.length === 0) return { made: false, error: stop ?? "لا أصناف في الطلب" };
+  const req = w.request;
+  const now = new Date().toISOString();
+  const clients = loadClientStore();
+  let client = clientByPhone(clients, req.phone);
+  if (!client) {
+    const made = { id: crypto.randomUUID(), name: req.name, ...(phoneKey(req.phone) ? { phone: req.phone } : {}), createdAt: now, updatedAt: now } as Client;
+    saveClientStore({ ...clients, [made.id]: made });
+    client = made;
+  }
+  const made = createInvoice(loadInvoices(), loadStoreTransactions(), {
+    kind: "sale",
+    date: now.slice(0, 10),
+    currencyCode: check.currencyCode,
+    lines: check.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitPrice: l.unitPrice })),
+    clientId: client.id,
+    paidAmount: check.total,
+    note: `🌐 طلب من الرابط · ${methodLabel(req.method ?? "")} · رقم العملية ${req.ref ?? ""}`,
+  });
+  if (!made.ok) return { made: false, error: made.message };
+  const cash = syncInvoiceCash(loadCashEntries(), made.invoice, made.invoice.id);
+  const saved = commitInvoiceWithDevices({ invoices: made.invoices, transactions: made.transactions, cash }, made.invoice, made.invoice.id);
+  if (!saved.ok) return { made: false, error: "تعذّر الحفظ - حاول مرة أخرى" };
+  saveUsedRefs(addUsedRef(loadUsedRefs(), { method: req.method as never, ref: req.ref ?? "", at: now, by: req.name, amount: check.total, currency: check.currencyCode, for: made.invoice.id }));
+  saveWaiting(loadPortalWaiting().filter((x) => x.id !== w.id));
+  const label = `فاتورة ${check.total} ${check.currencyCode}`;
+  addLocalEvent(`🛍️ طلب شراء من رابط الزبائن: ${req.name} · ${label}`, "/");
+  logDecision(w, "added", label);
+  requestDataReload();
+  void publishCatalog().catch(() => undefined);
+  return { made: true, name: label };
 }
 
 /** «✕ لا». */

@@ -23,12 +23,19 @@ export interface PortalLinkData {
 export function readHash(hash: string): { kind: "j" | "v"; data: PortalLinkData } | null;
 export function firestoreDocUrl(projectId: string, path: string, apiKey?: string): string;
 export interface PortalRequest {
-  kind: "existing" | "new";
+  kind: "existing" | "new" | "order";
   name: string;
   phone: string;
   email?: string;
   emailCode?: string;
   wifiCode?: string;
   kit?: string;
+  /** 🛍️ order: what the customer picked (item id, name, quantity, the price he saw), his currency / total, how he paid, the transfer number and the photo (data URL). */
+  items?: { i: string; n: string; q: number; p: number }[];
+  currency?: string;
+  total?: number;
+  method?: string;
+  ref?: string;
+  proof?: string;
 }
 export function cleanRequest(input: unknown): PortalRequest | null;

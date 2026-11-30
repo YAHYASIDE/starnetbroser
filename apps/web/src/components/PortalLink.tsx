@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PartySheet } from "./AccountsSection";
+import { PAY_METHODS, loadPayWays, savePayWays, type PayWays } from "@/lib/paymentRefs";
 import { isRepWorkspace } from "@/lib/repMode";
 import { lowNetOn } from "@/lib/lowNet";
 import { shareText } from "@/lib/shareText";
@@ -30,7 +31,10 @@ import {
   loadPortalLog,
   loadPortalStore,
   loadPortalWaiting,
+  orderCheckOf,
+  orderProof,
   markRulesPublished,
+  publishCatalog,
   portalBusinessName,
   portalJoinLink,
   refreshPortalViews,
@@ -112,11 +116,39 @@ export function PortalRunner() {
   return null;
 }
 
+const kindText = (k: string) => (k === "new" ? "🆕 جهاز جديد" : k === "order" ? "🛍️ طلب شراء" : "📡 حساب موجود");
+
 function when(at: string): string {
   const d = new Date(at);
   if (Number.isNaN(d.getTime())) return "";
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
+}
+
+/** 🛍️ An order's extra lines: the checks (duplicate transfer number, price/stock) and the payment photo. */
+function OrderExtras({ w }: { w: PortalWaiting }) {
+  const [proof, setProof] = useState<string | undefined>();
+  const [big, setBig] = useState(false);
+  useEffect(() => {
+    let live = true;
+    void orderProof(w).then((p) => live && setProof(p));
+    return () => { live = false; };
+  }, [w]);
+  const check = orderCheckOf(w);
+  return (
+    <>
+      {check.refProblem && <p className="account-card-alert">⛔ {check.refProblem}</p>}
+      {check.problems.map((t) => <p key={t} className="account-card-alert">⛔ {t}</p>)}
+      {check.notes.map((t) => <p key={t} className="settings-hint">ℹ️ {t}</p>)}
+      {check.lines.some((l) => l.device) && <p className="settings-hint">📦 فيه جهاز ستارلينك: بعد القبول افتح الفاتورة وأضف رقم KIT له.</p>}
+      {proof && (
+        <button type="button" className="text-action" onClick={() => setBig((b) => !b)}>
+          {/* eslint-disable-next-line @next/next/no-img-element */}
+          <img src={proof} alt="صورة الدفع" style={{ maxWidth: big ? "100%" : 96, maxHeight: big ? 420 : 96, borderRadius: 8, display: "block" }} />
+        </button>
+      )}
+    </>
+  );
 }
 
 /** 🌐 The customers' requests waiting for him - a badge on every page, each «➕ أضف» or «✕ لا». */
@@ -151,20 +183,26 @@ export function PortalRequestsBadge() {
               {waiting.map((w) => (
                 <li key={w.id} className="wa-suggest">
                   <p className="wa-suggest-who">
-                    {w.request.kind === "new" ? "🆕 جهاز جديد" : "📡 حساب موجود"} · <bdi dir="ltr">{when(w.at)}</bdi>
+                    {kindText(w.request.kind)} · <bdi dir="ltr">{when(w.at)}</bdi>
                   </p>
                   {requestLines(w.request).map((line) => (
                     <p key={line} className="portal-line">
                       {line}
                     </p>
                   ))}
+                  {w.request.kind === "order" && <OrderExtras w={w} />}
                   <div className="wa-suggest-actions">
                     <button
                       type="button"
                       className="dialog-primary"
+                      disabled={w.request.kind === "order" && (!!orderCheckOf(w).refProblem || orderCheckOf(w).problems.length > 0)}
                       onClick={() => {
                         const r = acceptPortalRequest(w.id);
-                        setDone(r.made ? `✓ أُضيف جهاز ${r.name} - تجده في الأجهزة` : r.existing ? `موجود من قبل (${r.existing}) - لم يُضف شيء` : "لم يُضف شيء");
+                        setDone(
+                          r.made
+                            ? w.request.kind === "order" ? `✓ سُجّلت ${r.name} وأُضيف المبلغ للصندوق` : `✓ أُضيف جهاز ${r.name} - تجده في الأجهزة`
+                            : r.existing ? `موجود من قبل (${r.existing}) - لم يُضف شيء` : r.error ? `⛔ ${r.error}` : "لم يُضف شيء",
+                        );
                       }}
                     >
                       ➕ أضف
@@ -189,7 +227,7 @@ export function PortalRequestsBadge() {
             <ul className="portal-log">
               {log.slice(0, 30).map((e) => (
                 <li key={e.id} className={`portal-log-${e.status}`}>
-                  <strong>{e.name}</strong> <small>{e.kind === "new" ? "🆕 جهاز جديد" : "📡 حساب موجود"}</small>
+                  <strong>{e.name}</strong> <small>{kindText(e.kind)}</small>
                   <span>{logStatusText(e)}</span>
                   <small>
                     وصل <bdi dir="ltr">{when(e.at)}</bdi> · قُرّر <bdi dir="ltr">{when(e.decidedAt)}</bdi>
@@ -201,6 +239,38 @@ export function PortalRequestsBadge() {
         </PartySheet>
       )}
     </>
+  );
+}
+
+/** 💳 The six ways a customer can pay (account number + optional name each) and the product list shown on the page. */
+function PayWaysEditor({ onNote }: { onNote: (n: { ok: boolean; text: string }) => void }) {
+  const [ways, setWays] = useState<PayWays>(() => loadPayWays());
+  const [busy, setBusy] = useState(false);
+  const set = (id: (typeof PAY_METHODS)[number]["id"], field: "account" | "name", v: string) =>
+    setWays((w) => ({ ...w, [id]: { account: w[id]?.account ?? "", ...w[id], [field]: v } }));
+  const save = async () => {
+    savePayWays(ways);
+    setBusy(true);
+    const r = await publishCatalog(true);
+    setBusy(false);
+    onNote(r.ok ? { ok: true, text: `✓ حُفظت طرق الدفع ونُشر ${r.value.items} منتج` } : { ok: false, text: r.message });
+  };
+  return (
+    <details className="portal-rules">
+      <summary>💳 طرق الدفع والمنتجات في الصفحة</summary>
+      <p className="settings-hint">الزبون يحوّل لأحد هذه الأرقام ثم يكتب رقم العملية ويرفع صورة الدفع. اترك الرقم فارغًا لإخفاء الطريقة. تُنشر الأصناف التي لها سعر بيع وكمية في المتجر.</p>
+      {PAY_METHODS.map((m) => (
+        <div key={m.id} className="wa-suggest-actions">
+          <span>{m.icon} {m.label}</span>
+          <input className="settings-input" dir="ltr" inputMode="numeric" placeholder="الرقم" value={ways[m.id]?.account ?? ""} onChange={(e) => set(m.id, "account", e.target.value)} />
+          <input className="settings-input" placeholder="الاسم (اختياري)" value={ways[m.id]?.name ?? ""} onChange={(e) => set(m.id, "name", e.target.value)} />
+        </div>
+      ))}
+      <div className="wa-suggest-actions">
+        <button type="button" className="dialog-primary" disabled={busy} onClick={() => void save()}>{busy ? "⏳ …" : "💾 احفظ وانشر المنتجات"}</button>
+        <button type="button" className="dialog-secondary" disabled={busy} onClick={() => { setBusy(true); void publishCatalog(true).then((r) => { setBusy(false); onNote(r.ok ? { ok: true, text: `✓ نُشر ${r.value.items} منتج` } : { ok: false, text: r.message }); }); }}>🛍️ انشر المنتجات الآن</button>
+      </div>
+    </details>
   );
 }
 
@@ -268,6 +338,7 @@ export function PortalSection() {
               )}
             </div>
           </details>
+          <PayWaysEditor onNote={setNote} />
           <div className="wa-suggest-actions">
             <button type="button" className="dialog-secondary" disabled={busy} onClick={() => void run(() => testPortal(), (v) => String(v))}>
               {busy ? "⏳ …" : "✅ جرّب"}

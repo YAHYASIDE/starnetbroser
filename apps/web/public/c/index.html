@@ -72,6 +72,28 @@ bdi{unicode-bidi:isolate}
 /* floating WhatsApp */
 .fab{position:fixed;inset-inline-start:16px;bottom:calc(16px + env(safe-area-inset-bottom,0));z-index:5;display:flex;align-items:center;gap:8px;background:var(--wa);color:#073b1c;border-radius:999px;padding:12px 18px;font-weight:700;text-decoration:none;box-shadow:0 8px 24px rgba(37,211,102,.45);min-height:52px}
 .fab span{font-size:22px}
+
+/* shop */
+.grid{display:grid;grid-template-columns:repeat(2,1fr);gap:10px}
+.prod{background:var(--card);border:1px solid var(--line);border-radius:16px;padding:10px;display:flex;flex-direction:column;gap:6px;box-shadow:var(--shadow)}
+.prod .ph{aspect-ratio:1;border-radius:12px;background:var(--bg);display:grid;place-items:center;font-size:38px;overflow:hidden}
+.prod .ph img{width:100%;height:100%;object-fit:cover}
+.prod b{font-size:14.5px;line-height:1.3}
+.prod .pr{color:var(--brand);font-weight:700}
+.qty{display:flex;align-items:center;justify-content:space-between;gap:6px;margin-top:auto}
+.qty button{width:42px;height:42px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);color:var(--text);font-size:20px;cursor:pointer}
+.qty button:disabled{opacity:.4}
+.qty span{min-width:24px;text-align:center;font-weight:700}
+.cartbar{position:fixed;inset-inline:0;bottom:0;z-index:6;padding:10px 16px calc(10px + env(safe-area-inset-bottom,0));background:var(--card);border-top:1px solid var(--line);box-shadow:0 -6px 22px rgba(18,32,58,.12)}
+.cartbar button{width:100%;border:0;border-radius:14px;padding:14px;background:linear-gradient(140deg,var(--brand),var(--brand-2));color:#fff;font:inherit;font-weight:700;font-size:16px;min-height:50px;cursor:pointer}
+.way{display:flex;gap:10px;align-items:center;border:1.5px solid var(--line);border-radius:14px;padding:12px;margin:8px 0;cursor:pointer}
+.way input{width:auto;min-height:0;margin:0}
+.way.sel{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 8%,transparent)}
+.way small{display:block;color:var(--muted)}
+.sumrow{display:flex;justify-content:space-between;gap:8px;padding:6px 0;font-size:14.5px}
+.sumrow.tot{font-weight:700;font-size:17px;border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
+.proofprev{max-width:100%;max-height:220px;border-radius:12px;margin-top:8px;display:block}
+.fab.up{bottom:calc(84px + env(safe-area-inset-bottom,0))}
 </style>
 </head>
 <body>

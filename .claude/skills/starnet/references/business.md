@@ -4177,3 +4177,13 @@ is never pressed while a field is empty - it refills and saves on the next try (
   before this update still opens the new page but without WhatsApp buttons - copy it again from البوتات ← «🌐 رابط الزبائن».
 - Phase 2 (NOT built, needs his answers): a catalog (devices, accessories), offers, an order flow.
 
+
+## 🛍️ The shop on the customers' page (Nov 30 2026)
+
+- His words: «أبيع فيه منتجات تعرض ويشتري منها الزبون، والمنتجات مربوطة بالمتجر في التطبيق. يدفع بـ بنكيلي، مصرفي، سداد، كليك، أورانج موني، نيتا، ويضيف صورة دفع، وأضف ميزة عدم تكرار رقم دفعة» → «ابنهم كلهم». The customer transfers by himself, then the order is recorded (no card checkout).
+- Products = store items with a sale price + currency and stock > 0 (≤ 60, photo kept while the document stays < 700 KB), published as one public document `portal/{space}/catalog/items` (field `c` = JSON; no cost, no exact stock, no customer) by `publishCatalog` (after every refresh when it changed, and «🛍️ انشر المنتجات الآن»). Rules version 2 adds that document → he must copy the rules again once («انسخ القواعد وانشرها»).
+- Payment ways: bankily 22227268 and orange 74646158 by default (`DEFAULT_PAY_WAYS`); he edits the six (number + optional name) in «💳 طرق الدفع والمنتجات في الصفحة»; empty number = hidden.
+- Order = sealed request `kind:"order"` (items, currency, total, method, transfer number, photo ≤ ~450 KB made client-side). One currency per order (the page blocks mixing). The app NEVER trusts the customer's prices: it re-prices from its own store (`checkOrder`) and shows a note when they differ; a missing item / short stock / mixed currency blocks «➕ أضف».
+- Duplicate transfer number: `starnet_payment_refs_v1` keeps every accepted number per method; a number already used (or waiting in another order) shows «⛔ رقم العملية مكرر: سبق استعماله لـ …» and «➕ أضف» is disabled. Accepting makes a sale invoice on the customer (found by phone, else a new customer), paid in full (his check of the transfer), its cash entry, and records the number as used. A Starlink-device line has no KIT - he adds it by editing the invoice.
+- The payment photo is kept in the photo store under `order:<requestId>` (never pruned) and shown as a thumbnail in the waiting list.
+- NOT built yet: auto-matching of bank notices to orders, price list feeding the WhatsApp agent, automatic device verification by Starlink login.

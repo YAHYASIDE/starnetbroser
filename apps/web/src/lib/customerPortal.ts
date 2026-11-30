@@ -17,6 +17,7 @@ import { formatAmount } from "./formatAmount";
 import type { PartyStatementRow } from "./invoiceStore";
 import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "./ledgerStore";
 import { francPayLine } from "./payCurrency";
+import { orderLines } from "./portalOrders";
 import { blankDevice } from "./saleDevices";
 import { clientByPhone, phoneKey, statusWords } from "./whatsappDesk";
 
@@ -84,7 +85,7 @@ export interface PortalLogEntry {
   /** When the customer sent it / when he decided (ISO). */
   at: string;
   decidedAt: string;
-  kind: "new" | "existing";
+  kind: "new" | "existing" | "order";
   name: string;
   phone?: string;
   status: "added" | "existing" | "declined";
@@ -102,7 +103,7 @@ export function logEntryOf(w: PortalWaiting, status: PortalLogEntry["status"], d
     id: w.id,
     at: w.at,
     decidedAt,
-    kind: w.request.kind === "new" ? "new" : "existing",
+    kind: w.request.kind === "new" ? "new" : w.request.kind === "order" ? "order" : "existing",
     name: w.request.name,
     ...(w.request.phone ? { phone: w.request.phone } : {}),
     status,
@@ -341,6 +342,7 @@ export function kitOrSerial(code: string): { kitNumber: string } | { serialNumbe
 /** A device already here with the same email / KIT / SN. */
 export function existingFor(accounts: StarlinkAccountSummary[], req: PortalRequest): StarlinkAccountSummary | undefined {
   const live = accounts.filter((a) => !a.deletedAt);
+  if (req.kind === "order") return undefined;
   if (req.kind === "existing") {
     const email = (req.email ?? "").toLowerCase();
     return live.find((a) => [a.expectedEmail, a.starlinkAccountEmail].some((e) => e?.trim().toLowerCase() === email));
@@ -392,6 +394,7 @@ export function addPortalRequest(
 
 /** The lines of one request in his sheet (he sees the codes - they are his to work with). */
 export function requestLines(req: PortalRequest): string[] {
+  if (req.kind === "order") return orderLines(req);
   const who = `👤 ${req.name}${req.phone ? ` · ${req.phone}` : ""}`;
   if (req.kind === "new") return [who, `🆕 جهاز جديد: ${req.kit}`];
   return [who, `📧 ${req.email}`, ...(req.emailCode ? [`🔑 كود البريد: ${req.emailCode}`] : []), ...(req.wifiCode ? [`📶 كود الواي فاي: ${req.wifiCode}`] : [])];
@@ -399,6 +402,7 @@ export function requestLines(req: PortalRequest): string[] {
 
 /** The phone's notification - no codes in the notification bar. */
 export function requestNotice(req: PortalRequest): string {
+  if (req.kind === "order") return `🛍️ طلب شراء من رابط الزبائن\n${req.name}: ${req.total ?? ""} ${req.currency ?? ""}\nافتح التطبيق وراجع رقم العملية ثم «➕ أضف».`;
   return req.kind === "new"
     ? `🌐 طلب جهاز جديد من رابط الزبائن\n${req.name}${req.phone ? ` (${req.phone})` : ""}: ${req.kit}\nافتح التطبيق واضغط «➕ أضف» - لا يُضاف شيء وحده.`
     : `🌐 زبون أرسل حسابه من رابط الزبائن\n${req.name}${req.phone ? ` (${req.phone})` : ""}: ${req.email}\nافتح التطبيق واضغط «➕ أضف» - لا يُضاف شيء وحده.`;

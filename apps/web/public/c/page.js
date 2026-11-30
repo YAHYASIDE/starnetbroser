@@ -24,19 +24,21 @@ function shell(inner, hero = {}) {
   const name = esc(biz());
   document.title = biz();
   const nums = waNumbers();
-  const fab = nums.length ? `<a class="fab" href="${waHref(nums[0].n, `السلام عليكم، أريد الاستفسار - ${biz()}`)}" target="_blank" rel="noopener"><span aria-hidden="true">💬</span>واتساب</a>` : "";
+  const fab = nums.length && view !== "shop" ? `<a class="fab" href="${waHref(nums[0].n, `السلام عليكم، أريد الاستفسار - ${biz()}`)}" target="_blank" rel="noopener"><span aria-hidden="true">💬</span>واتساب</a>` : "";
   app.innerHTML = `<div class="hero"><div class="brand"><div class="logo" aria-hidden="true">📡</div><div><h1>${name}</h1><p class="tag">خدمات ستارلينك</p></div></div>${hero.title ? `<h2>${hero.title}</h2>` : ""}${hero.lead ? `<p class="lead">${hero.lead}</p>` : ""}</div>${inner}${fab}`;
   window.scrollTo(0, 0);
 }
 
 /** Welcome: three big choices - register a device he has, a new device, or WhatsApp - then how it works. */
 function landing() {
+  view = "landing";
   const nums = waNumbers();
   const wa = nums.length
     ? `<h2 class="sec">💬 تواصل معنا مباشرة</h2>${nums.map((x) => `<a class="pick wa" href="${waHref(x.n, `السلام عليكم، أريد الاستفسار - ${biz()}`)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true">💬</span><span><b>واتساب ${x.label}</b><small><bdi dir="ltr">${esc(x.show)}</bdi></small></span><span class="go" aria-hidden="true">‹</span></a>`).join("")}`
     : "";
   shell(
     `<h2 class="sec">ماذا تريد أن تفعل؟</h2>
+    ${catalog ? `<button type="button" class="pick" id="shopbtn"><span class="ic" aria-hidden="true">🛍️</span><span><b>تسوّق من متجرنا</b><small>أجهزة وإكسسوارات - ادفع بتحويل وأرسل رقم العملية</small></span><span class="go" aria-hidden="true">‹</span></button>` : ""}
     <button type="button" class="pick" data-kind="existing"><span class="ic" aria-hidden="true">📡</span><span><b>عندي جهاز ستارلينك</b><small>سجّل جهازك عندنا لنتابع اشتراكك وتجديده</small></span><span class="go" aria-hidden="true">‹</span></button>
     <button type="button" class="pick" data-kind="new"><span class="ic" aria-hidden="true">🆕</span><span><b>جهاز جديد أريد تفعيله</b><small>أرسل رقم KIT أو SN الذي على العلبة</small></span><span class="go" aria-hidden="true">‹</span></button>
     ${wa}
@@ -46,6 +48,8 @@ function landing() {
     { title: "أهلًا بك 👋", lead: "سجّل جهازك أو فعّل جهازًا جديدًا في دقيقة، ونردّ عليك بسرعة." },
   );
   for (const b of app.querySelectorAll(".pick[data-kind]")) b.addEventListener("click", () => form(b.dataset.kind));
+  const sb = app.querySelector("#shopbtn");
+  if (sb) sb.addEventListener("click", shop);
 }
 
 function fail(text) {
@@ -54,6 +58,175 @@ function fail(text) {
 
 function digitsLatin(s) {
   return String(s).replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d)).replace(/[۰-۹]/g, (d) => "۰۱۲۳۴۵۶۷۸۹".indexOf(d));
+}
+
+
+// ---- 🛍️ the shop: his store's products (published as one public document), a cart, and a sealed order ----
+
+let catalog = null;
+let view = "landing";
+const cart = {};
+
+async function loadCatalog() {
+  if (catalog !== null) return catalog;
+  try {
+    const res = await fetch(firestoreDocUrl(link.data.p, `portal/${link.data.s}/catalog/items`, link.data.k));
+    if (!res.ok) return (catalog = false);
+    const doc = await res.json();
+    const c = JSON.parse(doc.fields.c.stringValue);
+    catalog = c && Array.isArray(c.items) && c.items.length ? c : false;
+  } catch {
+    catalog = false;
+  }
+  return catalog;
+}
+
+const money = (n, cur) => `<bdi dir="ltr">${esc(Number(n).toLocaleString("en"))}</bdi> ${esc((catalog && catalog.cur[cur]) || cur)}`;
+const cartCount = () => Object.values(cart).reduce((a, q) => a + q, 0);
+const cartCurrency = () => {
+  const id = Object.keys(cart).find((k) => cart[k] > 0);
+  const it = id && catalog.items.find((x) => x.i === id);
+  return it ? it.c : "";
+};
+const cartItems = () => catalog.items.filter((x) => cart[x.i] > 0).map((x) => ({ i: x.i, n: x.n, q: cart[x.i], p: x.p, c: x.c }));
+const cartTotal = () => cartItems().reduce((a, x) => a + x.p * x.q, 0);
+
+function shop() {
+  view = "shop";
+  const cur = cartCurrency();
+  const cards = catalog.items
+    .map((x) => {
+      const q = cart[x.i] || 0;
+      const other = cur && x.c !== cur;
+      return `<div class="prod"><div class="ph">${x.img ? `<img src="${esc(x.img)}" alt="">` : "📦"}</div><b>${esc(x.n)}</b><span class="pr">${money(x.p, x.c)}</span><div class="qty"><button type="button" data-a="m" data-i="${esc(x.i)}" aria-label="أنقص" ${q ? "" : "disabled"}>−</button><span>${q}</span><button type="button" data-a="p" data-i="${esc(x.i)}" aria-label="زِد" ${other || q >= x.s ? "disabled" : ""}>+</button></div>${other ? `<small class="muted">عملة مختلفة - اطلبه في طلب منفصل</small>` : ""}</div>`;
+    })
+    .join("");
+  const n = cartCount();
+  shell(
+    `<button type="button" class="back" id="back">› رجوع</button><div class="grid">${cards}</div>${n ? `<div class="cartbar"><button type="button" id="go">🛒 السلة (${n}) · ${money(cartTotal(), cur)} ← إتمام الشراء</button></div>` : ""}`,
+    { title: "🛍️ متجرنا", lead: "اختر ما تريد، وادفع بتحويل ثم اكتب رقم العملية." },
+  );
+  window.scrollTo(0, 0);
+  app.querySelector("#back").addEventListener("click", landing);
+  for (const b of app.querySelectorAll(".qty button")) {
+    b.addEventListener("click", () => {
+      const it = catalog.items.find((x) => x.i === b.dataset.i);
+      const q = (cart[it.i] || 0) + (b.dataset.a === "p" ? 1 : -1);
+      if (q > 0) cart[it.i] = Math.min(q, it.s);
+      else delete cart[it.i];
+      const y = window.scrollY;
+      shop();
+      window.scrollTo(0, y);
+    });
+  }
+  const go = app.querySelector("#go");
+  if (go) go.addEventListener("click", checkout);
+}
+
+/** A photo → a JPEG data URL of at most ~380 KB (the longest side 1200 px, quality lowered until it fits). */
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      URL.revokeObjectURL(url);
+      const scale = Math.min(1, 1200 / Math.max(img.width, img.height));
+      const c = document.createElement("canvas");
+      c.width = Math.max(1, Math.round(img.width * scale));
+      c.height = Math.max(1, Math.round(img.height * scale));
+      c.getContext("2d").drawImage(img, 0, 0, c.width, c.height);
+      let q = 0.8;
+      let out = c.toDataURL("image/jpeg", q);
+      while (out.length > 380000 && q > 0.3) {
+        q -= 0.1;
+        out = c.toDataURL("image/jpeg", q);
+      }
+      out.length > 560000 ? reject(new Error("big")) : resolve(out);
+    };
+    img.onerror = () => reject(new Error("img"));
+    img.src = url;
+  });
+}
+
+function checkout(prefill = {}) {
+  view = "checkout";
+  const items = cartItems();
+  const cur = cartCurrency();
+  const ways = catalog.pay || [];
+  const rows = items.map((x) => `<div class="sumrow"><span>${esc(x.n)} × ${x.q}</span><span>${money(x.p * x.q, x.c)}</span></div>`).join("");
+  shell(
+    `<button type="button" class="back" id="back">› المتجر</button>
+    <form class="card" id="f" novalidate>
+      <h2 class="card-t">🧾 طلبك</h2>${rows}<div class="sumrow tot"><span>المجموع</span><span>${money(cartTotal(), cur)}</span></div>
+      <label for="name">الاسم الكامل</label><input id="name" autocomplete="name" maxlength="80" value="${esc(prefill.name)}">
+      <label for="phone">رقم الهاتف (واتساب)</label><input id="phone" type="tel" dir="ltr" inputmode="tel" autocomplete="tel" maxlength="30" value="${esc(prefill.phone)}">
+      <label>طريقة الدفع</label>
+      ${ways.length ? ways.map((w, i) => `<label class="way ${i === 0 ? "sel" : ""}"><input type="radio" name="m" value="${esc(w.id)}" ${i === 0 ? "checked" : ""}><span><b>${esc(w.icon)} ${esc(w.label)}</b><small>حوّل إلى: <bdi dir="ltr">${esc(w.account)}</bdi>${w.name ? ` · ${esc(w.name)}` : ""}</small></span></label>`).join("") : `<p class="hint">لم تُحدَّد طرق الدفع بعد - راسلنا على واتساب.</p>`}
+      <label for="ref">رقم العملية <span class="opt">(الذي يصلك بعد التحويل)</span></label><input id="ref" dir="ltr" autocomplete="off" maxlength="60">
+      <p class="hint">لكل تحويل رقم لا يُقبل إلا مرة واحدة.</p>
+      <label for="proof">صورة الدفع <span class="opt">(اختياري)</span></label><input id="proof" type="file" accept="image/*"><img id="prev" class="proofprev" alt="" hidden>
+      <button class="send" type="submit">إرسال الطلب</button><div id="err" class="err" hidden></div>
+    </form>`,
+    { title: "إتمام الشراء", lead: "حوّل المبلغ ثم أرسل رقم العملية." },
+  );
+  app.querySelector("#back").addEventListener("click", shop);
+  const f = app.querySelector("#f");
+  let proof = "";
+  f.addEventListener("input", () => { app.querySelector("#err").hidden = true; });
+  for (const r of f.querySelectorAll('input[name="m"]')) r.addEventListener("change", () => { for (const l of f.querySelectorAll(".way")) l.classList.toggle("sel", l.querySelector("input").checked); });
+  f.querySelector("#proof").addEventListener("change", async (ev) => {
+    const err = app.querySelector("#err");
+    const prev = app.querySelector("#prev");
+    proof = "";
+    prev.hidden = true;
+    const file = ev.target.files && ev.target.files[0];
+    if (!file) return;
+    try {
+      proof = await compressImage(file);
+      prev.src = proof;
+      prev.hidden = false;
+      err.hidden = true;
+    } catch {
+      err.hidden = false;
+      err.textContent = "تعذّر قراءة الصورة - جرّب صورة أخرى أو أرسلها لنا على واتساب.";
+    }
+  });
+  f.addEventListener("submit", async (ev) => {
+    ev.preventDefault();
+    const err = app.querySelector("#err");
+    const val = (id) => f.querySelector(`#${id}`).value;
+    const m = f.querySelector('input[name="m"]:checked');
+    const req = cleanRequest({ kind: "order", name: val("name"), phone: digitsLatin(val("phone")), items: items.map(({ i, n, q, p }) => ({ i, n, q, p })), currency: cur, total: cartTotal(), method: m ? m.value : "", ref: digitsLatin(val("ref")).trim(), proof });
+    const ref = digitsLatin(val("ref")).replace(/[^0-9A-Za-z]/g, "");
+    if (!val("name").trim()) { err.hidden = false; err.textContent = "اكتب اسمك الكامل."; return; }
+    if (digitsLatin(val("phone")).replace(/\D/g, "").length < 6) { err.hidden = false; err.textContent = "اكتب رقم هاتفك لنتواصل معك."; return; }
+    if (!m) { err.hidden = false; err.textContent = "اختر طريقة الدفع."; return; }
+    if (ref.length < 4) { err.hidden = false; err.textContent = "اكتب رقم العملية كما وصلك بعد التحويل."; return; }
+    if (!req) { err.hidden = false; err.textContent = "تعذّر تجهيز الطلب - راجع البيانات."; return; }
+    const btn = f.querySelector("button.send");
+    btn.disabled = true;
+    btn.textContent = "⏳ جارِ الإرسال…";
+    err.hidden = true;
+    try {
+      const sealed = await sealForOwner(link.data.e, { ...req, sentAt: new Date().toISOString() });
+      const res = await fetch(firestoreDocUrl(link.data.p, `portal/${link.data.s}/requests`, link.data.k), {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ fields: { c: { stringValue: sealed } } }),
+      });
+      if (!res.ok) throw new Error(String(res.status));
+      for (const k of Object.keys(cart)) delete cart[k];
+      const nums = waNumbers();
+      const chat = nums.length ? `<a class="pick wa" href="${waHref(nums[0].n, `السلام عليكم، أنا ${req.name}، أرسلت طلب شراء الآن (رقم العملية ${req.ref}) - ${biz()}`)}" target="_blank" rel="noopener"><span class="ic" aria-hidden="true">💬</span><span><b>أخبرنا على واتساب</b><small>لنؤكد الدفع ونجهّز طلبك أسرع</small></span><span class="go" aria-hidden="true">‹</span></a>` : "";
+      shell(`<div class="card ok"><div class="big">✅</div><h2>وصل طلبك</h2><p>شكرًا ${esc(req.name)}، سنتأكد من التحويل ونتواصل معك قريبًا.</p></div>${chat}`, { title: "تم ✅" });
+      view = "done";
+    } catch {
+      btn.disabled = false;
+      btn.textContent = "إرسال الطلب";
+      err.hidden = false;
+      err.textContent = "لم يُرسل - تأكد من الإنترنت وحاول مرة أخرى.";
+    }
+  });
 }
 
 // ---- requests ----
@@ -190,7 +363,12 @@ async function account() {
 if (!link || !link.data.p || !link.data.k || !link.data.s) fail("افتح الرابط الذي وصلك من STAR NET كما هو.");
 else if (link.kind === "j") {
   if (!link.data.e) fail("الرابط ناقص - اطلب رابطًا جديدًا.");
-  else landing();
+  else {
+    landing();
+    void loadCatalog().then((c) => {
+      if (c && view === "landing") landing();
+    });
+  }
 } else if (!link.data.t || !link.data.x) fail("الرابط ناقص - اطلب رابطًا جديدًا.");
 else void account();
 

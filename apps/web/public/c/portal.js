@@ -102,9 +102,27 @@ export function firestoreDocUrl(projectId, path, apiKey) {
 /** What a request may hold - trimmed, bounded; null when it is not a valid one. */
 export function cleanRequest(input) {
   const s = (v, max) => String(v ?? "").trim().slice(0, max);
-  const kind = input && input.kind === "new" ? "new" : "existing";
+  const kind = input && input.kind === "new" ? "new" : input && input.kind === "order" ? "order" : "existing";
   const out = { kind, name: s(input && input.name, 80), phone: s(input && input.phone, 30) };
   if (!out.name) return null;
+  if (kind === "order") {
+    // 🛍️ a purchase from the page: what he picked, how he paid, the transfer's number and (optionally) its photo. The prices here
+    // are only what the customer saw - the app re-prices from its own store before anything is made.
+    const items = (Array.isArray(input.items) ? input.items : [])
+      .slice(0, 40)
+      .map((it) => ({ i: s(it && it.i, 80), n: s(it && it.n, 80), q: Math.floor(Number(it && it.q)), p: Number(it && it.p) }))
+      .filter((it) => it.i && it.n && it.q >= 1 && it.q <= 99 && Number.isFinite(it.p) && it.p >= 0);
+    if (items.length === 0 || out.phone.replace(/\D/g, "").length < 6) return null;
+    out.items = items;
+    out.currency = s(input.currency, 12);
+    out.total = Number(input.total) || items.reduce((a, it) => a + it.p * it.q, 0);
+    out.method = s(input.method, 12);
+    out.ref = s(input.ref, 60);
+    const proof = String(input.proof || "");
+    out.proof = /^data:image\/(jpeg|png|webp);base64,/.test(proof) && proof.length <= 600000 ? proof : "";
+    if (!out.currency || !/^(bankily|masrvi|sedad|click|orange|nita)$/.test(out.method) || !out.ref) return null;
+    return out;
+  }
   if (kind === "existing") {
     out.email = s(input.email, 120).toLowerCase();
     out.emailCode = s(input.emailCode, 120);
