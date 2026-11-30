@@ -4187,3 +4187,7 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Duplicate transfer number: `starnet_payment_refs_v1` keeps every accepted number per method; a number already used (or waiting in another order) shows «⛔ رقم العملية مكرر: سبق استعماله لـ …» and «➕ أضف» is disabled. Accepting makes a sale invoice on the customer (found by phone, else a new customer), paid in full (his check of the transfer), its cash entry, and records the number as used. A Starlink-device line has no KIT - he adds it by editing the invoice.
 - The payment photo is kept in the photo store under `order:<requestId>` (never pruned) and shown as a thumbnail in the waiting list.
 - NOT built yet: auto-matching of bank notices to orders, price list feeding the WhatsApp agent, automatic device verification by Starlink login.
+
+## 🎨 The customers' page - vibrant look (Nov 30 2026)
+
+- His «ابحث في تصاميم وجيب تصميم حقيقي والألوان زاهية، لا تسوّيلي ذو الألوان الطبيعية». Researched 2026 trends («dopamine» saturated palettes, bold type, chunky neo-brutalist cards). Result: violet→magenta→orange hero, thick dark outlines + offset shadows on cards/buttons, a different bright icon per choice, coloured product tiles, neon-violet dark mode. Palette = CSS variables at the top of public/c/index.html (still his to change: brand name / colours not yet given).

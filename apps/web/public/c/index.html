@@ -8,8 +8,8 @@
 <link rel="preconnect" href="https://firestore.googleapis.com">
 <title>STAR NET</title>
 <style>
-:root{--bg:#f3f6fb;--card:#fff;--text:#12203a;--muted:#5a6680;--line:#dfe6f1;--brand:#1668e3;--brand-2:#0d9db3;--brand-dark:#0b3b8f;--brand-text:#fff;--green:#13803d;--green-bg:#e6f6ec;--wa:#25d366;--red:#b3261e;--red-bg:#fdecea;--yellow-bg:#fff6dc;--shadow:0 6px 22px rgba(18,32,58,.08);color-scheme:light}
-@media (prefers-color-scheme:dark){:root{--bg:#0a1020;--card:#131c30;--text:#e8edf7;--muted:#9aa5bb;--line:#24304a;--brand:#4aa3ff;--brand-2:#2cc4d8;--brand-dark:#0a1f4d;--brand-text:#03142e;--green:#5fd38a;--green-bg:#123224;--red:#ff8a80;--red-bg:#3a1b1b;--yellow-bg:#3a3014;--shadow:0 6px 22px rgba(0,0,0,.35);color-scheme:dark}}
+:root{--bg:#fff7ec;--card:#fff;--text:#1b1140;--muted:#66588f;--line:#ffd9b8;--brand:#6a2cff;--brand-2:#ff2f92;--brand-3:#ff9f1c;--brand-dark:#2b0f8f;--brand-text:#fff;--green:#0a9d58;--green-bg:#d9fbe8;--wa:#25d366;--red:#d6143f;--red-bg:#ffe1e8;--yellow-bg:#fff0b8;--shadow:0 8px 0 rgba(106,44,255,.12);color-scheme:light}
+@media (prefers-color-scheme:dark){:root{--bg:#0d0626;--card:#1b0d4a;--text:#fff4ff;--muted:#c3b3ff;--line:#3a1f8a;--brand:#b388ff;--brand-2:#ff5cb8;--brand-3:#ffc933;--brand-dark:#1a0b57;--brand-text:#1a0b57;--green:#4dffa6;--green-bg:#0d3a2a;--red:#ff8aa5;--red-bg:#44122a;--yellow-bg:#4a3a0a;--shadow:0 8px 0 rgba(179,136,255,.18);color-scheme:dark}}
 *{box-sizing:border-box}
 html,body{margin:0}
 body{background:var(--bg);color:var(--text);font:16px/1.65 system-ui,-apple-system,"Segoe UI",Tahoma,"Noto Sans Arabic",sans-serif;-webkit-text-size-adjust:100%}
@@ -94,6 +94,37 @@ bdi{unicode-bidi:isolate}
 .sumrow.tot{font-weight:700;font-size:17px;border-top:1px solid var(--line);margin-top:4px;padding-top:10px}
 .proofprev{max-width:100%;max-height:220px;border-radius:12px;margin-top:8px;display:block}
 .fab.up{bottom:calc(84px + env(safe-area-inset-bottom,0))}
+
+/* vibrant overrides (his Nov 30 «الألوان زاهية») */
+body{font-weight:500}
+.hero{background:radial-gradient(circle at 85% 8%,var(--brand-3) 0 12%,transparent 13%),linear-gradient(135deg,#4a14ff,#a21fff 45%,#ff2f92 80%,#ff9f1c)!important;border-radius:0 0 34px 34px}
+.hero::after{background:rgba(255,255,255,.16);width:200px;height:200px}
+.hero h2{font-size:27px;font-weight:900;text-shadow:0 3px 0 rgba(0,0,0,.18)}
+.logo{background:#fff;color:#000;box-shadow:0 4px 0 rgba(0,0,0,.2)}
+h2.sec{font-weight:900;font-size:19px}
+.pick{border:2.5px solid var(--text);box-shadow:5px 5px 0 var(--text);border-radius:20px;font-weight:700}
+.pick:active{transform:translate(3px,3px);box-shadow:2px 2px 0 var(--text)}
+.pick .ic{background:linear-gradient(135deg,#6a2cff,#ff2f92)}
+.pick:nth-of-type(2) .ic{background:linear-gradient(135deg,#00c2ff,#6a2cff)}
+.pick:nth-of-type(3) .ic{background:linear-gradient(135deg,#ff9f1c,#ff2f92)}
+.pick.wa{border-color:var(--text)}
+.pick .go{color:var(--brand-2);font-weight:900}
+.card{border:2.5px solid var(--text);border-radius:20px;box-shadow:5px 5px 0 var(--text)}
+.step{border:2px solid var(--text);font-weight:700}
+.step:nth-child(1) i{background:#6a2cff;color:#fff}.step:nth-child(2) i{background:#ff2f92;color:#fff}.step:nth-child(3) i{background:#ff9f1c;color:#1b1140}
+button.send,.cartbar button{background:linear-gradient(135deg,#6a2cff,#ff2f92 70%,#ff9f1c);border:2.5px solid var(--text);box-shadow:4px 4px 0 var(--text);font-weight:900;color:#fff}
+button.send:active,.cartbar button:active{transform:translate(2px,2px);box-shadow:1px 1px 0 var(--text)}
+.prod{border:2.5px solid var(--text);box-shadow:4px 4px 0 var(--text);border-radius:18px}
+.prod:nth-child(4n+1) .ph{background:#ffe27a}.prod:nth-child(4n+2) .ph{background:#ffb8dd}.prod:nth-child(4n+3) .ph{background:#b9e8ff}.prod:nth-child(4n) .ph{background:#c9ffd9}
+.prod .pr{color:var(--brand-2);font-weight:900;font-size:16px}
+.qty button{border:2px solid var(--text);background:#ffe27a;color:#1b1140;font-weight:900}
+.way{border:2.5px solid var(--line)}.way.sel{border-color:var(--brand);background:color-mix(in srgb,var(--brand) 14%,transparent)}
+.owed{border:2.5px solid var(--text)}
+input{border:2px solid var(--text);border-radius:14px}
+input:focus{outline:4px solid color-mix(in srgb,var(--brand-2) 40%,transparent);border-color:var(--brand-2)}
+.fab{background:#25d366;border:2.5px solid #073b1c;box-shadow:4px 4px 0 #073b1c}
+.cartbar{border-top:2.5px solid var(--text)}
+@media (prefers-color-scheme:dark){.pick,.card,.prod,button.send,.cartbar button,.step,input,.qty button{border-color:#b388ff;box-shadow-color:#b388ff}.pick,.card,.prod{box-shadow:5px 5px 0 #b388ff}button.send,.cartbar button{box-shadow:4px 4px 0 #b388ff}.cartbar{border-color:#b388ff}.hero h2{text-shadow:none}.prod:nth-child(n) .ph{background:#2a1670}}
 </style>
 </head>
 <body>
