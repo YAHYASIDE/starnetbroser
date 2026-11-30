@@ -4139,3 +4139,17 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - NOT known yet: HOW the copies are created (a double tap, the same bot message recorded twice, the team link merging an operation entered on
   two phones, a rep's change applied twice). Ask him for ONE real example (rep, amount, day, how he added it) and the times shown by the mark.
 
+## 🌐 «رابط الزبائن» - first real test and his verdict (Nov 30 2026)
+
+- Setup done step by step with him: project `starnet-zabayen` (his own Google account, Firestore Production + Anonymous), firebaseConfig pasted in
+  البوتات ← «🌐 رابط الزبائن», the portal rules published (his phone's uid as `owner()`), «✅ جرّب» = «كل شيء يعمل». A mistake to remember: the
+  clipboard held the REQUEST LINK (the «📋 انسخ» under the link) instead of the rules («📋 انسخ القواعد») - the rules editor said
+  «Line 1: mismatched input 'https'».
+- He tried the link and registered a test device: the request showed in the app after several minutes. His verdict (3 points):
+  1) «ليس سريعًا أبدًا» → the app polled every 2 min and only while open: now 15 s (`DRAIN_MS`), the tick every 10 s. Still needs the app open;
+     a request while the app is closed waits until he opens it (a server function / background watch would be the next step, Blaze).
+  2) «مظهره غير جيد وغير راضٍ عنه» → a redesign (reference he gave earlier: zednitech.com - clean teal/white, service cards, Arabic).
+  3) «يحتاج تطويرًا، وإضافة إكسسوارات وأجهزة وعروض، وأن يدخل الزبون، وإضافات واتساب للمراسلة، وتوجيهات» → a catalog (devices, accessories), offers,
+     a way to order, WhatsApp buttons. NOT built: large and ambiguous - asked him for his directions first (brand name / logo / colours, what
+     is sold and where the list comes from, which WhatsApp number, order of work).
+

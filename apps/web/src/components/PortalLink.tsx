@@ -59,11 +59,13 @@ async function copy(text: string): Promise<boolean> {
 }
 
 const FIRST_MS = 90_000;
-const DRAIN_MS = 2 * 60_000;
+// ⚡ his Nov 30 2026 «ليس سريعًا أبدًا - ظهر الطلب بعد عدة دقائق»: every 15 s while the app is open (was 2 min). A poll is one tiny
+// read - the requests are deleted from the server as soon as they reach him.
+const DRAIN_MS = 15_000;
 const DRAIN_LOW_NET_MS = 10 * 60_000;
 const VIEWS_MS = 30 * 60_000;
 
-/** 🌐 In the background while the app is open: the customers' requests every 2 min (10 with «إنترنت ضعيف»), their
+/** 🌐 In the background while the app is open: the customers' requests every 15 s (10 min with «إنترنت ضعيف»), their
  * pages every 30 min when something changed (not with «إنترنت ضعيف»). Starts 90 s after opening (the freeze lesson). */
 export function PortalRunner() {
   useEffect(() => {
@@ -90,7 +92,7 @@ export function PortalRunner() {
       }
     };
     const first = window.setTimeout(() => void tick(), FIRST_MS);
-    const every = window.setInterval(() => void tick(), 30_000);
+    const every = window.setInterval(() => void tick(), 10_000);
     return () => {
       stopped = true;
       window.clearTimeout(first);
