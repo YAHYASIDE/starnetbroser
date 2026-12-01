@@ -4191,3 +4191,7 @@ is never pressed while a field is empty - it refills and saves on the next try (
 ## 🎨 The customers' page - vibrant look (Nov 30 2026)
 
 - His «ابحث في تصاميم وجيب تصميم حقيقي والألوان زاهية، لا تسوّيلي ذو الألوان الطبيعية». Researched 2026 trends («dopamine» saturated palettes, bold type, chunky neo-brutalist cards). Result: violet→magenta→orange hero, thick dark outlines + offset shadows on cards/buttons, a different bright icon per choice, coloured product tiles, neon-violet dark mode. Palette = CSS variables at the top of public/c/index.html (still his to change: brand name / colours not yet given).
+
+## 🕒 «الآن» panels order (Dec 1 2026)
+
+- His «أي عملية مضافة الآن تضاف فوق، حتى لو من قديم أو معدّلة»: the rep's «ما عليه الآن / ربحه الآن» last-24h tables (`repStatementTable` with `since`) sort by the time each operation was RECORDED (newest on top), not by its date. Before/after balances stay in date order. The full period statements keep date order.

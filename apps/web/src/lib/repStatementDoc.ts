@@ -401,6 +401,9 @@ export function repStatementTable(
       lines.push({ key, row, before, delta, after });
     }
   }
+  // 🕒 the «الآن» panels (`since`): whatever was recorded last is on top, even an old-dated operation added just now (his Dec 1 2026
+  // «أي عملية مضافة الآن تضاف على آخر عملية فوق حتى لو كانت من قديم»). The balances before / after stay in date order.
+  if (since) lines.sort((a, b) => (a.row.createdAt < b.row.createdAt ? 1 : a.row.createdAt > b.row.createdAt ? -1 : 0));
   return lines;
 }
 

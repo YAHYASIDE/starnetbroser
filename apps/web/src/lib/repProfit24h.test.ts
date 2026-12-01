@@ -36,4 +36,14 @@ describe("📈 ربحه · آخر 24 ساعة (his Nov 10 2026 report)", () => {
     const st = buildRepPeriodStatement(days, {}, keepCurrency);
     expect(repStatementTable(st, st, "profit", keepCurrency, "2026-11-09T10:32:00.000Z")).toHaveLength(0);
   });
+
+  it("the newest recorded is on top, even when its date is older (his Dec 1 2026 ask)", () => {
+    const settled = (id: string, date: string, settledAt: string) => entry({ id, date, createdAt: `${date}T09:00:00.000Z`, starlinkCost: { status: "settled", currencyCode: "USD", amount: 50, paidAt: settledAt.slice(0, 10), settledAt } });
+    const a = settled("a", "2026-11-30", "2026-12-01T08:00:00.000Z");
+    const b = settled("b", "2026-11-01", "2026-12-01T09:30:00.000Z"); // old date, recorded later
+    const days = buildRepDailyStatement("r1", listRepDeviceCommissions("r1", { d1: [a], d2: [b] }), [], []);
+    const st = buildRepPeriodStatement(days, {}, keepCurrency);
+    const lines = repStatementTable(st, st, "profit", keepCurrency, "2026-11-30T00:00:00.000Z");
+    expect(lines.map((l) => l.row.id)).toEqual(["b", "a"]);
+  });
 });
