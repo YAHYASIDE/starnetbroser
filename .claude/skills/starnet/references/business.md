@@ -280,4 +280,11 @@ mind). Exact texts and numbers live in the code - this file says where.
   the file says «أوقية»; ask before publishing); the on-screen countdown is cosmetic, take the video
   down after 7 days. He liked the free animated style more than the AI-background one. He wants a
   TikTok skills pack (~7 skills + competitor analysis): candidates listed to him, nothing installed yet.
+- **Channel plan (his latest choice):** start with **3 videos about «شحن ستارلينك»**. **He records the voice himself
+  in Hassaniya** (one short audio per line, named like `marketing/voice/offer-1.m4a`, see
+  `marketing/scripts/charge-3-videos.md`); **on-screen text is Hassaniya**, I propose and he corrects; the
+  **voice is then changed** (voice only - no face/AI presenter) with Higgsfield `voice_change` (~2 credits). I can't
+  hear audio, so he types any word he changes. **Hassaniya learning loop:** `.claude/skills/hassaniya` (glossary
+  of his corrections, my guesses marked (؟)). Configs: `marketing/channel/*.json`; scenes follow his recordings'
+  length (`render-reel.js`). Price scene shows 13500 (currency still to confirm).
 

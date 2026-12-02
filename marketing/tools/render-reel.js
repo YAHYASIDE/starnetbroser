@@ -1,10 +1,20 @@
-// Render a config-driven reel (templates/reel.html) with sound effects to an MP4.
+// Render a config-driven reel (templates/reel.html) with sound to an MP4.
 // usage: node marketing/tools/render-reel.js <config.json> <out.mp4> [fps=24]
+// A scene may have fixed time "t":[a,b], or be timed by the owner's recording: "voice":"marketing/voice/x.m4a"
+// (scene length = recording length + 0.5 s, scenes without "t" follow each other). Voices are loudness-normalized.
 const { chromium } = require('playwright'); const path = require('path'); const fs = require('fs'); const os = require('os');
 const { execFileSync } = require('child_process');
+const dur = f => parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'default=nw=1:nk=1', f]).toString());
 (async () => {
   const [cfgPath, out, fpsArg] = process.argv.slice(2); const fps = +(fpsArg || 24);
-  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); const total = cfg.total;
+  const cfg = JSON.parse(fs.readFileSync(cfgPath, 'utf8')); let cursor = 0, hasVoice = false;
+  cfg.scenes.forEach(s => {
+    if (s.voice && !fs.existsSync(path.resolve(s.voice))) s.voice = null; // recording not delivered yet: scene uses its default length
+    if (s.voice) { s.voice = path.resolve(s.voice); hasVoice = true; }
+    if (!s.t) { const d = s.voice ? Math.max(2.2, dur(s.voice) + 0.5) : (s.dur || 3); s.t = [cursor, cursor + d]; }
+    cursor = Math.max(cursor, s.t[1]);
+  });
+  const total = cfg.total && !hasVoice ? cfg.total : cursor; cfg.total = total;
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'reel-'));
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: 1080, height: 1920 } });
   await p.addInitScript(c => { window.CFG = c; }, cfg);
@@ -12,23 +22,25 @@ const { execFileSync } = require('child_process');
   const n = Math.round(total * fps);
   for (let i = 0; i < n; i++) { await p.evaluate(t => window.setT(t), i / fps); await p.screenshot({ path: path.join(dir, `f${String(i).padStart(4, '0')}.jpg`), type: 'jpeg', quality: 90 }); }
   await b.close();
-  // sound effects (synthesized, free)
   const fx = path.join(os.tmpdir(), 'reel-fx'); fs.mkdirSync(fx, { recursive: true });
   const mk = (name, args) => { const f = path.join(fx, name + '.wav'); if (!fs.existsSync(f)) execFileSync('ffmpeg', ['-v', 'error', '-y', ...args, f]); return f; };
   const whoosh = mk('whoosh', ['-f', 'lavfi', '-i', 'anoisesrc=d=0.7:c=pink:a=0.5', '-af', 'highpass=f=400,lowpass=f=6000,afade=t=in:d=0.3,afade=t=out:st=0.3:d=0.4']);
   const tick = mk('tick', ['-f', 'lavfi', '-i', 'sine=f=1600:d=0.07', '-af', 'afade=t=out:d=0.06']);
   const ding = mk('ding', ['-f', 'lavfi', '-i', 'sine=f=1046:d=1.4', '-af', 'afade=t=out:st=0.05:d=1.35']);
   const bass = mk('bass', ['-f', 'lavfi', '-i', 'sine=f=55:d=0.6', '-af', 'afade=t=out:st=0.05:d=0.55,volume=2.2']);
-  const cues = [[bass, 0.05, 1.0]];
+  const q = hasVoice ? 0.45 : 1; // keep effects under the voice
+  const cues = [[bass, 0.05, 1.0 * q, '']];
   cfg.scenes.forEach((s, i) => {
-    const [a, e] = s.t; if (i > 0) cues.push([whoosh, Math.max(0, a - 0.08), 0.55]);
-    if (s.type === 'price') { cues.push([bass, a + 1.4, 0.9]); cues.push([ding, a + 1.45, 0.8]); }
-    if (s.type === 'countdown') for (let k = Math.ceil(a + 0.5); k < e - 0.3; k++) cues.push([tick, k, 0.6]);
-    if (s.type === 'cta') cues.push([ding, a + 0.15, 0.5]);
+    const [a, e] = s.t; if (i > 0) cues.push([whoosh, Math.max(0, a - 0.08), 0.55 * q, '']);
+    if (s.type === 'price') { cues.push([bass, a + 1.4, 0.9 * q, '']); cues.push([ding, a + 1.45, 0.8 * q, '']); }
+    if (s.type === 'countdown') for (let k = Math.ceil(a + 0.5); k < e - 0.3; k++) cues.push([tick, k, 0.6 * q, '']);
+    if (s.type === 'cta') cues.push([ding, a + 0.15, 0.5 * q, '']);
+    if (s.voice) cues.push([s.voice, a + 0.2, 1.0, 'highpass=f=80,loudnorm=I=-16:TP=-1.5:LRA=11,']);
   });
   const args = ['-v', 'error', '-y', '-framerate', String(fps), '-i', path.join(dir, 'f%04d.jpg')];
   cues.forEach(c => args.push('-i', c[0]));
-  const fc = cues.map((c, i) => `[${i + 1}:a]adelay=${Math.round(c[1] * 1000)}|${Math.round(c[1] * 1000)},volume=${c[2]}[a${i}]`).join(';') + ';' + cues.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${cues.length}:normalize=0,volume=1.9,alimiter=limit=0.9,apad,atrim=0:${total},afade=t=out:st=${total - 0.6}:d=0.6[aout]`;
+  const fc = cues.map((c, i) => `[${i + 1}:a]${c[3]}adelay=${Math.round(c[1] * 1000)}|${Math.round(c[1] * 1000)},volume=${c[2]}[a${i}]`).join(';') + ';' + cues.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${cues.length}:normalize=0,volume=${hasVoice ? 1.2 : 1.9},alimiter=limit=0.9,apad,atrim=0:${total},afade=t=out:st=${total - 0.6}:d=0.6[aout]`;
   args.push('-filter_complex', fc, '-map', '0:v', '-map', '[aout]', '-c:v', 'libx264', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args); fs.rmSync(dir, { recursive: true, force: true });
+  console.log('done', out, total.toFixed(1) + 's');
 })();

@@ -1,0 +1,11 @@
+{
+  "price": 13500,
+  "scenes": [
+    {"type":"hook","lines":["وقّف! 🛑","لا تجدّد قبل ما تشوف هاذ"],"voice":"marketing/voice/offer-1.m4a","dur":3},
+    {"type":"photo","img":"starlink-dish.jpg","head":"شحن ستارلينك","caption":"شهر كامل… ولا محدود 🛰️","voice":"marketing/voice/offer-2.m4a","dur":4},
+    {"type":"price","label":"السعر؟","cur":"أوقية","voice":"marketing/voice/offer-3.m4a","dur":5.5},
+    {"type":"list","head":"ضمان وسرعة وأمان","items":["ضمان","سرعة وأمان","موجودين 24 ساعة"],"voice":"marketing/voice/offer-4.m4a","dur":4.5},
+    {"type":"countdown","head":"العرض","foot":"سبعة أيام بس!","voice":"marketing/voice/offer-5.m4a","dur":4},
+    {"type":"cta","head":"كلّمنا واتساب","sub":"ارسل رقم الجهاز","voice":"marketing/voice/offer-6.m4a","dur":4}
+  ]
+}

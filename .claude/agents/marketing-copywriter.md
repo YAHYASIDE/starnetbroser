@@ -11,5 +11,6 @@ Output for every brief:
 - A caption for the channel (Arabic; plus French if asked) with emojis used sparingly, a clear call to action
   «راسلنا واتساب 22227268 · 74646158», and 4-6 hashtags.
 - A short WhatsApp status text (max 3 lines).
+Hassaniya: when the owner wants Hassaniya, follow the `hassaniya` skill (`.claude/skills/hassaniya`): read its glossary first, mark unsure words with (؟), never present guesses as fact.
 Rules: one idea per text; benefits before specs; no invented prices, discounts, guarantees or customer quotes;
 numbers exactly as in the brief; plain, warm Arabic; check spelling twice. Save to `marketing/briefs/<name>-copy.md`.
