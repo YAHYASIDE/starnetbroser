@@ -1,0 +1,27 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:720px;height:1280px;background:transparent;font-family:Cairo,sans-serif;color:#fff;overflow:hidden}
+.box{position:absolute;left:0;right:0}
+.top{top:70px;display:flex;justify-content:center}
+.brand{display:flex;align-items:center;gap:12px;background:rgba(0,38,87,.88);padding:8px 22px 8px 12px;border-radius:50px;direction:ltr}
+.brand img{width:60px;height:60px;border-radius:50%}.brand b{font-size:34px;font-weight:900;font-style:italic}.brand b em{color:#5fe39a;font-style:normal}
+.hook{top:250px;padding:0 36px;text-align:center}
+.hook div{display:inline-block;background:rgba(0,38,87,.9);border-radius:26px;padding:16px 28px;font-size:54px;font-weight:900;line-height:1.25;border-bottom:8px solid #088744}
+.hook small{display:inline-block;margin-top:14px;font-size:30px;font-weight:800;color:#ffd54a;background:rgba(0,38,87,.92);padding:6px 20px;border-radius:20px}
+.specs{top:230px;display:flex;flex-direction:column;align-items:center;gap:14px}
+.specs span{background:rgba(255,255,255,.93);color:#002657;font-size:38px;font-weight:900;padding:8px 26px;border-radius:40px;border-right:10px solid #088744;direction:ltr}
+.cta{bottom:130px;padding:0 30px}
+.cta .in{background:#002657;border-radius:28px;padding:14px 22px;text-align:center;border:3px solid #088744}
+.cta small{display:block;font-size:26px;font-weight:800;color:#ffd54a}
+.cta strong{display:block;font-size:39px;font-weight:900;direction:ltr;line-height:1.2}
+.ai{position:absolute;bottom:50px;left:0;right:0;text-align:center;font-size:20px;font-weight:700;opacity:.9;text-shadow:0 1px 4px #000}
+</style></head><body>
+<script>
+const p=new URLSearchParams(location.search).get('p');
+const B='<div class="box top"><div class="brand"><img src="img/logo.png"><b>STAR <em>NET</em></b></div></div>';
+const C='<div class="box cta"><div class="in"><small>اسأل عن السعر · واتساب</small><strong>22227268 · 74646158</strong></div></div><div class="ai">فيديو مُولَّد بالذكاء الاصطناعي</div>';
+document.body.innerHTML = p==='hook' ? B+'<div class="box hook"><div>إنترنت ستارلينك<br>بدون كهرباء 🔋</div><small>بطارية متنقلة لستارلينك ميني</small></div>'+C
+  : p==='specs' ? B+'<div class="box specs"><span>19V</span><span>5Ah</span><span>95Wh</span></div>'+C : '';
+</script></body></html>
