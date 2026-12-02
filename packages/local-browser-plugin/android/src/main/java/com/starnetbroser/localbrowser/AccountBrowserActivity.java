@@ -362,6 +362,13 @@ public class AccountBrowserActivity extends AppCompatActivity {
         settings.setJavaScriptEnabled(true);
         settings.setDomStorageEnabled(true);
         settings.setSupportMultipleWindows(false);
+        // 💳 His Dec 2 2026 «الدفع يفشل في متصفح ستار نت وينجح في كروم بالبطاقة نفسها»: the card form and the bank's 3-D Secure window
+        // are other sites' iframes / pop-ups. A WebView refuses third-party cookies and script pop-ups by default and says it is a
+        // WebView in its user agent («; wv», «Version/4.0») - the payment provider then declines or never shows the code window.
+        // Third-party cookies on, pop-ups opened in this same page, and Chrome's own user agent (no WebView marks).
+        android.webkit.CookieManager.getInstance().setAcceptThirdPartyCookies(webView, true);
+        settings.setJavaScriptCanOpenWindowsAutomatically(true);
+        settings.setUserAgentString(BrowserAgent.chromeLike(settings.getUserAgentString()));
         settings.setLoadWithOverviewMode(true);
         settings.setUseWideViewPort(true);
         // 📷 Starlink's identity check shows the live camera in a <video> the page starts by itself;
