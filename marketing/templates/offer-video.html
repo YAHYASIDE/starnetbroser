@@ -67,7 +67,8 @@ function setT(t){
 }
 if(location.search.includes('overlay')){ // transparent text layer to composite over a generated clip
   document.documentElement.style.background='transparent';document.body.style.background='transparent';
-  $('bg').style.background='linear-gradient(180deg,rgba(0,17,43,.30),rgba(0,17,43,.50))';cv.style.display='none';
+  $('bg').style.background='linear-gradient(180deg,rgba(0,17,43,.10),rgba(0,17,43,.28))';cv.style.display='none';
+  const st=document.createElement('style');st.textContent='.layer{text-shadow:0 4px 22px rgba(0,0,0,.85)}.big{font-size:104px}.mid{font-size:54px}#q{font-size:240px}.cd b{font-size:150px}.cd div{width:200px}.cd{margin-top:30px}.nums{font-size:92px;margin-top:24px}.btn{font-size:64px;margin-top:30px}#s1{top:340px}#s2{top:340px}#s3{top:340px}#s4{top:380px}';document.head.appendChild(st);
   const ai=document.createElement('div');ai.textContent='فيديو مُولَّد بالذكاء الاصطناعي';ai.style.cssText='position:absolute;bottom:92px;left:0;right:0;text-align:center;font-size:30px;font-weight:700;opacity:.9;text-shadow:0 2px 6px #000';document.body.appendChild(ai);
 }
 window.setT=setT;setT(0);
