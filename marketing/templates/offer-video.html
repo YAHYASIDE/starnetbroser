@@ -65,5 +65,10 @@ function setT(t){
   const f=[3.6,7.4,11.2].reduce((m,b)=>Math.max(m,1-clamp(Math.abs(t-b)/0.12)),0);
   $('flash').style.opacity=f*.5;
 }
+if(location.search.includes('overlay')){ // transparent text layer to composite over a generated clip
+  document.documentElement.style.background='transparent';document.body.style.background='transparent';
+  $('bg').style.background='linear-gradient(180deg,rgba(0,17,43,.30),rgba(0,17,43,.50))';cv.style.display='none';
+  const ai=document.createElement('div');ai.textContent='فيديو مُولَّد بالذكاء الاصطناعي';ai.style.cssText='position:absolute;bottom:92px;left:0;right:0;text-align:center;font-size:30px;font-weight:700;opacity:.9;text-shadow:0 2px 6px #000';document.body.appendChild(ai);
+}
 window.setT=setT;setT(0);
 </script></body></html>
