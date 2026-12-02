@@ -2353,10 +2353,21 @@ public class LocalBrowserPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        // 🩺 His Dec 2 2026 «النسخة / رفع Drive تعلّق التطبيق»: this loop reads ~30 cookie URLs for EVERY device on the UI thread; with hundreds
+        // of devices that is many seconds in one go = «STAR NET لا يستجيب». It now reads a few devices per turn and lets the screen
+        // breathe in between (EXPORT_CHUNK), then answers once.
+        JSObject sessions = new JSObject();
+        exportSessionChunk(accountIds, 0, withMailbox, sessions, call);
+    }
+
+    /** Devices read per UI-thread turn by exportSessionCookies. */
+    private static final int EXPORT_CHUNK = 8;
+
+    private void exportSessionChunk(List<String> accountIds, int from, boolean withMailbox, JSObject sessions, PluginCall call) {
         mainHandler.post(() -> {
             try {
-                JSObject sessions = new JSObject();
-                for (String accountId : accountIds) {
+                int to = Math.min(accountIds.size(), from + EXPORT_CHUNK);
+                for (String accountId : accountIds.subList(from, to)) {
                     CookieManager cookieManager = existingCookieManager(accountId);
                     if (cookieManager == null) {
                         continue;
@@ -2389,6 +2400,10 @@ public class LocalBrowserPlugin extends Plugin {
                         }
                     }
                 }
+                if (to < accountIds.size()) {
+                    exportSessionChunk(accountIds, to, withMailbox, sessions, call);
+                    return;
+                }
                 JSObject ret = new JSObject();
                 ret.put("sessions", sessions);
                 call.resolve(ret);
@@ -2420,12 +2435,22 @@ public class LocalBrowserPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        // 🩺 like exportSessionCookies: hundreds of devices in one UI-thread turn (a profile each, a flush each) froze the app - a few per turn
+        List<String> keys = new ArrayList<>();
+        Iterator<String> all = sessions.keys();
+        while (all.hasNext()) keys.add(all.next());
+        importSessionChunk(keys, 0, 0, sessions, call);
+    }
+
+    /** Devices restored per UI-thread turn by importSessionCookies. */
+    private static final int IMPORT_CHUNK = 5;
+
+    private void importSessionChunk(List<String> keys, int from, int importedSoFar, JSObject sessions, PluginCall call) {
         mainHandler.post(() -> {
             try {
-                int importedCount = 0;
-                Iterator<String> accountIds = sessions.keys();
-                while (accountIds.hasNext()) {
-                    String accountId = accountIds.next();
+                int importedCount = importedSoFar;
+                int to = Math.min(keys.size(), from + IMPORT_CHUNK);
+                for (String accountId : keys.subList(from, to)) {
                     if (accountId == null || accountId.trim().isEmpty()) {
                         continue;
                     }
@@ -2474,6 +2499,10 @@ public class LocalBrowserPlugin extends Plugin {
                             MailSessionStore.markSignedIn(getContext(), deviceId, "");
                         }
                     }
+                }
+                if (to < keys.size()) {
+                    importSessionChunk(keys, to, importedCount, sessions, call);
+                    return;
                 }
                 JSObject ret = new JSObject();
                 ret.put("importedCount", importedCount);

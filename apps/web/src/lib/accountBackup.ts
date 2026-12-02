@@ -149,7 +149,7 @@ export async function createEncryptedBackupFile(
 ): Promise<CreateBackupResult> {
   try {
     const envelope = buildBackupEnvelope(accounts, sessions, data);
-    const encrypted = await encryptBackup(envelope, password);
+    const encrypted = await encryptBackup(envelope, password, { compress: true });
     return { ok: true, fileContents: JSON.stringify(encrypted) };
   } catch {
     return { ok: false, message: "تعذر إنشاء النسخة الاحتياطية" };
