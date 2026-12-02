@@ -29,7 +29,7 @@ public class IdentityFillTest {
         assertTrue(s.contains("\"YAHYA \\\"H\\\"\""));
         assertTrue(s.contains("\"01/02/1990\""));
         assertTrue(s.contains("\"A12345678\""));
-        assertFalse(s.contains("button("));
+        assertFalse(s.contains("button(/")); // the helper exists in the shared prelude, but is never called
     }
 
     @Test
