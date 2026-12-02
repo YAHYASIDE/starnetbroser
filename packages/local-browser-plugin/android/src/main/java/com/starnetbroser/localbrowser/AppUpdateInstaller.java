@@ -93,7 +93,7 @@ final class AppUpdateInstaller {
         if (!dir.isDirectory() && !dir.mkdirs()) throw new IOException("no cache dir");
         File apk = new File(dir, NAME);
         boolean ready = commit != null && !commit.isEmpty() && commit.equals(readyCommit(context));
-        if (!ready && (!apk.isFile() || System.currentTimeMillis() - apk.lastModified() > KEEP_MS || apk.length() == 0)) {
+        if (needsFetch(ready, commit != null && !commit.isEmpty(), apk.isFile(), System.currentTimeMillis() - apk.lastModified(), apk.length())) {
             fetch(context, url, commit, progress);
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && !context.getPackageManager().canRequestPackageInstalls()) {
@@ -108,6 +108,27 @@ final class AppUpdateInstaller {
         install.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION | Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(install);
         return STATUS_INSTALLING;
+    }
+
+    /**
+     * 🩺 His Dec 2 2026 «التثبيت لا يصلح: أنزّل التحديث، أثبّته، أرجع فأجد التطبيق القديم وما زال يطلب تحديثًا»: a file left from an EARLIER
+     * download (under 30 minutes old) was installed again as if it were the new one. When a build is wanted (`commit` given) the file is used
+     * ONLY when it was downloaded for exactly that build; the age rule is only for a call that names no build. Pure - AppUpdateInstallerTest.
+     */
+    static boolean needsFetch(boolean readyForCommit, boolean commitGiven, boolean fileExists, long ageMs, long length) {
+        if (readyForCommit) return false;
+        if (commitGiven) return true;
+        return !fileExists || ageMs > KEEP_MS || length == 0;
+    }
+
+    /** After the app is running the build whose file was downloaded: the file is no use any more (never installed again by mistake). */
+    static void dropIfInstalled(Context context, String runningCommit) {
+        if (runningCommit == null || runningCommit.isEmpty()) return;
+        String ready = readyCommit(context);
+        if (ready.isEmpty() || !ready.equals(runningCommit)) return;
+        File dir = new File(context.getCacheDir(), DIR);
+        new File(dir, NAME).delete();
+        new File(dir, COMMIT_FILE).delete();
     }
 
     private static void download(String url, File target, Progress progress) throws IOException {
