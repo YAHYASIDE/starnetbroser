@@ -24,3 +24,6 @@ finished ads, in Arabic + French, in the owner's brand. Humans keep the final sa
 ## Render a template
 `node marketing/tools/render.js marketing/templates/product.html "?p=battery" marketing/output/ad.png 1080 1350`
 (add `v=1` to the query for 1080x1920). Brand rules: `brand.md`. Past decisions: `.claude/skills/starnet/references/business.md`.
+
+## Daily production (3-5 videos, free)
+See `daily/README.md` and `playbook.md` (hooks, rhythm, follower-growth rules). Engine: `templates/reel.html` + `tools/render-reel.js`.

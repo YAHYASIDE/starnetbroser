@@ -273,4 +273,11 @@ mind). Exact texts and numbers live in the code - this file says where.
   left) rather than other platforms for now; price shown before every paid generation. Allowed hosts
   for Higgsfield were added to the `starnetbroser` cloud environment (approved from his laptop - such
   cards can't be approved from the phone).
+- **Daily TikTok routine (his ask: 3-5 videos a day, followers, competitor analysis, a skills pack):** free
+  config-driven reels (`marketing/daily/*.json`, `templates/reel.html`, `tools/render-reel.js`, sound
+  effects synthesized, music added in TikTok). The «شحن ستارلينك شهر كامل لا محدود بـ13500 لمدة 7 أيام»
+  offer: first teaser hid the price on purpose, then he asked to show **13500** (currency not confirmed -
+  the file says «أوقية»; ask before publishing); the on-screen countdown is cosmetic, take the video
+  down after 7 days. He liked the free animated style more than the AI-background one. He wants a
+  TikTok skills pack (~7 skills + competitor analysis): candidates listed to him, nothing installed yet.
 
