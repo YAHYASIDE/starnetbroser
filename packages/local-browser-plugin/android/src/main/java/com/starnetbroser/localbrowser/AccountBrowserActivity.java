@@ -174,6 +174,8 @@ public class AccountBrowserActivity extends AppCompatActivity {
     private String autofillScript;
     /** «تفعيل Starlink» for a new account being created (SignupFill), or null. */
     private String activationScript;
+    /** 🪪 This device's identity form (IdentityFill) - from what he saved in the app for it, or null. */
+    private String identityScript;
 
     /** Non-null only while a multi-page "تحديث من Starlink" sync is in progress - each step polls
      * and runs the next one, so a null queue is also this class's "not currently syncing" flag. */
@@ -312,6 +314,11 @@ public class AccountBrowserActivity extends AppCompatActivity {
             getIntent().getStringExtra(EXTRA_ACTIVATION_FIRST_NAME), getIntent().getStringExtra(EXTRA_ACTIVATION_LAST_NAME),
             getIntent().getStringExtra(EXTRA_ACTIVATION_EMAIL), getIntent().getStringExtra(EXTRA_ACTIVATION_PHONE),
             savedLoginPassword);
+        org.json.JSONObject who = IdentityStore.person(getApplicationContext(), accountId);
+        if (who != null) {
+            identityScript = IdentityFill.script(who.optString("name"), who.optString("nationality"), who.optString("birth"), who.optString("passport"),
+                IdentityStore.photoDataUrl(getApplicationContext(), "passport"), IdentityStore.photoDataUrl(getApplicationContext(), "selfie"));
+        }
 
         // Defensive re-check: the plugin already verified this before
         // starting the Activity, but this screen must never silently fall
@@ -2245,6 +2252,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
             if (AllowedUrl.isAllowed(url)) view.evaluateJavascript(LoginAutofill.NUMPAD_SCRIPT, null);
             if (autoLogin && AllowedUrl.isAllowed(url)) view.evaluateJavascript(StarlinkLoginWatch.AUTO_SCRIPT, null);
             if (activationScript != null && AllowedUrl.isAllowed(url)) view.evaluateJavascript(activationScript, null);
+            if (identityScript != null && AllowedUrl.isAllowed(url)) view.evaluateJavascript(identityScript, null);
             if (pageDownloads != null) pageDownloads.hookPage();
         }
 

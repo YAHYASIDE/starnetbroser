@@ -203,6 +203,38 @@ public class LocalBrowserPlugin extends Plugin {
         }
     }
 
+    /** 🪪 Every device's identity ({accountId: {name, nationality, birth, passport}} as JSON) - kept only here, for the identity form. */
+    @PluginMethod
+    public void saveIdentity(PluginCall call) {
+        IdentityStore.setPeople(getContext(), call.getString("people"));
+        call.resolve();
+    }
+
+    /** 🪪 The ONE passport photo / selfie (a data URL), replacing the last. */
+    @PluginMethod
+    public void saveIdentityPhoto(PluginCall call) {
+        String kind = call.getString("kind");
+        if (!IdentityStore.savePhoto(getContext(), kind, call.getString("dataUrl"))) {
+            call.reject("تعذّر حفظ الصورة");
+            return;
+        }
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void deleteIdentityPhoto(PluginCall call) {
+        IdentityStore.deletePhoto(getContext(), call.getString("kind"));
+        call.resolve();
+    }
+
+    @PluginMethod
+    public void identityStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("passport", IdentityStore.hasPhoto(getContext(), "passport"));
+        ret.put("selfie", IdentityStore.hasPhoto(getContext(), "selfie"));
+        call.resolve(ret);
+    }
+
     /** 💬 His choice of WhatsApp, kept here for the shares the phone makes by itself (the shot's «أرسل للزبون»). */
     @PluginMethod
     public void setWhatsAppApp(PluginCall call) {

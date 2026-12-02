@@ -671,6 +671,12 @@ export interface LocalBrowserPlugin {
   /** Queued natively: sent once there's a network, even if the app closes. Reps bot: to a linked
    * rep's `chatId`, or with `reply` a one-off answer to someone who just wrote to the bot.
    * `replyMarkup`: Telegram reply_markup JSON (buttons). */
+  /** 🪪 Every device's identity ({accountId: {name, nationality, birth, passport}} as JSON) - kept only natively, for Starlink's identity form. */
+  saveIdentity(options: { people: string }): Promise<void>;
+  /** 🪪 The ONE passport photo / selfie (a JPEG data URL), replacing the last. */
+  saveIdentityPhoto(options: { kind: "passport" | "selfie"; dataUrl: string }): Promise<void>;
+  deleteIdentityPhoto(options: { kind: "passport" | "selfie" }): Promise<void>;
+  identityStatus(): Promise<{ passport: boolean; selfie: boolean }>;
   /** 💬 Which of WhatsApp / WhatsApp Business are installed on this phone. */
   whatsappApps(): Promise<{ apps: { id: "personal" | "business"; installed: boolean }[] }>;
   /** 💬 His choice of WhatsApp ("personal" | "business" | "ask"), kept natively for the shares the phone makes by itself. */
