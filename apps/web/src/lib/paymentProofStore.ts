@@ -4,7 +4,7 @@
  * photo problem can never break recording the payment itself.
  */
 
-import { orphanProofIds, parseProofs, PROOFS_BACKUP_KEY, ProofMap, serializeProofs } from "./paymentProofs";
+import { orphanProofIds, parseProofs, PROOFS_BACKUP_KEY, PROOFS_PARTIAL_KEY, ProofMap, serializeProofs } from "./paymentProofs";
 import type { LedgerByAccount } from "./ledgerStore";
 
 const DB_NAME = "starnet_payment_proofs";
@@ -79,6 +79,31 @@ export async function getAllProofs(): Promise<ProofMap> {
   return result;
 }
 
+/** The photos, but stopping once their text reaches `maxChars` (the rest are left out) - the automatic backups must not load every photo
+ * at once: building the file takes about nine times their size in memory, which closed the app (his Nov 2026 «النسخ الاحتياطي يغلق
+ * التطبيق»). Photos are read one at a time, never all first. */
+export async function getProofsUpTo(maxChars: number): Promise<{ proofs: ProofMap; skipped: number }> {
+  const ids = await listProofIds();
+  const proofs: ProofMap = {};
+  let used = 0;
+  let skipped = 0;
+  for (const id of ids) {
+    if (used >= maxChars) {
+      skipped++;
+      continue;
+    }
+    const value = await getProof(id);
+    if (!value) continue;
+    if (used + value.length > maxChars) {
+      skipped++;
+      continue;
+    }
+    proofs[id] = value;
+    used += value.length;
+  }
+  return { proofs, skipped };
+}
+
 /** Makes the stored photos exactly `proofs` (a restored backup's). */
 export async function replaceAllProofs(proofs: ProofMap): Promise<void> {
   await run<undefined>("readwrite", (store) => {
@@ -99,9 +124,25 @@ export async function withProofs<T extends Record<string, string>>(data: T): Pro
   return Object.keys(proofs).length === 0 ? data : { ...data, [PROOFS_BACKUP_KEY]: serializeProofs(proofs) };
 }
 
+/** The automatic backups' variant of withProofs: at most `AUTO_BACKUP_PHOTO_CHARS` of photos (a manual backup keeps them all). */
+export const AUTO_BACKUP_PHOTO_CHARS = 16_000_000;
+export async function withProofsCapped<T extends Record<string, string>>(data: T, maxChars: number = AUTO_BACKUP_PHOTO_CHARS): Promise<T> {
+  const { proofs, skipped } = await getProofsUpTo(maxChars);
+  if (Object.keys(proofs).length === 0) return data;
+  return { ...data, [PROOFS_BACKUP_KEY]: serializeProofs(proofs), ...(skipped > 0 ? { [PROOFS_PARTIAL_KEY]: "1" } : {}) };
+}
+
 /** After a successful restore: the backup's photos replace the phone's. A backup made before
  * photos existed carries none, and then the phone's photos are left as they are. */
 export async function restoreProofsFromBackup(data: Record<string, string> | undefined): Promise<void> {
   if (!data || !(PROOFS_BACKUP_KEY in data)) return;
-  await replaceAllProofs(parseProofs(data[PROOFS_BACKUP_KEY]));
+  const proofs = parseProofs(data[PROOFS_BACKUP_KEY]);
+  // a backup that left photos out (automatic ones are capped) only ADDS its photos - the phone's others stay
+  if (data[PROOFS_PARTIAL_KEY] === "1") {
+    await run<undefined>("readwrite", (store) => {
+      for (const [id, value] of Object.entries(proofs)) store.put(value, id);
+    }, undefined);
+    return;
+  }
+  await replaceAllProofs(proofs);
 }

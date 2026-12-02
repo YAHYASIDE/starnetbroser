@@ -6,7 +6,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { collectAppData, createEncryptedBackupFile } from "./accountBackup";
 import { withRepMode } from "./repBackup";
-import { withProofs } from "./paymentProofStore";
+import { withProofsCapped } from "./paymentProofStore";
 import { getAutoBackupPassword } from "./autoBackup";
 import {
   DriveError,
@@ -129,7 +129,7 @@ export async function runDriveBackup(
   }
   try {
     const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
-    const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofs(collectAppData(window.localStorage)), window.localStorage));
+    const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage));
     if (!created.ok) throw new Error(created.message);
     const file = await withDrive(force, (token) => uploadAndPrune(nativeHttp, token, created.fileContents));
     recordDriveUpload({ at: new Date().toISOString(), ok: true, fileName: file.name });

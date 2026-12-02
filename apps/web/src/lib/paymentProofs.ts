@@ -12,6 +12,8 @@ import type { LedgerByAccount } from "./ledgerStore";
 export type ProofMap = Record<string, string>;
 
 export const PROOFS_BACKUP_KEY = "starnet_payment_proofs_v1";
+/** Set in a backup that left some photos out (the automatic ones are capped): restoring it ADDS its photos, never clears the phone's. */
+export const PROOFS_PARTIAL_KEY = "starnet_payment_proofs_partial_v1";
 
 export function serializeProofs(proofs: ProofMap): string {
   return JSON.stringify(proofs);
