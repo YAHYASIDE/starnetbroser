@@ -1,12 +1,14 @@
 # Hassaniya glossary (owner-confirmed words win over my proposals)
 
 ## Spelling (owner's choices - fill in when he shows them)
-- (none yet)
+- **صوت g = گ** (كاف بثلاث نقاط) - confirmed by the owner. Example: گال ("said").
+- On-screen price: digits only (13500), no currency; he says the currency aloud.
+- Phone numbers are never spoken; the phrase is «الرقم على الشاشة» (his choice).
 
 ## Confirmed by the owner
 | Word | Meaning | Example | 
 |---|---|---|
-| (empty - add as he corrects) | | |
+| الرقم على الشاشة | "the number is on the screen" | كلّمنا واتساب، الرقم على الشاشة (his choice of phrase; his own wording may differ) |
 
 ## Proposed by me, NOT verified (ask before reusing as fact)
 | Proposal | Meaning | Note |

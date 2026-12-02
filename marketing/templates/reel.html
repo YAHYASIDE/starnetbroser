@@ -41,7 +41,7 @@ const html={
  hook:s=>`<div class="big ${s.cls||''}">${(s.lines||[]).map((l,i)=>`<div class="${i==1?'gold':''}">${l}</div>`).join('')}</div>${s.sub?`<div class="mid">${s.sub}</div>`:''}`,
  title:s=>`<div class="big">${(s.lines||[]).map((l,i)=>`<div class="${['','gold','green'][i]||''}">${l}</div>`).join('')}</div>${s.pill?`<div class="pill">${s.pill}</div>`:''}${s.sub?`<div class="mid">${s.sub}</div>`:''}`,
  photo:s=>`${s.head?`<div class="mid gold">${s.head}</div>`:''}<div class="card"><img src="img/${s.img}"></div>${s.chips?`<div class="chips">${s.chips.map(c=>`<span>${c}</span>`).join('')}</div>`:''}${s.caption?`<div class="mid">${s.caption}</div>`:''}`,
- price:s=>`<div class="mid">${s.label||'السعر'}</div><div class="num">0</div><div class="cur">${s.cur||''} فقط!</div><div class="mid green">${s.sub||''}</div>`,
+ price:s=>`<div class="mid">${s.label||'السعر'}</div><div class="num">0</div><div class="cur">${s.cur?s.cur+' ':''}فقط!</div><div class="mid green">${s.sub||''}</div>`,
  list:s=>`<div class="mid gold">${s.head||''}</div><div class="list">${(s.items||[]).map(i=>`<div>✅ ${i}</div>`).join('')}</div>`,
  countdown:s=>`<div class="mid">${s.head||'العرض ينتهي بعد'}</div><div class="cd"><div><b class="d">07</b><small>أيام</small></div><div><b class="h">00</b><small>ساعة</small></div><div><b class="m">00</b><small>دقيقة</small></div></div><div class="big gold" style="font-size:96px">${s.foot||'لمدة 7 أيام فقط!'}</div>`,
  cta:s=>`<div class="mid">${s.head||'اطلب الآن'}</div><div class="btn">📲 واتساب</div><div class="nums">22227268<br>74646158</div>${s.sub?`<div class="sm">${s.sub}</div>`:''}`

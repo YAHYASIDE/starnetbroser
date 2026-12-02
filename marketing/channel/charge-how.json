@@ -4,6 +4,6 @@
     {"type":"list","head":"الطريقة","items":["ترسل رقم الجهاز","واسم الحساب"],"voice":"marketing/voice/how-2.m4a","dur":4},
     {"type":"list","head":"الدفع","items":["بنكيلي","مصرفي","سداد","نيتا"],"voice":"marketing/voice/how-3.m4a","dur":5},
     {"type":"title","lines":["ونشحنو لك","الجهاز ✅"],"voice":"marketing/voice/how-4.m4a","dur":3.5},
-    {"type":"cta","head":"كلّمنا واتساب","sub":"STAR NET","voice":"marketing/voice/how-5.m4a","dur":4.5}
+    {"type":"cta","head":"كلّمنا واتساب","sub":"الرقم على الشاشة 👆","voice":"marketing/voice/how-5.m4a","dur":4.5}
   ]
 }

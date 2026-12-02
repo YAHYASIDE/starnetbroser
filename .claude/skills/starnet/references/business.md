@@ -286,5 +286,5 @@ mind). Exact texts and numbers live in the code - this file says where.
   **voice is then changed** (voice only - no face/AI presenter) with Higgsfield `voice_change` (~2 credits). I can't
   hear audio, so he types any word he changes. **Hassaniya learning loop:** `.claude/skills/hassaniya` (glossary
   of his corrections, my guesses marked (؟)). Configs: `marketing/channel/*.json`; scenes follow his recordings'
-  length (`render-reel.js`). Price scene shows 13500 (currency still to confirm).
+  length (`render-reel.js`). Decisions: price scene shows **13500 with no currency** (he says the currency aloud); the two WhatsApp numbers are **not spoken** («الرقم على الشاشة»); the g-sound is written **گ**.
 
