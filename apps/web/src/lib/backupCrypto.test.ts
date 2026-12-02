@@ -34,3 +34,20 @@ describe("backupCrypto", () => {
     expect(serialized).not.toContain("hunter2-password");
   });
 });
+
+describe("compressed backups", () => {
+  it("round-trips and is much smaller for repetitive data", async () => {
+    const data = { a: "x".repeat(200_000), n: [1, 2, 3] };
+    const plain = await encryptBackup(data, "pw-12345678");
+    const packed = await encryptBackup(data, "pw-12345678", { compress: true });
+    expect(packed.z).toBe(1);
+    expect(plain.z).toBeUndefined();
+    expect(packed.ciphertext.length).toBeLessThan(plain.ciphertext.length / 10);
+    expect(await decryptBackup(packed, "pw-12345678")).toEqual(data);
+    expect(await decryptBackup(plain, "pw-12345678")).toEqual(data);
+  });
+  it("a wrong password still fails the same way", async () => {
+    const packed = await encryptBackup({ a: 1 }, "pw-12345678", { compress: true });
+    await expect(decryptBackup(packed, "other-password")).rejects.toThrow();
+  });
+});

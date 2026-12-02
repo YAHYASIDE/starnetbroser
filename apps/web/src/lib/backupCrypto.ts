@@ -21,6 +21,18 @@ export interface EncryptedBackup {
   iv: string;
   /** Base64. The only part that's actually opaque without the password. */
   ciphertext: string;
+  /** 1 = the plaintext was gzip-compressed before encrypting (the phone / Drive backup file only - his Dec 2 2026 «النسخة تعلّق التطبيق»). */
+  z?: 1;
+}
+
+async function gzip(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new CompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
+}
+
+async function gunzip(bytes: Uint8Array): Promise<Uint8Array> {
+  const stream = new Blob([bytes as BlobPart]).stream().pipeThrough(new DecompressionStream("gzip"));
+  return new Uint8Array(await new Response(stream).arrayBuffer());
 }
 
 export class WrongPasswordError extends Error {
@@ -58,17 +70,21 @@ async function deriveKey(password: string, salt: Uint8Array): Promise<CryptoKey>
  * salt and IV are generated on every call, so encrypting the same data twice with the same
  * password yields different ciphertext each time - never reuse an IV across encryptions, which
  * this guarantees by construction. */
-export async function encryptBackup(data: unknown, password: string): Promise<EncryptedBackup> {
+export async function encryptBackup(data: unknown, password: string, opts: { compress?: boolean } = {}): Promise<EncryptedBackup> {
   const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH_BYTES));
   const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH_BYTES));
   const key = await deriveKey(password, salt);
-  const plaintext = new TextEncoder().encode(JSON.stringify(data));
-  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, plaintext);
+  const raw = new TextEncoder().encode(JSON.stringify(data));
+  // compressed only when asked AND the browser can (the files other apps read keep the old plain shape)
+  const compress = opts.compress === true && typeof CompressionStream !== "undefined";
+  const plaintext = compress ? await gzip(raw) : raw;
+  const ciphertext = await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, plaintext as BufferSource);
   return {
     v: 1,
     salt: toBase64(salt),
     iv: toBase64(iv),
     ciphertext: toBase64(new Uint8Array(ciphertext)),
+    ...(compress ? { z: 1 as const } : {}),
   };
 }
 
@@ -86,7 +102,8 @@ export async function decryptBackup(backup: EncryptedBackup, password: string): 
       key,
       fromBase64(backup.ciphertext) as BufferSource,
     );
-    return JSON.parse(new TextDecoder().decode(plaintext));
+    const bytes = new Uint8Array(plaintext);
+    return JSON.parse(new TextDecoder().decode(backup.z === 1 ? await gunzip(bytes) : bytes));
   } catch {
     throw new WrongPasswordError();
   }
