@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+html,body{width:1080px;height:1920px;overflow:hidden;font-family:Cairo,sans-serif;color:#fff;background:#002657}
+#bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 38%,#0d4aa3 0%,#002657 55%,#00112b 100%)}
+canvas{position:absolute;inset:0}
+.layer{position:absolute;left:0;right:0;text-align:center;opacity:0;will-change:transform,opacity}
+#brand{top:150px;display:flex;justify-content:center;opacity:1}
+.brand{display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.1);padding:10px 30px 10px 14px;border-radius:70px;direction:ltr;border:2px solid rgba(255,255,255,.25)}
+.brand img{width:84px;height:84px;border-radius:50%}.brand b{font-size:50px;font-weight:900;font-style:italic}.brand b em{color:#5fe39a;font-style:normal}
+.big{font-size:128px;font-weight:900;line-height:1.1}
+.mid{font-size:62px;font-weight:800;line-height:1.3}
+.gold{color:#ffd54a}.green{color:#5fe39a}
+#s1{top:760px}#s1 .big span{display:block}
+#s1 .pill{display:inline-block;margin-top:40px;background:#088744;border-radius:60px;padding:14px 56px;font-size:84px;font-weight:900}
+#s2{top:720px}
+#q{font-size:330px;font-weight:900;color:#ffd54a;line-height:1;letter-spacing:12px;direction:ltr;text-shadow:0 0 60px rgba(255,213,74,.55)}
+#s3{top:700px}
+.cd{display:flex;justify-content:center;gap:26px;direction:ltr;margin-top:50px}
+.cd div{width:230px;background:rgba(255,255,255,.12);border:3px solid #ffd54a;border-radius:34px;padding:26px 0}
+.cd b{display:block;font-size:190px;font-weight:900;line-height:1;color:#ffd54a}.cd small{font-size:42px;font-weight:800}
+#s4{top:760px}
+.btn{display:inline-block;margin-top:50px;background:#25d366;color:#003d1c;border-radius:80px;padding:22px 70px;font-size:76px;font-weight:900}
+.nums{margin-top:44px;font-size:104px;font-weight:900;direction:ltr;line-height:1.15}
+#flash{position:absolute;inset:0;background:#fff;opacity:0}
+#tag{bottom:150px;font-size:34px;font-weight:700;opacity:.85}
+</style></head><body>
+<div id="bg"></div><canvas id="cv" width="1080" height="1920"></canvas>
+<div class="layer" id="brand"><div class="brand"><img src="img/logo.png"><b>STAR <em>NET</em></b></div></div>
+<div class="layer" id="s1"><div class="big"><span>شحن ستارلينك</span><span class="gold">شهر كامل</span><span class="green">لا محدود!</span></div><div class="pill">🛰️ عرض خاص</div></div>
+<div class="layer" id="s2"><div class="mid">السعر هذه المرة…</div><div id="q">؟؟؟</div><div class="mid gold">سعر خاص جدًا 🤫</div><div class="mid" style="margin-top:30px">راسلنا واعرف السعر</div></div>
+<div class="layer" id="s3"><div class="mid">العرض ينتهي بعد</div><div class="cd"><div><b id="d">07</b><small>أيام</small></div><div><b id="h">00</b><small>ساعة</small></div><div><b id="m">00</b><small>دقيقة</small></div></div><div class="big gold" style="margin-top:60px;font-size:104px">لمدة 7 أيام فقط!</div></div>
+<div class="layer" id="s4"><div class="mid">اطلب عرضك الآن</div><div class="btn">📲 واتساب</div><div class="nums">22227268<br>74646158</div></div>
+<div class="layer" id="tag">STAR NET.OM · شحن · تجديد · تفعيل · دعم</div>
+<div id="flash"></div>
+<script>
+const $=id=>document.getElementById(id), cv=$('cv'), g=cv.getContext('2d');
+const ease=x=>x<0?0:x>1?1:1-Math.pow(1-x,3), clamp=x=>Math.max(0,Math.min(1,x));
+const stars=Array.from({length:70},(_,i)=>({x:(i*397)%1080,y:(i*653)%1920,r:1+(i%3),s:.4+(i%5)*.15}));
+function scene(el,t,a,b,dur){ // visible between a and b, slide-up in, fade out
+  const inn=ease((t-a)/0.5), out=1-clamp((t-(b-0.35))/0.35);
+  el.style.opacity=(t>=a&&t<=b)?inn*out:0;
+  el.style.transform=`translateY(${(1-inn)*70}px) scale(${.92+.08*inn})`;
+}
+function setT(t){
+  g.clearRect(0,0,1080,1920);
+  stars.forEach(s=>{g.globalAlpha=.25+.35*Math.abs(Math.sin(t*s.s*2+s.x));g.fillStyle='#fff';g.beginPath();g.arc(s.x,(s.y+t*14*s.s)%1920,s.r,0,7);g.fill();});
+  // orbit + satellite
+  g.globalAlpha=.35;g.strokeStyle='#5fe39a';g.lineWidth=3;g.beginPath();g.ellipse(540,980,470,210,-.35,0,7);g.stroke();
+  const a=t*1.1;const sx=540+470*Math.cos(a)*Math.cos(-.35)-210*Math.sin(a)*Math.sin(-.35), sy=980+470*Math.cos(a)*Math.sin(-.35)+210*Math.sin(a)*Math.cos(-.35);
+  g.globalAlpha=1;g.fillStyle='#ffd54a';g.beginPath();g.arc(sx,sy,16,0,7);g.fill();g.globalAlpha=.25;g.beginPath();g.arc(sx,sy,34,0,7);g.fill();g.globalAlpha=1;
+  scene($('s1'),t,0.2,3.6);scene($('s2'),t,3.6,7.4);scene($('s3'),t,7.4,11.2);scene($('s4'),t,11.2,15.2);
+  // keep last scene visible to the end
+  if(t>14.85)$('s4').style.opacity=1;
+  $('tag').style.opacity=t>11.4?.85:0;
+  // pulsing question marks
+  $('q').style.transform=`scale(${1+.08*Math.sin(t*7)})`;
+  // countdown ticks down during scene 3: 07d -> 06d 23h 59m
+  const k=clamp((t-7.6)/3.2);const total=Math.round((1-k)*60);
+  const mins=(60-total)%60, hrs=total===60?0:23-Math.floor((60-total)/60*0)||0;
+  $('d').textContent=k<.05?'07':'06';$('h').textContent=k<.05?'00':'23';$('m').textContent=String(Math.max(0,59-Math.floor(k*59))).padStart(2,'0');
+  // flash on scene changes
+  const f=[3.6,7.4,11.2].reduce((m,b)=>Math.max(m,1-clamp(Math.abs(t-b)/0.12)),0);
+  $('flash').style.opacity=f*.5;
+}
+window.setT=setT;setT(0);
+</script></body></html>
