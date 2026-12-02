@@ -33,6 +33,8 @@ import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
+import java.io.File;
+import java.io.IOException;
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
@@ -201,6 +203,33 @@ public class LocalBrowserPlugin extends Plugin {
         } catch (Exception e) {
             call.reject("تعذّر فتح واتساب");
         }
+    }
+
+    /** ☁️ Uploads a backup file the app wrote into its cache (path relative to the cache folder), streamed from disk. */
+    @PluginMethod
+    public void uploadDriveFile(PluginCall call) {
+        String token = call.getString("accessToken");
+        String folderId = call.getString("folderId");
+        String name = call.getString("name");
+        String path = call.getString("path");
+        if (token == null || folderId == null || name == null || path == null || path.contains("..")) {
+            call.reject("بيانات الرفع ناقصة");
+            return;
+        }
+        telegramExecutor.execute(() -> {
+            try {
+                File file = new File(getContext().getCacheDir(), path);
+                String id = DriveUploader.upload(token, folderId, name, file);
+                JSObject ret = new JSObject();
+                ret.put("id", id);
+                ret.put("name", name);
+                call.resolve(ret);
+            } catch (DriveUploader.UploadError e) {
+                call.reject(e.getMessage() == null ? "تعذر الرفع" : e.getMessage(), String.valueOf(e.status));
+            } catch (IOException | RuntimeException e) {
+                call.reject("تعذر الرفع إلى Google Drive");
+            }
+        });
     }
 
     /** 🩺 Why the app's last processes ended - and, for a hang, the main thread's stack (AnrReport). */

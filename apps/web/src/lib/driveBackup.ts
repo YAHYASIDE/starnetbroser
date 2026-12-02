@@ -207,15 +207,20 @@ export async function driveAccountEmail(http: DriveHttp, token: string): Promise
 }
 
 /** Uploads one backup and prunes the folder to the newest DRIVE_KEEP. Pruning is best-effort. */
-export async function uploadAndPrune(http: DriveHttp, token: string, contents: string, now: Date = new Date()): Promise<DriveFile> {
-  const folderId = await ensureDriveFolder(http, token);
-  const file = await uploadDriveBackup(http, token, folderId, driveBackupFileName(now), contents);
+/** Keeps the newest backups only (DRIVE_KEEP / DRIVE_KEEP_DAYS). Best-effort - an extra old backup in Drive is harmless. */
+export async function pruneDriveBackups(http: DriveHttp, token: string, folderId: string): Promise<void> {
   try {
     const existing = await listDriveBackups(http, token, folderId);
     for (const old of driveFilesToPrune(existing)) await deleteDriveFile(http, token, old.id);
   } catch {
     // An extra old backup in Drive is harmless.
   }
+}
+
+export async function uploadAndPrune(http: DriveHttp, token: string, contents: string, now: Date = new Date()): Promise<DriveFile> {
+  const folderId = await ensureDriveFolder(http, token);
+  const file = await uploadDriveBackup(http, token, folderId, driveBackupFileName(now), contents);
+  await pruneDriveBackups(http, token, folderId);
   return file;
 }
 
@@ -224,6 +229,7 @@ export async function uploadAndPrune(http: DriveHttp, token: string, contents: s
 const LINKED_KEY = "starnet.driveLinked";
 const EMAIL_KEY = "starnet.driveEmail";
 const LAST_UPLOAD_KEY = "starnet.driveLastUpload";
+const LAST_OK_KEY = "starnet.driveLastOk";
 
 export interface DriveUploadStatus {
   at: string;
@@ -267,6 +273,7 @@ export function clearDriveLink(): void {
   safeSet(LINKED_KEY, null);
   safeSet(EMAIL_KEY, null);
   safeSet(LAST_UPLOAD_KEY, null);
+  safeSet(LAST_OK_KEY, null);
 }
 
 export function getDriveLastUpload(): DriveUploadStatus | null {
@@ -290,4 +297,25 @@ export function isDriveUploadDue(last: DriveUploadStatus | null, now: Date = new
 
 export function recordDriveUpload(status: DriveUploadStatus): void {
   safeSet(LAST_UPLOAD_KEY, JSON.stringify(status));
+  // the last SUCCESS is kept apart: a failed try after it must not hide when the good copy was made
+  if (status.ok) safeSet(LAST_OK_KEY, status.at);
+}
+
+/** When the last backup that reached Drive was made (ISO), or null. */
+export function getDriveLastOk(): string | null {
+  return safeGet(LAST_OK_KEY);
+}
+
+/** 🔔 What to say about Drive backups (his Dec 2 2026 «تنبيه إذا فشلت»): the last try failed after the last success, or no success for
+ * DRIVE_STALE_DAYS while linked. Pure - tested in driveBackup.test.ts. */
+export const DRIVE_STALE_DAYS = 2;
+export function driveBackupAlert(last: DriveUploadStatus | null, lastOkAt: string | null, linked: boolean, now: Date = new Date()): { kind: "none" } | { kind: "failed"; message: string } | { kind: "stale"; days: number | null } {
+  if (!linked) return { kind: "none" };
+  const okTime = lastOkAt ? Date.parse(lastOkAt) : NaN;
+  if (last && !last.ok && (Number.isNaN(okTime) || Date.parse(last.at) > okTime)) {
+    return { kind: "failed", message: last.message || "فشلت آخر نسخة إلى Drive" };
+  }
+  if (Number.isNaN(okTime)) return { kind: "stale", days: null };
+  const days = Math.floor((now.getTime() - okTime) / (24 * 60 * 60 * 1000));
+  return days >= DRIVE_STALE_DAYS ? { kind: "stale", days } : { kind: "none" };
 }
