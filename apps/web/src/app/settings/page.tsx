@@ -132,6 +132,7 @@ import { CallServerSection } from "@/components/CallServerSection";
 import { WhatsAppSection } from "@/components/WhatsAppSection";
 import { PortalSection } from "@/components/PortalLink";
 import { IdentitySection } from "@/components/IdentitySection";
+import { HangProbeSection } from "@/components/HangProbeSection";
 import { ClaudeSection } from "@/components/ClaudeSection";
 import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
 import { clearAppPin, hasAppPin, setAppPin, verifyAppPin } from "@/lib/appLock";
@@ -512,6 +513,7 @@ export default function SettingsPage() {
 
         {group === "security" && (
           <>
+            <SettingsFold id="hang-probe"><HangProbeSection /></SettingsFold>
             <SettingsFold id="lock"><AppLockSection /></SettingsFold>
             <SettingsFold id="update"><AppUpdateSection /></SettingsFold>
             <SettingsFold id="rep-mode"><RepModeEntrySection /></SettingsFold>
