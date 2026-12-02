@@ -172,6 +172,13 @@ describe("full app-data backup", () => {
     expect(storage.dump()).toEqual({ starnet_clients_v1: "new" });
   });
 
+  it("does not write the partial-photos marker either (an automatic backup that left photos out)", () => {
+    const storage = memoryStorage({});
+    const written = restoreAppData(storage, { starnet_clients_v1: "new", starnet_payment_proofs_partial_v1: "1" });
+    expect(written).toBe(1);
+    expect(storage.dump()).toEqual({ starnet_clients_v1: "new" });
+  });
+
   it("rolls back to the original data when the phone runs out of space mid-restore", () => {
     const storage = memoryStorage({
       starnet_clients_v1: "old-clients",

@@ -105,3 +105,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 ## Shop (Nov 30 2026) - what is left
 - Test the whole path on his phone: settings ← «🌐 رابط الزبائن» ← copy rules again (version 2) ← «✓ نشرتها» ← «💳 طرق الدفع والمنتجات» ← save ← open the link ← order.
 - Not built: bank-notice matching to orders, price list for the WhatsApp agent, automatic device verification by Starlink login, the domain.
+
+## 🚀 Speed / stability - first findings (Dec 2 2026)
+- Measured on desktop with synthetic data (4.9k records, 1.2 MB): one team round's local work (flatten + hash + diff) = ~45 ms, first flatten ~40 ms - NOT the cause of the freezes.
+- Measured: building an encrypted backup with 60 MB of photos grows memory by ~530 MB (about 9x the photos: the map, its JSON, the envelope JSON, the bytes, the cipher, two base64 copies, the file string). The hourly Drive upload and the daily phone backup both built that with ALL photos - the likely reason «النسخ الاحتياطي يغلق التطبيق». Fix shipped: automatic backups (daily + Drive) carry at most 16 MB of photos (`withProofsCapped`, marked `starnet_payment_proofs_partial_v1` so restoring one only ADDS photos); the manual backup keeps all.
+- Still open (needs his phone): which background part closes the app when all run. Next step: an in-app probe (long tasks + JS heap + each part's first-round time) shown in «الفحص», then he sends the numbers.
