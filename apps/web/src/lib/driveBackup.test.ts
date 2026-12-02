@@ -159,3 +159,25 @@ describe("isDriveUploadDue", () => {
     expect(isDriveUploadDue({ at: "garbage", ok: true }, now)).toBe(true);
   });
 });
+
+import { driveBackupAlert } from "./driveBackup";
+
+describe("driveBackupAlert (his Dec 2 2026 «تنبيه إذا فشلت»)", () => {
+  const now = new Date("2026-12-02T12:00:00Z");
+  it("is quiet when not linked", () => {
+    expect(driveBackupAlert(null, null, false, now).kind).toBe("none");
+  });
+  it("says a try failed after the last success", () => {
+    const last = { at: "2026-12-02T11:00:00Z", ok: false, message: "Drive رفض الرفع (500)" };
+    expect(driveBackupAlert(last, "2026-12-01T11:00:00Z", true, now)).toEqual({ kind: "failed", message: "Drive رفض الرفع (500)" });
+  });
+  it("an old failure does not hide a newer success", () => {
+    const last = { at: "2026-11-30T11:00:00Z", ok: false, message: "x" };
+    expect(driveBackupAlert(last, "2026-12-02T10:00:00Z", true, now).kind).toBe("none");
+  });
+  it("says so when no success for two days, and when never", () => {
+    expect(driveBackupAlert(null, "2026-11-28T12:00:00Z", true, now)).toEqual({ kind: "stale", days: 4 });
+    expect(driveBackupAlert(null, null, true, now)).toEqual({ kind: "stale", days: null });
+    expect(driveBackupAlert(null, "2026-12-02T01:00:00Z", true, now).kind).toBe("none");
+  });
+});

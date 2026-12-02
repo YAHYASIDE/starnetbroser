@@ -168,6 +168,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { ready: false };
   }
 
+  async uploadDriveFile(_options: { accessToken: string; folderId: string; name: string; path: string }): Promise<{ id: string; name: string }> {
+    throw this.unavailable("uploadDriveFile is only available in the Android app");
+  }
+
   async exitReasons(): Promise<{ items: { at: number; reason: string; process?: string; text: string; stack?: string }[] }> {
     return { items: [] };
   }

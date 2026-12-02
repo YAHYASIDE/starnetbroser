@@ -14,6 +14,8 @@ import {
   DriveHttp,
   clearDriveLink,
   downloadDriveBackup,
+  driveBackupFileName,
+  pruneDriveBackups,
   driveAccountEmail,
   ensureDriveFolder,
   getDriveLastUpload,
@@ -22,9 +24,10 @@ import {
   listDriveBackups,
   recordDriveUpload,
   setDriveLinked,
-  uploadAndPrune,
 } from "./driveBackup";
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
+import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
+import { notifyPhone } from "./appEvents";
 
 /**
  * Wires driveBackup.ts to the phone: Google sign-in through the LocalBrowser plugin
@@ -74,6 +77,28 @@ async function withDrive<T>(interactive: boolean, fn: (token: string) => Promise
     if (!(err instanceof DriveError) || err.status !== 401) throw err;
     await LocalBrowser.clearDriveToken({ accessToken: token }).catch(() => undefined);
     return fn(await accessToken(interactive));
+  }
+}
+
+/** The backup text goes to the phone's cache in pieces (never one big string over the web bridge). */
+const CACHE_PART = "starnet-drive/backup.part";
+const WRITE_PIECE = 512 * 1024;
+
+async function writeCacheFile(path: string, text: string): Promise<void> {
+  await Filesystem.writeFile({ path, data: text.slice(0, WRITE_PIECE), directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true });
+  for (let at = WRITE_PIECE; at < text.length; at += WRITE_PIECE) {
+    await Filesystem.appendFile({ path, data: text.slice(at, at + WRITE_PIECE), directory: Directory.Cache, encoding: Encoding.UTF8 });
+  }
+}
+
+/** Streams the cache file to Drive from the native side; a rejection keeps its HTTP status (401 = the token is dropped and retried). */
+async function uploadFromCache(token: string, folderId: string, name: string): Promise<DriveFile> {
+  try {
+    const file = await LocalBrowser.uploadDriveFile({ accessToken: token, folderId, name, path: `${CACHE_PART}` });
+    return { id: file.id, name: file.name };
+  } catch (err) {
+    const code = Number((err as { code?: string })?.code);
+    throw new DriveError(err instanceof Error ? err.message : "تعذر الرفع إلى Google Drive", Number.isFinite(code) ? code : -1);
   }
 }
 
@@ -131,12 +156,22 @@ export async function runDriveBackup(
     const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
     const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage));
     if (!created.ok) throw new Error(created.message);
-    const file = await withDrive(force, (token) => uploadAndPrune(nativeHttp, token, created.fileContents));
+    await writeCacheFile(CACHE_PART, created.fileContents);
+    const file = await withDrive(force, async (token) => {
+      const folderId = await ensureDriveFolder(nativeHttp, token);
+      const uploaded = await uploadFromCache(token, folderId, driveBackupFileName(new Date()));
+      await pruneDriveBackups(nativeHttp, token, folderId);
+      return uploaded;
+    });
+    await Filesystem.deleteFile({ path: CACHE_PART, directory: Directory.Cache }).catch(() => undefined);
     recordDriveUpload({ at: new Date().toISOString(), ok: true, fileName: file.name });
     return { status: "uploaded", fileName: file.name };
   } catch (err) {
+    await Filesystem.deleteFile({ path: CACHE_PART, directory: Directory.Cache }).catch(() => undefined);
     const message = failure(err).message;
     recordDriveUpload({ at: new Date().toISOString(), ok: false, message });
+    // 🔔 an automatic try that fails says so once (the operator sees it even with the app closed)
+    if (!force) void notifyPhone(`☁️ فشل رفع النسخة إلى Google Drive: ${message}\nافتح الإعدادات ← النسخ الاحتياطي.`, "/settings");
     return { status: "failed", message };
   }
 }

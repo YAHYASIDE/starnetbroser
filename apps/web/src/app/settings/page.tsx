@@ -123,7 +123,7 @@ import { getAutoBackupLastRun, getAutoBackupPassword, setAutoBackupPassword } fr
 import { runAutoBackup, shareLatestAutoBackup } from "@/lib/autoBackupRunner";
 import { applyRestoredRepMode, backupRepName, withRepMode } from "@/lib/repBackup";
 import { REP_MODE_EVENT } from "@/lib/repDeviceTransfer";
-import { DriveFile, DriveUploadStatus, driveBackupLabel, getDriveEmail, getDriveLastUpload, isDriveLinked } from "@/lib/driveBackup";
+import { DriveFile, DriveUploadStatus, driveBackupAlert, driveBackupLabel, getDriveEmail, getDriveLastOk, getDriveLastUpload, isDriveLinked } from "@/lib/driveBackup";
 import { downloadGoogleDriveBackup, linkGoogleDrive, listGoogleDriveBackups, runDriveBackup, unlinkGoogleDrive } from "@/lib/driveBackupRunner";
 import { PartySheet } from "@/components/AccountsSection";
 import { BusinessProfile, DEFAULT_PAYMENT_INSTRUCTIONS, loadBusinessProfile, saveBusinessProfile } from "@/lib/pdfDocument";
@@ -1078,6 +1078,7 @@ function DriveSection() {
   const [linked, setLinked] = useState(false);
   const [email, setEmail] = useState<string | null>(null);
   const [last, setLast] = useState<DriveUploadStatus | null>(null);
+  const [lastOk, setLastOk] = useState<string | null>(null);
   const [hasPassword, setHasPassword] = useState(false);
   const [busy, setBusy] = useState<"link" | "upload" | null>(null);
   const [message, setMessage] = useState<string | null>(null);
@@ -1086,6 +1087,7 @@ function DriveSection() {
     setLinked(isDriveLinked());
     setEmail(getDriveEmail());
     setLast(getDriveLastUpload());
+    setLastOk(getDriveLastOk());
     setHasPassword(getAutoBackupPassword() !== null);
   }
 
@@ -1126,6 +1128,8 @@ function DriveSection() {
   }
 
   const lastAt = last ? formatLocalDateTime(new Date(last.at)) : null;
+  const okAt = lastOk ? formatLocalDateTime(new Date(lastOk)) : null;
+  const alert = driveBackupAlert(last, lastOk, linked);
 
   return (
     <section className="section" id="drive">
@@ -1141,11 +1145,20 @@ function DriveSection() {
             ✓ مربوط{email ? <> بـ <bdi dir="ltr">{email}</bdi></> : ""}
           </p>
           {!hasPassword && <p className="account-card-alert">فعّل «النسخ الاحتياطي التلقائي» أعلاه (كلمة المرور) - به تُشفَّر نسخة Drive.</p>}
+          <p className="settings-hint">
+            📅 آخر نسخة نجحت في Drive: {okAt ? <bdi dir="ltr">{okAt}</bdi> : "لم تنجح بعد"}
+          </p>
           {last && (
             <p className={last.ok ? "settings-hint" : "account-card-alert"}>
-              {last.ok ? "✓ آخر رفع: " : "⚠️ فشل آخر رفع: "}
+              {last.ok ? "✓ آخر محاولة نجحت: " : "⚠️ فشلت آخر محاولة: "}
               <bdi dir="ltr">{lastAt}</bdi>
               {!last.ok && last.message ? ` - ${last.message}` : ""}
+            </p>
+          )}
+          {alert.kind === "failed" && <p className="account-card-alert">⛔ النسخة إلى Drive فشلت - {alert.message}. اضغط «رفع الآن» بعد إصلاح السبب.</p>}
+          {alert.kind === "stale" && (
+            <p className="account-card-alert">
+              ⛔ {alert.days === null ? "لم تُرفع نسخة إلى Drive بعد" : `لم تُرفع نسخة إلى Drive منذ ${alert.days} يوم`} - اضغط «رفع الآن».
             </p>
           )}
           <div className="settings-actions">
