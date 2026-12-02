@@ -168,6 +168,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { ready: false };
   }
 
+  async exitReasons(): Promise<{ items: { at: number; reason: string; process?: string; text: string; stack?: string }[] }> {
+    return { items: [] };
+  }
+
   async saveIdentity(_options: { people: string }): Promise<void> {
     // nothing to keep off the Android app
   }

@@ -26,7 +26,7 @@ export const SETTINGS_GROUPS: SettingsGroup[] = [
   { id: "devices", icon: "🛰️", title: "الأجهزة", short: "الأجهزة", subtitle: "الجلسات، تثبيت يوم التجديد", tone: "mint", anchors: ["devices", "sessions", "customer-messages"] },
   { id: "bots", icon: "✈️", title: "البوتات", short: "البوتات", subtitle: "بوتك، بوتات المندوبين", tone: "violet", anchors: ["bots", "telegram", "claude", "whatsapp", "customer-link", "identity"] },
   { id: "backup", icon: "💾", title: "النسخ الاحتياطي", short: "النسخ", subtitle: "نسخة كاملة، يومية، Google Drive", tone: "green", anchors: ["backup", "drive", "device-link", "call-server"] },
-  { id: "security", icon: "🔒", title: "الأمان والتطبيق", short: "الأمان", subtitle: "القفل، التحديث، التخزين", tone: "red", anchors: ["security", "lock", "update"] },
+  { id: "security", icon: "🔒", title: "الأمان والتطبيق", short: "الأمان", subtitle: "القفل، التحديث، التخزين", tone: "red", anchors: ["security", "lock", "update", "hang-probe"] },
 ];
 
 export function isSettingsGroupId(value: string | null | undefined): value is SettingsGroupId {
@@ -65,7 +65,7 @@ export type SettingsItemId =
   | "whats-new" | "shortcuts" | "passwords" | "gmail-codes" | "mail-domain" | "activation-password" | "card-gmail" | "theme" | "help" | "invoice-currency" | "business" | "profit-reset"
   | "reminders"
   | "scheduled-syncs" | "auto-sync" | "background-sync" | "sessions" | "renewal-lock" | "customer-messages" | "whatsapp-app"
-  | "telegram" | "rep-bots" | "claude" | "whatsapp" | "customer-link" | "identity" | "live-sync" | "activation-costs" | "instant-replies"
+  | "telegram" | "rep-bots" | "claude" | "whatsapp" | "customer-link" | "identity" | "hang-probe" | "live-sync" | "activation-costs" | "instant-replies"
   | "device-link" | "call-server" | "backup-full" | "backup-daily" | "drive"
   | "lock" | "update" | "rep-mode" | "safe-mode" | "storage" | "server";
 
@@ -104,6 +104,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: "telegram", group: "bots", icon: "✈️", title: "تيليغرام (بوتك)", summary: "التنبيهات والأوامر من بوتك", keywords: ["تيليغرام", "تلغرام", "telegram", "بوت"] },
   { id: "rep-bots", group: "bots", icon: "🤝", title: "بوتات المندوبين", summary: "ربط كل مندوب ببوته", keywords: ["مندوب", "مندوبين", "بوت"] },
   { id: "whatsapp", group: "bots", icon: "💬", title: "واتساب بزنس", summary: "إيميلات الزبائن، والرد على أسئلتهم، ووكيل Claude", keywords: ["واتساب", "whatsapp", "بزنس", "business", "رد", "ايميل", "إيميل", "زبون", "وكيل", "claude", "كلود"] },
+  { id: "hang-probe", group: "security", icon: "🩺", title: "فحص التعليق", summary: "لماذا يعلق التطبيق: سبب الإغلاق وأطول تجمّد", keywords: ["تعليق", "يعلق", "بطيء", "لا يستجيب", "anr", "تجمد", "سرعة", "اغلاق"] },
   { id: "identity", group: "bots", icon: "🪪", title: "بيانات التوثيق", summary: "الاسم والجنسية والميلاد ورقم الجواز + صورة الجواز والسيلفي: تُعبَّأ صفحة ستارلينك وحدها", keywords: ["توثيق", "جواز", "سيلفي", "هوية", "جنسية", "ميلاد", "passport", "verification", "your information"] },
   { id: "customer-link", group: "bots", icon: "🌐", title: "رابط الزبائن", summary: "صفحة للزبون: يرسل حسابه أو جهازه، ويرى «حسابي»", keywords: ["رابط", "زبون", "زبائن", "صفحة", "حسابي", "طلب", "kit", "اعلان", "إعلان", "portal", "موقع"] },
   { id: "claude", group: "bots", icon: "🤖", title: "مساعد Claude", summary: "المساعد في الدردشة، كتابة تذاكر الدعم وردودها", keywords: ["claude", "كلود", "ذكاء", "مساعد", "دعم", "تذكرة", "ترجمة", "ai", "chatgpt"] },

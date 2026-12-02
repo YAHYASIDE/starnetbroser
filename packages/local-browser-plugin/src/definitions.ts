@@ -671,6 +671,8 @@ export interface LocalBrowserPlugin {
   /** Queued natively: sent once there's a network, even if the app closes. Reps bot: to a linked
    * rep's `chatId`, or with `reply` a one-off answer to someone who just wrote to the bot.
    * `replyMarkup`: Telegram reply_markup JSON (buttons). */
+  /** 🩺 Why the app's last processes ended (Android 11+): hangs carry the main thread's stack. */
+  exitReasons(): Promise<{ items: { at: number; reason: string; process?: string; text: string; stack?: string }[] }>;
   /** 🪪 Every device's identity ({accountId: {name, nationality, birth, passport}} as JSON) - kept only natively, for Starlink's identity form. */
   saveIdentity(options: { people: string }): Promise<void>;
   /** 🪪 The ONE passport photo / selfie (a JPEG data URL), replacing the last. */

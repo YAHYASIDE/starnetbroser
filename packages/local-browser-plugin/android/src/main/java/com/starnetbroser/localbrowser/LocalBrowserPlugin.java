@@ -203,6 +203,14 @@ public class LocalBrowserPlugin extends Plugin {
         }
     }
 
+    /** 🩺 Why the app's last processes ended - and, for a hang, the main thread's stack (AnrReport). */
+    @PluginMethod
+    public void exitReasons(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("items", AnrReport.last(getContext(), 8));
+        call.resolve(ret);
+    }
+
     /** 🪪 Every device's identity ({accountId: {name, nationality, birth, passport}} as JSON) - kept only here, for the identity form. */
     @PluginMethod
     public void saveIdentity(PluginCall call) {
