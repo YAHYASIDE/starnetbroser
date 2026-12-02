@@ -266,3 +266,11 @@ mind). Exact texts and numbers live in the code - this file says where.
   الفيديوهات». Do **not** propose AI presenters / face or voice swaps again. Higgsfield PLUS was bought
   (credits left ~917); remind him it renews at $49/month unless he cancels. Static ad images and
   captions in `marketing/` stay. Ask what kind of video he wants instead.
+- **Marketing system (his ask: «فريق يصمم ويفكر مثل إنسان وابدأ ببناء نظام»):** built as Claude Code
+  subagents in `.claude/agents/` (`marketing-director`, `-copywriter`, `-designer`, `-video-planner`,
+  `-critic`), brand kit `marketing/brand.md`, flow `marketing/README.md`, templates + real product photos
+  in `marketing/templates|assets`. He chose to **keep using the Higgsfield credits** (PLUS bought; ~916
+  left) rather than other platforms for now; price shown before every paid generation. Allowed hosts
+  for Higgsfield were added to the `starnetbroser` cloud environment (approved from his laptop - such
+  cards can't be approved from the phone).
+

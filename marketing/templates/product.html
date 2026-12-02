@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@500;700;800;900&display=swap" rel="stylesheet">
+<style>
+  :root { --navy:#002657; --blue:#1559c7; --ink:#0d1f3c; --acc:#088744; --green:#088744; }
+  * { box-sizing:border-box; margin:0; padding:0; }
+  html, body { width:1080px; height:1350px; }
+  body { font-family:'Cairo',sans-serif; color:var(--ink); overflow:hidden;
+    background:linear-gradient(180deg,#f7fbff 0%,#e1e9f6 100%); border-top:14px solid #088744;
+    display:flex; flex-direction:column; gap:26px; padding:40px 52px 44px; }
+  .top { display:flex; align-items:center; justify-content:space-between; }
+  .brand { display:flex; align-items:center; gap:12px; direction:ltr; }
+  .brand img { width:92px; height:92px; filter:drop-shadow(0 4px 10px rgba(0,38,87,.25)); }
+  .brand .bt { line-height:1; } .brand .bt small { display:block; font-size:20px; font-weight:800; color:var(--blue); letter-spacing:2px; margin-top:4px; }
+  .brand b { font-size:44px; font-weight:900; color:var(--navy); font-style:italic; } .brand b em { color:var(--green); }
+  .tag { background:var(--acc); color:#fff; font-weight:800; font-size:26px; padding:6px 26px; border-radius:40px; }
+  .head h1 { font-size:66px; font-weight:900; color:var(--navy); line-height:1.15; }
+  .head .model { font-size:30px; font-weight:800; color:var(--blue); direction:ltr; text-align:right; margin-top:4px; }
+  .main { flex:1; display:flex; gap:28px; min-height:0; }
+  .photo { width:470px; flex:none; border-radius:30px; overflow:hidden; background:#fff;
+    box-shadow:0 12px 30px rgba(11,42,91,.14); display:flex; align-items:center; justify-content:center; position:relative; }
+  .photo img { width:100%; height:100%; object-fit:contain; }
+  .photo.dark { background:#000; }
+  .photo .badge { position:absolute; top:18px; left:18px; background:var(--green); color:#fff; font-weight:900;
+    font-size:26px; padding:4px 18px; border-radius:16px; direction:ltr; }
+  ul { list-style:none; display:flex; flex-direction:column; justify-content:center; gap:16px; flex:1; }
+  li { display:flex; gap:14px; align-items:flex-start; background:#fff; border-radius:20px; padding:14px 18px;
+    box-shadow:0 4px 14px rgba(11,42,91,.07); }
+  li i { flex:none; width:40px; height:40px; border-radius:50%; background:var(--green); display:flex; align-items:center; justify-content:center; margin-top:4px; }
+  li i::after { content:''; width:16px; height:9px; border:solid #fff; border-width:0 0 4px 4px; transform:rotate(-45deg) translate(1px,-2px); }
+  li b { display:block; font-size:28px; font-weight:900; color:var(--navy); line-height:1.3; }
+  li span { display:block; font-size:22px; font-weight:600; color:#4a5a75; line-height:1.35; }
+  .uses { display:flex; gap:12px; flex-wrap:wrap; justify-content:center; }
+  .uses span { background:#fff; border:2px solid #cfe0f7; color:var(--navy); font-weight:800; font-size:25px; padding:6px 20px; border-radius:30px; }
+  .foot { display:flex; align-items:center; justify-content:space-between; background:var(--navy); color:#fff; border-radius:28px; padding:16px 28px; }
+  .call { display:flex; align-items:center; gap:14px; }
+  .call svg { width:60px; height:60px; }
+  .call small { display:block; font-size:23px; font-weight:700; opacity:.85; }
+  .call strong { font-size:40px; font-weight:900; direction:ltr; display:block; line-height:1.1; }
+  .price { text-align:center; }
+  .price b { display:block; font-size:30px; font-weight:900; color:#ffd54a; }
+  .price span { font-size:22px; font-weight:700; opacity:.85; direction:ltr; display:block; }
+  /* catalog */
+  .grid { flex:1; display:grid; grid-template-columns:1fr 1fr; gap:20px; min-height:0; }
+  .cell { background:#fff; border-radius:26px; box-shadow:0 8px 22px rgba(11,42,91,.10); overflow:hidden; display:flex; flex-direction:column; }
+  .cell .im { flex:1; min-height:0; display:flex; align-items:center; justify-content:center; padding:10px; }
+  .cell .im.dark { background:#000; }
+  .cell img { max-width:100%; max-height:100%; object-fit:contain; }
+  .cell p { background:var(--navy); color:#fff; font-size:27px; font-weight:900; text-align:center; padding:10px; }
+  html.v, html.v body { height:1920px; }
+  .v body { padding:80px 56px 110px; gap:34px; }
+  .v .head h1 { font-size:60px; white-space:nowrap; }
+  .v .main { flex-direction:column; }
+  .v .photo { width:100%; height:640px; }
+  .v ul { gap:14px; }
+  .v .grid .cell p { font-size:30px; }
+</style>
+</head>
+<body>
+<script>
+const P = {
+  ceiling: { tag:'متوفر الآن', title:'نقطة واي فاي سقفية Wi‑Fi 6', model:'Ruijie Reyee RG-RAP2260(G)', img:'img/ceiling.jpg', dark:true, badge:'WiFi 6',
+    f:[['سرعة حتى 1800 ميغابت','واي فاي 6 (AX1800) بترددين 2.4G و 5G'],
+       ['لعدد كبير من المستخدمين','للمقاهي والفنادق والمدارس والمحلات'],
+       ['شبكة واحدة في كل المكان','عدة أجهزة بنفس الاسم وتنقّل بدون انقطاع'],
+       ['تحكم من الهاتف','تطبيق Ruijie Reyee مجاني'],
+       ['تركيب أنيق في السقف','يعمل بكابل الشبكة PoE']] },
+  outdoor: { tag:'متوفر الآن', title:'نقطة واي فاي خارجية Wi‑Fi 6', model:'Ruijie Reyee Outdoor', img:'img/outdoor.jpg', badge:'WiFi 6',
+    f:[['تغطية واسعة في الخارج','إرسال في كل الاتجاهات 360°'],
+       ['تتحمل المطر والغبار والشمس','مصممة للتركيب في الخارج'],
+       ['للساحات والمزارع والملاعب','وبين البيوت والمحلات'],
+       ['تعمل مع الأجهزة الداخلية','شبكة واحدة داخل وخارج المكان'],
+       ['حامل للجدار أو العمود','نركّبها ونبرمجها لك']] },
+  battery: { tag:'إنترنت بلا كهرباء', title:'بطارية متنقلة لستارلينك ميني', model:'19V · 5Ah · 95Wh', img:'img/battery.jpg', badge:'95Wh',
+    f:[['إنترنت في أي مكان','البادية، السيارة، الرحلات، انقطاع الكهرباء'],
+       ['تشغيل حتى 3 ساعات تقريبًا','حسب استهلاك الطبق'],
+       ['مؤشر شحن واضح','تعرف كم بقي من الشحن'],
+       ['صغيرة وسهلة الحمل','تُشحن من جديد في أي وقت'],
+       ['أقل من 100Wh','يُسمح بها في حقيبة الطائرة عادة']] },
+  case: { tag:'احمِ طبقك', title:'غطاء حماية لطبق ستارلينك', model:'Starlink Standard', img:'img/case.jpg',
+    f:[['يحمي من الكسر والصدمات','إطار مرن يمتص الضربات'],
+       ['يحمي من الخدوش','الطبق يبقى كجديد'],
+       ['مناسب للتنقل والسفر','حماية في السيارة والبادية'],
+       ['تركيب سهل في ثوانٍ','بدون أدوات'],
+       ['لا يؤثر على الإشارة','الواجهة الأمامية تبقى مكشوفة']] },
+};
+if (new URLSearchParams(location.search).get('v')) document.documentElement.classList.add('v');
+const key = new URLSearchParams(location.search).get('p') || 'ceiling';
+const brand = `<div class="top"><div class="brand"><img src="img/logo.png"><div class="bt"><b>STAR <em>NET</em></b><small>SERVICES STARLINK</small></div></div>TAG</div>`;
+const foot = `<div class="foot"><div class="call"><svg viewBox="0 0 62 62"><circle cx="31" cy="31" r="31" fill="#088744"/><path d="M22 17c2 0 3 4 4 6s-2 3-1 5c2 4 5 7 9 9 2 1 3-2 5-1s6 2 6 4c0 3-3 6-6 6-12-1-22-11-23-23 0-3 3-6 6-6z" fill="#fff"/></svg><div><small>اطلب الآن واتساب</small><strong>22227268 · 74646158</strong></div></div><div class="price"><b>اسأل عن السعر</b><span>STAR NET.OM</span></div></div>`;
+let html;
+if (key === 'catalog') {
+  html = brand.replace('TAG','<div class="tag">متوفر عندنا</div>') +
+  `<div class="head" style="text-align:center"><h1>كل ما يحتاجه إنترنتك</h1><div class="model" style="text-align:center;direction:rtl">ستارلينك · واي فاي · تركيب وبرمجة</div></div>
+   <div class="grid">
+     <div class="cell"><div class="im dark"><img src="img/ceiling.jpg"></div><p>واي فاي سقفي Wi‑Fi 6</p></div>
+     <div class="cell"><div class="im"><img src="img/outdoor.jpg"></div><p>واي فاي خارجي Wi‑Fi 6</p></div>
+     <div class="cell"><div class="im"><img src="img/battery.jpg"></div><p>بطارية ستارلينك ميني</p></div>
+     <div class="cell"><div class="im"><img src="img/case.jpg"></div><p>غطاء حماية للطبق</p></div>
+   </div>
+   <div class="uses"><span>تركيب</span><span>برمجة ميكروتيك</span><span>تقوية الشبكات</span><span>صيانة</span></div>` + foot;
+} else {
+  const p = P[key];
+  html = brand.replace('TAG',`<div class="tag">${p.tag}</div>`) +
+  `<div class="head"><h1>${p.title}</h1><div class="model">${p.model}</div></div>
+   <div class="main"><div class="photo${p.dark?' dark':''}"><img src="${p.img}">${p.badge?`<div class="badge">${p.badge}</div>`:''}</div>
+   <ul>${p.f.map(([a,b])=>`<li><i></i><div><b>${a}</b><span>${b}</span></div></li>`).join('')}</ul></div>` + foot;
+}
+document.body.innerHTML = html;
+</script>
+</body>
+</html>
