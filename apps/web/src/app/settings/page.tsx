@@ -131,6 +131,7 @@ import { CustomerMessagesSection } from "@/components/CustomerMessagesSection";
 import { CallServerSection } from "@/components/CallServerSection";
 import { WhatsAppSection } from "@/components/WhatsAppSection";
 import { PortalSection } from "@/components/PortalLink";
+import { IdentitySection } from "@/components/IdentitySection";
 import { ClaudeSection } from "@/components/ClaudeSection";
 import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
 import { clearAppPin, hasAppPin, setAppPin, verifyAppPin } from "@/lib/appLock";
@@ -492,6 +493,7 @@ export default function SettingsPage() {
             <SettingsFold id="rep-bots"><TelegramRepsSection /></SettingsFold>
             <SettingsFold id="whatsapp"><WhatsAppSection /></SettingsFold>
             <SettingsFold id="customer-link"><PortalSection /></SettingsFold>
+            <SettingsFold id="identity"><IdentitySection /></SettingsFold>
             <SettingsFold id="claude"><ClaudeSection /></SettingsFold>
             <SettingsFold id="activation-costs"><ActivationCostsSection /></SettingsFold>
             <SettingsFold id="instant-replies"><TelegramInstantSection /></SettingsFold>

@@ -33,7 +33,7 @@ final class SignupFill {
     }
 
     /** Shared helpers: typing into a React-controlled field, and finding a field by its label. */
-    private static final String PRELUDE =
+    static final String PRELUDE =
         "function put(el,v){var pr=el.tagName==='TEXTAREA'?HTMLTextAreaElement.prototype:HTMLInputElement.prototype;"
         + "var s=Object.getOwnPropertyDescriptor(pr,'value').set;el.focus();s.call(el,v);"
         + "el.dispatchEvent(new Event('input',{bubbles:true}));el.dispatchEvent(new Event('change',{bubbles:true}));el.blur();}"

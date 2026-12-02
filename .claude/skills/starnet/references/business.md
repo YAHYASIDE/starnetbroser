@@ -4195,3 +4195,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
 ## 🕒 «الآن» panels order (Dec 1 2026)
 
 - His «أي عملية مضافة الآن تضاف فوق، حتى لو من قديم أو معدّلة»: the rep's «ما عليه الآن / ربحه الآن» last-24h tables (`repStatementTable` with `since`) sort by the time each operation was RECORDED (newest on top), not by its date. Before/after balances stay in date order. The full period statements keep date order.
+
+## 🪪 Identity data for Starlink's «Your Information» page (Dec 2 2026)
+
+- His «معلومات توثيق أريدها أن تعبّي تلقائي». Decisions (his answers): data PER DEVICE (name as on passport, nationality, birth date, passport number); ONE passport photo and ONE selfie saved once in the app and attached by themselves ("بدون تدخل مني"); the app fills but never presses «إرسال» (he reviews).
+- Settings ← البوتات ← «🪪 بيانات التوثيق». Data is PHONE-ONLY (`starnet.identity`, not backed up / not team-synced - a passport number is personal data) and pushed to the Android shell (`LocalBrowser.saveIdentity`); photos live only in the app's private files (`IdentityStore`). `IdentityFill` (injected on the device's Starlink pages like the sign-up fill) fills empty fields by their labels, picks nationality / «Passport» in the lists, and sets the photos into the page's file inputs with a DataTransfer (no picker) - the input is told apart by the heading near it («Selfie» vs «Passport ID Page»).
+- Built blind against the real page (only a screenshot): if a field stays empty, send a «🧪 لقطة تشخيص» of that page so the labels can be matched.

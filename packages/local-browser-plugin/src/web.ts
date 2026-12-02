@@ -168,6 +168,22 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { ready: false };
   }
 
+  async saveIdentity(_options: { people: string }): Promise<void> {
+    // nothing to keep off the Android app
+  }
+
+  async saveIdentityPhoto(_options: { kind: "passport" | "selfie"; dataUrl: string }): Promise<void> {
+    throw this.unavailable("saveIdentityPhoto is only available in the Android app");
+  }
+
+  async deleteIdentityPhoto(_options: { kind: "passport" | "selfie" }): Promise<void> {
+    // nothing to delete off the Android app
+  }
+
+  async identityStatus(): Promise<{ passport: boolean; selfie: boolean }> {
+    return { passport: false, selfie: false };
+  }
+
   async setWhatsAppApp(_options: { app: "personal" | "business" | "ask" }): Promise<void> {
     // nothing to keep off the Android app
   }
