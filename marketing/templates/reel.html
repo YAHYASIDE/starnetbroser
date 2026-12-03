@@ -19,6 +19,8 @@ canvas{position:absolute;inset:0}
 .card img{width:100%;height:100%;object-fit:contain;will-change:transform}
 .chips{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;direction:ltr}
 .chips span{background:rgba(255,255,255,.95);color:#002657;font-size:50px;font-weight:900;padding:8px 30px;border-radius:50px;border-right:12px solid #088744}
+.alert{width:900px;border:4px solid #ff6b6b;border-radius:30px;background:rgba(80,10,10,.55);padding:34px 40px;text-align:right}.at{font-size:70px;font-weight:900;color:#ff9b9b;margin-bottom:12px}.ab{font-size:50px;font-weight:700;line-height:1.5}
+#disc{position:absolute;bottom:205px;left:60px;right:60px;text-align:center;font-size:36px;font-weight:800;background:rgba(0,17,43,.78);border:2px solid rgba(255,213,74,.7);color:#ffd54a;border-radius:40px;padding:10px 20px}
 .numrow{display:flex;align-items:flex-end;justify-content:center;gap:22px;direction:ltr}.badge{font-size:88px;font-weight:900;color:#fff;background:#088744;border-radius:26px;padding:2px 26px;margin-bottom:46px;box-shadow:0 10px 30px rgba(0,0,0,.4)}.num.s{font-size:250px}
 .num{font-size:300px;font-weight:900;color:#ffd54a;line-height:1;direction:ltr;text-shadow:0 0 70px rgba(255,213,74,.6)}
 .cur{font-size:96px;font-weight:900;color:#fff}
@@ -45,10 +47,12 @@ const html={
  photo:s=>`${s.head?`<div class="mid gold">${s.head}</div>`:''}<div class="card"><img src="img/${s.img}"></div>${s.chips?`<div class="chips">${s.chips.map(c=>`<span>${c}</span>`).join('')}</div>`:''}${s.caption?`<div class="mid">${s.caption}</div>`:''}`,
  price:s=>`<div class="mid">${s.label||'السعر'}</div><div class="numrow"><div class="num${s.badge?' s':''}">0</div>${s.badge?`<div class="badge">${s.badge}</div>`:''}</div><div class="cur">${s.cur?s.cur+' ':''}فقط!</div><div class="mid green">${s.sub||''}</div>`,
  device:s=>`${s.head?`<div class="mid gold">${s.head}</div>`:''}<div class="dev"><svg class="wifi" viewBox="0 0 200 130" width="340" height="221"><g fill="none" stroke="#5fe39a" stroke-width="14" stroke-linecap="round"><path class="arc a3" d="M20 56 A110 110 0 0 1 180 56"/><path class="arc a2" d="M50 82 A70 70 0 0 1 150 82"/><path class="arc a1" d="M78 106 A32 32 0 0 1 122 106"/></g><circle cx="100" cy="124" r="9" fill="#5fe39a"/></svg><img src="img/${s.img}"></div>${s.caption?`<div class="mid">${s.caption}</div>`:''}`,
+ alert:s=>`<div class="alert"><div class="at">⚠️ ${s.title}</div><div class="ab">${s.body}</div></div>${s.sub?`<div class="mid">${s.sub}</div>`:''}`,
  list:s=>`<div class="mid gold">${s.head||''}</div><div class="list">${(s.items||[]).map(i=>`<div>✅ ${i}</div>`).join('')}</div>`,
  countdown:s=>`<div class="mid">${s.head||'العرض ينتهي بعد'}</div><div class="cd"><div><b class="d">07</b><small>أيام</small></div><div><b class="h">00</b><small>ساعة</small></div><div><b class="m">00</b><small>دقيقة</small></div></div><div class="big gold" style="font-size:96px">${s.foot||'لمدة 7 أيام فقط!'}</div>`,
- cta:s=>`<div class="mid">${s.head||'اطلب الآن'}</div><div class="btn">📲 واتساب</div><div class="nums">22227268<br>74646158</div>${s.sub?`<div class="sm">${s.sub}</div>`:''}`
+ cta:s=>`<div class="mid">${s.head||'اطلب الآن'}</div><div class="btn">📲 واتساب</div><div class="nums">${(s.nums||['22227268','74646158']).join('<br>')}</div>${s.sub?`<div class="sm">${s.sub}</div>`:''}`
 };
+if(CFG.disclaimer){const d=document.createElement('div');d.id='disc';d.textContent=CFG.disclaimer;document.body.appendChild(d);}
 const els=CFG.scenes.map(s=>{const d=document.createElement('div');d.className='layer';d.innerHTML=html[s.type](s);stage.appendChild(d);return d;});
 const stars=Array.from({length:70},(_,i)=>({x:(i*397)%1080,y:(i*653)%1920,r:1+(i%3),s:.4+(i%5)*.15}));
 function bg(t){g.clearRect(0,0,1080,1920);

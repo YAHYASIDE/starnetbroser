@@ -302,4 +302,10 @@ mind). Exact texts and numbers live in the code - this file says where.
 - **Background music for the Arabic video (his OK):** ElevenLabs Music v2.5, 38 s instrumental, 5.53 credits
   (`marketing/music/charge-bg.mp3`, not committed: check the plan's commercial terms). The renderer ducks it
   under the voice (`cfg.music`, `musicVolume`). He said the video is «جيد جدًا».
+- **Video 3 = «مقيّد» (devices restricted outside the registered country; he can fix some devices, not all):**
+  money is taken **only after the operation is complete**; the customer gives the **account email + the verification
+  code at login**; **no music** (he adds TikTok music); **only the Mali number +223 74646158 on this video** (22227268
+  removed). The FAQ video is postponed. Customers' screenshots (names, ACC-/SL- ids) are never stored in git or shown.
+  I do not know how he fixes it: I told him I won't advertise any method that deceives Starlink (spoofing); the video
+  makes no bypass claim and keeps «النتيجة تختلف من جهاز لآخر» on screen.
 
