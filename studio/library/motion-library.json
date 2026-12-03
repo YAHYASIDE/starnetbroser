@@ -1,6 +1,6 @@
 {
  "generated": "2026-12-03",
- "count": 65,
+ "count": 82,
  "motions": [
   {
    "id": "prod.rotate3d",
@@ -43,6 +43,19 @@
    "params": {
     "width": 900,
     "light": "#26d0ff"
+   }
+  },
+  {
+   "id": "cg.cable",
+   "category": "CGI (004-R01)",
+   "name": "كابل شبكة: ماكرو ← وهم المثلث المستحيل (CGI)",
+   "duration": 12,
+   "params": {
+    "L": 7,
+    "jacket": "#1a56d6",
+    "macroEnd": 0.4,
+    "alignAt": 0.8,
+    "q": 0.6
    }
   },
   {
@@ -239,6 +252,140 @@
    }
   },
   {
+   "id": "gen.cracks",
+   "category": "Generative (004)",
+   "name": "أرض متشققة: ضوء في الشقوق ثم تلتئم",
+   "duration": 5,
+   "params": {
+    "sites": 46,
+    "clay": "#b98757",
+    "clayDark": "#6b4a2b",
+    "light": "#ffe9a8",
+    "wake": "#3ee08f",
+    "healAt": 0.5,
+    "res": 0.4
+   }
+  },
+  {
+   "id": "gen.flow",
+   "category": "Generative (004)",
+   "name": "جسيمات رياح تتجمع لتشكّل الطبق (حقل تدفق)",
+   "duration": 5,
+   "params": {
+    "n": 900,
+    "color": "#ffd9a0",
+    "bg": "",
+    "formAt": 0.42,
+    "size": 760,
+    "cx": 0.5,
+    "cy": 0.5,
+    "fieldScale": 1
+   }
+  },
+  {
+   "id": "gen.gravity",
+   "category": "Generative (004)",
+   "name": "فيزياء مستحيلة: الرمل يسقط ثم تنقلب الجاذبية",
+   "duration": 5,
+   "params": {
+    "n": 260,
+    "flipAt": 0.45,
+    "floor": 0.8,
+    "color": "#e8b873",
+    "star": "#fff6d8",
+    "size": 9,
+    "spawnY": 0.1
+   }
+  },
+  {
+   "id": "gen.morph",
+   "category": "Generative (004)",
+   "name": "تحوّل أشكال: دائرة ← سداسي ← طبق ← نجمة",
+   "duration": 5,
+   "params": {
+    "shapes": "circle|hex|dish|star",
+    "color": "#9ad7ff",
+    "fill": "",
+    "r": 330,
+    "width": 7,
+    "cy": 0.5
+   }
+  },
+  {
+   "id": "gen.pulse",
+   "category": "Generative (004)",
+   "name": "نبض تفاعلي مع الصوت (حلقات وأعمدة)",
+   "duration": 4,
+   "params": {
+    "color": "#7fe8ff",
+    "accent": "#ffd24a",
+    "r": 150,
+    "bars": 72,
+    "react": "impact,click,pluck,bell,pop,kick",
+    "cx": 0.5,
+    "cy": 0.5
+   }
+  },
+  {
+   "id": "gen.shader",
+   "category": "Generative (004)",
+   "name": "شيدر: كثبان وشمس وسراب حراري",
+   "duration": 5,
+   "params": {
+    "mood": "dusk",
+    "sunFrom": 0.02,
+    "sunTo": 0.34,
+    "shimmer": 1,
+    "scale": 0.5,
+    "drift": 0.06
+   }
+  },
+  {
+   "id": "gen.spiro",
+   "category": "Generative (004)",
+   "name": "مسارات هندسية ذاتية الرسم (سبيروغراف)",
+   "duration": 4,
+   "params": {
+    "k": 5,
+    "color": "#ffd24a",
+    "r": 380,
+    "loops": 3,
+    "width": 4,
+    "cy": 0.5
+   }
+  },
+  {
+   "id": "gen.tiles",
+   "category": "Generative (004)",
+   "name": "زخرفة هندسية تُفعَّل بموجة وتشكّل الطبق",
+   "duration": 5,
+   "params": {
+    "cols": 9,
+    "off": "#2a2a33",
+    "on": "#ffd24a",
+    "hot": "#fff3c4",
+    "bg": "#111118",
+    "waveAt": 0.12,
+    "waveLen": 0.55,
+    "shape": "dish",
+    "cy": 0.5
+   }
+  },
+  {
+   "id": "gen.waves",
+   "category": "Generative (004)",
+   "name": "خطوط موجية متراكبة (إشارة / ترددات)",
+   "duration": 4,
+   "params": {
+    "lines": 11,
+    "color": "#7fe8ff",
+    "amp": 110,
+    "y": 0.5,
+    "speed": 1,
+    "calm": 0.75
+   }
+  },
+  {
    "id": "text.glitch",
    "category": "Glitch",
    "name": "تشويش رقمي RGB",
@@ -263,7 +410,8 @@
    "duration": 3,
    "params": {
     "number": "+223 74646158",
-    "line": "اطلب الآن على واتساب"
+    "line": "اطلب الآن على واتساب",
+    "color": ""
    }
   },
   {
@@ -285,7 +433,9 @@
     "value": 24,
     "suffix": "h",
     "caption": "متوفرون",
-    "size": 520
+    "size": 520,
+    "color": "",
+    "glow": 1
    }
   },
   {
@@ -648,6 +798,63 @@
    }
   },
   {
+   "id": "sig.close",
+   "category": "STAR NET Signature",
+   "name": "خاتمة STAR NET: الأقواس تُقفل حول الرقم",
+   "duration": 3,
+   "params": {
+    "claims": "شحن · تجديد · تفعيل",
+    "number": "+223 74646158",
+    "ink": "",
+    "bg": ""
+   }
+  },
+  {
+   "id": "sig.open",
+   "category": "STAR NET Signature",
+   "name": "افتتاحية STAR NET: أفق + ثلاثة أقواس إشارة + نغمة جرس",
+   "duration": 2,
+   "params": {
+    "bg": "#07090f",
+    "ink": "",
+    "sun": "#ffd24a"
+   }
+  },
+  {
+   "id": "sig.price",
+   "category": "STAR NET Signature",
+   "name": "أسلوب عرض السعر: قيمة تنبثق من الرمل (بلا أرقام جاهزة)",
+   "duration": 2.4,
+   "params": {
+    "value": "— — —",
+    "unit": "",
+    "label": "السعر",
+    "ink": ""
+   }
+  },
+  {
+   "id": "sig.reveal",
+   "category": "STAR NET Signature",
+   "name": "ظهور المنتج من كثيب: الرمل ينزلق عنه",
+   "duration": 3,
+   "params": {
+    "img": "mini",
+    "w": 900,
+    "sand": "#c98f55",
+    "sandDark": "#8a5a30"
+   }
+  },
+  {
+   "id": "tr.dune",
+   "category": "STAR NET Signature",
+   "name": "انتقال كثيب: ظل كثيب يكنس الشاشة",
+   "duration": 0.7,
+   "params": {
+    "color": "#c98f55",
+    "shade": "#6a4222"
+   }
+  },
+  {
    "id": "svg.morph",
    "category": "SVG Morphing",
    "name": "تحوّل أشكال SVG",
@@ -724,6 +931,65 @@
    "duration": 0.5,
    "params": {
     "color": "#bfe9ff"
+   }
+  },
+  {
+   "id": "zoom.chain",
+   "category": "تكبير لانهائي (004-R01)",
+   "name": "تكبير لانهائي عبر صور حقيقية مرخّصة (بوابات متداخلة)",
+   "duration": 11,
+   "params": {
+    "hold0": 0.8,
+    "holdEnd": 1.6,
+    "chain": [
+     {
+      "src": "../intel/library/licensed/starlink-satellites/starlink-v1-5-satellite-california-science-center.jpg",
+      "ar": 2.3063063063063063,
+      "px": 0.5,
+      "py": 0.47,
+      "pw": 0.12,
+      "label": "من السماء…"
+     },
+     {
+      "src": "../intel/library/licensed/starlink-dish/starlink-dish-20250111-101122.jpg",
+      "ar": 1.7777777777777777,
+      "px": 0.5,
+      "py": 0.48,
+      "pw": 0.12,
+      "label": "…إلى الطبق"
+     },
+     {
+      "src": "../intel/library/licensed/starlink-kit/starlink-lieferumfang-51227435151.jpg",
+      "ar": 1.5005861664712778,
+      "px": 0.58,
+      "py": 0.86,
+      "pw": 0.16,
+      "label": "ثم الكابلات والمعدات"
+     },
+     {
+      "src": "../intel/library/licensed/starlink-router/starlink-router-51228513015.jpg",
+      "ar": 0.7272727272727273,
+      "px": 0.5,
+      "py": 0.5,
+      "pw": 0.2,
+      "label": "وصولاً إلى الراوتر"
+     }
+    ],
+    "cardW": 0.94
+   }
+  },
+  {
+   "id": "mix.tea",
+   "category": "ميكسد ميديا (004-R01)",
+   "name": "كولاج ورق + ستوب موشن: كوب الشاي وبخاره يصير إشارة فوق الراوتر",
+   "duration": 11,
+   "params": {
+    "fps": 8,
+    "router": "../intel/library/licensed/starlink-router/starlink-router-51228513015.jpg",
+    "paper": "#eadfc6",
+    "ink": "#1a2a52",
+    "tea": "#c8691a",
+    "sig": "#1f6fd6"
    }
   }
  ]
