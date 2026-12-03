@@ -20,3 +20,5 @@
 17. A child element with its own `visibility:visible` overrides a hidden parent: scene roots hidden at the cut do not hide such children - set the child hidden at scene end (text.cutWords leaked its last word into the next scene).
 18. Theme-driven motions (cutWords, cta) assume a dark theme: for light styles pass explicit colors in the spec or text vanishes (white on paper).
 19. qa-motion measures at 54x96: slow global drift barely moves the score; calm seconds are legitimate if the rhythm plan marks them `calm` - but say so, do not claim a PASS.
+20. Loudness target on effect-only mixes: SFX in silence cannot reach -16 LUFS without becoming loud clicks (crest ~70). Add a continuous quiet bed; then two-pass measure/correct with a look-ahead limiter. Default profile: -16 LUFS, <= -1 dBTP.
+21. A QA metric that cannot tell stillness from calm forces fake motion. Classify (static/subtle/gentle/active/dynamic) and let the rhythm plan declare intended calm; measure on known clips before trusting a threshold; 135x240 beats 54x96 for slow motion.

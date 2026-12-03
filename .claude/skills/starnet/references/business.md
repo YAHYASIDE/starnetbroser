@@ -346,3 +346,6 @@ mind). Exact texts and numbers live in the code - this file says where.
 - No credit spent and no publishing without his permission; main app untouched.
 - Intelligence Center requested: studio researches news/products/images/ideas itself (see `studio/intel/REQUEST.md`). Discovery of a product != it is in STAR NET stock. Rumors never become news. Don't claim to have watched a video that was only read. Reference material kept separate from commercially-allowed material; never remove watermarks.
 - Order 000 (2026-12-03): permanent protocol with ChatGPT as external reviewer. Task register `studio/TASKS.md` (001 foundation, 002 motion engine, 003 art direction, 004 Creative X Lab, 005 Intelligence Center), mandatory Arabic report per finished task (`studio/tasks/reports/TEMPLATE.md`), review fixes logged as `NNN-R01…`, nothing "approved" without his OK, read TASKS.md at every session start. No standalone text for 004 has been received yet.
+
+## Studio audio standard (owner, 003-R01, 2026-12-03)
+Social-ad loudness default: -16 LUFS integrated, true peak <= -1 dBTP, two-pass when needed, balanced music/voice/effects, no random boosting; justified exceptions allowed per ad type. The motion QA must help the director (separate unintended stillness from intended calm), never force constant motion.
