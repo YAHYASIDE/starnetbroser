@@ -10,7 +10,7 @@
     const q = a.$('div', '', '؟', `font-size:${S(520)}px;font-weight:900;color:${C.cyan};opacity:.18;position:absolute;line-height:1`, a.R); tl.fromTo(q, { scale: .4, rotation: -20 }, { scale: 1.2, rotation: 8, duration: 2.4, ease: 'none' }, 0);
     ws.forEach((w, i) => a.cue('impact', i * .2, .55 - i * .05));
   });
-  register({ id: 'hook.price', cat: 'Hook Animations', name: 'هوك: كشف السعر', dur: 2.6, params: { value: 8000, badge: 'CF', tag: 'عرض محدود' } }, a => {
+  register({ id: 'hook.price', cat: 'Hook Animations', name: 'هوك: كشف السعر', dur: 2.6, params: { value: '', badge: '', tag: '' } }, a => {
     const { p, tl, S, W, H } = a; const bars = []; for (let i = 0; i < 5; i++) bars.push(a.$('div', '', '', `position:absolute;top:0;bottom:0;width:${W / 5 + 1}px;left:${i * W / 5}px;background:${i % 2 ? C.navy : C.blue}`, a.R));
     tl.to(bars, { yPercent: -101, duration: .45, ease: 'power4.in', stagger: .06 }, .05);
     const c = a.ctr(); const row = a.$('div', '', '', `display:flex;align-items:center;gap:${S(24)}px;direction:ltr`, c);

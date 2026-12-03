@@ -22,7 +22,7 @@
     a.cue('impact', .1 + (ls.length - 1) * .22 + .3, .6);
   });
 
-  register({ id: 'text.maskWipe', cat: 'Mask Reveal', name: 'كشف بشريط ملوّن', dur: 2, params: { text: 'عرض محدود', size: 150, color: '#fff', bar: C.green } }, a => {
+  register({ id: 'text.maskWipe', cat: 'Mask Reveal', name: 'كشف بشريط ملوّن', dur: 2, params: { text: 'شحن ستار لينك', size: 150, color: '#fff', bar: C.green } }, a => {
     const { p, tl, S, rtl } = a; const c = a.ctr(); const w = a.$('div', '', '', 'position:relative;overflow:hidden;padding:.12em .3em', c);
     const t = a.$('div', '', p.text, `font-weight:900;font-size:${S(p.size)}px;color:${p.color};white-space:nowrap;line-height:1.2`, w);
     const bar = a.$('div', '', '', `position:absolute;inset:0;background:${p.bar};transform-origin:${rtl ? '100% 50%' : '0% 50%'}`, w);

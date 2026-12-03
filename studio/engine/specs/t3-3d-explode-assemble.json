@@ -84,5 +84,8 @@
     "line": "اطلب الآن"
    }
   }
- ]
+ ],
+ "approved": {
+  "_legacy": true
+ }
 }

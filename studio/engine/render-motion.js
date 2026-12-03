@@ -6,6 +6,7 @@ const GAIN = { whoosh: 2.2, transition: 2.4, beep: 1.2, riser: 1.1, hat: 1.2 }; 
 (async () => {
   const args = process.argv.slice(2); const [specPath, out] = args; const opt = n => { const i = args.indexOf(n); return i < 0 ? null : args[i + 1]; };
   const fps = +(opt('--fps') || 30); const spec = JSON.parse(fs.readFileSync(specPath, 'utf8'));
+  { const legacy = spec.approved && spec.approved._legacy; const probs = require('./facts-guard').check(spec); if (probs.length && !(legacy && process.env.ALLOW_LEGACY === '1')) { console.error('BLOCKED by facts-guard (owner rule: no price/currency/offer phrase without his confirmation):\n- ' + probs.join('\n- ')); process.exit(3); } }
   const DIMS = { vertical: [1080, 1920], square: [1080, 1080], wide: [1920, 1080] }; const [W, H] = DIMS[spec.format || 'vertical'];
   const b = await chromium.launch(); const p = await b.newPage({ viewport: { width: W, height: H } });
   const errs = []; p.on('pageerror', e => errs.push(String(e))); p.on('console', m => { if (m.type() === 'error') errs.push(m.text()); });

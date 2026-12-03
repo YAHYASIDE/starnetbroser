@@ -11,7 +11,8 @@
   function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   const $ = (tag, cls, html, css, parent) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; if (css) e.style.cssText = css; if (parent) parent.appendChild(e); return e; };
 
-  const API = { C, REG, register, $, MASTER: null, CUES: [], spec: null };
+  const C0 = Object.assign({}, C); const STYLES = {};
+  const API = { C, C0, REG, STYLES, register, style: (s) => { STYLES[s.id] = s; }, $, MASTER: null, CUES: [], spec: null };
   window.MOTION = API;
 
   // ---- text helpers (Arabic-safe: split by spaces only) ----
@@ -29,10 +30,12 @@
   // ---- build a video from a spec ----
   API.build = function (spec) {
     API.spec = spec; API.CUES = [];
+    Object.assign(C, C0); const ST = STYLES[spec.style] || null; if (ST && ST.colors) Object.assign(C, ST.colors); API.theme = ST;
+    const remap = v => { if (typeof v !== 'string') return v; let o = v; Object.keys(C0).forEach(k => { if (C[k] !== C0[k]) o = o.split(C0[k]).join(C[k]).split(C0[k].toUpperCase()).join(C[k]); }); return o; };
     const fmt = spec.format || 'vertical', [W, H] = DIMS[fmt], u = Math.min(W, H) / 1080;
     const lang = spec.lang === 'fr' ? 'fr' : 'ar', rtl = lang === 'ar';
     const stage = document.getElementById('stage'); stage.innerHTML = '';
-    stage.style.cssText = `width:${W}px;height:${H}px;direction:${rtl ? 'rtl' : 'ltr'}`;
+    stage.style.cssText = `width:${W}px;height:${H}px;direction:${rtl ? 'rtl' : 'ltr'};font-family:${(ST && ST.font) || 'Cairo'},Cairo,sans-serif`;
     const cam = $('div', 'cam', '', 'position:absolute;inset:0;transform-origin:50% 50%', stage);
     const MASTER = gsap.timeline({ paused: true }); API.MASTER = MASTER;
     gsap.ticker.lagSmoothing(0);
@@ -57,7 +60,7 @@
       const root = $('div', 'sc', '', `position:absolute;inset:0;overflow:${s.overflow || 'hidden'};visibility:hidden;z-index:${s.z || (R.meta.cat === 'Transitions' ? 50 : 10)}`, layer);
       const tl = gsap.timeline();
       if (s.dy) { root.style.top = (s.dy * u) + 'px'; root.style.bottom = (-s.dy * u) + 'px'; }
-      const p = Object.assign({}, R.meta.params, s.params || {});
+      const p = Object.assign({}, R.meta.params, s.params || {}); if (ST) Object.keys(p).forEach(k => { if (!(s.params && k in s.params)) p[k] = remap(p[k]); });
       const a = mkApi(root, tl, s.at, s.dur, p, s.seed || (i + 1) * 977, R.meta);
       const nBefore = API.CUES.length;
       R.fn(a);
@@ -73,11 +76,18 @@
       (s.shake || []).forEach(k => { const r = mulberry(k.seed || 5), n = Math.round((k.dur || .35) * 30), amp = (k.amp || 14) * u; for (let j = 0; j < n; j++) { const f = 1 - j / n; tl.set(cam, { x: (r() - .5) * 2 * amp * f, y: (r() - .5) * 2 * amp * f, rotation: (r() - .5) * 1.2 * f }, k.t + j / 30); } tl.set(cam, { x: 0, y: 0, rotation: 0 }, k.t + n / 30); });
       MASTER.add(tl, s.at + shift);
     });
-    // chrome: logo pill + fixed Mali number (owner rule) over everything except transitions
+    // chrome: logo + fixed Mali number (owner rule). Variants so it does not look identical in every ad.
     if (spec.chrome !== false) {
-      const ch = $('div', 'chrome', '', `position:absolute;left:0;right:0;top:${(fmt === 'vertical' ? 120 : 40) * u}px;display:flex;flex-direction:column;align-items:center;gap:${10 * u}px;z-index:30;direction:ltr`, cam);
-      const pill = $('div', '', `<img src="${spec.assets && spec.assets.logo || 'assets/logo.png'}" style="width:${54 * u}px;height:${54 * u}px;border-radius:50%"><b style="font-size:${34 * u}px;font-weight:900;letter-spacing:1px">STAR <span style="color:${C.lime}">NET</span></b>`, `display:flex;align-items:center;gap:${12 * u}px;padding:${8 * u}px ${24 * u}px ${8 * u}px ${10 * u}px;border-radius:99px;background:rgba(0,20,60,.55);border:1px solid rgba(255,255,255,.18)`, ch);
-      $('div', '', `<span style="display:inline-block;width:${14 * u}px;height:${14 * u}px;border-radius:50%;background:${C.lime};margin-right:${10 * u}px"></span>+223 74646158`, `font-size:${28 * u}px;font-weight:800;padding:${4 * u}px ${22 * u}px;border-radius:99px;background:${C.green};box-shadow:0 0 ${24 * u}px rgba(8,135,68,.5)`, ch);
+      const v = spec.chromeStyle || (ST && ST.chrome) || 'pill', K = Object.assign({ ink: '#fff', bg: 'rgba(0,20,60,.55)', line: 'rgba(255,255,255,.18)', acc: C.green, accInk: '#fff' }, (ST && ST.chromeColors) || {});
+      const logo = `<img src="${spec.assets && spec.assets.logo || 'assets/logo.png'}" style="width:${54 * u}px;height:${54 * u}px;border-radius:50%">`;
+      const tx = (sz, extra) => `font-size:${sz * u}px;font-weight:900;color:${K.ink};${extra || ''}`;
+      const top = (fmt === 'vertical' ? 120 : 40) * u; let ch;
+      if (v === 'bar') { ch = $('div', 'chrome', `<div style="display:flex;align-items:center;gap:${14 * u}px">${logo}<b style="${tx(30, 'letter-spacing:2px')}">STAR NET</b></div><b style="${tx(30)};direction:ltr">+223 74646158</b>`, `position:absolute;left:${60 * u}px;right:${60 * u}px;top:${top}px;display:flex;justify-content:space-between;align-items:center;padding-bottom:${14 * u}px;border-bottom:${3 * u}px solid ${K.ink};z-index:30;direction:ltr`, cam); }
+      else if (v === 'tag') { ch = $('div', 'chrome', `<div style="display:flex;align-items:center;gap:${12 * u}px">${logo}<b style="${tx(28)}">STAR NET</b></div><div style="${tx(26)};direction:ltr;border:${3 * u}px solid ${K.ink};padding:${2 * u}px ${12 * u}px;margin-top:${8 * u}px;background:${K.bg}">+223 74646158</div>`, `position:absolute;${rtl ? 'right' : 'left'}:${56 * u}px;top:${top}px;display:flex;flex-direction:column;align-items:${rtl ? 'flex-end' : 'flex-start'};z-index:30;direction:ltr`, cam); }
+      else if (v === 'plain') { ch = $('div', 'chrome', `<div style="display:flex;align-items:center;gap:${12 * u}px">${logo}<b style="${tx(30, 'letter-spacing:3px')}">STAR <span style="color:${K.acc}">NET</span></b></div><div style="${tx(26)};opacity:.85;direction:ltr;letter-spacing:2px">+223 74646158</div>`, `position:absolute;left:0;right:0;top:${top}px;display:flex;flex-direction:column;align-items:center;gap:${6 * u}px;z-index:30;direction:ltr`, cam); }
+      else { ch = $('div', 'chrome', '', `position:absolute;left:0;right:0;top:${top}px;display:flex;flex-direction:column;align-items:center;gap:${10 * u}px;z-index:30;direction:ltr`, cam);
+        $('div', '', `${logo}<b style="font-size:${34 * u}px;font-weight:900;letter-spacing:1px;color:${K.ink}">STAR <span style="color:${C.lime}">NET</span></b>`, `display:flex;align-items:center;gap:${12 * u}px;padding:${8 * u}px ${24 * u}px ${8 * u}px ${10 * u}px;border-radius:99px;background:${K.bg};border:1px solid ${K.line}`, ch);
+        $('div', '', `<span style="display:inline-block;width:${14 * u}px;height:${14 * u}px;border-radius:50%;background:${C.lime};margin-right:${10 * u}px"></span>+223 74646158`, `font-size:${28 * u}px;font-weight:800;padding:${4 * u}px ${22 * u}px;border-radius:99px;background:${K.acc};color:${K.accInk};box-shadow:0 0 ${24 * u}px rgba(8,135,68,.5)`, ch); }
       if (spec.chromeHide) spec.chromeHide.forEach(([a, b]) => { MASTER.set(ch, { autoAlpha: 0 }, a).set(ch, { autoAlpha: 1 }, b); });
     }
     MASTER.add(gsap.set({}, {}), spec.duration); // fixed length

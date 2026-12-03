@@ -115,5 +115,8 @@
     "line": "بادر بسرعة"
    }
   }
- ]
+ ],
+ "approved": {
+  "_legacy": true
+ }
 }

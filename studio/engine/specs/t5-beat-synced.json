@@ -105,5 +105,8 @@
    },
    "lock": 12.5
   }
- ]
+ ],
+ "approved": {
+  "_legacy": true
+ }
 }

@@ -1,0 +1,57 @@
+{
+ "updated": "2026-12-03",
+ "note": "Single source of truth for what an ad may state. A spec lists what it uses in spec.approved; facts-guard.js blocks anything blocked here unless approved in the spec AND confirmed by the owner (add it to `confirmed` first).",
+ "confirmed": {
+  "phones": [
+   "+223 74646158"
+  ],
+  "claims": [
+   "ضمان الجودة",
+   "سرعة عالية",
+   "أمان وموثوقية",
+   "متوفرون 24 ساعة",
+   "الدعم الفني",
+   "شحن",
+   "تجديد",
+   "تفعيل",
+   "بيع أجهزة"
+  ],
+  "prices": [],
+  "currencies": [],
+  "phrases": []
+ },
+ "blocked": {
+  "prices": [
+   "8000",
+   "13500"
+  ],
+  "currencyTokens": [
+   "CF",
+   "FCFA",
+   "F CFA",
+   "XOF",
+   "MRU",
+   "UM",
+   "$",
+   "USD",
+   "EUR",
+   "ريال",
+   "دولار",
+   "أوقية",
+   "فرنك"
+  ],
+  "phrases": [
+   "عرض محدود",
+   "بادر بسرعة",
+   "لا محدود"
+  ]
+ },
+ "pending_owner_confirmation": [
+  "price 8000",
+  "CF badge",
+  "عرض محدود",
+  "بادر بسرعة",
+  "price 13500 + 7 days wording"
+ ],
+ "owner_decision_2026-12-03": "Do not use 8000, «عرض محدود», or any currency in future ads without his confirmation that they are approved."
+}

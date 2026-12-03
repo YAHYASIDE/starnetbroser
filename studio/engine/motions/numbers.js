@@ -3,7 +3,7 @@
   const M = window.MOTION, { register, C } = M;
   const bdi = (v, css) => `<bdi dir="ltr" style="unicode-bidi:isolate;${css || ''}">${v}</bdi>`;
 
-  register({ id: 'num.counter', cat: 'Number Counters', name: 'عدّاد صاعد', dur: 2.4, params: { to: 13500, from: 0, size: 300, color: C.gold, label: '', count: 1.3, suffix: '' } }, a => {
+  register({ id: 'num.counter', cat: 'Number Counters', name: 'عدّاد صاعد', dur: 2.4, params: { to: 0, from: 0, size: 300, color: C.gold, label: '', count: 1.3, suffix: '' } }, a => {
     const { p, tl, S } = a; const c = a.ctr(); const n = a.$('div', '', '', `font-weight:900;font-size:${S(p.size)}px;line-height:1;color:${p.color};text-shadow:0 0 ${S(40)}px ${p.color}66;font-variant-numeric:tabular-nums`, c);
     const o = { v: p.from }; const set = () => { n.innerHTML = bdi(Math.round(o.v) + p.suffix); }; set();
     tl.to(o, { v: p.to, duration: p.count, ease: 'expo.out', onUpdate: set }, .1).fromTo(n, { scale: 1.18 }, { scale: 1, duration: .5, ease: 'elastic.out(1,.5)' }, .1 + p.count - .1);
@@ -11,7 +11,7 @@
     a.cue('riser', 0, .35); a.cue('impact', .1 + p.count - .05, .8);
   });
 
-  register({ id: 'num.rolling', cat: 'Rolling Numbers', name: 'أرقام دوّارة (عدّاد ميكانيكي)', dur: 2.6, params: { value: '8000', size: 280, color: C.gold, spins: 2 } }, a => {
+  register({ id: 'num.rolling', cat: 'Rolling Numbers', name: 'أرقام دوّارة (عدّاد ميكانيكي)', dur: 2.6, params: { value: '', size: 280, color: C.gold, spins: 2 } }, a => {
     const { p, tl, S } = a; const c = a.ctr(); const row = a.$('div', '', '', 'display:flex;direction:ltr;gap:.04em;font-weight:900;line-height:1', c); row.style.fontSize = S(p.size) + 'px'; row.style.color = p.color;
     String(p.value).split('').forEach((d, i) => {
       const win = a.$('div', '', '', 'height:1em;overflow:hidden;width:.62em;text-align:center;border-radius:.08em;background:rgba(255,255,255,.06)', row);
@@ -23,9 +23,9 @@
     a.cue('impact', 1.7, .6);
   });
 
-  register({ id: 'price.stamp', cat: 'Price Reveal', name: 'ختم السعر', dur: 2.6, params: { value: '8000', badge: 'CF', size: 340, color: C.gold, tag: 'عرض محدود', tagColor: C.red } }, a => {
+  register({ id: 'price.stamp', cat: 'Price Reveal', name: 'ختم السعر', dur: 2.6, params: { value: '', badge: '', size: 340, color: C.gold, tag: '', tagColor: C.red } }, a => {
     const { p, tl, S } = a; const c = a.ctr();
-    const tag = a.$('div', '', p.tag, `font-size:${S(56)}px;font-weight:900;background:${p.tagColor};padding:${S(6)}px ${S(34)}px;border-radius:99px;margin-bottom:${S(34)}px;transform:rotate(-3deg)`, c);
+    const tag = !p.tag ? a.$('div') : a.$('div', '', p.tag, `font-size:${S(56)}px;font-weight:900;background:${p.tagColor};padding:${S(6)}px ${S(34)}px;border-radius:99px;margin-bottom:${S(34)}px;transform:rotate(-3deg)`, c);
     const row = a.$('div', '', '', `display:flex;align-items:center;gap:${S(26)}px;direction:ltr`, c);
     const n = a.$('div', '', p.value, `font-weight:900;font-size:${S(p.size)}px;line-height:1;color:${p.color};text-shadow:0 ${S(10)}px 0 #8a6a00,0 0 ${S(60)}px rgba(255,213,74,.45)`, row);
     const b = p.badge ? a.$('div', '', p.badge, `font-size:${S(90)}px;font-weight:900;background:${C.green};padding:${S(6)}px ${S(26)}px;border-radius:${S(22)}px;box-shadow:0 0 ${S(40)}px rgba(8,135,68,.7)`, row) : null;
