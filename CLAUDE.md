@@ -67,4 +67,5 @@ operator speaks Arabic; the whole UI is Arabic/RTL. Reply to the operator in Ara
 Ads, videos and creative memory live in `studio/` (separate from the app; never touch app code/data from there). Read
 `studio/CLAUDE.md` before any marketing work; skills are `.claude/skills/starnet-*`. The owner's business decisions
 still go to `.claude/skills/starnet/references/business.md`.
+At the start of every studio session read `studio/TASKS.md` (permanent task register, order 000 protocol) and the latest report in `studio/tasks/reports/`.
 

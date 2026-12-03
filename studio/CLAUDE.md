@@ -35,3 +35,13 @@ After every 5 completed ads (`node studio/tools/studio-status.js` says when) rev
 
 ## Motion department (engine v3)
 Read `studio/engine/README.md` and `studio/research/2026-12-03-motion-sources.md` before motion work. Agents: `.claude/agents/motion-*.md`. Libraries: `studio/library/{motion-library,hook-library,sound-library}.md`. Never install external skills/packages without the license/security check recorded in `studio/research/`.
+
+## الأمر 000 — البروتوكول الدائم (من المالك، 2026-12-03؛ نصه الكامل: `studio/tasks/orders/000.md`)
+المالك يقرر ويحمل الأوامر والتقارير بيني وبين ChatGPT. ChatGPT يقترح ويحلل ويراجع؛ أنا أدرس وأنفّذ وأختبر. لا أخلط المهام ولا أعيد ترقيمها.
+1. **أول شيء في كل جلسة:** اقرأ `studio/TASKS.md` ثم `studio/tasks/reports/` (آخر تقرير) ثم الذاكرة؛ لا أعتمد على ذاكرة المحادثة وحدها.
+2. **المهام الثابتة:** 001 تأسيس · 002 محرك الموشن · 003 الاحتراف الفني · 004 Creative X Lab · 005 Intelligence Center. أمر مرقّم جديد أثناء تنفيذ آخر يُضاف إلى «قائمة الانتظار» في TASKS.md ولا يوقف الجاري إلا بطلب صريح.
+3. **الحالات:** لم تبدأ · قيد الدراسة · قيد التنفيذ · قيد الاختبار · تحتاج إلى إصلاح · بانتظار التقييم · مكتملة ومعتمدة · مؤجلة. «مكتملة ومعتمدة» بموافقة المالك فقط.
+4. **عند انتهاء مهمة:** تقرير عربي مستقل بالنموذج `studio/tasks/reports/TEMPLATE.md` في `studio/tasks/reports/<رقم>-<تاريخ>.md` موجّه للمالك ولـ ChatGPT، وتحديث TASKS.md.
+5. **الشفافية:** أُظهر كل مشكلة واختبار فاشل وميزة لم تُنفَّذ؛ أفرّق بين «بُني فعلياً» و«دُرس نظرياً» و«مخطط»؛ لا أقول «مكتملة» وفي المتطلبات الأساسية نقص؛ أرفق الأدلة (commit، مخرجات اختبار) لا نسبة ذاتية فقط.
+6. **المراجعة المشتركة:** ملاحظات ChatGPT = مراجعة خارجية: أدرسها بموضوعية وأذكر ما أوافق عليه وما أخالفه وسببه؛ الإصلاحات تُسجَّل تحت الرقم نفسه `003-R01`, `003-R02`…
+7. السجلات والتقارير والقرارات تُحفظ في GitHub بلا بيانات حساسة (لا كلمات مرور/توكنات/بيانات عملاء).
