@@ -1,0 +1,11 @@
+{
+ "file": "starlink-dish-20250111-101122.jpg",
+ "sha256": "3632ed753a497ff9dbe257856e7ddf71eccb0ad94e98263d64402e0e76024501",
+ "width": 1280,
+ "height": 720,
+ "mode": "RGB",
+ "has_alpha": false,
+ "quality": "usable",
+ "original_modified": false,
+ "cutout": false
+}

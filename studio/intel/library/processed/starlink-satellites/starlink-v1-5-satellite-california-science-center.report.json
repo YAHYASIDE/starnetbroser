@@ -1,0 +1,11 @@
+{
+ "file": "starlink-v1-5-satellite-california-science-center.jpg",
+ "sha256": "17c2deb00144ee135648d809fb24a2dc70a5acc8ff6dc56468046ac543954c26",
+ "width": 1280,
+ "height": 555,
+ "mode": "RGB",
+ "has_alpha": false,
+ "quality": "usable",
+ "original_modified": false,
+ "cutout": false
+}
