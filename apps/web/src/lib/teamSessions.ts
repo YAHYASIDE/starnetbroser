@@ -14,6 +14,7 @@ import type { SessionsByAccount } from "./accountBackup";
 import { openText, sealText } from "./deviceSyncCrypto";
 import type { LinkConfig, TeamMember } from "./deviceLink";
 import { readDocument, writeDocument, type FetchFn } from "./firestoreRest";
+import { timedFetch } from "./lowNet";
 
 export const SESSION_ROUND_MS = 30 * 60_000;
 const RESEND_MS = 6 * 60 * 60_000;
@@ -340,10 +341,12 @@ export async function diagnoseSessions(
   config: LinkConfig,
   team: TeamMember[],
   getSetting: (key: string) => string | null,
-  fetchFn: FetchFn = fetch,
+  fetchFn: FetchFn = timedFetch,
   now = Date.now(),
+  stopAfterMs = Number.POSITIVE_INFINITY,
 ): Promise<string[]> {
   const lines: string[] = [];
+  const started = Date.now();
   const ago = (at: number) => {
     const min = Math.max(0, Math.round((now - at) / 60_000));
     return min < 60 ? `منذ ${min} د` : min < 1440 ? `منذ ${Math.round(min / 60)} س` : `منذ ${Math.round(min / 1440)} يوم`;
@@ -355,16 +358,26 @@ export async function diagnoseSessions(
   if (newestSent) lines.push(`آخر ما أرسله هذا الهاتف: ${ago(newestSent)}`);
   for (const m of team) {
     if (m.id === config.memberId) continue;
+    if (Date.now() - started >= stopAfterMs) {
+      lines.push("توقف الفحص: الوقت المحدد انتهى (أعد الفحص لاحقًا)");
+      break;
+    }
+    let doc: Awaited<ReturnType<typeof readDocument>>;
     try {
-      const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
-      if (!doc.ok) {
-        lines.push(`${m.name}: ${doc.message}`);
-        continue;
-      }
-      if (!doc.value?.iv) {
-        lines.push(`${m.name}: لم يعرض أي جلسة على الخادم بعد`);
-        continue;
-      }
+      doc = await readDocument(config, indexPath(config, m.id), fetchFn);
+    } catch {
+      lines.push(`${m.name}: لا اتصال بالخادم الآن`);
+      continue;
+    }
+    if (!doc.ok) {
+      lines.push(`${m.name}: ${doc.message}`);
+      continue;
+    }
+    if (!doc.value?.iv) {
+      lines.push(`${m.name}: لم يعرض أي جلسة على الخادم بعد`);
+      continue;
+    }
+    try {
       const index = JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number>;
       const ats = Object.values(index);
       const newer = Object.entries(index).filter(([id, at]) => at > (taken[id] ?? 0) && at > (sent[id]?.at ?? 0)).length;

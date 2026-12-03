@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT } from "@/components/DeviceLinkRunner";
 import { CLOUD_RULES, diagnoseFirebase } from "@/lib/cloudDb";
 import { browserLinkStorage, isMainMember, loadCloud, loadTeam, moveTeamToCloud, type CloudState, type LinkConfig } from "@/lib/deviceLink";
@@ -17,6 +17,7 @@ export function CloudDbSection({ config }: { config: LinkConfig }) {
   const [copied, setCopied] = useState(false);
   const [linkCopied, setLinkCopied] = useState(false);
   const [diag, setDiag] = useState<string[] | null>(null);
+  const checking = useRef(false);
   useEffect(() => {
     const load = () => setCloud(loadCloud(browserLinkStorage()));
     load();
@@ -40,13 +41,28 @@ export function CloudDbSection({ config }: { config: LinkConfig }) {
     if (r.ok) window.dispatchEvent(new Event(DEVICE_LINK_NOW_EVENT));
   }
 
+  // A ref, not the busy state: a second tap before React re-renders must not start a second check.
   async function check() {
+    if (checking.current) return;
+    checking.current = true;
     setBusy(true);
     setDiag(["⏳ يفحص…"]);
-    const storage = browserLinkStorage();
-    const base = await diagnoseFirebase(config, config.spaceId, undefined, config.memberId);
-    setDiag([...base, "— الجلسات —", ...(await diagnoseSessions(config, loadTeam(storage), (k) => storage.getSetting(k)))]);
-    setBusy(false);
+    try {
+      const storage = browserLinkStorage();
+      const base = await diagnoseFirebase(config, config.spaceId, undefined, config.memberId);
+      // Let the screen paint between the network steps; without a connection, skip the per-member reads.
+      await new Promise((done) => setTimeout(done, 0));
+      const offline = base.some((line) => line.includes("لا اتصال بالإنترنت"));
+      const sessions = offline
+        ? ["لا يُفحص الفريق دون اتصال بالإنترنت"]
+        : await diagnoseSessions(config, loadTeam(storage), (k) => storage.getSetting(k), undefined, undefined, 25_000);
+      setDiag([...base, "— الجلسات —", ...sessions]);
+    } catch (err) {
+      setDiag([`تعذّر الفحص: ${err instanceof Error ? err.message : "خطأ غير معروف"}`]);
+    } finally {
+      checking.current = false;
+      setBusy(false);
+    }
   }
 
   return (
