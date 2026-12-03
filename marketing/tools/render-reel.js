@@ -11,7 +11,7 @@ const dur = f => parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entri
   cfg.scenes.forEach(s => {
     if (s.voice && !fs.existsSync(path.resolve(s.voice))) s.voice = null; // recording not delivered yet: scene uses its default length
     if (s.voice) { s.voice = path.resolve(s.voice); hasVoice = true; }
-    if (!s.t) { const d = s.voice ? Math.max(2.2, dur(s.voice) + 0.5) : (s.dur || 3); s.t = [cursor, cursor + d]; }
+    if (!s.t) { const d = s.voice ? Math.max(s.minDur || 2.2, dur(s.voice) + 0.5) : (s.dur || 3); s.t = [cursor, cursor + d]; }
     cursor = Math.max(cursor, s.t[1]);
   });
   const total = cfg.total && !hasVoice ? cfg.total : cursor; cfg.total = total;
@@ -24,14 +24,15 @@ const dur = f => parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entri
   await b.close();
   const fx = path.join(os.tmpdir(), 'reel-fx'); fs.mkdirSync(fx, { recursive: true });
   const mk = (name, args) => { const f = path.join(fx, name + '.wav'); if (!fs.existsSync(f)) execFileSync('ffmpeg', ['-v', 'error', '-y', ...args, f]); return f; };
-  const whoosh = mk('whoosh', ['-f', 'lavfi', '-i', 'anoisesrc=d=0.7:c=pink:a=0.5', '-af', 'highpass=f=400,lowpass=f=6000,afade=t=in:d=0.3,afade=t=out:st=0.3:d=0.4']);
+  const sweep = mk('sweep2', ['-f', 'lavfi', '-i', 'aevalsrc=0.55*sin(2*PI*(320*t+1700*t*t))*exp(-2.2*t):d=0.42:s=44100', '-af', 'afade=t=out:st=0.3:d=0.12']); // smooth rising tone, not noise
+  const bell = mk('bell2', ['-f', 'lavfi', '-i', 'aevalsrc=0.5*sin(2*PI*1568*t)*exp(-7*t)+0.25*sin(2*PI*2349*t)*exp(-9*t)+0.12*sin(2*PI*3136*t)*exp(-12*t):d=0.8:s=44100']); // soft glassy chime
   const tick = mk('tick', ['-f', 'lavfi', '-i', 'sine=f=1600:d=0.07', '-af', 'afade=t=out:d=0.06']);
   const ding = mk('ding', ['-f', 'lavfi', '-i', 'sine=f=1046:d=1.4', '-af', 'afade=t=out:st=0.05:d=1.35']);
   const bass = mk('bass', ['-f', 'lavfi', '-i', 'sine=f=55:d=0.6', '-af', 'afade=t=out:st=0.05:d=0.55,volume=2.2']);
   const q = hasVoice ? 0.45 : 1; // keep effects under the voice
   const cues = [[bass, 0.05, 1.0 * q, '']];
   cfg.scenes.forEach((s, i) => {
-    const [a, e] = s.t; if (i > 0) cues.push([whoosh, Math.max(0, a - 0.08), 0.55 * q, '']);
+    const [a, e] = s.t; if (i > 0) { cues.push([sweep, Math.max(0, a - 0.2), 0.6 * q, '']); cues.push([bell, Math.max(0, a + 0.1), 0.55 * q, '']); }
     if (s.type === 'price') { cues.push([bass, a + 1.4, 0.9 * q, '']); cues.push([ding, a + 1.45, 0.8 * q, '']); }
     if (s.type === 'countdown') for (let k = Math.ceil(a + 0.5); k < e - 0.3; k++) cues.push([tick, k, 0.6 * q, '']);
     if (s.type === 'cta') cues.push([ding, a + 0.15, 0.5 * q, '']);

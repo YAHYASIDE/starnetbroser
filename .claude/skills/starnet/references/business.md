@@ -291,4 +291,7 @@ mind). Exact texts and numbers live in the code - this file says where.
   ستارلينك»** (not products): `marketing/scripts/charge-arabic-35.md`, config
   `marketing/channel/charge-arabic-35.json` (the three Hassaniya videos in `marketing/channel/charge-{offer,how,trust}.json`
   are parked). Arabic voice-over by AI text-to-speech is very cheap (~0.3 credit per line, ~2-3 per video).
+- **Arabic 35 s video v2 (his edits):** payment-methods scene removed; the Starlink Mini photo
+  (`marketing/assets/starlink-mini.png`, transparent) with an animated Wi-Fi sign above it; the noisy «تش تش»
+  transition replaced by a tonal sweep + soft chime. AI voice-over (ElevenLabs preset Holden) cost ~2 credits.
 

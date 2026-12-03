@@ -14,6 +14,7 @@ canvas{position:absolute;inset:0}
 .big{font-size:118px;font-weight:900;line-height:1.12}.mid{font-size:60px;font-weight:800;line-height:1.3}.sm{font-size:44px;font-weight:700;opacity:.92}
 .gold{color:#ffd54a}.green{color:#5fe39a}.red{color:#ff6b6b}
 .pill{display:inline-block;background:#088744;border-radius:60px;padding:12px 50px;font-size:72px;font-weight:900}
+.dev{display:flex;flex-direction:column;align-items:center}.dev img{width:860px;height:860px;object-fit:contain;filter:drop-shadow(0 40px 50px rgba(0,0,0,.55))}.wifi{margin-bottom:-110px}.arc{opacity:.18}
 .card{width:900px;height:560px;border-radius:40px;overflow:hidden;background:#000;border:4px solid rgba(255,255,255,.35);box-shadow:0 30px 80px rgba(0,0,0,.55)}
 .card img{width:100%;height:100%;object-fit:contain;will-change:transform}
 .chips{display:flex;flex-wrap:wrap;gap:16px;justify-content:center;direction:ltr}
@@ -42,6 +43,7 @@ const html={
  title:s=>`<div class="big">${(s.lines||[]).map((l,i)=>`<div class="${['','gold','green'][i]||''}">${l}</div>`).join('')}</div>${s.pill?`<div class="pill">${s.pill}</div>`:''}${s.sub?`<div class="mid">${s.sub}</div>`:''}`,
  photo:s=>`${s.head?`<div class="mid gold">${s.head}</div>`:''}<div class="card"><img src="img/${s.img}"></div>${s.chips?`<div class="chips">${s.chips.map(c=>`<span>${c}</span>`).join('')}</div>`:''}${s.caption?`<div class="mid">${s.caption}</div>`:''}`,
  price:s=>`<div class="mid">${s.label||'السعر'}</div><div class="num">0</div><div class="cur">${s.cur?s.cur+' ':''}فقط!</div><div class="mid green">${s.sub||''}</div>`,
+ device:s=>`${s.head?`<div class="mid gold">${s.head}</div>`:''}<div class="dev"><svg class="wifi" viewBox="0 0 200 130" width="340" height="221"><g fill="none" stroke="#5fe39a" stroke-width="14" stroke-linecap="round"><path class="arc a3" d="M20 56 A110 110 0 0 1 180 56"/><path class="arc a2" d="M50 82 A70 70 0 0 1 150 82"/><path class="arc a1" d="M78 106 A32 32 0 0 1 122 106"/></g><circle cx="100" cy="124" r="9" fill="#5fe39a"/></svg><img src="img/${s.img}"></div>${s.caption?`<div class="mid">${s.caption}</div>`:''}`,
  list:s=>`<div class="mid gold">${s.head||''}</div><div class="list">${(s.items||[]).map(i=>`<div>✅ ${i}</div>`).join('')}</div>`,
  countdown:s=>`<div class="mid">${s.head||'العرض ينتهي بعد'}</div><div class="cd"><div><b class="d">07</b><small>أيام</small></div><div><b class="h">00</b><small>ساعة</small></div><div><b class="m">00</b><small>دقيقة</small></div></div><div class="big gold" style="font-size:96px">${s.foot||'لمدة 7 أيام فقط!'}</div>`,
  cta:s=>`<div class="mid">${s.head||'اطلب الآن'}</div><div class="btn">📲 واتساب</div><div class="nums">22227268<br>74646158</div>${s.sub?`<div class="sm">${s.sub}</div>`:''}`
@@ -62,6 +64,7 @@ function setT(t){bg(t);const total=CFG.total||0;let flash=0;
   if(s.type==='price'){const k=ease((u-0.35)/1.1);el.querySelector('.num').textContent=Math.round((CFG.price||0)*k);const p=u>1.5?1+.07*Math.sin((u-1.5)*6):1;sc=(.9+.1*inn)*p;}
   el.style.transform=`translate(${tx}px,${(1-inn)*60}px) scale(${sc})`;
   if(s.type==='photo'){const im=el.querySelector('img');im.style.transform=`scale(${1.02+.07*clamp(u/(b-a))})`;}
+  if(s.type==='device'){const arcs=['a1','a2','a3'];arcs.forEach((c,i)=>{const ph=(((u*1.5-i*0.3)%2)+2)%2;el.querySelector('.'+c).style.opacity=ph<1?.18+.82*Math.sin(ph*Math.PI):.18;});const im=el.querySelector('.dev img');im.style.transform=`translateY(${Math.sin(u*2)*12}px) scale(${1+.03*Math.sin(u)})`;}
   if(s.type==='countdown'){const k=clamp((u-0.4)/Math.max(.1,(b-a)-1)),mm=Math.max(0,59-Math.floor(k*59));el.querySelector('.d').textContent=k<.04?'07':'06';el.querySelector('.h').textContent=k<.04?'00':'23';el.querySelector('.m').textContent=String(mm).padStart(2,'0');}
   flash=Math.max(flash,1-clamp(Math.abs(t-a)/0.1));
  });
