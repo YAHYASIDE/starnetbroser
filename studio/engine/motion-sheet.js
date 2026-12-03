@@ -6,7 +6,7 @@ const { chromium } = require('playwright'); const path = require('path'); const 
   p.on('pageerror', e => errs.push(String(e))); p.on('console', m => m.type() === 'error' && errs.push(m.text()));
   await p.goto('file://' + path.resolve(__dirname, 'stage.html')); await p.evaluate(() => Promise.all([document.fonts.load('900 40px Cairo'), document.fonts.load('700 40px Cairo')]));
   const ids = await p.evaluate(() => Object.keys(MOTION.REG)); const tmp = fs.mkdtempSync('/tmp/ms-'); const files = [];
-  for (const id of ids.filter(i => i.startsWith(prefix) && !i.startsWith('bg.'))) {
+  for (const id of ids.filter(i => prefix.split(',').some(pf => i.startsWith(pf)) && !i.startsWith('bg.') && !i.startsWith('style.') && !i.startsWith('combo.'))) {
     const meta = await p.evaluate(i => MOTION.REG[i].meta, id); const dur = Math.max(.5, meta.dur);
     await p.evaluate(([id, dur, f]) => MOTION.build({ format: f, lang: 'ar', duration: dur + .2, chrome: false, bg: { motion: 'bg.stars' }, scenes: [{ at: 0, dur: dur + .1, motion: id }] }), [id, dur, fmt]);
     await p.evaluate(() => Promise.all([...document.images].map(i => i.decode().catch(() => 0)))); await p.waitForTimeout(80);

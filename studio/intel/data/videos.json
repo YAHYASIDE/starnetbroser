@@ -4,286 +4,311 @@
   "title": "Starlink Review: Is It Worth It?",
   "url": "https://www.youtube.com/watch?v=JooZ3aEBBOk",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Scott's Garage",
+  "published": "2026-10-07",
+  "views": 22859,
   "topic": "Device/service review (EN)",
   "why_audience_cares": "Buyers want a verdict before spending",
   "key_info": [
-   "Only title and search blurb seen; no content read"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "question title",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Short 'checklist before you buy' card in Arabic/French: 4 things to ask the seller (kit generation, warranty, activation, support) built from STAR NET's own sales questions.",
+   "Split-screen reel: 'what customers asked us this week' with a verdict-style answer card, no speed or price numbers."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-worth-2026",
-  "title": "Is Starlink STILL Worth It in 2026? Prices, Speeds & the Truth",
+  "title": "The Problem With Starlink in 2026",
   "url": "https://www.youtube.com/watch?v=L0xNoSTmjZY",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Tech Review Vault 24",
+  "published": "2026-11-05",
+  "views": 985,
   "topic": "Review 2026 (EN)",
   "why_audience_cares": "Current prices/speeds",
   "key_info": [
-   "Title only; search listed it as 2026"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 — Introduction: Is Starlink Still Worth It in 2026?\") - description-says only."
   ],
   "hook_style": "question + 'the truth'",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Explainer on how to read a plan's real limits before subscribing, drawn as our own diagram (priority vs standard data) using only owner-confirmed wording.",
+   "Myth/fact reel: 'does a cheaper tier mean a worse dish?' answered with owner-approved facts and a STAR NET graphic."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 — Introduction: Is Starlink Still Worth It in 2026?"
  },
  {
   "id": "v-max-review",
   "title": "Starlink residential Max review 2026 & Cloudy Speed test",
   "url": "https://www.youtube.com/watch?v=5Car_Eydx5I",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Robert Schmitt",
+  "published": "2026-02-05",
+  "views": 41704,
   "topic": "Plan review / weather speed test",
   "why_audience_cares": "Does weather hurt speed",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "test-result promise",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Reel showing how a customer checks their own speed test in the app, with our own screen recording and a 'test at different hours' tip.",
+   "Short about moving from an old provider to satellite: a 3-step 'what changes in your home' animation, no performance claims."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-rural-offgrid",
   "title": "Starlink Review: The Best Internet for Rural and Off-Grid Life?",
   "url": "https://www.youtube.com/watch?v=rGtpewJ_jhY",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Off Grid with Jay and Jen",
+  "published": "2024-12-11",
+  "views": 80705,
   "topic": "Rural use",
   "why_audience_cares": "Rural/remote users",
   "key_info": [
-   "Search summary: rural users say worth it; anecdotal"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "question title",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Motion story 'internet where the road ends': an illustrated rural camp scene with a dish, power source and router, branded STAR NET.",
+   "Checklist reel: power options for remote sites (battery, solar) presented as an owner-approved accessory guide."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-gaming",
   "title": "Starlink Review/Gaming 2025 - Mostly better with a catch",
   "url": "https://www.youtube.com/watch?v=nJ0MCMwyROk",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Meteorologist Nick Stewart",
+  "published": "2025-03-22",
+  "views": 24238,
   "topic": "Gaming latency",
   "why_audience_cares": "Gamers",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"0:00 Intro\") - description-says only."
   ],
   "hook_style": "'catch' teaser",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Explainer on what latency means in plain Arabic, animated ping bar drawn by us, no promised numbers.",
+   "Reel for gamers and streamers: how to place the router and avoid Wi-Fi interference, using STAR NET's own diagram."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "0:00 Intro"
  },
  {
   "id": "v-nobody-tells",
-  "title": "I Used Starlink in 2026... Here's What Nobody Tells You",
+  "title": "I Used Starlink in 2026… Here's What Nobody Tells You",
   "url": "https://www.youtube.com/watch?v=eAuum5-XM20",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Tech Review Vault 24",
+  "published": "2026-08-20",
+  "views": 146534,
   "topic": "Review",
   "why_audience_cares": "Hidden downsides",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"0:00 - The 1-Year Reality Check\") - description-says only."
   ],
   "hook_style": "insider secret",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Honest-expectations series: 'three things we tell every new customer' (placement, obstructions, patience at first connection).",
+   "Weather-and-dish short: how to keep the dish view clear, animated sky-cone graphic of our own."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "0:00 - The 1-Year Reality Check"
  },
  {
   "id": "v-gen3",
-  "title": "Starlink Review (Gen 3)",
+  "title": "Starlink Review (Gen 3) | The Better Satellite Internet Option",
   "url": "https://www.youtube.com/watch?v=FxNeaf-WXxY",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "BroadbandNow",
+  "published": "2025-07-31",
+  "views": 13082,
   "topic": "Gen 3 dish review",
   "why_audience_cares": "Gen 3 owners/buyers",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"0:00 Introduction to Starlink Residential\") - description-says only."
   ],
   "hook_style": "plain label",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Anatomy video: labelled parts of the standard kit (dish, cable, router, power) from our own 3D render, calm voice-over.",
+   "Setup-order reel: 'what to plug first' as a numbered animation with the STAR NET style."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "0:00 Introduction to Starlink Residential"
  },
  {
   "id": "v-mini-3yr",
   "title": "Don't Buy Starlink Mini Until You See This (3 Year Review)",
   "url": "https://www.youtube.com/watch?v=RbsKRqQl9m4",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Beau & Madi Chasing Dreams",
+  "published": "2026-05-06",
+  "views": 14671,
   "topic": "Mini long-term review",
   "why_audience_cares": "Mini buyers",
   "key_info": [
-   "Search snippet: full-time travel use"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "warning hook",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Own comparison table motion piece Mini vs Standard using confirmed specs only, sourced.",
-   "Use-case reel: home vs travel, owner-approved facts only."
+   "Travel-persona reel: who the Mini suits versus the standard kit, as a simple two-column decision card, no claims about speed.",
+   "Packing checklist for a trip with a dish: cables, power, mount, case, drawn as a flat-lay infographic."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-4years",
   "title": "4 Years Of Using Starlink: The Good, The Bad, Is It Worth It?",
   "url": "https://www.youtube.com/watch?v=0tVNNNovaH8",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "DISHYtech",
+  "published": "2025-04-10",
+  "views": 118850,
   "topic": "Long-term review",
   "why_audience_cares": "Honest durability view",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 Introduction\") - description-says only."
   ],
   "hook_style": "good/bad/question",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Long-term care tips short: cable checks, firmware and app habits that keep a dish healthy, written from our support experience.",
+   "'Questions after one year' FAQ reel built from real customer questions, anonymized."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 Introduction"
  },
  {
   "id": "v-honest",
-  "title": "Starlink Internet Honest Review: Pros, Cons, and Real-World ...",
+  "title": "Starlink Internet Honest Review: Pros, Cons, and Real-World Performance",
   "url": "https://www.youtube.com/watch?v=WV1ULaG0Rwo",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Ekow Reel | Digital Finance Explained",
+  "published": "2024-06-12",
+  "views": 266,
   "topic": "Pros/cons",
   "why_audience_cares": "Balanced view",
   "key_info": [
-   "Search snippet lists rain interruption, upload, power dependence as cons (as summarized by search)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 - Introduction and Internet Frustrations\") - description-says only."
   ],
   "hook_style": "'honest' framing",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Reel contrasting 'what people hope for' and 'what to verify first' before switching providers, using a neutral checklist.",
+   "Customer-service promise card: how STAR NET answers after-sales questions, with owner-approved wording."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 - Introduction and Internet Frustrations"
  },
  {
   "id": "v-ar-project",
   "title": "إنترنت بلا حدود.. ما لا تعرفه عن مشروع ستارلينك",
   "url": "https://www.youtube.com/watch?v=wRJ3fSMBSJI",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "AlJazeera Arabic  قناة الجزيرة",
+  "published": "2022-09-28",
+  "views": 76024,
   "topic": "Arabic explainer",
   "why_audience_cares": "Arabic audience curiosity",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "unknown-secret hook",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Arabic explainer of how a constellation covers the earth, our own orbit animation with simple labels.",
+   "'What is a low orbit satellite' 30-second short with a short comparison drawing to higher orbits, no figures unless verified."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-ar-saudi",
   "title": "ستارلينك في السعودية: كيف يعمل الإنترنت الفضائي؟",
   "url": "https://www.youtube.com/watch?v=QcOjK5CVgsk",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "BBC News عربي",
+  "published": "2025-05-15",
+  "views": 134030,
   "topic": "Arabic: availability in Saudi + how it works",
   "why_audience_cares": "Gulf viewers",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "how-it-works question",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "News-style card 'what the announcement covers and what it does not', with scope limited to what the source states.",
+   "Short explaining the difference between consumer, aviation and maritime use, as a three-icon animation."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-ar-saudi-detail",
-  "title": "تفاصيل إتاحة تقنية ستارلينك في السعودية",
+  "title": "تفاصيل إتاحة تقنية \"ستارلينك\" في السعودية",
   "url": "https://www.youtube.com/watch?v=i5FEZIEQ6cg",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "قناة الإخبارية",
+  "published": "2025-05-17",
+  "views": 21720,
   "topic": "Arabic news: Saudi availability",
   "why_audience_cares": "Availability",
   "key_info": [
-   "Search summary: Saudi approved use in aviation/maritime (unverified)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "news label",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Explainer reel in Arabic/French summarizing the change with source and date on screen, marked 'needs verification' until owner confirms.",
-   "Carousel 'what this means for resale customers' with no price claims."
+   "Fact-check card format: headline, source, date, 'what this means for customers', reusable for any regional announcement.",
+   "Bulletin-style reel template with an on-screen source and verification stamp."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-ar-satellites-sky",
@@ -296,148 +321,156 @@
   "topic": "Arabic: visible satellites",
   "why_audience_cares": "Curiosity; title claims free internet (unverified, likely clickbait)",
   "key_info": [
-   "Title only; 'free' claim not substantiated"
+   "oEmbed returned HTTP 404 on 2026-12-03: video unavailable (removed/private). Kept only as a record of the search result."
   ],
   "hook_style": "curiosity/clickbait",
   "visual_style": null,
-  "access": "title-only",
-  "ideas": [
-   "Explainer reel in Arabic/French summarizing the change with source and date on screen, marked 'needs verification' until owner confirms.",
-   "Carousel 'what this means for resale customers' with no price claims."
-  ],
-  "checked": "2026-12-03"
+  "access": "not-accessible",
+  "ideas": [],
+  "checked": "2026-12-03",
+  "analysis_level": "title-only"
  },
  {
   "id": "v-ar-truth",
   "title": "حقيقة اقمار ستار لينك",
   "url": "https://www.youtube.com/watch?v=KozevmH3Cg0",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "قصة الارض د. محمد عطا ",
+  "published": "2024-08-11",
+  "views": 3984,
   "topic": "Arabic myth-busting",
   "why_audience_cares": "Myths",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "'the truth' hook",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "Myth-busting series 'truth about satellites' in Arabic, one myth per 20 seconds, each with a verified source stamp.",
+   "Night-sky visual: how visible satellite trains look versus how they really operate, our own animation."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-rfi-africa",
-  "title": "Internet : Starlink continue de s'implanter en Afrique - RFI",
+  "title": "Internet : Starlink continue de s’implanter en Afrique • RFI",
   "url": "https://www.youtube.com/watch?v=Df69x9t8EWc",
   "platform": "YouTube",
-  "channel": "RFI (per title)",
-  "published": null,
-  "views": null,
+  "channel": "RFI",
+  "published": "2024-11-12",
+  "views": 10225,
   "topic": "Africa expansion (FR)",
   "why_audience_cares": "West Africa viewers",
   "key_info": [
-   "Search listed; search summary says dated old, may be outdated"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Listed as a premiere."
   ],
   "hook_style": "news report",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Regional-map explainer that shows which countries have an official launch only after verification, with a 'checked on' date label.",
+   "Short on why regulatory approval takes time, neutral tone, no claims about any specific country not yet confirmed."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-overland",
   "title": "Starlink Overlanding Setup: Connected ANYWHERE!",
   "url": "https://www.youtube.com/watch?v=0zbhgGrnqik",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Epic Africa | Overlanding",
+  "published": "2023-12-30",
+  "views": 8350,
   "topic": "Overlanding setup",
   "why_audience_cares": "Travelers",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 - Intro\") - description-says only."
   ],
   "hook_style": "bold promise",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Step-by-step motion graphic of setup (app first, clear sky view, alignment) built from official guide facts, own illustration style.",
-   "Hassaniya-friendly 15s tip: 'place the dish with a clear sky view' with big on-screen Arabic text."
+   "Vehicle-mount reel: ways to secure a dish on a car roof, drawn as our own diagram with safety reminders.",
+   "Expedition kit video: what to carry for connectivity on long road trips, flat-lay animation."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 - Intro"
  },
  {
   "id": "v-roam-africa",
   "title": "Starlink Roam No Longer Available in Africa",
   "url": "https://www.youtube.com/watch?v=SdGH0NtGNsk",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "DISHYtech",
+  "published": "2024-10-25",
+  "views": 17106,
   "topic": "Roam plan removed in Africa",
   "why_audience_cares": "Africa travelers",
   "key_info": [
-   "Search summary: stopped Africa buy/activate Roam; video old"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "bad news headline",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Explainer reel in Arabic/French summarizing the change with source and date on screen, marked 'needs verification' until owner confirms.",
-   "Carousel 'what this means for resale customers' with no price claims."
+   "Customer-protection short: 'ask the seller what service type your kit is activated for' as a clear warning card.",
+   "Explainer of the difference between fixed-address and portable usage rules, worded only from official pages."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-sa-blocks",
-  "title": "South Africa Blocks Starlink, Musk Enters Senegal",
+  "title": "South Africa Blocks Starlink, Musk Enters Senegal | Firstpost Africa | Subscribe to Firstpost | N18G",
   "url": "https://www.youtube.com/shorts/qFhy8swA2UM",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
+  "channel": "Firstpost",
+  "published": "2026-02-06",
   "views": null,
   "topic": "Africa regulation (Short)",
   "why_audience_cares": "Regulation news",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Shorts page exposed no view count or description."
   ],
   "hook_style": "conflict headline",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "News brief template for fast regulatory headlines: one fact, one source, one 'what we know / what we don't' line.",
+   "Reel on how STAR NET tracks policy news and warns customers, with owner-approved wording."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-airtel",
-  "title": "Starlink's technology integrated into Airtel's network across 14 African markets",
+  "title": "Starlink’s technology integrated into Airtel’s network across 14 African markets",
   "url": "https://www.youtube.com/watch?v=zCdW44aT4ME",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "KBC Business",
+  "published": "2025-12-18",
+  "views": 6063,
   "topic": "Airtel direct-to-cell",
   "why_audience_cares": "Mobile operators",
   "key_info": [
-   "Search summary: Airtel agreed with SpaceX for D2C across 14 markets"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "news headline",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Explainer 'what direct-to-phone satellite service is and is not', animated phone with a satellite link, no coverage promises.",
+   "Short comparing dish internet and phone-to-satellite messaging in two icons."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-rwanda-village",
@@ -450,566 +483,600 @@
   "topic": "Rural Africa use",
   "why_audience_cares": "African impact",
   "key_info": [
-   "Title only (flags suggest Rwanda)"
+   "oEmbed returned HTTP 404 on 2026-12-03: video unavailable (removed/private). Kept only as a record of the search result."
   ],
   "hook_style": "human-story",
   "visual_style": null,
-  "access": "title-only",
-  "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
-  ],
-  "checked": "2026-12-03"
+  "access": "not-accessible",
+  "ideas": [],
+  "checked": "2026-12-03",
+  "analysis_level": "title-only"
  },
  {
   "id": "v-rfi-senegal-arrive",
-  "title": "Senegal: arrivee de Starlink - RFI",
+  "title": "Sénégal : arrivée de Starlink, le service d'internet par satellite d'Elon Musk • RFI",
   "url": "https://www.youtube.com/watch?v=RqvVJc1enhM",
   "platform": "YouTube",
-  "channel": "RFI (per title)",
-  "published": null,
-  "views": null,
+  "channel": "RFI",
+  "published": "2026-02-06",
+  "views": 25484,
   "topic": "Senegal launch news (FR)",
   "why_audience_cares": "Senegalese/West African audience",
   "key_info": [
-   "Search summary: service available in Senegal (cross-check ISPreview/spaceinafrica)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Listed as a premiere."
   ],
   "hook_style": "news report",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Bilingual (Arabic/French) news card on a neighbouring-country launch, stating the date and source, no claim about our markets.",
+   "Reel on what a rural community needs besides a dish: power, a mount and a router, as a village scene."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-rfi-senegal-changes",
-  "title": "Senegal: avec l'arrivee de Starlink, a quels changements faut-il s'attendre ? - RFI",
+  "title": "Sénégal : avec l’arrivée de Starlink, à quels changements faut-il s'attendre ? • RFI",
   "url": "https://www.youtube.com/watch?v=Ik_nuZajWk4",
   "platform": "YouTube",
-  "channel": "RFI (per title)",
-  "published": null,
-  "views": null,
+  "channel": "RFI",
+  "published": "2026-02-09",
+  "views": 4390,
   "topic": "Impact analysis",
   "why_audience_cares": "Consumers/ISPs",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Listed as a premiere."
   ],
   "hook_style": "question hook",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Pros-and-open-questions graphic about what a new service changes for households and small businesses, neutral voice.",
+   "French-language short with the same card in Arabic for cross-audience posts."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-senegal-launch-en",
-  "title": "Elon Musk's Starlink Launches Satellite Internet Service in Senegal",
+  "title": "Elon Musk’s Starlink Launches Satellite Internet Service in Senegal | Firstpost Africa | N18G",
   "url": "https://www.youtube.com/watch?v=hmMPm_nULHw",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Firstpost",
+  "published": "2026-02-06",
+  "views": 6155,
   "topic": "Senegal launch (EN)",
   "why_audience_cares": "Africa tech",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "news headline",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Timeline card format: announcement, regulatory step, first customers, each labelled verified or unverified.",
+   "Reel on political and regulatory risk in plain words, balanced and sourced."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-moz-pt",
-  "title": "COMPREI MEU STARLINK NA AFRICA (Mozambique)",
+  "title": "COMPREI MEU STARLINK NA ÁFRICA 🇲🇿😱",
   "url": "https://www.youtube.com/watch?v=5BRIsH5vwPs",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Outras culturas",
+  "published": "2026-11-14",
+  "views": 173369,
   "topic": "Personal purchase (Portuguese)",
   "why_audience_cares": "Lusophone Africa buyers",
   "key_info": [
-   "Title only; emoji-heavy clickbait style"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "I-bought-it story",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Step-by-step motion graphic of setup (app first, clear sky view, alignment) built from official guide facts, own illustration style.",
-   "Hassaniya-friendly 15s tip: 'place the dish with a clear sky view' with big on-screen Arabic text."
+   "Customer-story template: 'my first week with a dish' with permission, footage from the customer, subtitles in Arabic and French.",
+   "Reel about buying through a reseller versus alone, checklist of what to ask, no price statements."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-senegal-fr-explain",
-  "title": "Starlink debarque au Senegal: Ce Qu'il Faut Comprendre...",
+  "title": "Starlink débarque au Sénégal: Ce Qu'il Faut Comprendre...",
   "url": "https://www.youtube.com/watch?v=sjul7TjZU7s",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Seneweb TV",
+  "published": "2026-02-05",
+  "views": 2481,
   "topic": "Explainer (FR)",
   "why_audience_cares": "Senegalese viewers",
   "key_info": [
-   "Search listing suggests Feb 2026 upload date (not confirmed to be this video)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Listed as a premiere."
   ],
   "hook_style": "explainer",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "French explainer short: 'five questions before you buy' as animated cards for West African audiences.",
+   "Quick glossary reel in French and Arabic: dish, router, obstruction, activation."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-sold-out",
-  "title": "This is why Starlink is 'sold out' in African cities - what to expect next",
+  "title": "This is why Starlink is 'sold out' in African cities - what to expect next #sylvestreanaman",
   "url": "https://www.youtube.com/watch?v=kXs8mxOiVAo",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Sylvestre Anaman the SkyRocket 🚀",
+  "published": "2025-02-23",
+  "views": 149,
   "topic": "Demand/capacity limits",
   "why_audience_cares": "African would-be buyers",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "why-question",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Reel on stock reality: 'discovery is not availability', explaining why STAR NET confirms stock before promising.",
+   "Expectation-management card: how to be patient when kits are limited, owner-approved wording only."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-gambia",
-  "title": "Starlink in Senegal! Gambia Gets the SHAFT?! (Short)",
+  "title": "Starlink in Senegal! Gambia Gets the SHAFT?! 🛰️🇸🇳 #ElonMusk #SpaceX #NowYouKnow #shorts",
   "url": "https://www.youtube.com/watch?v=mwdGrmZCUJU",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Now You Know",
+  "published": "2026-02-06",
+  "views": 2836,
   "topic": "Neighbors left out",
   "why_audience_cares": "Gambia/West Africa",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "outrage hook",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Fast 15-second news card for a pending regulatory approval, labelled 'announced, not confirmed'.",
+   "Vertical-short template for neighbouring-country news with a clear source line."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-france24-senegal",
-  "title": "Starlink disponible au Senegal : vers une generalisation de l'acces a Internet ? - FRANCE 24",
+  "title": "Starlink disponible au Sénégal : vers une généralisation de l'accès à Internet ? • FRANCE 24",
   "url": "https://www.youtube.com/watch?v=9Nfi9elc3V8",
   "platform": "YouTube",
-  "channel": "FRANCE 24 (per title)",
-  "published": null,
-  "views": null,
+  "channel": "FRANCE 24",
+  "published": "2026-02-07",
+  "views": 16887,
   "topic": "News (FR)",
   "why_audience_cares": "Francophone Africa",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "news question",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
-   "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
+   "Broadcast-style bulletin template, French version, with on-screen source and date.",
+   "Reel on rural hopes and open questions, mirrored in Arabic for our audience."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-iraq-prices",
-  "title": "الأسعار الرسمية لستارلنك في العراق",
+  "title": "الأسعار الرسمية لستارلنك في العراق 🇮🇶 | سعر الجهاز والاشتراكات + فتح العلبة | Unboxing Starlink V4",
   "url": "https://www.youtube.com/watch?v=S5Ejnwwc5aI",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Tech Play IQ",
+  "published": "2026-07-31",
+  "views": 4557,
   "topic": "Arabic: official prices Iraq",
   "why_audience_cares": "Arabic buyers care about price",
   "key_info": [
-   "Title only; prices not read, do not reuse"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "price reveal",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Do NOT cite their prices; make a 'ask us for the current price' prompt-style post using owner-approved price list only.",
-   "Explain 'prices differ per country, ask STAR NET' in Arabic and French."
+   "Unboxing-style walkthrough of what is inside a kit box, our own footage, no prices stated.",
+   "Reel 'check the official channel for any price' as a trust-building warning, without quoting numbers."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-sudan-price",
   "title": "كم سعر ستار لينك في السودان وكيف يعمل؟!",
   "url": "https://www.youtube.com/watch?v=EkucjS91Wnc",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "ALTAHIR JR | الطاهر",
+  "published": "2024-03-05",
+  "views": 6644,
   "topic": "Arabic: Sudan price/how it works",
   "why_audience_cares": "Price and function",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "price question",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Do NOT cite their prices; make a 'ask us for the current price' prompt-style post using owner-approved price list only.",
-   "Explain 'prices differ per country, ask STAR NET' in Arabic and French."
+   "Humanitarian-connectivity explainer with sober tone, focused on how satellite links keep services running, no price claims.",
+   "Short on how local resellers explain the service, as a respectful dialogue animation."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-aden-install",
-  "title": "طريقة تركيب وتشغيل ستارلينك الجيل الثالث عدن",
+  "title": "طريقة تركيب وتشغيل ستارلينك الجيل الثالث عدن  Yemen Starlink-للطلب775622192 متجر عدن تيليكوم",
   "url": "https://www.youtube.com/watch?v=-LdYXPq4llk",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "متجر عدن تيليكوم",
+  "published": "2024-10-28",
+  "views": 20440,
   "topic": "Arabic installation Gen 3 (reseller store video)",
   "why_audience_cares": "DIY install, Yemen",
   "key_info": [
-   "Search snippet: resale store video; shows a reseller using install videos as marketing"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "how-to + store CTA",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Step-by-step motion graphic of setup (app first, clear sky view, alignment) built from official guide facts, own illustration style.",
-   "Hassaniya-friendly 15s tip: 'place the dish with a clear sky view' with big on-screen Arabic text."
+   "Step-by-step install animation in Arabic: unbox, choose a clear spot, power, app, our own drawing.",
+   "Reseller-trust reel: what a good installation visit includes, as a checklist."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-yemen-first",
-  "title": "أول تجربة لستارلينك في اليمن - عدن",
+  "title": "أول تجربة لستارلينك في اليمن - عدن: سرعة مذهلة، أسعار تنافسية، وإنترنت مفتوح يحلم به كل يمني! 💙🔥",
   "url": "https://www.youtube.com/watch?v=2ztyAGDM2p0",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Yemen Gaming CA ",
+  "published": "2024-09-22",
+  "views": 22179,
   "topic": "Arabic first-experience",
   "why_audience_cares": "Speed/price curiosity",
   "key_info": [
-   "Search snippet: price claims inside video not verified"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "first-impression",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
-   "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
+   "First-customer story template with owner permission, focusing on setup experience rather than numbers.",
+   "Reel about payment and activation questions, answered only with owner-approved wording."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-jordan",
-  "title": "الأردن يطلق خدمات الإنترنت عبر الأقمار الصناعية من خلال شركة ستارلينك",
+  "title": "الأردن يطلق خدمات الإنترنت عبر الأقمار الصناعية من خلال شركة \"ستارلينك\"",
   "url": "https://www.youtube.com/watch?v=jkT4BADCOwo",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "AlMamlaka TV - قناة المملكة",
+  "published": "2025-04-09",
+  "views": 6889,
   "topic": "Arabic news Jordan",
   "why_audience_cares": "Country launches",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "news",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Explainer reel in Arabic/French summarizing the change with source and date on screen, marked 'needs verification' until owner confirms.",
-   "Carousel 'what this means for resale customers' with no price claims."
+   "Launch-news card format with country, date, source and a 'what it means' line, no price repetition.",
+   "Short comparing home and business usage needs as two icons."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-offline-unplugged",
   "title": "Troubleshooting steps for Offline - Starlink Unplugged or Rebooting",
   "url": "https://www.youtube.com/watch?v=tNyFnTmlOLA",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "DISHYtech",
+  "published": "2024-06-26",
+  "views": 329920,
   "topic": "Troubleshooting",
   "why_audience_cares": "Offline users",
   "key_info": [
-   "Search snippet only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "problem-solution",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Checklist reel: 'Offline? 3 checks' (power, cable, obstruction) in Arabic with RTL typography.",
-   "Customer-support FAQ card pointing to official Starlink support, no guarantees."
+   "Troubleshooting flowchart reel for the offline status: check power, cable, then restart, drawn as our own flow.",
+   "Support-bot style short: three steps before contacting STAR NET support, with real screenshots of our own app."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-fix-offline",
-  "title": "How to Fix Starlink Offline/Unplugged/Rebooting",
+  "title": "How to Fix Starlink Offline/Unplugged/Rebooting – Cable Reseat, Power Cycle & App Fix",
   "url": "https://www.youtube.com/watch?v=w1MgZvJL6yw",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Patchwave Tutorials",
+  "published": "2026-06-01",
+  "views": 912,
   "topic": "Troubleshooting",
   "why_audience_cares": "Offline users",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "how-to fix",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Checklist reel: 'Offline? 3 checks' (power, cable, obstruction) in Arabic with RTL typography.",
-   "Customer-support FAQ card pointing to official Starlink support, no guarantees."
+   "Cable-and-connector close-up reel showing how to reseat connections safely, our own footage.",
+   "Printable step card for customers in Arabic, same content as a short video."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-fix-disconnect",
-  "title": "How to Fix Starlink Keeps Disconnecting",
+  "title": "How to Fix Starlink Keeps Disconnecting – Wi-Fi, Dish Alignment & Obstruction Fix Guide",
   "url": "https://www.youtube.com/watch?v=2rCm_lNZd3Q",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Patchwave Tutorials",
+  "published": "2026-07-06",
+  "views": 90,
   "topic": "Troubleshooting",
   "why_audience_cares": "Frequent drops",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "how-to fix",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Checklist reel: 'Offline? 3 checks' (power, cable, obstruction) in Arabic with RTL typography.",
-   "Customer-support FAQ card pointing to official Starlink support, no guarantees."
+   "Obstruction-finding guide: how to scan the sky view around the dish, with an animated cone.",
+   "Wi-Fi placement mini series: three common mistakes and fixes, our own diagram."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-mini-vs-standard",
-  "title": "Starlink Mini vs Standard Kit - I Tested Both",
+  "title": "Starlink Mini vs Standard Kit — I Tested Both (Don't Buy Before Watching)",
   "url": "https://www.youtube.com/watch?v=HfIEVL_hnAo",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Tech Review Vault 24",
+  "published": "2026-08-13",
+  "views": 1386,
   "topic": "Mini vs Standard",
   "why_audience_cares": "Which to buy",
   "key_info": [
-   "Search summary: 3-week same-site test claimed by creator"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 - Intro & Hook\") - description-says only."
   ],
   "hook_style": "tested-both",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Own comparison table motion piece Mini vs Standard using confirmed specs only, sourced.",
-   "Use-case reel: home vs travel, owner-approved facts only."
+   "Decision wheel reel: choose kit by use case (home, travel, remote site), neutral graphic, no performance numbers.",
+   "Side-by-side size comparison animation using our own render to scale."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 - Intro & Hook"
  },
  {
   "id": "v-half-size",
   "title": "Half the Size, Half the Speed? Starlink Mini vs Standard Performance",
   "url": "https://www.youtube.com/watch?v=ohvxPgfEA6A",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "DISHYtech",
+  "published": "2025-02-12",
+  "views": 246577,
   "topic": "Mini vs Standard",
   "why_audience_cares": "Performance trade-off",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 Introduction\") - description-says only."
   ],
   "hook_style": "question",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Own comparison table motion piece Mini vs Standard using confirmed specs only, sourced.",
-   "Use-case reel: home vs travel, owner-approved facts only."
+   "Size-versus-need explainer: what a smaller dish means for power and portability, no speed claims.",
+   "Short on mount and bracket choices for each size, visual only."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 Introduction"
  },
  {
   "id": "v-commercial-2026",
   "title": "Starlink Commercial (2026)",
   "url": "https://www.youtube.com/watch?v=ni5puI50EtI",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Commercial Archivist",
+  "published": "2026-08-03",
+  "views": 5649,
   "topic": "Brand ad",
   "why_audience_cares": "Ad inspiration",
   "key_info": [
-   "Search snippet: late Feb 2026 spot 'The Future' w/ LCD Soundsystem music (per snippet)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "cinematic brand ad",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Study structure only (emotional premise then product): produce STAR NET 20s spot with original script and the Mali number at the end.",
-   "Test two hook styles (question vs bold claim) in own ads, logging results in performance-log."
+   "Mood-board style reel: calm cinematic opening with our own satellite and landscape animation, original music.",
+   "Brand-signature intro for STAR NET videos, 3 seconds, own logo animation."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-united-superbowl",
   "title": "United Airlines Super Bowl Commercial 2026 Starlink Big Game Ad",
   "url": "https://www.youtube.com/watch?v=Of5VHqhaww0",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "AdSpotlight",
+  "published": "2026-02-03",
+  "views": 6692,
   "topic": "Airline ad featuring Starlink Wi-Fi",
   "why_audience_cares": "Ad study",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "event ad",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Study structure only (emotional premise then product): produce STAR NET 20s spot with original script and the Mali number at the end.",
-   "Test two hook styles (question vs bold claim) in own ads, logging results in performance-log."
+   "Explainer of onboard connectivity in plain terms, animation of a plane linking to satellites, no claims about airlines.",
+   "Short about connectivity on the move: ships, planes, vehicles as three quick scenes."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-cinematic-motion",
-  "title": "Starlink Space X Cinematic Motion Ad 2026",
+  "title": "Starlink Space X Cinematic Motion Ad 2026 | https://starlink.com",
   "url": "https://www.youtube.com/watch?v=VuEzYYIfXhI",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Nasimul Islam - The Journey",
+  "published": "2025-05-20",
+  "views": 6204,
   "topic": "3D motion ad",
   "why_audience_cares": "Motion design inspiration",
   "key_info": [
-   "Search snippet: emotion over specs"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "cinematic",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Study structure only (emotional premise then product): produce STAR NET 20s spot with original script and the Mali number at the end.",
-   "Test two hook styles (question vs bold claim) in own ads, logging results in performance-log."
+   "Motion-first teaser: emotion before specs, using our engine to animate a dish rising over a horizon.",
+   "Behind-the-scenes reel on how our own 3D motion ad is built, showing process only."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-mikrotik-ultimate",
   "title": "The Ultimate MikroTik Router Setup Guide",
   "url": "https://www.youtube.com/watch?v=_fz-cUXa3kw",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "MikroTik Masters",
+  "published": "2024-12-18",
+  "views": 14769,
   "topic": "MikroTik setup",
   "why_audience_cares": "STAR NET networking services",
   "key_info": [
-   "Title only"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "ultimate guide",
   "visual_style": null,
-  "access": "title-only",
+  "access": "read-page",
   "ideas": [
-   "Short tutorial 'first router login 192.168.88.1' explained in Arabic with own screen capture of a demo router.",
-   "Mini series MikroTik tips for STAR NET customers with own diagrams."
+   "Router-companion short: why a separate router can help, with a simple wiring diagram, no brand comparisons.",
+   "Firmware-update reminder reel for customers who manage their own router."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-mikrotik-hapax2",
-  "title": "How to Configure MikroTik hAP ax2",
+  "title": "How to Configure MikroTik hAP ax² | Step-by-Step Basic Setup for Beginners (Full Tutorial)",
   "url": "https://www.youtube.com/watch?v=TaabJmZ_810",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Rean Network IT | SORIYA សូរិយ៉ា",
+  "published": "2025-10-31",
+  "views": 8491,
   "topic": "MikroTik hAP ax2",
   "why_audience_cares": "Router owners",
   "key_info": [
-   "Search summary: default 192.168.88.1, WinBox (generic across tutorials)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed."
   ],
   "hook_style": "how-to",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Short tutorial 'first router login 192.168.88.1' explained in Arabic with own screen capture of a demo router.",
-   "Mini series MikroTik tips for STAR NET customers with own diagrams."
+   "Beginner glossary reel: IP, DHCP, NAT, DNS in Arabic with animated examples.",
+   "Basic-setup checklist card for technicians who install networks beside the dish."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only"
  },
  {
   "id": "v-mikrotik-guest",
-  "title": "How to set up Guest WiFi on a MikroTik Wireless Router",
+  "title": "How to set up Guest WiFi on a MikroTik Wireless Router (Beginners Guide)",
   "url": "https://www.youtube.com/watch?v=LSYb2kETljA",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Scoop Distribution",
+  "published": "2025-02-18",
+  "views": 23613,
   "topic": "Guest Wi-Fi",
   "why_audience_cares": "Cafes/shops",
   "key_info": [
-   "Search summary: isolation, DHCP, firewall rule"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"0:28 - Skip 'Back 2 Basics' intro\") - description-says only."
   ],
   "hook_style": "how-to",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Short tutorial 'first router login 192.168.88.1' explained in Arabic with own screen capture of a demo router.",
-   "Mini series MikroTik tips for STAR NET customers with own diagrams."
+   "Guest Wi-Fi explainer: why a separate network protects the family or the shop, our own animation.",
+   "Cafe and shop reel: offering Wi-Fi to visitors safely, as a simple diagram."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "0:28 - Skip 'Back 2 Basics' intro"
  },
  {
   "id": "v-peru-unboxing",
-  "title": "Unboxing e Instalacion de Starlink Mini en Peru",
+  "title": "\"Unboxing e Instalación de Starlink Mini en Perú: ¡Internet Satelital en Acción!\"",
   "url": "https://youtu.be/u-wAHDQYPGI",
   "platform": "YouTube",
-  "channel": null,
-  "published": null,
-  "views": null,
+  "channel": "Videos de un Aficionado",
+  "published": "2025-02-12",
+  "views": 58619,
   "topic": "Mini unboxing (ES)",
   "why_audience_cares": "Unboxing viewers",
   "key_info": [
-   "Page on videohighlight.com lists chapters: unboxing, install, speed (description-level)"
+   "Metadata read 2026-12-03 via oEmbed + public watch page (title, channel, publish date, view count, description). Video content NOT watched or transcribed.",
+   "Description lists timestamps/chapters (first: \"00:00 Introducción.\") - description-says only."
   ],
   "hook_style": "unboxing chapters",
   "visual_style": null,
-  "access": "search-snippet",
+  "access": "read-page",
   "ideas": [
-   "Step-by-step motion graphic of setup (app first, clear sky view, alignment) built from official guide facts, own illustration style.",
-   "Hassaniya-friendly 15s tip: 'place the dish with a clear sky view' with big on-screen Arabic text."
+   "Mini-kit unboxing in Arabic with our own hands-on footage and numbered contents list.",
+   "Install-in-three-minutes style reel showing placement choices, without time promises."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "metadata-only",
+  "hook_text_description_says": "00:00 Introducción."
  },
  {
   "id": "v-tiktok-kit-mali",
@@ -1031,7 +1098,8 @@
    "Map-style motion graphic: 'Starlink in West Africa - check official status' using only verified-status facts and a 'verify with regulator' disclaimer.",
    "Reassurance post: STAR NET helps with recharge/renewal; availability rules differ per country (no promise of launch)."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "snippet-only"
  },
  {
   "id": "v-tiktok-explained",
@@ -1053,7 +1121,8 @@
    "Original STAR NET short: owner-approved facts card 'what to ask before buying a Starlink kit' in Arabic/French, own graphics, no claims about speed or price.",
    "Q&A reel answering customer questions on recharge/renewal using STAR NET's own screen recordings (no customer data)."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "snippet-only"
  },
  {
   "id": "v-x-mini2",
@@ -1075,6 +1144,7 @@
    "Explainer reel in Arabic/French summarizing the change with source and date on screen, marked 'needs verification' until owner confirms.",
    "Carousel 'what this means for resale customers' with no price claims."
   ],
-  "checked": "2026-12-03"
+  "checked": "2026-12-03",
+  "analysis_level": "snippet-only"
  }
 ]
