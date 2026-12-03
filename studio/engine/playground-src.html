@@ -23,8 +23,9 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
 .seq{margin-top:10px;display:flex;flex-direction:column;gap:6px}.si{display:flex;gap:6px;align-items:center;background:var(--card);padding:6px 9px;border-radius:9px;font-size:13px}
 .si b{flex:1}.cue{font-size:11px;color:var(--mut);direction:ltr;text-align:left}.note{font-size:12px;color:var(--mut)}
 .fmt button.on{background:var(--acc);color:#001}
+.rb{display:flex;gap:3px;flex-wrap:wrap;margin:4px 0}.rb button{padding:3px 8px;font-size:12px;min-width:28px}.rb button.on{background:var(--gold);color:#201800;border-color:var(--gold)}textarea{width:100%;background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px;font:inherit;font-size:13px;min-height:54px}.badge{font-size:11px;color:#201800;background:var(--gold);border-radius:99px;padding:0 6px;font-weight:800}.lay{display:grid;grid-template-columns:1fr 54px 54px 54px auto;gap:4px;align-items:center;background:var(--card);padding:5px 7px;border-radius:9px;font-size:12px}.lay input{width:100%;padding:3px 5px}
 </style></head><body>
-<header><h1>STAR NET · Motion Playground</h1><small id="count"></small><small>معاينة حركية داخل studio فقط — لا تنشر ولا تعدّل التطبيق</small></header>
+<header><h1>STAR NET · Motion Playground</h1><small id="count"></small><small>معاينة حركية داخل studio فقط — لا تنشر ولا تعدّل التطبيق</small><button id="snd">🔊 الصوت: مفعّل</button><input id="vol" type="range" min="0" max="100" value="80" style="width:90px" title="مستوى الصوت"></header>
 <main>
 <aside><input id="q" type="text" placeholder="بحث..." style="width:100%"><div id="fav"></div><div id="list"></div></aside>
 <section>
@@ -37,29 +38,32 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
 <section class="right">
  <b id="title">—</b> <span class="star" id="favbtn">★</span>
  <div class="note" id="meta"></div>
+ <div class="rate"><label>تقييم الحركة من 10</label><div class="rb" id="rbar"></div><label>تقييم صوتها من 10</label><div class="rb" id="sbar"></div><textarea id="note" placeholder="ملاحظات: التوقيت، الكاميرا، الإضاءة، الكتابة، الإيقاع... ماذا أعجبك وماذا لا؟"></textarea></div>
  <div class="par" id="par"></div>
  <div class="bar"><button id="add" class="p">+ أضف إلى التسلسل</button><button id="apply">تحديث المعاينة</button></div>
  <b>التسلسل</b> <div class="seq" id="seq"></div>
  <div class="bar"><button id="pseq">▶ معاينة التسلسل</button><button id="exp">تصدير spec</button><button id="expf">تصدير المفضلة</button><button id="clr">مسح</button></div>
- <p class="note">الأصوات: تُركَّب عند التصيير (FFmpeg). هنا تظهر قائمة الإشارات الصوتية فقط. للتصيير: <code style="direction:ltr;display:inline-block">node studio/engine/render-motion.js spec.json out.mp4</code></p>
+ <b>دمج كطبقات (في مشهد واحد)</b><div class="seq" id="lay"></div><div class="bar"><button id="addl" class="p">+ أضف الحركة الحالية كطبقة</button><button id="pl">▶ معاينة الدمج</button><button id="expl">تصدير spec الدمج</button><button id="cll">مسح</button></div><p class="note">الأعمدة: الحركة · بدء(ث) · مدة(ث) · إزاحة رأسية(px). كل طبقة حركة حقيقية بصوتها.</p>
+ <div class="bar"><button id="expr">تصدير التقييمات والملاحظات والمفضلة</button></div>
+ <p class="note">الصوت هنا هو نفس مؤثرات الفيديو (FFmpeg) لكن بدون ضبط الجهارة النهائي. للتصيير: <code style="direction:ltr;display:inline-block">node studio/engine/render-motion.js spec.json out.mp4</code></p>
 </section></main>
 <script>/*INLINE_GSAP*/</script>
 <script>/*INLINE_SCRIPTS*/</script>
 <script>
 const ASSETS=/*INLINE_ASSETS*/;const M=window.MOTION;const $=s=>document.querySelector(s);
-const DIMS={vertical:[1080,1920],square:[1080,1080],wide:[1920,1080]};let fmt='vertical',cur=null,params={},seq=[],mode='one',spec=null,T=0,playing=false,loop=true,dur=1,last=0;
+const DIMS={vertical:[1080,1920],square:[1080,1080],wide:[1920,1080]};let curCues=[],fmt='vertical',cur=null,params={},seq=[],mode='one',spec=null,T=0,playing=false,loop=true,dur=1,last=0;
 const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};let favs=ls.get('sn_favs',[]);
 function cats(){const o={};Object.values(M.REG).filter(r=>!r.meta.id.startsWith('bg.')).forEach(r=>(o[r.meta.cat]=o[r.meta.cat]||[]).push(r.meta));return o}
 function renderList(){const q=$('#q').value.trim();const c=cats();let h='',n=0;Object.keys(c).sort().forEach(k=>{const it=c[k].filter(m=>!q||(m.name+m.id+k).includes(q));if(!it.length)return;h+=`<div class="cat">${k} (${it.length})</div>`;it.forEach(m=>{n++;h+=`<div class="m ${cur&&cur.id===m.id?'on':''}" data-id="${m.id}"><span class="star ${favs.includes(m.id)?'f':''}" data-s="${m.id}">★</span>${m.name}<span class="id">${m.id}</span></div>`})});$('#list').innerHTML=h;$('#count').textContent=Object.values(M.REG).filter(r=>!r.meta.id.startsWith('bg.')).length+' حركة'}
 function fit(){const [W,H]=DIMS[fmt];const sw=$('#sw');const maxw=Math.min(sw.parentNode.clientWidth-4,560);const maxh=Math.max(360,innerHeight-220);const sc=Math.min(maxw/W,maxh/H);sw.style.width=W*sc+'px';sw.style.height=H*sc+'px';$('#stage-host').style.transform=`scale(${sc})`}
-function build(s){spec=s;const r=M.build(Object.assign({assets:ASSETS,bg:{motion:'bg.stars'}},s));dur=s.duration;$('#cues').textContent='🔊 '+r.cues.map(c=>c.type+'@'+c.t.toFixed(2)).join('  ');T=0;setT(0);fit()}
+function build(s){spec=s;const r=M.build(Object.assign({assets:ASSETS,bg:{motion:'bg.stars'}},s));dur=s.duration;curCues=r.cues;$('#cues').textContent='🔊 '+r.cues.map(c=>c.type+'@'+c.t.toFixed(2)).join('  ');T=0;setT(0);fit()}
 function one(){if(!cur)return;mode='one';build({format:fmt,lang:'ar',duration:cur.dur+.4,chrome:true,scenes:[{at:0,dur:cur.dur+.3,motion:cur.id,params}]});$('#desc').textContent=cur.name+' · '+cur.cat+' · '+cur.dur+'s'}
 function pick(id){cur=M.REG[id].meta;params=Object.assign({},cur.params);$('#title').textContent=cur.name;$('#meta').textContent=cur.id+' · '+cur.cat;$('#favbtn').className='star '+(favs.includes(id)?'f':'');
  $('#par').innerHTML=Object.entries(cur.params).map(([k,v])=>`<label>${k}</label>`+(typeof v==='number'?`<input type="number" step="any" data-k="${k}" value="${v}">`:(/^#[0-9a-f]{3,8}$/i.test(v)?`<input type="color" data-k="${k}" value="${v}">`:`<input type="text" data-k="${k}" value="${String(v).replace(/"/g,'&quot;')}">`))).join('');
  renderList();one();play(true)}
 function readParams(){document.querySelectorAll('#par [data-k]').forEach(i=>{const k=i.dataset.k;params[k]=typeof cur.params[k]==='number'?+i.value:i.value})}
-function play(on){playing=on;$('#play').textContent=playing?'⏸ إيقاف':'▶ تشغيل';last=performance.now()}
-function tick(now){if(playing){T+=(now-last)/1000;last=now;if(T>dur){if(loop)T=0;else{T=dur;play(false)}}setT(T)}$('#scrub').value=1000*T/dur;$('#tt').textContent=T.toFixed(2)+'s';requestAnimationFrame(tick)}
+function play(on){playing=on;if(on)startAudio(T);else stopAudio();$('#play').textContent=playing?'⏸ إيقاف':'▶ تشغيل';last=performance.now()}
+function tick(now){if(playing){T+=(now-last)/1000;last=now;if(T>dur){if(loop){T=0;startAudio(0)}else{T=dur;play(false)}}setT(T)}$('#scrub').value=1000*T/dur;$('#tt').textContent=T.toFixed(2)+'s';requestAnimationFrame(tick)}
 function seqSpec(){let t=0;const scenes=[];seq.forEach((s,i)=>{const m=M.REG[s.id].meta;if(m.cat==='Transitions'){scenes.push({at:Math.max(0,t-m.dur/2),dur:m.dur,motion:s.id,params:s.params})}else{scenes.push({at:t,dur:s.dur,motion:s.id,params:s.params});t+=s.dur}});return{format:fmt,lang:'ar',duration:+(t+.2).toFixed(2),chrome:true,bg:{motion:'bg.grid'},scenes}}
 function renderSeq(){$('#seq').innerHTML=seq.map((s,i)=>`<div class="si"><b>${M.REG[s.id].meta.name}</b><input type="number" step=".1" value="${s.dur}" data-d="${i}" style="width:60px"><button data-u="${i}">↑</button><button data-x="${i}">✕</button></div>`).join('')}
 $('#list').onclick=e=>{const s=e.target.closest('[data-s]');if(s){const id=s.dataset.s;favs=favs.includes(id)?favs.filter(x=>x!==id):favs.concat(id);ls.set('sn_favs',favs);renderList();return}const m=e.target.closest('.m');if(m)pick(m.dataset.id)};
@@ -75,6 +79,34 @@ $('#expf').onclick=()=>dl('motion-favorites.json',{exportedAt:new Date().toISOSt
 $('#play').onclick=()=>play(!playing);$('#loop').onclick=()=>{loop=!loop;$('#loop').style.opacity=loop?1:.5};
 $('#scrub').oninput=e=>{play(false);T=dur*e.target.value/1000;setT(T)};
 document.querySelectorAll('.fmt [data-f]').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;document.querySelectorAll('.fmt [data-f]').forEach(x=>x.classList.toggle('on',x===b));mode==='seq'&&seq.length?build(seqSpec()):one();fit()});
+
+/* ---- audio: the SAME synthesized effects as the video (FFmpeg wav, base64) ---- */
+const SOUNDS=/*INLINE_SOUNDS*/;let AC=null,master=null,bufs={},srcs=[],muted=false,vol=.8;
+const b2ab=b=>{const s=atob(b),a=new Uint8Array(s.length);for(let i=0;i<s.length;i++)a[i]=s.charCodeAt(i);return a.buffer};
+async function audioInit(){if(AC)return;try{AC=new (window.AudioContext||window.webkitAudioContext)();master=AC.createGain();master.gain.value=vol;master.connect(AC.destination);for(const k of Object.keys(SOUNDS))bufs[k]=await AC.decodeAudioData(b2ab(SOUNDS[k]));if(playing)startAudio(T)}catch(e){AC=null}}
+function stopAudio(){srcs.forEach(s=>{try{s.stop()}catch(e){}});srcs=[]}
+function startAudio(from){stopAudio();if(!AC||muted||!playing)return;AC.resume&&AC.resume();curCues.forEach(c=>{if(c.t<from-.001)return;const b=bufs[String(c.type).split(':')[0]];if(!b)return;const s=AC.createBufferSource();s.buffer=b;const g=AC.createGain();g.gain.value=Math.min(1,c.vol==null?1:c.vol);s.connect(g);g.connect(master);s.start(AC.currentTime+Math.max(0,c.t-from));srcs.push(s)})}
+document.addEventListener('pointerdown',audioInit,{once:true});
+$('#snd').onclick=()=>{muted=!muted;$('#snd').textContent='🔊 الصوت: '+(muted?'مكتوم':'مفعّل');muted?stopAudio():(audioInit(),startAudio(T))};
+$('#vol').oninput=e=>{vol=e.target.value/100;if(master)master.gain.value=vol};
+/* ---- ratings (0-10), sound rating, notes, favorites: local to this browser, exported as JSON ---- */
+let RT=ls.get('sn_rate',{});const rkey=()=>cur&&cur.id;
+function bar(el,field){el.innerHTML='';for(let i=0;i<=10;i++){const b=document.createElement('button');b.textContent=i;const v=(RT[rkey()]||{})[field];if(v===i)b.className='on';b.onclick=()=>{if(!cur)return;const o=RT[cur.id]||{};o[field]=(o[field]===i?null:i);o.t=new Date().toISOString().slice(0,10);RT[cur.id]=o;ls.set('sn_rate',RT);showRate();renderList()};el.appendChild(b)}}
+function showRate(){if(!cur)return;bar($('#rbar'),'m');bar($('#sbar'),'s');$('#note').value=(RT[cur.id]||{}).n||''}
+$('#note').oninput=e=>{if(!cur)return;const o=RT[cur.id]||{};o.n=e.target.value;o.t=new Date().toISOString().slice(0,10);RT[cur.id]=o;ls.set('sn_rate',RT)};
+const _rl=renderList;renderList=function(){_rl();document.querySelectorAll('#list .m').forEach(el=>{const r=RT[el.dataset.id];if(r&&r.m!=null){const b=document.createElement('span');b.className='badge';b.textContent=r.m+'/10';el.insertBefore(b,el.children[1]||null)}})};
+const _pick=pick;pick=function(id){_pick(id);showRate()};
+$('#expr').onclick=()=>dl('motion-ratings.json',{exportedAt:new Date().toISOString().slice(0,10),ratings:RT,favorites:favs});
+/* ---- combine: layers inside ONE scene (combo.layers) ---- */
+let lay=ls.get('sn_lay',[]);const saveLay=()=>ls.set('sn_lay',lay);
+function renderLay(){$('#lay').innerHTML=lay.map((l,i)=>`<div class="lay"><b>${M.REG[l.motion].meta.name}</b><input type="number" step=".1" value="${l.at}" data-la="${i}"><input type="number" step=".1" value="${l.dur}" data-ld="${i}"><input type="number" step="10" value="${l.y||0}" data-ly="${i}"><button data-lx="${i}">✕</button></div>`).join('')}
+function laySpec(){const end=Math.max(1,...lay.map(l=>l.at+l.dur));return{format:fmt,lang:'ar',duration:+(end+.2).toFixed(2),chrome:true,scenes:[{at:0,dur:+(end+.1).toFixed(2),motion:'combo.layers',params:{layers:lay.map((l,i)=>({motion:l.motion,params:l.params,at:l.at,dur:l.dur,y:l.y||0,z:i+1}))}}]}}
+$('#addl').onclick=()=>{if(!cur)return;readParams();lay.push({motion:cur.id,params:Object.assign({},params),at:lay.length?+(lay[lay.length-1].at+.4).toFixed(1):0,dur:cur.dur,y:0});saveLay();renderLay()};
+$('#lay').onclick=e=>{const x=e.target.dataset.lx;if(x!=null){lay.splice(+x,1);saveLay();renderLay()}};
+$('#lay').oninput=e=>{const d=e.target.dataset;const i=d.la??d.ld??d.ly;if(i==null)return;const k=d.la!=null?'at':d.ld!=null?'dur':'y';lay[+i][k]=+e.target.value;saveLay()};
+$('#pl').onclick=()=>{if(!lay.length)return;mode='lay';build(laySpec());play(true)};$('#cll').onclick=()=>{lay=[];saveLay();renderLay()};
+$('#expl').onclick=()=>{if(lay.length){const s=laySpec();dl('combo-spec.json',s)}};
+renderLay();
 addEventListener('resize',fit);
 document.fonts.load('900 40px Cairo').then(()=>{renderList();pick('hook.price');requestAnimationFrame(tick)});
 </script></body></html>

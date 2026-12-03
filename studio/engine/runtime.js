@@ -51,6 +51,7 @@
       T: k => (p.t && p.t[k]) || k
     });
 
+    API.mkApi = mkApi;
     if (spec.bg) { // background motion lives for the whole video
       const meta = REG[spec.bg.motion]; if (meta) { const tl = gsap.timeline(); const a = mkApi(bgLayer, tl, 0, spec.duration, Object.assign({}, meta.meta.params, spec.bg.params), 7, meta.meta); meta.fn(a); MASTER.add(tl, 0); }
     }

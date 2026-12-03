@@ -162,7 +162,7 @@
 
   // 11 --------------------------------------------------------------- Documentary: real photo, handheld drift, grade, grain, lower-third (dissolves allowed in this style)
   STY('doc', 'Documentary Style', a => {
-    const { p, tl, S, W, H, rng } = a; a.R.style.background = '#0e0c0a'; const ph = a.$('img', '', '', `position:absolute;height:${H * 1.25}px;left:50%;top:50%;transform-origin:50% 50%;margin-left:${-H * 1.25 * 872 / 532 * .5}px;margin-top:${-H * .625}px;filter:sepia(.25) contrast(1.08) saturate(.9)`, a.R); ph.src = 'assets/starlink-dish.jpg';
+    const { p, tl, S, W, H, rng } = a; a.R.style.background = '#0e0c0a'; const ph = a.$('img', '', '', `position:absolute;height:${H * 1.25}px;left:50%;top:50%;transform-origin:50% 50%;margin-left:${-H * 1.25 * 872 / 532 * .5}px;margin-top:${-H * .625}px;filter:sepia(.25) contrast(1.08) saturate(.9)`, a.R); ph.src = a.asset('dish') === 'dish' ? 'assets/starlink-dish.jpg' : a.asset('dish');
     const wob = (x, y, d1, d2) => { tl.to(ph, { x, duration: d1, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0); tl.to(ph, { y, duration: d2, ease: 'sine.inOut', yoyo: true, repeat: 1 }, 0); };
     tl.fromTo(ph, { scale: 1.0 }, { scale: 1.16, duration: a.dur, ease: 'none' }, 0); wob(S(26), S(18), 3, 2.4);
     const warm = block(a, 'inset:0;background:#ffcf9a;mix-blend-mode:multiply;opacity:.22;z-index:30'), vig = block(a, 'inset:0;background:radial-gradient(ellipse at 50% 50%,transparent 45%,rgba(0,0,0,.65));z-index:31');
