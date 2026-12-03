@@ -318,4 +318,12 @@ mind). Exact texts and numbers live in the code - this file says where.
   ticks, the Starlink Mini standing on a glowing platform with a cyan light beam, big gold price + green CF badge.
   Built in `marketing/templates/promo.html` (old plain version kept as `promo-plain.html`). Candidate to apply to the reel
   videos' background too (ask him).
+- **Account recovery (his clarification):** done **legally through Starlink's official support** - STAR NET only helps the
+  customer answer the verification questions; **only Starlink itself restores an account**, and sometimes support refuses.
+  Ad wording must say STAR NET *helps with the official process*, the final decision is Starlink's, **no guarantee**;
+  money only after the operation is complete (his earlier rule). No claim of "we recover any account".
+- **STAR NET AI STUDIO plan (his long brief, I recommended a lighter v1):** `studio/` folder inside this repo (not the app),
+  6 skills first (director, brand, copywriting, motion, quality, memory), committed memory files, 1:1 and 16:9 + French
+  templates, keep the current Playwright+FFmpeg engine (Remotion later, license check), competitor analysis only from
+  material he sends. Waiting for his «ابدأ بالتوصيات» (3 decisions: location, size, Remotion).
 
