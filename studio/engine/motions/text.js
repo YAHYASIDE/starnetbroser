@@ -37,7 +37,7 @@
     ws.forEach((w, i) => {
       const f = a.$('div', '', '', `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${bgs[i % bgs.length]};visibility:hidden`, a.R);
       const t = a.$('div', '', w, `font-weight:900;font-size:${S(p.size)}px;color:${cols[i % cols.length]};white-space:nowrap;line-height:1.2`, f);
-      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at); if (i < ws.length - 1) tl.set(f, { visibility: 'hidden' }, at + p.step - .001); // the last word stays: no empty tail
+      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at); if (i < ws.length - 1) tl.set(f, { visibility: 'hidden' }, at + p.step - .001); else tl.set(f, { visibility: 'hidden' }, Math.max(at + .01, a.dur - .0002)); // the last word stays to the end of the scene, then hides (a visible child would otherwise leak into the next scene)
       tl.fromTo(t, { scale: 1.45, rotation: i % 2 ? 4 : -4 }, { scale: 1, rotation: 0, duration: .22, ease: 'expo.out' }, at);
       a.cue('click', at, .7);
     });

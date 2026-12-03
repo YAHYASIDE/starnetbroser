@@ -17,3 +17,6 @@
 14. CORS blocks CSS `mask-image:url(file://)`: do not rely on image masks in file:// pages; duplicate the image with a clipped filter instead.
 15. GSAP license (Standard no-charge) forbids building a competing visual animation-builder product: keep the Playground internal, do not publish/redistribute it as a tool.
 16. imMamdouhaboammar/motion-graphics-skills is proprietary (all rights reserved) - never copy; hyperframes' skill sends telemetry - do not install it.
+17. A child element with its own `visibility:visible` overrides a hidden parent: scene roots hidden at the cut do not hide such children - set the child hidden at scene end (text.cutWords leaked its last word into the next scene).
+18. Theme-driven motions (cutWords, cta) assume a dark theme: for light styles pass explicit colors in the spec or text vanishes (white on paper).
+19. qa-motion measures at 54x96: slow global drift barely moves the score; calm seconds are legitimate if the rhythm plan marks them `calm` - but say so, do not claim a PASS.

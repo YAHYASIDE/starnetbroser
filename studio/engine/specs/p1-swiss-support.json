@@ -1,0 +1,91 @@
+{
+ "id": "p1-swiss-support",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 15,
+ "style": "swiss",
+ "chrome": true,
+ "chromeStyle": "plain",
+ "bg": {
+  "motion": "none"
+ },
+ "approved": {
+  "claims": [
+   "الدعم الفني",
+   "متوفرون 24 ساعة",
+   "شحن",
+   "تجديد",
+   "تفعيل"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 5.6,
+   "motion": "style.swiss",
+   "params": {
+    "title": "الدعم الفني",
+    "sub": "متوفرون على مدار الساعة"
+   }
+  },
+  {
+   "at": 5.6,
+   "dur": 3.4,
+   "motion": "hook.bigNumber",
+   "params": {
+    "value": 24,
+    "suffix": "",
+    "caption": "ساعة · متوفرون",
+    "size": 560
+   }
+  },
+  {
+   "at": 9,
+   "dur": 3,
+   "motion": "text.cutWords",
+   "params": {
+    "words": "شحن|تجديد|تفعيل|دعم فني",
+    "step": 0.7,
+    "size": 170,
+    "colors": "#111111|#e3001b|#f1efe8|#e3001b"
+   }
+  },
+  {
+   "at": 12,
+   "dur": 3,
+   "motion": "cta.phone",
+   "params": {
+    "line": "اتصل الآن",
+    "color": "#111111"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.3,
+   "role": "attention",
+   "note": "swiss grid hit"
+  },
+  {
+   "at": 3,
+   "role": "build",
+   "note": "title settles"
+  },
+  {
+   "at": 5.6,
+   "role": "surprise",
+   "note": "giant 24"
+  },
+  {
+   "at": 9,
+   "role": "calm",
+   "note": "four words, slow"
+  },
+  {
+   "at": 12,
+   "role": "close",
+   "note": "phone big"
+  }
+ ],
+ "bgColor": "#f1efe8"
+}

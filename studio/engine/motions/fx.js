@@ -77,9 +77,9 @@
     const name = a.$('div', '', 'STAR <span style="color:' + C.lime + '">NET</span>', `margin-top:${S(40)}px;font-size:${S(120)}px;font-weight:900;letter-spacing:${S(6)}px;overflow:hidden;line-height:1.1`, c); tl.from(name, { clipPath: 'inset(0 100% 0 0)', duration: .6, ease: 'power3.inOut' }, 1);
     a.cue('whoosh', 0, .5); a.cue('impact', .5, .8); a.cue('riser', 0, .3);
   });
-  register({ id: 'cta.phone', cat: 'Hook Animations', name: 'رقم واتساب نابض', dur: 3, params: { number: '+223 74646158', line: 'اطلب الآن على واتساب' } }, a => {
+  register({ id: 'cta.phone', cat: 'Hook Animations', name: 'رقم واتساب نابض', dur: 3, params: { number: '+223 74646158', line: 'اطلب الآن على واتساب', color: '' } }, a => {
     const { p, tl, S } = a; const c = a.ctr(`gap:${S(30)}px`);
-    const t = a.$('div', '', p.line, `font-size:${S(76)}px;font-weight:900`, c);
+    const t = a.$('div', '', p.line, `font-size:${S(76)}px;font-weight:900${p.color ? ';color:' + p.color : ''}`, c);
     const pill = a.$('div', '', `<span style="font-size:${S(70)}px">&#9742;</span> ${p.number}`, `direction:ltr;font-size:${S(100)}px;font-weight:900;background:${C.green};padding:${S(20)}px ${S(60)}px;border-radius:99px;box-shadow:0 0 ${S(60)}px rgba(8,135,68,.7)`, c);
     for (let i = 0; i < 3; i++) { const r = a.$('div', '', '', `position:absolute;left:50%;top:50%;width:${S(700)}px;height:${S(180)}px;margin:${-S(90)}px 0 0 ${-S(350)}px;border-radius:99px;border:${S(5)}px solid ${C.lime}`, a.R); tl.fromTo(r, { scale: 1, autoAlpha: .8 }, { scale: 1.9, autoAlpha: 0, duration: 1.2, ease: 'power2.out' }, .6 + i * .35); }
     tl.from(t, { yPercent: 120, autoAlpha: 0, duration: .5, ease: 'expo.out' }, 0).from(pill, { scale: .4, autoAlpha: 0, duration: .6, ease: 'back.out(2.4)' }, .25).to(pill, { scale: 1.05, duration: .5, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 1);

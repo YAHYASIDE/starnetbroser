@@ -1,0 +1,17 @@
+# Creative brief: p1-swiss-support — الدعم الفني ومتوفرون 24 ساعة
+- **Date / mode:** | **Format & duration:** | **Style (and why not the last 3):** swiss
+- **Audience & moment:** who, where, what they feel before watching
+- **Insight (true, from data/owner):**
+- **Big idea (one sentence):**
+- **Visual metaphor:**
+- **Three candidate ideas** (different metaphor + style) and why #_ won: 1) 2) 3)
+- **Proof (approved facts only, with source):**
+- **Emotional curve:** attention -> build -> surprise -> calm -> close
+- **Composition:** focal ~42% height; lower third used for ____; typography ____
+- **Camera / light / texture:**
+- **Sound arc:** (silence before ___, bed ___, hits on ___)
+- **Rhythm plan:** see spec.rhythm
+- **Deliberately NOT doing:**
+- **Critic challenge ("why is this ordinary?") and answer:**
+- **Assets & rights:** (asset id, license, commercial_ok) — AI/fantasy visuals labeled
+- **Paid steps:** none / quote + approval
