@@ -1,0 +1,47 @@
+{
+ "format": "square",
+ "bg": "tech",
+ "lang": "fr",
+ "scenes": [
+  {
+   "type": "hook",
+   "lines": [
+    "Votre abonnement",
+    "expire bientôt ? ⏳"
+   ],
+   "dur": 3.2
+  },
+  {
+   "type": "stage",
+   "img": "starlink-mini.png",
+   "head": "Starlink",
+   "caption": "Renouvelez à temps",
+   "dur": 4.6
+  },
+  {
+   "type": "list",
+   "head": "Le renouvellement est simple",
+   "items": [
+    "Envoyez l'e-mail du compte",
+    "Puis le code de vérification",
+    "Nous finalisons le tout"
+   ],
+   "dur": 5.6
+  },
+  {
+   "type": "title",
+   "lines": [
+    "Renouvelez",
+    "maintenant"
+   ],
+   "sub": "Disponibles 24h/24",
+   "dur": 3.6
+  },
+  {
+   "type": "cta",
+   "head": "Écrivez-nous",
+   "sub": "Le numéro est à l'écran 👆",
+   "dur": 4.6
+  }
+ ]
+}

@@ -250,12 +250,12 @@ mind). Exact texts and numbers live in the code - this file says where.
 
 - Ads, statuses and posts are drawn as HTML and rendered to PNG (free, Arabic text exact); Higgsfield
   AI images cost credits (0.25 per image, his balance was 0) - always tell him the price first.
-  Finished ads and channel captions: `marketing/` (on the `claude/marketing-ads-content-aupjxg` branch).
+  Finished ads and channel captions: `studio/` (on the `claude/marketing-ads-content-aupjxg` branch).
   His public numbers only; reps' names and phones never go in git (certificates stay off the repo).
 - **Brand (from his logo and WhatsApp Business cover):** navy `#002657` (main), green `#088744`
   («NET», buttons, ✓), light blue `#1559c7` (details), background `#E1E9F6`, gold `#FFD54A` only for
   price/offers/contests. Every ad carries his round logo and **both numbers 22227268 · 74646158**
-  (his WhatsApp Business profile is in Mali), email starnet.om@outlook.com. Card: `marketing/brand-colors.png`.
+  (his WhatsApp Business profile is in Mali), email starnet.om@outlook.com. Card: `studio/brand-colors.png`.
 - **«مسابقة أفضل 5 مندوبين»** - season 1 winners: 1 ALHOUSEYN, 2 ALHAFID, 3 LOBNA TRARZE,
   4 AHMEDOU (prize 10 «شحنات SIS»), 5 YOUBE. Contest images are Arabic + French.
 - **Season 2 (his choices):** winner = **most subscription renewals**; **current reps only**;
@@ -265,34 +265,34 @@ mind). Exact texts and numbers live in the code - this file says where.
   (Higgsfield Genjutsu + voice_change, ~83 credits with the character) and said «لا اريد هذا النوع من
   الفيديوهات». Do **not** propose AI presenters / face or voice swaps again. Higgsfield PLUS was bought
   (credits left ~917); remind him it renews at $49/month unless he cancels. Static ad images and
-  captions in `marketing/` stay. Ask what kind of video he wants instead.
+  captions in `studio/` stay. Ask what kind of video he wants instead.
 - **Marketing system (his ask: «فريق يصمم ويفكر مثل إنسان وابدأ ببناء نظام»):** built as Claude Code
   subagents in `.claude/agents/` (`marketing-director`, `-copywriter`, `-designer`, `-video-planner`,
-  `-critic`), brand kit `marketing/brand.md`, flow `marketing/README.md`, templates + real product photos
-  in `marketing/templates|assets`. He chose to **keep using the Higgsfield credits** (PLUS bought; ~916
+  `-critic`), brand kit `studio/brand.md`, flow `studio/README.md`, templates + real product photos
+  in `studio/templates|assets`. He chose to **keep using the Higgsfield credits** (PLUS bought; ~916
   left) rather than other platforms for now; price shown before every paid generation. Allowed hosts
   for Higgsfield were added to the `starnetbroser` cloud environment (approved from his laptop - such
   cards can't be approved from the phone).
 - **Daily TikTok routine (his ask: 3-5 videos a day, followers, competitor analysis, a skills pack):** free
-  config-driven reels (`marketing/daily/*.json`, `templates/reel.html`, `tools/render-reel.js`, sound
+  config-driven reels (`studio/daily/*.json`, `templates/reel.html`, `tools/render-reel.js`, sound
   effects synthesized, music added in TikTok). The «شحن ستارلينك شهر كامل لا محدود بـ13500 لمدة 7 أيام»
   offer: first teaser hid the price on purpose, then he asked to show **13500** (currency not confirmed -
   the file says «أوقية»; ask before publishing); the on-screen countdown is cosmetic, take the video
   down after 7 days. He liked the free animated style more than the AI-background one. He wants a
   TikTok skills pack (~7 skills + competitor analysis): candidates listed to him, nothing installed yet.
 - **Channel plan (his latest choice):** start with **3 videos about «شحن ستارلينك»**. **He records the voice himself
-  in Hassaniya** (one short audio per line, named like `marketing/voice/offer-1.m4a`, see
-  `marketing/scripts/charge-3-videos.md`); **on-screen text is Hassaniya**, I propose and he corrects; the
+  in Hassaniya** (one short audio per line, named like `studio/voice/offer-1.m4a`, see
+  `studio/scripts/charge-3-videos.md`); **on-screen text is Hassaniya**, I propose and he corrects; the
   **voice is then changed** (voice only - no face/AI presenter) with Higgsfield `voice_change` (~2 credits). I can't
   hear audio, so he types any word he changes. **Hassaniya learning loop:** `.claude/skills/hassaniya` (glossary
-  of his corrections, my guesses marked (؟)). Configs: `marketing/channel/*.json`; scenes follow his recordings'
+  of his corrections, my guesses marked (؟)). Configs: `studio/channel/*.json`; scenes follow his recordings'
   length (`render-reel.js`). Decisions: price scene shows **13500 with no currency** (he says the currency aloud); the two WhatsApp numbers are **not spoken** («الرقم على الشاشة»); the g-sound is written **گ**.
 - **Hassaniya postponed (his latest call):** start with **Arabic** and **one 35-second video only about «شحن
-  ستارلينك»** (not products): `marketing/scripts/charge-arabic-35.md`, config
-  `marketing/channel/charge-arabic-35.json` (the three Hassaniya videos in `marketing/channel/charge-{offer,how,trust}.json`
+  ستارلينك»** (not products): `studio/scripts/charge-arabic-35.md`, config
+  `studio/channel/charge-arabic-35.json` (the three Hassaniya videos in `studio/channel/charge-{offer,how,trust}.json`
   are parked). Arabic voice-over by AI text-to-speech is very cheap (~0.3 credit per line, ~2-3 per video).
 - **Arabic 35 s video v2 (his edits):** payment-methods scene removed; the Starlink Mini photo
-  (`marketing/assets/starlink-mini.png`, transparent) with an animated Wi-Fi sign above it; the noisy «تش تش»
+  (`studio/assets/starlink-mini.png`, transparent) with an animated Wi-Fi sign above it; the noisy «تش تش»
   transition replaced by a tonal sweep + soft chime. AI voice-over (ElevenLabs preset Holden) cost ~2 credits.
 - **Process step in the Arabic video (his wording):** the customer sends his **Starlink account email**, then the
   **verification code** he receives, and STAR NET logs in and recharges. **Price badge:** a green **«CF»** sits next to
@@ -300,7 +300,7 @@ mind). Exact texts and numbers live in the code - this file says where.
   Risk flagged to him: asking for verification codes in an ad looks like a scam pattern to viewers and to TikTok
   moderation; say it only if true and consider «نطلب الرمز مرة واحدة فقط ولا نطلب كلمة المرور».
 - **Background music for the Arabic video (his OK):** ElevenLabs Music v2.5, 38 s instrumental, 5.53 credits
-  (`marketing/music/charge-bg.mp3`, not committed: check the plan's commercial terms). The renderer ducks it
+  (`studio/music/charge-bg.mp3`, not committed: check the plan's commercial terms). The renderer ducks it
   under the voice (`cfg.music`, `musicVolume`). He said the video is «جيد جدًا».
 - **Video 3 = «مقيّد» (devices restricted outside the registered country; he can fix some devices, not all):**
   money is taken **only after the operation is complete**; the customer gives the **account email + the verification
@@ -311,12 +311,12 @@ mind). Exact texts and numbers live in the code - this file says where.
 - **Channel videos show only the Mali number (his order):** **+223 74646158**, fixed under the STAR NET logo in every
   scene AND big in the closing scene (`reel.html` default `CFG.phone`; 22227268 removed from the channel videos; the
   static ad images still carry both numbers). Re-exported: charge-arabic-35-music, why-starnet, restricted-device.
-- **Promo image «متوفر شحن ستارلينك جديد بسعر 8000 فقط، عرض محدود، بادر بسرعة»** (his text): `marketing/promo-8000-*.png`
-  from `marketing/templates/promo.html` (Mali number only, green **CF** badge next to 8000 as for 13500 - assumed to
+- **Promo image «متوفر شحن ستارلينك جديد بسعر 8000 فقط، عرض محدود، بادر بسرعة»** (his text): `studio/promo-8000-*.png`
+  from `studio/templates/promo.html` (Mali number only, green **CF** badge next to 8000 as for 13500 - assumed to
   follow his earlier CF choice; confirm). «شحن جديد» understood as a new Starlink recharge; confirm the exact meaning.
 - **Ad style he likes (his reference image):** dark navy «tech» look - glowing orbit arcs, HUD corner brackets and grid
   ticks, the Starlink Mini standing on a glowing platform with a cyan light beam, big gold price + green CF badge.
-  Built in `marketing/templates/promo.html` (old plain version kept as `promo-plain.html`). Candidate to apply to the reel
+  Built in `studio/templates/promo.html` (old plain version kept as `promo-plain.html`). Candidate to apply to the reel
   videos' background too (ask him).
 - **Account recovery (his clarification):** done **legally through Starlink's official support** - STAR NET only helps the
   customer answer the verification questions; **only Starlink itself restores an account**, and sometimes support refuses.
@@ -326,4 +326,11 @@ mind). Exact texts and numbers live in the code - this file says where.
   6 skills first (director, brand, copywriting, motion, quality, memory), committed memory files, 1:1 and 16:9 + French
   templates, keep the current Playwright+FFmpeg engine (Remotion later, license check), competitor analysis only from
   material he sends. Waiting for his «ابدأ بالتوصيات» (3 decisions: location, size, Remotion).
+- **STAR NET AI STUDIO built (2026-12-03):** `studio/` (moved from `marketing/`), rules in `studio/CLAUDE.md`, 6 skills
+  `starnet-*`, review council agent, memory (`studio/memory/*`, committed), library, evolution log + snapshots, tools
+  (check-repeat, log-result, insights, studio-status, snapshot-skills, rebuild-history), self-test
+  `bash studio/tests/run-checks.sh` (30/30 passed). Engine: vertical/square/wide, Arabic RTL + French, bg stars|tech,
+  scenes incl. `stage`. His 9 extra requirements: continuous learning, initiative (3 modes manual/smart/autonomous),
+  audience-results log, growing library, skill evolution every 5 ads, anti-repeat, memory in GitHub without secrets/customer
+  data, long-term goal = full digital agency. Remotion postponed. No standing paid budget granted yet.
 

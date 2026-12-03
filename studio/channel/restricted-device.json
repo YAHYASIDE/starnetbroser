@@ -1,0 +1,11 @@
+{
+  "disclaimer": "النتيجة تختلف من جهاز لآخر",
+  "scenes": [
+    {"type":"hook","lines":["ظهرت لك رسالة","«مقيّد» في ستارلينك؟ 😳"],"voice":"studio/voice/res-1.mp3","dur":3,"minDur":3},
+    {"type":"alert","title":"السفر مقيّد","body":"الخدمة خارج منطقتك المسجّلة مقيّدة","sub":"هذا معنى الرسالة","voice":"studio/voice/res-2.mp3","dur":4,"minDur":4},
+    {"type":"title","lines":["بعض الأجهزة فقط","✅"],"sub":"وليست كل الأجهزة","voice":"studio/voice/res-3.mp3","dur":4,"minDur":4},
+    {"type":"list","head":"الطريقة","items":["أرسل إيميل حسابك","ثم رمز التحقق عند الدخول"],"voice":"studio/voice/res-4.mp3","dur":5,"minDur":5},
+    {"type":"title","lines":["لا نأخذ أي مبلغ","إلا بعد اكتمال العملية"],"voice":"studio/voice/res-5.mp3","dur":4,"minDur":4},
+    {"type":"cta","head":"راسلنا الآن","sub":"الرقم على الشاشة 👆","nums":["+223 74646158"],"voice":"studio/voice/res-6.mp3","dur":5,"minDur":5}
+  ]
+}

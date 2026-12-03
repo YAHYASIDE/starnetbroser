@@ -61,3 +61,10 @@ operator speaks Arabic; the whole UI is Arabic/RTL. Reply to the operator in Ara
 6. CI publishes the APK to the `staging-latest` release:
    https://github.com/YAHYASIDE/starnetbroser/releases/download/staging-latest/STAR-NET-Browser-debug.apk
    The app compares its build commit with that release to offer updates (`appUpdate.ts`).
+
+## Marketing studio (STAR NET AI STUDIO)
+
+Ads, videos and creative memory live in `studio/` (separate from the app; never touch app code/data from there). Read
+`studio/CLAUDE.md` before any marketing work; skills are `.claude/skills/starnet-*`. The owner's business decisions
+still go to `.claude/skills/starnet/references/business.md`.
+

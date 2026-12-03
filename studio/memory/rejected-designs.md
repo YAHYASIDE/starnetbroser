@@ -1,0 +1,5 @@
+# Rejected / avoided (only reasons he gave or facts we proved)
+- AI presenter or face/voice-swap videos - «لا اريد هذا النوع». (f01)
+- Noise "tsh" whoosh transition - he asked to replace it. (f03)
+- AI-generated hardware from text (a round TV dish appeared instead of a flat Starlink dish) - proven failure, not his words; use real photos. (lessons)
+- AI-background version of the offer video - he judged the videos similar and preferred the free one; reason beyond that not stated. (f02)

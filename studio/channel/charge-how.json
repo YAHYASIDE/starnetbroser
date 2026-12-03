@@ -1,0 +1,9 @@
+{
+  "scenes": [
+    {"type":"hook","lines":["شحن ستارلينك","ما فيه تعب!"],"voice":"studio/voice/how-1.m4a","dur":3},
+    {"type":"list","head":"الطريقة","items":["ترسل رقم الجهاز","واسم الحساب"],"voice":"studio/voice/how-2.m4a","dur":4},
+    {"type":"list","head":"الدفع","items":["بنكيلي","مصرفي","سداد","نيتا"],"voice":"studio/voice/how-3.m4a","dur":5},
+    {"type":"title","lines":["ونشحنو لك","الجهاز ✅"],"voice":"studio/voice/how-4.m4a","dur":3.5},
+    {"type":"cta","head":"كلّمنا واتساب","sub":"الرقم على الشاشة 👆","voice":"studio/voice/how-5.m4a","dur":4.5}
+  ]
+}

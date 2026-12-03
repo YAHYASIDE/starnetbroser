@@ -1,0 +1,105 @@
+{
+ "version": 1,
+ "entries": [
+  {
+   "id": "f01",
+   "date": "2026-12-02",
+   "item": "AI presenter / face+voice swap videos",
+   "scope": "permanent",
+   "type": "rejected-type",
+   "owner_words": "«لا اريد هذا النوع من الفيديوهات»",
+   "interpretation": "Do not propose AI presenters or face/voice swaps again.",
+   "confirmed": true
+  },
+  {
+   "id": "f02",
+   "date": "2026-12-02",
+   "item": "AI-background offer video vs free animated one",
+   "scope": "permanent",
+   "type": "preference",
+   "owner_words": "«الفيديوهات متشابهة... الأفضل المجاني»؛ طلب فيديو أطول بصوت وسعر وهوك",
+   "interpretation": "Prefer free animated typography videos; AI footage only when it adds something real.",
+   "confirmed": true
+  },
+  {
+   "id": "f03",
+   "date": "2026-12-03",
+   "item": "Arabic 35s video - transition sound",
+   "scope": "design-specific",
+   "type": "change-request",
+   "owner_words": "«ازل صوت تش تش اضف مكانه صوت اروع»",
+   "interpretation": "Noise whoosh replaced by tonal sweep + chime; keep as default unless he asks otherwise.",
+   "confirmed": true
+  },
+  {
+   "id": "f04",
+   "date": "2026-12-03",
+   "item": "Arabic 35s video - payment methods scene",
+   "scope": "design-specific",
+   "type": "change-request",
+   "owner_words": "«ازل طرق دفع»",
+   "interpretation": "Scene removed in that video; do not assume it is banned everywhere.",
+   "confirmed": true
+  },
+  {
+   "id": "f05",
+   "date": "2026-12-03",
+   "item": "Arabic 35s video - device image",
+   "scope": "design-specific",
+   "type": "change-request",
+   "owner_words": "«اضف هذا الجهاز واضف فوقه علامة ويفي»",
+   "interpretation": "Starlink Mini + animated Wi-Fi sign (library: device scene).",
+   "confirmed": true
+  },
+  {
+   "id": "f06",
+   "date": "2026-12-03",
+   "item": "Arabic 35s video overall",
+   "scope": "design-specific",
+   "type": "approval",
+   "owner_words": "«هذا جيد جدا»",
+   "interpretation": "Approved: elements = hook, Mini + Wi-Fi, price count-up, voice-over, ducked music.",
+   "confirmed": true
+  },
+  {
+   "id": "f07",
+   "date": "2026-12-03",
+   "item": "Channel videos - phone number",
+   "scope": "permanent",
+   "type": "rule",
+   "owner_words": "«اخرج كل الفيديوهات برقم مالي فقط ... ثابت تحت الشعار وفي الآخر»",
+   "interpretation": "Videos show only +223 74646158, fixed under the logo and big at the end.",
+   "confirmed": true
+  },
+  {
+   "id": "f08",
+   "date": "2026-12-03",
+   "item": "Price display",
+   "scope": "permanent",
+   "type": "rule",
+   "owner_words": "«CF بجانب 13500 ... لا تقله فكرة تسويقية»",
+   "interpretation": "CF badge next to prices, never spoken. For the 8000 promo this was assumed, not confirmed.",
+   "confirmed": false
+  },
+  {
+   "id": "f09",
+   "date": "2026-12-03",
+   "item": "Promo 8000 - reference design he sent",
+   "scope": "pending-confirmation",
+   "type": "reference-shared",
+   "owner_words": "«انظر الى هذا تصميم» (tech look with orbits, platform + beam)",
+   "interpretation": "Treated as a style reference; he did not say it is the wanted style. Asked him to confirm.",
+   "confirmed": false
+  },
+  {
+   "id": "f10",
+   "date": "2026-12-03",
+   "item": "Hassaniya",
+   "scope": "temporary",
+   "type": "postponed",
+   "owner_words": "«نترك الحسانية لبعدين، نبدأ بالعربية»",
+   "interpretation": "Arabic first; Hassaniya skill + glossary kept for later.",
+   "confirmed": true
+  }
+ ]
+}
