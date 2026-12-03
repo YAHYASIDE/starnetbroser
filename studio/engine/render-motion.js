@@ -16,7 +16,15 @@ const GAIN = { whoosh: 2.2, transition: 2.4, beep: 1.2, riser: 1.1, hat: 1.2 }; 
   if (errs.length) { console.error('PAGE ERRORS:\n' + errs.join('\n')); }
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'mo-')); const n = Math.round(spec.duration * fps);
   const stills = (opt('--stills') || '').split(',').filter(Boolean).map(Number);
-  for (let i = 0; i < n; i++) { await p.evaluate(t => window.setT(t), i / fps); await p.screenshot({ path: path.join(dir, `f${String(i).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 }); }
+  // chrome auto-contrast: sample the pixels under the header strip at each scene's midpoint (chrome hidden) -> dark/light tone per scene
+  let tones = null; if (spec.chromeContrast === 'auto' && await p.evaluate(() => !!window.setChromeTone)) {
+    const strip = { x: 0, y: 40, width: W, height: Math.round(H * .12) }, td = fs.mkdtempSync(path.join(os.tmpdir(), 'tone-')), stepF = Math.max(1, Math.round(fps / 15)); const ns = Math.ceil(n / stepF);
+    for (let k = 0; k < ns; k++) { await p.evaluate(t => { window.__chromeEl.style.visibility = 'hidden'; window.setT(t); }, Math.min(n - 1, k * stepF) / fps); fs.writeFileSync(path.join(td, `s${String(k).padStart(5, '0')}.jpg`), await p.screenshot({ type: 'jpeg', quality: 60, clip: strip })); }
+    await p.evaluate(() => { window.__chromeEl.style.visibility = ''; });
+    const g = require('child_process').execFileSync('ffmpeg', ['-v', 'error', '-framerate', '1', '-i', path.join(td, 's%05d.jpg'), '-vf', 'scale=1:1,format=gray', '-f', 'rawvideo', '-'], { maxBuffer: 1 << 24 }); tones = Array.from(g).map(v => v < 128); fs.rmSync(td, { recursive: true, force: true }); tones.stepF = stepF;
+  }
+  const toneAt = i => tones[Math.min(tones.length - 1, Math.floor(i / tones.stepF))];
+  for (let i = 0; i < n; i++) { await p.evaluate(t => window.setT(t), i / fps); if (tones) await p.evaluate(d => window.setChromeTone(d), toneAt(i)); await p.screenshot({ path: path.join(dir, `f${String(i).padStart(5, '0')}.jpg`), type: 'jpeg', quality: 92 }); }
   for (const t of stills) { await p.evaluate(t => window.setT(t), t); await p.screenshot({ path: out.replace(/\.mp4$/, '') + `_t${t}.png` }); }
   await b.close();
   // ---- audio: cues are data produced by the same timeline ----

@@ -89,5 +89,6 @@
    "note": "phone big"
   }
  ],
- "bgColor": "#f1efe8"
+ "bgColor": "#f1efe8",
+ "chromeContrast": "auto"
 }

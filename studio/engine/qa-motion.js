@@ -31,7 +31,8 @@ if (spec && spec.bpm) { const cf = vid.replace(/\.mp4$/, '.cues.json'); if (fs.e
 const fl = [], notes = []; const target = (spec && spec.audio && spec.audio.lufs) || -16, tpT = (spec && spec.audio && spec.audio.tp) || -1;
 if (frozen.length) fl.push('unintended stillness (static >=1s outside any declared hold): ' + JSON.stringify(frozen) + ' - add purposeful idle motion OR declare it as a hold/calm role if intended');
 if (out.audio.max_dB != null && out.audio.max_dB > -0.5) fl.push('audio near clipping');
-if (out.audio.integrated_LUFS != null && Math.abs(out.audio.integrated_LUFS - target) > 2) fl.push('loudness ' + out.audio.integrated_LUFS + ' LUFS vs target ' + target + ' (+-2)');
+// -16 LUFS is a DEFAULT target, not a mandatory floor (owner, 003-R02): deviations are notes; only a gross miss (>6 LU) or clipping is a REVIEW
+if (out.audio.integrated_LUFS != null) { const dv = Math.abs(out.audio.integrated_LUFS - target); if (dv > 6) fl.push('loudness ' + out.audio.integrated_LUFS + ' LUFS is far from the default target ' + target); else if (dv > 2) notes.push('loudness ' + out.audio.integrated_LUFS + ' LUFS differs from the default target ' + target + ' (acceptable if intentional)'); }
 if (out.audio.true_peak_dBFS != null && out.audio.true_peak_dBFS > tpT + .3) fl.push('peak ' + out.audio.true_peak_dBFS + ' above ' + tpT);
 if (unflaggedCalm.length > Math.max(3, dur * .5)) notes.push('over half the video is calm (' + unflaggedCalm.length + ' s) with no declared calm/hold role: fine if it is a deliberate cinematic mood, otherwise consider contrast');
 if (!peaks && dur > 4) notes.push('no active/dynamic second at all: a quiet piece; make sure that is the intent (no surprise/attention moment)');

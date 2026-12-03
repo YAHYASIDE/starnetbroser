@@ -81,6 +81,7 @@
     if (spec.chrome !== false) {
       const v = spec.chromeStyle || (ST && ST.chrome) || 'pill', K = Object.assign({ ink: '#fff', bg: 'rgba(0,20,60,.55)', line: 'rgba(255,255,255,.18)', acc: C.green, accInk: '#fff' }, (ST && ST.chromeColors) || {});
       const logo = `<img src="${spec.assets && spec.assets.logo || 'assets/logo.png'}" style="width:${54 * u}px;height:${54 * u}px;border-radius:50%">`;
+      // spec.chromeContrast='auto' (003-R02): the renderer samples the real pixels under the header strip per scene and flips the chrome text/rules between light and dark (window.setChromeTone), so the logo text never vanishes on black or on paper.
       const tx = (sz, extra) => `font-size:${sz * u}px;font-weight:900;color:${K.ink};${extra || ''}`;
       const top = (fmt === 'vertical' ? 120 : 40) * u; let ch;
       if (v === 'bar') { ch = $('div', 'chrome', `<div style="display:flex;align-items:center;gap:${14 * u}px">${logo}<b style="${tx(30, 'letter-spacing:2px')}">STAR NET</b></div><b style="${tx(30)};direction:ltr">+223 74646158</b>`, `position:absolute;left:${60 * u}px;right:${60 * u}px;top:${top}px;display:flex;justify-content:space-between;align-items:center;padding-bottom:${14 * u}px;border-bottom:${3 * u}px solid ${K.ink};z-index:30;direction:ltr`, cam); }
@@ -89,6 +90,7 @@
       else { ch = $('div', 'chrome', '', `position:absolute;left:0;right:0;top:${top}px;display:flex;flex-direction:column;align-items:center;gap:${10 * u}px;z-index:30;direction:ltr`, cam);
         $('div', '', `${logo}<b style="font-size:${34 * u}px;font-weight:900;letter-spacing:1px;color:${K.ink}">STAR <span style="color:${C.lime}">NET</span></b>`, `display:flex;align-items:center;gap:${12 * u}px;padding:${8 * u}px ${24 * u}px ${8 * u}px ${10 * u}px;border-radius:99px;background:${K.bg};border:1px solid ${K.line}`, ch);
         $('div', '', `<span style="display:inline-block;width:${14 * u}px;height:${14 * u}px;border-radius:50%;background:${C.lime};margin-right:${10 * u}px"></span>+223 74646158`, `font-size:${28 * u}px;font-weight:800;padding:${4 * u}px ${22 * u}px;border-radius:99px;background:${K.acc};color:${K.accInk};box-shadow:0 0 ${24 * u}px rgba(8,135,68,.5)`, ch); }
+      if (spec.chromeContrast === 'auto') { const els = [...ch.querySelectorAll('*')].filter(e => e.style.color); window.setChromeTone = dark => { const c = dark ? '#ffffff' : '#111111'; els.forEach(e => { e.style.color = c; }); if (v === 'bar') ch.style.borderBottomColor = c; }; window.__chromeEl = ch; }
       if (spec.chromeHide) spec.chromeHide.forEach(([a, b]) => { MASTER.set(ch, { autoAlpha: 0 }, a).set(ch, { autoAlpha: 1 }, b); });
     }
     MASTER.add(gsap.set({}, {}), spec.duration); // fixed length
