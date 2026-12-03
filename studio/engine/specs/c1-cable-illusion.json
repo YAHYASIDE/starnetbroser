@@ -1,0 +1,66 @@
+{
+ "id": "c1-cable-illusion",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 14.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#07090f",
+ "approved": {
+  "claims": [
+   "الدعم الفني"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 11.0,
+   "motion": "cg.cable",
+   "params": {
+    "L": 7,
+    "q": 0.6
+   }
+  },
+  {
+   "at": 11.0,
+   "dur": 3.5,
+   "motion": "sig.close",
+   "params": {
+    "claims": "الدعم الفني",
+    "ink": "#ffd24a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "macro gold contacts"
+  },
+  {
+   "at": 4.6,
+   "role": "build",
+   "note": "pull back"
+  },
+  {
+   "at": 6.4,
+   "role": "calm",
+   "note": "slow orbit through the loop"
+  },
+  {
+   "at": 8.7,
+   "role": "surprise",
+   "note": "impossible triangle closes"
+  },
+  {
+   "at": 11.0,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "style": "lab-signal"
+}
