@@ -1,0 +1,1575 @@
+[
+ {
+  "id": "mini2-reveal",
+  "title": "ستارلينك ميني 2: ماذا تغيّر؟",
+  "source_ref": "news:mini2-2026-11",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:mini2-2026-11 في بيانات المركز",
+  "hook": "بطارية قابلة للتبديل... هل هذا ما كان ينقص الميني؟",
+  "script_outline": "نقاط: بطارية قابلة للتبديل، Wi-Fi 6، ما نعرفه وما لا نعرفه، تاريخ الإعلان مع تحفظ المصدر",
+  "products_needed": [
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "showcase",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 25,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes: style.showcase + بطاقات نص",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "mini-vs-standard",
+  "title": "ميني أم ستاندرد: أيهما يناسبك؟",
+  "source_ref": "trend:t-mini-vs-standard",
+  "goal": "مساعدة على القرار",
+  "audience": "من يقارن بين خيارين قبل الشراء",
+  "why_it_matters": "مأخوذ من trend:t-mini-vs-standard في بيانات المركز",
+  "hook": "جهازان... قرار واحد",
+  "script_outline": "جدول من 4 صفوف: الحجم، الاستخدام، الطاقة، الثبات؛ خلاصة حسب الحالة بلا أسعار",
+  "products_needed": [
+   "starlink-mini-dish",
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "swiss",
+  "sfx": "click لكل صف، bass عند الفائز",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes: style.swiss + chart",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 5,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "C"
+ },
+ {
+  "id": "offline-fix",
+  "title": "الدش «غير متصل»؟ 5 فحوص قبل أن تتصل بنا",
+  "source_ref": "trend:t-troubleshoot",
+  "goal": "حل مشكلة وبناء الثقة",
+  "audience": "مستخدمو ستارلينك الحاليون",
+  "why_it_matters": "مأخوذ من trend:t-troubleshoot في بيانات المركز",
+  "hook": "الدش أحمر؟ لا تُعد تشغيله بعد!",
+  "script_outline": "الكابل، العائق، الطاقة، التحديث، إعادة التشغيل الصحيحة",
+  "products_needed": [
+   "starlink-gen3-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "kinetic",
+  "sfx": "beep عند المشكلة، pop عند الحل، riser قبل الخاتمة",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes: style.kinetic",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "P"
+ },
+ {
+  "id": "mini-travel-power",
+  "title": "ستارلينك ميني في السفر: أي مصدر طاقة يناسبه؟",
+  "source_ref": "product:starlink-mini-dish",
+  "goal": "تعليم وتقليل الأسئلة",
+  "audience": "مستخدمون جدد",
+  "why_it_matters": "مأخوذ من product:starlink-mini-dish في بيانات المركز",
+  "hook": "ليس كل بنك طاقة يشغّل الميني",
+  "script_outline": "حسب ما تنشره ستارلينك: الميني يحتاج مصدر USB-PD بقدرة لا تقل عن 100 واط؛ تحقق من مواصفات بنك الطاقة قبل الشراء؛ لا نذكر طراز بعينه",
+  "products_needed": [
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "doc",
+  "sfx": "click لكل خطوة، pop عند النجاح",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes: style.doc + صورة المالك",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "T"
+ },
+ {
+  "id": "mini-case-cinematic",
+  "title": "حقيبة الميني: السفر بأناقة",
+  "source_ref": "product:stargear-mini-travel-case",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:stargear-mini-travel-case في بيانات المركز",
+  "hook": "كل ما تحتاجه في حقيبة واحدة",
+  "script_outline": "عرض سينمائي للحقيبة مع الميني الحقيقي",
+  "products_needed": [
+   "stargear-mini-travel-case",
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "lux",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "partial: صورة الحقيبة مرجعية فقط",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 4,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "hap-ax3-intro",
+  "title": "MikroTik hAP ax3: راوتر لبيت متعدد الغرف",
+  "source_ref": "product:mikrotik-hap-ax3",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:mikrotik-hap-ax3 في بيانات المركز",
+  "hook": "واي فاي 6 من ميكروتك... لمن؟",
+  "script_outline": "الوظيفة، المنافذ، الحالات التي يناسبها",
+  "products_needed": [
+   "mikrotik-hap-ax3"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "future",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "hex-vs-hap",
+  "title": "hEX أم hAP؟ اختر الراوتر المناسب",
+  "source_ref": "product:mikrotik-hex-refresh-e50ug",
+  "goal": "مساعدة على القرار",
+  "audience": "من يقارن بين خيارين قبل الشراء",
+  "why_it_matters": "مأخوذ من product:mikrotik-hex-refresh-e50ug في بيانات المركز",
+  "hook": "بوابة سلكية أم راوتر واي فاي؟",
+  "script_outline": "فرق الدور: بوابة/جدار ناري مقابل واي فاي",
+  "products_needed": [
+   "mikrotik-hex-refresh-e50ug",
+   "mikrotik-hap-ax2"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "geo",
+  "sfx": "click لكل صف، bass عند الفائز",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "C"
+ },
+ {
+  "id": "chateau-lte",
+  "title": "راوتر بشريحة 4G كاحتياط لستارلينك",
+  "source_ref": "product:mikrotik-chateau-lte18-ax",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:mikrotik-chateau-lte18-ax في بيانات المركز",
+  "hook": "الدش انقطع؟ احتياط بشريحة",
+  "script_outline": "فكرة الاحتياط عند انقطاع الدش (بلا وعود بالسرعة)",
+  "products_needed": [
+   "mikrotik-chateau-lte18-ax"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "fast",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "reyee-outdoor",
+  "title": "تغطية الحوش والمحل: نقطة وصول خارجية",
+  "source_ref": "product:ruijie-rg-rap2260",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:ruijie-rg-rap2260 في بيانات المركز",
+  "hook": "الواي فاي لا يصل للفناء؟",
+  "script_outline": "نقطة وصول خارجية مثبتة، رسم تغطية بسيط",
+  "products_needed": [
+   "ruijie-rg-rap2260"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "swiss",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "ew1200-home",
+  "title": "راوتر Reyee لبيت صغير بتكلفة معقولة",
+  "source_ref": "product:ruijie-rg-ew1200g-pro",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:ruijie-rg-ew1200g-pro في بيانات المركز",
+  "hook": "راوتر واحد... بيت كامل",
+  "script_outline": "استعمالات البيت والمحل",
+  "products_needed": [
+   "ruijie-rg-ew1200g-pro"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "minimal",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "unifi-express",
+  "title": "UniFi Express: شبكة احترافية بإعداد من الجوال",
+  "source_ref": "product:ubiquiti-unifi-express",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:ubiquiti-unifi-express في بيانات المركز",
+  "hook": "شبكة المكتب تُدار من هاتفك",
+  "script_outline": "الوظيفة، لمن، حدودها",
+  "products_needed": [
+   "ubiquiti-unifi-express"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "liquid",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "nanostation-link",
+  "title": "وصلة لاسلكية بين مبنيين: NanoStation",
+  "source_ref": "product:ubiquiti-nanostation-5ac-loco",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من product:ubiquiti-nanostation-5ac-loco في بيانات المركز",
+  "hook": "دش واحد... مبنيان",
+  "script_outline": "شرح نقطة-إلى-نقطة بالرسم المتحرك بلا ادعاءات مدى",
+  "products_needed": [
+   "ubiquiti-nanostation-5ac-loco"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "geo",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes: رسم هندسي",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "cpe210-budget",
+  "title": "وصلة خارجية اقتصادية: TP-Link CPE210",
+  "source_ref": "product:tplink-cpe210",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:tplink-cpe210 في بيانات المركز",
+  "hook": "وصلة خارجية بلا تعقيد",
+  "script_outline": "وظيفة وتركيب عام",
+  "products_needed": [
+   "tplink-cpe210"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "mixed",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "deco-x55",
+  "title": "ميش لبيت كبير: Deco X55",
+  "source_ref": "product:tplink-deco-x55",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:tplink-deco-x55 في بيانات المركز",
+  "hook": "غرفة بعيدة بلا إشارة؟",
+  "script_outline": "فكرة الميش ووضع القطع",
+  "products_needed": [
+   "tplink-deco-x55"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "liquid",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "extender-re705x",
+  "title": "مقوّي الإشارة RE705X: متى يفيد ومتى لا؟",
+  "source_ref": "product:tplink-re705x",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من product:tplink-re705x في بيانات المركز",
+  "hook": "المقوّي ليس سحراً",
+  "script_outline": "متى يفيد المقوّي ومتى الأفضل الميش",
+  "products_needed": [
+   "tplink-re705x",
+   "tplink-re605x"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "swiss",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "wifi-placement",
+  "title": "أين تضع الراوتر؟ 4 قواعد تحسّن واي فاي بيتك",
+  "source_ref": "general:wifi-tips",
+  "goal": "تعليم وتقليل الأسئلة",
+  "audience": "مستخدمون جدد",
+  "why_it_matters": "مأخوذ من general:wifi-tips في بيانات المركز",
+  "hook": "مكان الراوتر يغيّر كل شيء",
+  "script_outline": "أعلى، وسط، بعيداً عن الجدران والأجهزة",
+  "products_needed": [
+   "starlink-gen3-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "minimal",
+  "sfx": "click لكل خطوة، pop عند النجاح",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "T"
+ },
+ {
+  "id": "dish-placement",
+  "title": "أين تثبّت الدش؟ ابحث عن السماء المفتوحة",
+  "source_ref": "general:dish-view",
+  "goal": "تعليم وتقليل الأسئلة",
+  "audience": "مستخدمون جدد",
+  "why_it_matters": "مأخوذ من general:dish-view في بيانات المركز",
+  "hook": "الدش يحتاج سماء، لا جدراناً",
+  "script_outline": "اختبار العوائق في تطبيق ستارلينك، الارتفاع، الأشجار",
+  "products_needed": [
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "doc",
+  "sfx": "click لكل خطوة، pop عند النجاح",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "T"
+ },
+ {
+  "id": "ethernet-adapter",
+  "title": "هل تحتاج محوّل إيثرنت لستارلينك؟",
+  "source_ref": "product:starlink-ethernet-adapter",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من product:starlink-ethernet-adapter في بيانات المركز",
+  "hook": "راوترك الخاص بدل راوتر ستارلينك؟",
+  "script_outline": "متى تحتاجه وما يتيحه (حسب المصدر)",
+  "products_needed": [
+   "starlink-ethernet-adapter"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "kinetic",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "cable-length",
+  "title": "طول كابل ستارلينك: ماذا لو كان قصيراً؟",
+  "source_ref": "product:wildernet-gen3-cable",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من product:wildernet-gen3-cable في بيانات المركز",
+  "hook": "الكابل لا يصل؟",
+  "script_outline": "أسئلة عن التمديد وتجنب القص (اسأل المختص)",
+  "products_needed": [
+   "wildernet-gen3-cable"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "swiss",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "mounts-guide",
+  "title": "حوامل الدش: عمود، سطح، سيارة",
+  "source_ref": "product:stargear-gen3-pole-adapter",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من product:stargear-gen3-pole-adapter في بيانات المركز",
+  "hook": "ثلاث طرق لتثبيت الدش",
+  "script_outline": "مقارنة 3 حوامل بالرسم",
+  "products_needed": [
+   "stargear-gen3-pole-adapter",
+   "stargear-gen3-mobility-mount",
+   "gen3-standard-speedmount"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "geo",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "solar-mini",
+  "title": "ميني بالطاقة الشمسية: فكرة للمناطق بلا كهرباء",
+  "source_ref": "product:jackery-explorer-100-plus-mini-bundle",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من product:jackery-explorer-100-plus-mini-bundle في بيانات المركز",
+  "hook": "الشمس تشغّل الإنترنت؟",
+  "script_outline": "مبدأ: لوح + بنك طاقة + ميني؛ تنبيه استهلاك",
+  "products_needed": [
+   "jackery-explorer-100-plus-mini-bundle"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "lux",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "partial",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "backpack-nomad",
+  "title": "إنترنت في حقيبة ظهر",
+  "source_ref": "product:air-vision-mini-backpack",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:air-vision-mini-backpack في بيانات المركز",
+  "hook": "مكتبك في حقيبة",
+  "script_outline": "عرض الحقيبة بأسلوب سينمائي",
+  "products_needed": [
+   "air-vision-mini-backpack"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "doc",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "partial",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "rapid-kit",
+  "title": "عدّة نشر سريع للميني",
+  "source_ref": "product:starbeam-mini-rapid-deployment-kit",
+  "goal": "تعريف بمنتج وجذب استفسارات واتساب",
+  "audience": "عملاء محتملون يختارون جهازاً",
+  "why_it_matters": "مأخوذ من product:starbeam-mini-rapid-deployment-kit في بيانات المركز",
+  "hook": "دقيقتان وتتصل",
+  "script_outline": "فكرة النشر السريع (بلا تأكيد زمن)",
+  "products_needed": [
+   "starbeam-mini-rapid-deployment-kit"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "fast",
+  "sfx": "cinematic عند الكشف، impact عند الاسم، click للمواصفات",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "I"
+ },
+ {
+  "id": "gen2-vs-gen3",
+  "title": "الجيل الثاني أم الثالث؟ فرق يهمّك",
+  "source_ref": "product:starlink-gen3-standard-dish",
+  "goal": "مساعدة على القرار",
+  "audience": "من يقارن بين خيارين قبل الشراء",
+  "why_it_matters": "مأخوذ من product:starlink-gen3-standard-dish في بيانات المركز",
+  "hook": "أي جيل عندك؟",
+  "script_outline": "كيف تعرف جيل جهازك وما يختلف",
+  "products_needed": [
+   "starlink-gen2-rect-dish",
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "swiss",
+  "sfx": "click لكل صف، bass عند الفائز",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "C"
+ },
+ {
+  "id": "which-dish-gen",
+  "title": "ما جيل دشّك؟ تعرّف عليه بالشكل",
+  "source_ref": "product:starlink-gen1-round-dish",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من product:starlink-gen1-round-dish في بيانات المركز",
+  "hook": "دائري؟ مستطيل؟ هذا جيلك",
+  "script_outline": "مقارنة شكلية للأجيال",
+  "products_needed": [
+   "starlink-gen1-round-dish",
+   "starlink-gen2-rect-dish",
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "kinetic",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "performance-kit",
+  "title": "الأداء العالي: لمن؟",
+  "source_ref": "product:starlink-performance-kit",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من product:starlink-performance-kit في بيانات المركز",
+  "hook": "عندما لا يكفي الجهاز العادي",
+  "script_outline": "حالات الاستخدام الثقيل بلا أرقام غير موثقة",
+  "products_needed": [
+   "starlink-performance-kit"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "future",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "mini-router-built-in",
+  "title": "راوتر الميني المدمج: ماذا يعني؟",
+  "source_ref": "product:starlink-mini-router",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من product:starlink-mini-router في بيانات المركز",
+  "hook": "الميني بلا راوتر منفصل؟",
+  "script_outline": "ما المدمج وحدوده",
+  "products_needed": [
+   "starlink-mini-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "minimal",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "app-overview",
+  "title": "واجهة تطبيق ستارلينك الجديدة: جولة سريعة",
+  "source_ref": "news:app-overview-2026-11-24",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:app-overview-2026-11-24 في بيانات المركز",
+  "hook": "شاشة جديدة في تطبيق ستارلينك",
+  "script_outline": "ماذا تُظهر الشاشة الجديدة (حسب المصدر)",
+  "products_needed": [
+   "starlink-gen3-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "liquid",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 20,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "roaming-30",
+  "title": "التجوال 30 يوماً: ما نعرفه",
+  "source_ref": "news:roam-30day-2026-07",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:roam-30day-2026-07 في بيانات المركز",
+  "hook": "قواعد التجوال تغيّرت",
+  "script_outline": "بند: 30 يوماً، تسجيل السفر؛ تنبيه أن الصياغة اختلفت بين المصادر",
+  "products_needed": [
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "kinetic",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 25,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "roaming-explained",
+  "title": "لماذا قد يتوقف دشّك خارج بلدك؟",
+  "source_ref": "news:roam-30day-2026-07",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من news:roam-30day-2026-07 في بيانات المركز",
+  "hook": "سافرت بالدش فتوقف؟",
+  "script_outline": "شرح مبسط لفكرة التجوال مع تنبيه عدم التعميم",
+  "products_needed": [
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "doc",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 25,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "africa-map",
+  "title": "أين وصلت ستارلينك في أفريقيا؟",
+  "source_ref": "news:africa-count-2026",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:africa-count-2026 في بيانات المركز",
+  "hook": "خريطة تتوسع",
+  "script_outline": "خريطة متحركة لدول مؤكدة فقط؛ الأعداد تختلف بين المصادر",
+  "products_needed": [
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "geo",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 30,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes: خريطة هندسية مرسومة",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 4,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "eq-guinea",
+  "title": "غينيا الاستوائية تنضم لقائمة ستارلينك",
+  "source_ref": "news:eq-guinea-live-2026-08-29",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:eq-guinea-live-2026-08-29 في بيانات المركز",
+  "hook": "سوق أفريقية جديدة",
+  "script_outline": "خبر قصير بتاريخ ومصدر",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "minimal",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 15,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "airtel-d2c",
+  "title": "هاتفك مباشرة بالقمر الصناعي: تجربة Airtel في الكونغو",
+  "source_ref": "news:airtel-drc-d2c-2026-08-14",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:airtel-drc-d2c-2026-08-14 في بيانات المركز",
+  "hook": "رسائل من القمر الصناعي إلى هاتفك",
+  "script_outline": "ما أُعلن وما هو محدود (رسائل وبيانات خفيفة)",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "future",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 30,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "d2c-explainer",
+  "title": "كيف يصل القمر الصناعي إلى هاتف عادي؟",
+  "source_ref": "news:starlink-mobile-v2-2026",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من news:starlink-mobile-v2-2026 في بيانات المركز",
+  "hook": "كيف بلا برج؟",
+  "script_outline": "رسم تبسيطي: قمر، هاتف، محطة أرضية (بلا ادعاء تغطية)",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "geo",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 35,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "v3-launch",
+  "title": "ستارشيب يضع 26 قمراً من الجيل الثالث",
+  "source_ref": "news:starship-flight14-v3-2026-09-28",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:starship-flight14-v3-2026-09-28 في بيانات المركز",
+  "hook": "26 قمراً في رحلة واحدة",
+  "script_outline": "خبر مصوّر برسم مداري بسيط (استعمال نادر للمدارات)",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "lux",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 25,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "gigabit",
+  "title": "سرعة جيجابت؟ ما الذي قيل فعلاً",
+  "source_ref": "news:gigabit-v3-2026-09",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:gigabit-v3-2026-09 في بيانات المركز",
+  "hook": "جيجابت... لمن؟",
+  "script_outline": "لمن ينطبق (أجهزة عليا) وما لا يعنيه عملاء الجهاز العادي",
+  "products_needed": [
+   "starlink-performance-kit"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "fast",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 20,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "standard-v5",
+  "title": "دش ستاندرد V5: أصغر وأخف؟",
+  "source_ref": "news:standard-v5-2026-07",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:standard-v5-2026-07 في بيانات المركز",
+  "hook": "دش أصغر",
+  "script_outline": "ما نُشر عن الحجم والوزن مع تحفظ المصدر",
+  "products_needed": [
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "showcase",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 20,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "senegal-lesson",
+  "title": "تجربة السنغال: ماذا تعلّمنا؟",
+  "source_ref": "news:sn-supreme-court-2026-09",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:sn-supreme-court-2026-09 في بيانات المركز",
+  "hook": "خدمة تُوقف بقرار قضائي",
+  "script_outline": "خبر موثّق بحذر: الرخصة والقضاء؛ بلا استنتاجات لبلدنا",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "doc",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 30,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 2,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "mali-status-honest",
+  "title": "هل ستارلينك قانونية في مالي؟ ما نعرفه وما لا نعرفه",
+  "source_ref": "trend:t-mali-status",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من trend:t-mali-status في بيانات المركز",
+  "hook": "السؤال الأكثر إلحاحاً",
+  "script_outline": "شفافية: لا تأكيد حديث، تحقق من الجهة المنظمة؛ لا ادعاء قانوني من STAR NET",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "swiss",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 2,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "mauritania-tender",
+  "title": "موريتانيا: ترخيص الاتصالات الفضائية",
+  "source_ref": "news:mr-tender-2026-01",
+  "goal": "إعلام وبناء الثقة (أخبار موثقة بمصدر)",
+  "audience": "عملاء ستارلينك والمهتمون في مالي وموريتانيا",
+  "why_it_matters": "مأخوذ من news:mr-tender-2026-01 في بيانات المركز",
+  "hook": "مناقصة جديدة في موريتانيا",
+  "script_outline": "الحقائق المؤكدة فقط: تاريخ المناقصة، منح الرخص؛ لا قول عن ستارلينك",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "minimal",
+  "sfx": "whoosh عند العنوان، click لكل نقطة، impact عند الخلاصة",
+  "duration_s": 25,
+  "freshness": "جديد",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 5,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "N"
+ },
+ {
+  "id": "hardware-cost",
+  "title": "لماذا الجهاز مكلف في أفريقيا؟",
+  "source_ref": "trend:t-hardware-cost",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من trend:t-hardware-cost في بيانات المركز",
+  "hook": "سؤال الجميع",
+  "script_outline": "عوامل عامة موثقة بلا أرقام STAR NET",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "doc",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 30,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "why-reset-wrong",
+  "title": "لا تُعد ضبط المصنع قبل أن تجرّب هذا",
+  "source_ref": "trend:t-troubleshoot",
+  "goal": "حل مشكلة وبناء الثقة",
+  "audience": "مستخدمو ستارلينك الحاليون",
+  "why_it_matters": "مأخوذ من trend:t-troubleshoot في بيانات المركز",
+  "hook": "الضغط على زر إعادة الضبط خطأ شائع",
+  "script_outline": "3 بدائل أسهل",
+  "products_needed": [
+   "starlink-gen3-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "brutal",
+  "sfx": "beep عند المشكلة، pop عند الحل، riser قبل الخاتمة",
+  "duration_s": 15,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "P"
+ },
+ {
+  "id": "speed-test-tips",
+  "title": "قِس سرعتك بطريقة صحيحة",
+  "source_ref": "general:speed-test",
+  "goal": "تعليم وتقليل الأسئلة",
+  "audience": "مستخدمون جدد",
+  "why_it_matters": "مأخوذ من general:speed-test في بيانات المركز",
+  "hook": "الاختبار الخاطئ يعطيك رقماً خاطئاً",
+  "script_outline": "سلك مقابل واي فاي، وقت، سيرفر",
+  "products_needed": [
+   "starlink-gen3-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "future",
+  "sfx": "click لكل خطوة، pop عند النجاح",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "T"
+ },
+ {
+  "id": "streaming-wifi",
+  "title": "لماذا يتقطع الفيديو رغم السرعة؟",
+  "source_ref": "general:wifi",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من general:wifi في بيانات المركز",
+  "hook": "سرعة عالية وفيديو يتقطع؟",
+  "script_outline": "واي فاي مقابل السلك، القناة، المسافة",
+  "products_needed": [
+   "starlink-gen3-router"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "liquid",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "brand-about",
+  "title": "من هي STAR NET؟",
+  "source_ref": "brand",
+  "goal": "هوية العلامة",
+  "audience": "جمهور العلامة STAR NET",
+  "why_it_matters": "مأخوذ من brand في بيانات المركز",
+  "hook": "من يعمل خلف شاشتك؟",
+  "script_outline": "تعريف بما أقرّه المالك فقط (رقم مالي الثابت)",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "lux",
+  "sfx": "riser ثم impact",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes: بلا حقائق جديدة",
+  "scores": {
+   "audience_value": 3,
+   "marketing": 4,
+   "visual_strength": 5
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "B"
+ },
+ {
+  "id": "how-we-help",
+  "title": "كيف نساعدك خطوة بخطوة؟",
+  "source_ref": "brand",
+  "goal": "هوية العلامة",
+  "audience": "جمهور العلامة STAR NET",
+  "why_it_matters": "مأخوذ من brand في بيانات المركز",
+  "hook": "شحن وتجديد بلا تعقيد",
+  "script_outline": "ثلاث خطوات: تواصل، تأكيد، إتمام؛ الدفع بعد الإتمام (قاعدة المالك)",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "minimal",
+  "sfx": "riser ثم impact",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "B"
+ },
+ {
+  "id": "arabic-price-videos-lesson",
+  "title": "تعلّمنا من فيديوهات الأسعار بالعربية: وضوح قبل كل شيء",
+  "source_ref": "trend:t-arabic-price-videos",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من trend:t-arabic-price-videos في بيانات المركز",
+  "hook": "الجمهور يبحث عن «كم السعر»",
+  "script_outline": "مبادئ فنية فقط؛ لا سعر قبل اعتماد المالك",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "kinetic",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 15,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes: داخلي للاستوديو",
+  "scores": {
+   "audience_value": 2,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "tiffintech-style-principles",
+  "title": "مبادئ مراجعات الأجهزة: ما الذي يجذب؟",
+  "source_ref": "video:study",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من video:study في بيانات المركز",
+  "hook": "افتتاحية ب 3 ثوانٍ",
+  "script_outline": "ملخص داخلي للمبادئ؛ لا نسخ",
+  "products_needed": [],
+  "assets_needed": [],
+  "motion_style": "doc",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 15,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes: داخلي",
+  "scores": {
+   "audience_value": 2,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ },
+ {
+  "id": "mini-sleep-mode",
+  "title": "تقليل استهلاك الميني على الطاقة المحمولة",
+  "source_ref": "product:starlink-mini-dish",
+  "goal": "تعليم وتقليل الأسئلة",
+  "audience": "مستخدمون جدد",
+  "why_it_matters": "مأخوذ من product:starlink-mini-dish في بيانات المركز",
+  "hook": "الميني يستهلك أقل",
+  "script_outline": "نصائح عامة موثقة (لا أرقام قبل التحقق)",
+  "products_needed": [
+   "starlink-mini-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "minimal",
+  "sfx": "click لكل خطوة، pop عند النجاح",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "reference-only",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 3
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "T"
+ },
+ {
+  "id": "weather-rain",
+  "title": "المطر والثلج والدش: ماذا يحدث؟",
+  "source_ref": "general:weather",
+  "goal": "الإجابة عن سؤال متكرر",
+  "audience": "أصحاب السؤال المتكرر",
+  "why_it_matters": "مأخوذ من general:weather في بيانات المركز",
+  "hook": "هل يتأثر الدش بالغيوم؟",
+  "script_outline": "عوامل عامة (لا وعود)",
+  "products_needed": [
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "doc",
+  "sfx": "pop عند السؤال، whoosh عند الجواب",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "needs-verification",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "Q"
+ },
+ {
+  "id": "lightning-safety",
+  "title": "سلامة الدش في العواصف",
+  "source_ref": "general:safety",
+  "goal": "حل مشكلة وبناء الثقة",
+  "audience": "مستخدمو ستارلينك الحاليون",
+  "why_it_matters": "مأخوذ من general:safety في بيانات المركز",
+  "hook": "العاصفة قادمة",
+  "script_outline": "احتياطات عامة (افصل الطاقة، تأريض بحسب فني)",
+  "products_needed": [
+   "starlink-gen3-standard-dish"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "brutal",
+  "sfx": "beep عند المشكلة، pop عند الحل، riser قبل الخاتمة",
+  "duration_s": 20,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 4,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "P"
+ },
+ {
+  "id": "network-explained",
+  "title": "الواي فاي مقابل الإيثرنت: متى تستخدم كلاً منهما؟",
+  "source_ref": "general:network",
+  "goal": "تثقيف",
+  "audience": "جمهور عام مهتم بالتقنية",
+  "why_it_matters": "مأخوذ من general:network في بيانات المركز",
+  "hook": "سلك أم هواء؟",
+  "script_outline": "مقارنة عملية",
+  "products_needed": [
+   "starlink-ethernet-adapter"
+  ],
+  "assets_needed": [
+   "صورة المالك للجهاز (assets/mini.png) أو مادة مرخّصة من assets.json"
+  ],
+  "motion_style": "swiss",
+  "sfx": "riser، kick على الإيقاع، impact عند المفاجأة",
+  "duration_s": 25,
+  "freshness": "دائم",
+  "fact_status": "verified",
+  "rights_status": "ok",
+  "engine_feasible": "yes",
+  "scores": {
+   "audience_value": 4,
+   "marketing": 3,
+   "visual_strength": 4
+  },
+  "status": "new",
+  "owner_rating": null,
+  "type": "E"
+ }
+]
