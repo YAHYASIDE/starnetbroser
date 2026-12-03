@@ -1,0 +1,2274 @@
+[
+ {
+  "id": "starlink-gen1-round-dish",
+  "name": "Starlink Standard (Gen 1, round 'Dishy')",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Gen 1",
+  "version": "round actuated",
+  "specs": {
+   "field_of_view": {
+    "value": "100 deg (spec sheet comparison; sheet label not clearly tied to Gen1)",
+    "source": "https://api.starlink.com/public-files/Starlink Product Specifications_Standard.pdf"
+   },
+   "orientation": {
+    "value": "Motorized self-orienting",
+    "source": "https://api.starlink.com/public-files/Starlink Product Specifications_Standard.pdf"
+   },
+   "environmental_rating": {
+    "value": "IP54",
+    "source": "https://starlink.com/specifications?spec=2"
+   }
+  },
+  "function": "Original round phased-array user terminal, main Starlink dish from about April 2021 (per Powertec listing).",
+  "pros": [
+   "Motorized self-orienting",
+   "Widely deployed, many used units exist"
+  ],
+  "limits": [
+   "Older generation",
+   "Sources do not clearly tie some spec numbers to Gen 1"
+  ],
+  "compatible_with": [
+   "Starlink Gen 1 router"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.ifixit.com/Device/Starlink_Gen_1",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Short explainer: how to recognise the round Gen 1 dish vs newer rectangular ones",
+   "Used-dish buyer checklist: what to check before buying an older round dish",
+   "Before/after: old round dish next to a newer kit, comparing size only"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Spec numbers ambiguous between generations."
+ },
+ {
+  "id": "starlink-gen2-rect-dish",
+  "name": "Starlink Standard Actuated (Gen 2, rectangular)",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Gen 2",
+  "version": "rectangular actuated",
+  "specs": {
+   "dimensions_mm": {
+    "value": "513 x 303 x 30",
+    "source": "https://gadgetsleo.com/product/starlink-gen-2-standard-satellite (reseller)"
+   },
+   "ip_rating": {
+    "value": "IP54 (third-party retailer; official page says IP54 configured for indoor use, product label unclear)",
+    "source": "https://starlink.com/specifications?spec=1"
+   },
+   "operating_range": {
+    "value": "-30C to 50C",
+    "source": "https://starlink.com/support/article/f7105c55-8d50-ac74-fb47-210edc350f85"
+   }
+  },
+  "function": "Rectangular Standard dish sold with Gen 2 router, replaced by Gen 3 Standard in late 2023 per Powertec listing.",
+  "pros": [
+   "Smaller and lighter than the round dish (Engadget)",
+   "Motorized self-orienting"
+  ],
+  "limits": [
+   "Weight figures conflict between sources (4.2 kg vs 9.2 lb)",
+   "Discontinued as main kit"
+  ],
+  "compatible_with": [
+   "Starlink Gen 2 router",
+   "Starlink Ethernet adapter"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://starlink.com/specifications?spec=1",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Explain how to identify a Gen 2 kit from the box and router",
+   "Customer tip: wired connection on Gen 2 needs the Ethernet adapter",
+   "Compare Gen 2 vs Gen 3 in 20 seconds, only confirmed facts"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-gen3-standard-dish",
+  "name": "Starlink Standard (Gen 3)",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Gen 3",
+  "version": "Standard",
+  "specs": {
+   "field_of_view": {
+    "value": "110 deg",
+    "source": "https://api.starlink.com/public-files/Starlink Product Specifications_Standard.pdf"
+   },
+   "average_power": {
+    "value": "75-100 W typical average",
+    "source": "https://www.rvmobileinternet.com/breaking-news-next-generation-starlink-standard-hardware-for-rvs-revealed/"
+   }
+  },
+  "function": "Current Standard kit dish (Gen 3) with Wi-Fi 6 router.",
+  "pros": [
+   "110 deg field of view per spec sheets",
+   "Includes Wi-Fi 6 router"
+  ],
+  "limits": [
+   "Higher power draw than Mini (75-100 W average)",
+   "Dish weight listed inconsistently across sources"
+  ],
+  "compatible_with": [
+   "Starlink Gen 3 router",
+   "Starlink Gen 3 Mesh node"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.starlink.com/kit",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Whats in the box: Gen 3 Standard kit walk-through (original visuals)",
+   "Home vs shop: when the Standard kit makes sense, power draw explained",
+   "Ask-the-expert: how many devices can the router serve? (only after verifying)"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Spec sheet PDFs were only seen in search results."
+ },
+ {
+  "id": "starlink-mini-dish",
+  "name": "Starlink Mini",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Mini",
+  "version": "Mini kit",
+  "specs": {
+   "weight_kg": {
+    "value": "1.10 (dish); 1.16 with kickstand",
+    "source": "https://www.notebookcheck.net/SpaceX-prices-Starlink-Mini-dish-at-599-as-it-makes-weight-specs-official-and-offers-Mini-Roam-plan-for-30-month.850231.0.html"
+   },
+   "average_power_w": {
+    "value": "25-40 typical average",
+    "source": "https://www.jbhifi.com.au/products/starlink-mini"
+   },
+   "pd_requirement": {
+    "value": "USB PD 100 W (20V/5A) minimum; 65 W or lower will not work",
+    "source": "https://starlink.com/support/article/fba85643-e7fa-4b55-21e5-021422d5701e"
+   }
+  },
+  "function": "Compact portable Starlink dish with built-in router for travel, vehicles and light use.",
+  "pros": [
+   "Very light",
+   "Low power, runs from 100 W PD power sources"
+  ],
+  "limits": [
+   "Needs a 100 W USB-PD source or DC cable",
+   "Dimension figures conflict between sources"
+  ],
+  "compatible_with": [
+   "Starlink Router Mini",
+   "PeakDo LinkPower 1 power bank"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://starlink.com/specifications?spec=5",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Pack and go: Mini in a backpack, no brand claims beyond verified weight",
+   "Power check: why a 65 W power bank will not work",
+   "Mini vs Standard: who needs which"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-mini-router",
+  "name": "Starlink Mini built-in router (Router Mini)",
+  "maker": "SpaceX / Starlink",
+  "category": "router",
+  "generation": "Mini",
+  "version": "Wi-Fi 5",
+  "specs": {
+   "wifi": {
+    "value": "802.11a/b/g/n/ac Wi-Fi 5 dual-band 3x3 MU-MIMO",
+    "source": "https://starlink.com/specifications?spec=5"
+   },
+   "lan_ports": {
+    "value": "1 latching Ethernet",
+    "source": "https://starlink.com/specifications?spec=5"
+   },
+   "coverage": {
+    "value": "up to 112 m2 (1,200 ft2)",
+    "source": "https://starlink.com/specifications?spec=5"
+   }
+  },
+  "function": "Wi-Fi router supplied with the Mini kit.",
+  "pros": [
+   "Has an Ethernet port for third-party routers"
+  ],
+  "limits": [
+   "Wi-Fi 5 only",
+   "One source (USMobile) says no Ethernet port, contradicting the official page"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://starlink.com/specifications?spec=5",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Explain connecting your own router to the Mini's Ethernet port",
+   "Wi-Fi 5 vs Wi-Fi 6: honest explainer",
+   "Cable tidy tip for travel setups"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Some Mini X sheets describe a different Wi-Fi 6 2x2 product; do not mix."
+ },
+ {
+  "id": "starlink-performance-kit",
+  "name": "Starlink Performance Kit (Gen 3)",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Gen 3",
+  "version": "Performance",
+  "specs": {
+   "environmental_rating": {
+    "value": "IP69K with cables / IP68 without",
+    "source": "https://www.starlink.com/support/article/4a1b39b5-c299-93c6-0551-90ba52531d5e"
+   },
+   "field_of_view": {
+    "value": "140 deg",
+    "source": "https://www.starlink.com/support/article/4a1b39b5-c299-93c6-0551-90ba52531d5e"
+   },
+   "operating_temperature": {
+    "value": "-40C to 60C; winds 170+ mph (CDW listing)",
+    "source": "https://www.cdw.com/product/starlink-performance-kit/8420311"
+   }
+  },
+  "function": "High-end business dish replacing Flat High Performance, needs a Local or Global Priority plan (CDW).",
+  "pros": [
+   "Rugged rating",
+   "Wide field of view"
+  ],
+  "limits": [
+   "Business-class, plan restrictions",
+   "Speed figures differ between sources"
+  ],
+  "compatible_with": [
+   "Starlink Local/Global Priority plans",
+   "Gen 3 Mesh router (High Performance)"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.starlink.com/support/article/4a1b39b5-c299-93c6-0551-90ba52531d5e",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Where the Performance kit fits: businesses, farms, sites",
+   "Rugged ratings explained simply",
+   "Compare Standard vs Performance, verified facts only"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-flat-high-performance",
+  "name": "Starlink Flat High Performance (Performance Gen 2)",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Gen 2",
+  "version": "Flat High Performance",
+  "specs": {
+   "dimensions_mm": {
+    "value": "approx 575 x 511 x 34 (reseller/manual sources)",
+    "source": "https://www.networkinv.com/hubfs/docs/product/starlink/Starlink_HighPerformanceKit_Datasheet_NI.pdf"
+   },
+   "power_input": {
+    "value": "100-240V ~ 6.3A 50-60 Hz (one source)",
+    "source": "https://manuals.plus/m/903577c50fa724f4af3a948ee8ccab352ebf362d10282733611b49243a03c952"
+   }
+  },
+  "function": "Flat business dish, sold under the High Performance name; later renamed Performance Kit (Gen 2) per rvmobileinternet.",
+  "pros": [
+   "Business/vehicle use",
+   "Resilient in extreme environments (Starlink marketing)"
+  ],
+  "limits": [
+   "Naming changed across generations",
+   "Sources are mostly resellers"
+  ],
+  "compatible_with": [
+   "Winegard FHP pipe adapter",
+   "Starlink pipe adapter"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://starlink.com/specifications?spec=2",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "What 'High Performance' means in Starlink naming",
+   "Mounting a flat dish on a pole: gear check",
+   "Business customer FAQ"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-actuated-high-performance",
+  "name": "Starlink Actuated High Performance (Performance Gen 1)",
+  "maker": "SpaceX / Starlink",
+  "category": "dish",
+  "generation": "Gen 1",
+  "version": "Actuated HP",
+  "specs": {
+   "naming": {
+    "value": "Renamed Performance Kit (Gen 1) per rvmobileinternet article",
+    "source": "https://www.rvmobileinternet.com/starlink-launches-the-new-performance-dish-replacing-flat-high-performance-dish/"
+   }
+  },
+  "function": "Earlier business high-performance dish.",
+  "pros": [
+   "Business grade"
+  ],
+  "limits": [
+   "Few confirmed specs found"
+  ],
+  "compatible_with": [
+   "Starlink Business plans"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.jbhifi.business/starlink-actuated-high-performance-kit-750510",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Naming decoder: Actuated, Flat, Performance",
+   "Used business kits: what to ask the seller",
+   "Short myth-busting clip"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Very thin evidence; specs null."
+ },
+ {
+  "id": "starlink-gen1-router",
+  "name": "Starlink Gen 1 Router",
+  "maker": "SpaceX / Starlink",
+  "category": "router",
+  "generation": "Gen 1",
+  "version": "original",
+  "specs": {
+   "mesh_note": {
+    "value": "Newer routers are not compatible for meshing with the Gen 1 router",
+    "source": "https://www.starlink.com/support/article/197cc36c-48ee-45f4-0574-aad686984317"
+   }
+  },
+  "function": "Original router supplied with Gen 1 kit.",
+  "pros": [
+   "Original, common"
+  ],
+  "limits": [
+   "No spec found in this pass"
+  ],
+  "compatible_with": [
+   "Starlink Gen 1 dish"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.starlink.com/support/article/197cc36c-48ee-45f4-0574-aad686984317",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Identify your router generation in 10 seconds",
+   "Why you cannot mesh new nodes with Gen 1",
+   "Upgrade options, facts only"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "title-only",
+  "notes": "Only a support article title and one snippet."
+ },
+ {
+  "id": "starlink-gen2-router",
+  "name": "Starlink Gen 2 Router",
+  "maker": "SpaceX / Starlink",
+  "category": "router",
+  "generation": "Gen 2",
+  "version": "Wi-Fi 5",
+  "specs": {
+   "wifi": {
+    "value": "802.11a/b/g/n/ac dual-band 2.4/5 GHz, 3x3 MIMO",
+    "source": "https://starlink.com/specifications?spec=1"
+   },
+   "ethernet_ports": {
+    "value": "None built in; needs Starlink Ethernet adapter",
+    "source": "https://starlink.com/support/article/f7105c55-8d50-ac74-fb47-210edc350f85"
+   },
+   "role": {
+    "value": "Also powers the dish; Gen 3 router cannot replace it",
+    "source": "https://starlink.com/support/article/57f4bd5c-4125-2210-8bb2-30c90b558b7b"
+   }
+  },
+  "function": "Router supplied with Gen 2 Standard/High Performance kits that also powers the dish.",
+  "pros": [
+   "Powers the dish"
+  ],
+  "limits": [
+   "No Ethernet port",
+   "Wi-Fi 5"
+  ],
+  "compatible_with": [
+   "Starlink Ethernet adapter",
+   "Gen 3 router in bypass mode"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://starlink.com/specifications?spec=1",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "How to plug a cable into a Gen 2 router (adapter needed)",
+   "Bypass mode with a Gen 3 router explained",
+   "Why your Gen 2 router cannot be removed"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-gen3-router",
+  "name": "Starlink Gen 3 Router",
+  "maker": "SpaceX / Starlink",
+  "category": "router",
+  "generation": "Gen 3",
+  "version": "Wi-Fi 6",
+  "specs": {
+   "wifi": {
+    "value": "802.11ax Wi-Fi 6 tri-band 2.4/5/6 GHz (per Gen 3 spec sheet), 4x4 MU-MIMO, OFDMA",
+    "source": "https://www.starlink.com/public-files/Gen3RouterSpecificationsStandard.pdf"
+   },
+   "lan_ports": {
+    "value": "2 latching Ethernet",
+    "source": "https://www.starlink.com/public-files/Gen3RouterSpecificationsStandard.pdf"
+   },
+   "water_rating": {
+    "value": "IP56; -30C to +50C",
+    "source": "https://www.starlink.com/public-files/Gen3RouterSpecificationsStandard.pdf"
+   }
+  },
+  "function": "Current Starlink Wi-Fi 6 router.",
+  "pros": [
+   "2 LAN ports",
+   "Wi-Fi 6"
+  ],
+  "limits": [
+   "Coverage figures conflict (2000 vs 3200 vs 3500 sq ft)",
+   "Cannot replace Gen 2 router as dish power source"
+  ],
+  "compatible_with": [
+   "Gen 2/Gen 3 mesh",
+   "Starlink Ethernet adapter"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.starlink.com/public-files/Gen3RouterSpecificationsStandard.pdf",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Whats new in the Gen 3 router, verified items only",
+   "Wi-Fi tips: place the router in the middle",
+   "Wired vs Wi-Fi at home"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Wi-Fi band claim (6 GHz) seen in one summary; verify."
+ },
+ {
+  "id": "starlink-gen3-mesh-node",
+  "name": "Starlink Gen 3 Mesh Router (mesh node)",
+  "maker": "SpaceX / Starlink",
+  "category": "mesh",
+  "generation": "Gen 3",
+  "version": "Mesh",
+  "specs": {
+   "mesh_limit": {
+    "value": "Up to 3 Starlink Mesh nodes; more may reduce performance",
+    "source": "https://www.starlink.com/kit"
+   },
+   "compat": {
+    "value": "Works as node with Gen 2 and Gen 3 routers; third-party mesh not supported",
+    "source": "https://starlink.com/support/article/f7105c55-8d50-ac74-fb47-210edc350f85"
+   }
+  },
+  "function": "Extends Wi-Fi coverage in a Starlink network.",
+  "pros": [
+   "Official mesh, app managed"
+  ],
+  "limits": [
+   "Max 3 nodes",
+   "Coverage figures conflict between sources"
+  ],
+  "compatible_with": [
+   "Starlink Gen 2 router",
+   "Starlink Gen 3 router"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.cdw.com/product/starlink-gen-3-mesh-router/8393628",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Dead spots at home: mesh node placement tips",
+   "How many nodes? (up to 3)",
+   "Wired backhaul tip with the adapter"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-ethernet-adapter",
+  "name": "Starlink Ethernet Adapter",
+  "maker": "SpaceX / Starlink",
+  "category": "adapter",
+  "generation": "Gen 2/Gen 3",
+  "version": "Standard",
+  "specs": {
+   "purpose": {
+    "value": "Adds one wired port to Gen 2 router; expandable with a switch",
+    "source": "https://starlink.com/support/article/f7105c55-8d50-ac74-fb47-210edc350f85"
+   }
+  },
+  "function": "Gives wired Ethernet to Starlink routers without a LAN port.",
+  "pros": [
+   "Easy wired access"
+  ],
+  "limits": [
+   "Third-party listings mention 1 Gbps; not confirmed officially"
+  ],
+  "compatible_with": [
+   "Starlink Gen 2 router",
+   "Gen 3 router (WAN)"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://starlink.com/support/article/f7105c55-8d50-ac74-fb47-210edc350f85",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Plug in a cable: Ethernet adapter in 15 seconds",
+   "Connect a MikroTik to Starlink: adapter step",
+   "Why wired beats Wi-Fi for cameras and shops"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-standard-backpack",
+  "name": "Starlink Standard Backpack (official)",
+  "maker": "SpaceX / Starlink",
+  "category": "case",
+  "generation": "Gen 3",
+  "version": "Standard",
+  "specs": {
+   "fits": {
+    "value": "Gen 3 Standard dish and kit components",
+    "source": "https://www.dishytech.com/starlink-standard-backpack-review/"
+   }
+  },
+  "function": "Official carry bag organising the Gen 3 kit.",
+  "pros": [
+   "Official"
+  ],
+  "limits": [
+   "Does not fit the Mini"
+  ],
+  "compatible_with": [
+   "Starlink Standard Gen 3"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.dishytech.com/starlink-standard-backpack-review/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Pack the kit: what goes where",
+   "Travel-ready kit checklist",
+   "Care of your dish when moving"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. A price was seen in a summary without country/date; omitted."
+ },
+ {
+  "id": "winegard-fhp-pipe-adapter",
+  "name": "Winegard Flat High Performance Pipe Adapter (FHP-WMT)",
+  "maker": "Winegard",
+  "category": "mount",
+  "generation": "Flat HP",
+  "version": "FHP-WMT",
+  "specs": {
+   "pole_diameter": {
+    "value": "fits poles up to 2.4 in",
+    "source": "https://winegard.com/flat-high-performance-pipe-adapter"
+   },
+   "requirement": {
+    "value": "Requires the Wedge Mount Kit that comes with the Flat High Performance dish",
+    "source": "https://winegard.com/flat-high-performance-pipe-adapter"
+   }
+  },
+  "function": "Pole adapter for the Flat High Performance dish.",
+  "pros": [
+   "Pole mounting"
+  ],
+  "limits": [
+   "No pivoting once tightened (Best Buy Q&A, other adapter)"
+  ],
+  "compatible_with": [
+   "Starlink Flat High Performance"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://winegard.com/flat-high-performance-pipe-adapter",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Pole install: measure the pipe first",
+   "Fixed angle: why aiming matters before tightening",
+   "Mount checklist"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "starlink-pipe-adapter-standard",
+  "name": "Starlink Pipe Adapter (Standard kit, official)",
+  "maker": "SpaceX / Starlink",
+  "category": "mount",
+  "generation": "Gen 3",
+  "version": "Standard",
+  "specs": {
+   "note": {
+    "value": "Sold at Best Buy as Starlink Pipe Adapter, Standard Kit latest generation",
+    "source": "https://www.bestbuy.com/site/starlink-pipe-adapter-standard-kit-latest-generation-gray/6582276.p"
+   }
+  },
+  "function": "Mounts the Standard dish on a pipe.",
+  "pros": [
+   "Official"
+  ],
+  "limits": [
+   "Few specs confirmed"
+  ],
+  "compatible_with": [
+   "Starlink Standard Gen 3"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.bestbuy.com/site/starlink-pipe-adapter-standard-kit-latest-generation-gray/6582276.p",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Where to mount: pole vs roof",
+   "Obstruction check before drilling",
+   "Tool list for pole mounting"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "title-only",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "stargear-gen3-pole-adapter",
+  "name": "Stargear Gen3 Standard Starlink Pole Adapter",
+  "maker": "Stargear",
+  "category": "mount",
+  "generation": "Gen 3",
+  "version": "Standard",
+  "specs": {
+   "listing": {
+    "value": "Sold at JB Hi-Fi and Bunnings AU",
+    "source": "https://www.jbhifi.com.au/products/stargear-gen3-standard-starlink-pole-adapter.oembed"
+   }
+  },
+  "function": "Third-party pole adapter for Gen 3 Standard.",
+  "pros": [
+   "Third-party option"
+  ],
+  "limits": [
+   "Specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Gen 3 Standard"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.bunnings.com.au/stargear-gen3-standard-starlink-pole-adapter_p1110867",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Alternatives to the official mount: what to check",
+   "Pole size vs adapter checklist",
+   "Gear unboxing visuals (original)"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "stargear-gen3-mobility-mount",
+  "name": "Stargear Gen3 Standard Starlink Mobility Mount",
+  "maker": "Stargear",
+  "category": "mount",
+  "generation": "Gen 3",
+  "version": "Standard",
+  "specs": {
+   "listing": {
+    "value": "Sold at JB Hi-Fi AU",
+    "source": "https://www.jbhifi.com.au/products/stargear-gen3-standard-starlink-mobility-mount"
+   }
+  },
+  "function": "Vehicle/mobility mount for Gen 3 Standard.",
+  "pros": [
+   "Vehicle use"
+  ],
+  "limits": [
+   "Specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Gen 3 Standard"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.jbhifi.com.au/products/stargear-gen3-standard-starlink-mobility-mount",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Dish on a vehicle: what to check legally and technically",
+   "Securing a dish: general safety tips",
+   "Mobility vs fixed installs"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "gen3-standard-speedmount",
+  "name": "Gen 3 Standard SpeedMount (third-party)",
+  "maker": "unknown (Shopify listing)",
+  "category": "mount",
+  "generation": "Gen 3",
+  "version": "Standard",
+  "specs": {
+   "listing": {
+    "value": "Shopify product listing 'gen 3 standard speedmount'",
+    "source": "https://shop.app/products/8749021987052/gen-3-standard-speedmount"
+   }
+  },
+  "function": "Third-party quick mount for Gen 3 Standard dish.",
+  "pros": [
+   "Quick install (name suggests)"
+  ],
+  "limits": [
+   "Maker unknown, specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Gen 3 Standard"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://shop.app/products/8749021987052/gen-3-standard-speedmount",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Quick mount concept explainer, no claims",
+   "Roof magnets: what steel roofs need (from general listings)",
+   "Security: locking the dish"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "Title only; maker not confirmed."
+ },
+ {
+  "id": "wildernet-gen3-cable",
+  "name": "Wildernet Cable for Starlink Gen 3 (15 m / 25 m)",
+  "maker": "Wildernet",
+  "category": "cable",
+  "generation": "Gen 3",
+  "version": "15 m, 25 m",
+  "specs": {
+   "lengths": {
+    "value": "15 m or 25 m",
+    "source": "https://www.jbhifi.com.au/products/wildernet-25m-cable-for-starlink-gen-3"
+   },
+   "claims": {
+    "value": "IP67, CAT6A RJ45 26AWG, rated 57V and gigabit (seller claim)",
+    "source": "https://www.jbhifi.com.au/products/wildernet-25m-cable-for-starlink-gen-3"
+   }
+  },
+  "function": "Replacement/extension cable between dish and router.",
+  "pros": [
+   "Longer reach"
+  ],
+  "limits": [
+   "Seller claims, not independently verified"
+  ],
+  "compatible_with": [
+   "Starlink Gen 3 Standard"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.jbhifi.com.au/products/wildernet-15m-cable-for-starlink-gen-3",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Long cable run: what to check before buying",
+   "Weatherproof connectors explained simply",
+   "Cable routing tips for roofs"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "peakdo-linkpower-1",
+  "name": "PeakDo LinkPower 1 power bank",
+  "maker": "PeakDo",
+  "category": "battery",
+  "generation": "n/a",
+  "version": "LinkPower 1",
+  "specs": {
+   "usb_c_output": {
+    "value": "max 65 W (per Notebookcheck article)",
+    "source": "https://www.notebookcheck.net/PeakDo-LinkPower-1-is-a-power-bank-that-securely-attaches-to-the-Starlink-Mini.1066243.0.html"
+   },
+   "capacity": {
+    "value": "27500 mAh, 99 Wh (one listing)",
+    "source": "https://www.notebookcheck.net/PeakDo-LinkPower-1-is-a-power-bank-that-securely-attaches-to-the-Starlink-Mini.1066243.0.html"
+   }
+  },
+  "function": "Power bank designed to attach to the back of the Starlink Mini.",
+  "pros": [
+   "Attaches to the Mini"
+  ],
+  "limits": [
+   "65 W output is below Starlink's 100 W PD requirement as found in search; check compatibility before any claim"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.notebookcheck.net/PeakDo-LinkPower-1-is-a-power-bank-that-securely-attaches-to-the-Starlink-Mini.1066243.0.html",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Power check video: what the Mini needs vs what a bank gives",
+   "Battery math: Wh divided by watts (generic)",
+   "Unboxing visuals (original)"
+  ],
+  "in_stock": "unknown",
+  "confidence": "independent",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Conflict with Starlink 100 W PD requirement is unresolved; do NOT claim it powers the Mini."
+ },
+ {
+  "id": "wildernet-mini-power-stand",
+  "name": "Wildernet Power Stand for Starlink Mini",
+  "maker": "Wildernet",
+  "category": "mount",
+  "generation": "Mini",
+  "version": "Power stand",
+  "specs": {
+   "listing": {
+    "value": "JB Hi-Fi AU listing",
+    "source": "https://www.jbhifi.com.au/products/wildernet-power-stand-for-starlink-mini"
+   }
+  },
+  "function": "Stand with power for the Mini.",
+  "pros": [
+   "Stand"
+  ],
+  "limits": [
+   "Specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.jbhifi.com.au/products/wildernet-power-stand-for-starlink-mini",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Desk/ground setup for Mini",
+   "Stable placement tips",
+   "Gear overview, no claims"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "Title only."
+ },
+ {
+  "id": "stargear-mini-travel-case",
+  "name": "Stargear Mini Travel Case",
+  "maker": "Stargear",
+  "category": "case",
+  "generation": "Mini",
+  "version": "Travel case",
+  "specs": {
+   "description": {
+    "value": "Waterproof messenger-style hard case (search summary)",
+    "source": "https://www.jbhifi.com.au/products/stargear-mini-travel-case"
+   }
+  },
+  "function": "Carry case for the Mini kit.",
+  "pros": [
+   "Hard case"
+  ],
+  "limits": [
+   "Specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.jbhifi.com.au/products/stargear-mini-travel-case",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Protect your Mini when travelling",
+   "Packing list for a Mini",
+   "Case vs backpack"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "air-vision-mini-backpack",
+  "name": "Air Vision Systems Starlink Mini Backpack",
+  "maker": "Air Vision Systems",
+  "category": "case",
+  "generation": "Mini",
+  "version": "Backpack",
+  "specs": {
+   "size_cm": {
+    "value": "approx 55 x 34 x 16, 1.1 kg (the larger model)",
+    "source": "https://www.harveynorman.co.nz/customer-direct/computers-gaming-and-technology/cd-hardware/air-vision-systems-starlink-mini-backpack-carry-bag.html"
+   }
+  },
+  "function": "Backpack for the Mini kit.",
+  "pros": [
+   "Carry-friendly"
+  ],
+  "limits": [
+   "Two models exist; sizes differ"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.harveynorman.co.nz/customer-direct/computers-gaming-and-technology/cd-hardware/air-vision-systems-starlink-mini-backpack-carry-bag.html",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Mini on your back: field setup story",
+   "Backpack checklist",
+   "Keep cables tidy"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "waterfield-mini-go-case",
+  "name": "WaterField Designs Starlink Mini Go Case",
+  "maker": "WaterField Designs",
+  "category": "case",
+  "generation": "Mini",
+  "version": "Go Case",
+  "specs": {
+   "announcement": {
+    "value": "Introduced per Webull news item",
+    "source": "https://www.webull.com/news/15858077597277184"
+   }
+  },
+  "function": "Case with flexible accessory storage for the Mini.",
+  "pros": [
+   "Flexible storage"
+  ],
+  "limits": [
+   "Specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.webull.com/news/15858077597277184",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Case design walkthrough (original visuals)",
+   "Organise accessories",
+   "Gift idea for travellers"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "Title/headline only."
+ },
+ {
+  "id": "sportys-mini-backpack",
+  "name": "Sporty's Backpack for Starlink Mini",
+  "maker": "Sporty's",
+  "category": "case",
+  "generation": "Mini",
+  "version": "Backpack",
+  "specs": {
+   "announcement": {
+    "value": "Sporty's blog: backpack designed specifically for Starlink Mini",
+    "source": "https://www.sportys.com/blog/sporty-s-introduces-new-backpack-designed-specifically-for-starlink-mini/"
+   }
+  },
+  "function": "Backpack made for the Mini.",
+  "pros": [
+   "Made for the Mini"
+  ],
+  "limits": [
+   "Specs not read"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.sportys.com/blog/sporty-s-introduces-new-backpack-designed-specifically-for-starlink-mini/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Pilot-grade bag for a Mini?",
+   "Carry options compared",
+   "Packing demo"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "title-only",
+  "notes": "Title/headline only."
+ },
+ {
+  "id": "starbeam-mini-rapid-deployment-kit",
+  "name": "Starbeam Starlink Mini Rapid Deployment Kit (Bluetti AC70P)",
+  "maker": "Starbeam / Bluetti (via Powertec)",
+  "category": "battery",
+  "generation": "Mini",
+  "version": "Rapid deployment",
+  "specs": {
+   "capacity_wh": {
+    "value": "864 Wh (Bluetti AC70P)",
+    "source": "https://powertec.com.au/starbeam-starlink-mini-rapid-deployment-kit/"
+   },
+   "claimed_runtime": {
+    "value": "up to 35 hours with Mini (vendor claim)",
+    "source": "https://powertec.com.au/starbeam-starlink-mini-rapid-deployment-kit/"
+   }
+  },
+  "function": "Rugged kit with power station for off-grid Mini use.",
+  "pros": [
+   "Large capacity",
+   "AC/12V/solar input (vendor)"
+  ],
+  "limits": [
+   "Runtime is a vendor claim"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://powertec.com.au/starbeam-starlink-mini-rapid-deployment-kit/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Off-grid internet: how long can a battery last? (math only)",
+   "Field kit overview",
+   "Solar charge basics"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "jackery-explorer-100-plus-mini-bundle",
+  "name": "Jackery Explorer 100 Plus + 40W solar bundle for Starlink Mini",
+  "maker": "Jackery",
+  "category": "solar",
+  "generation": "Mini",
+  "version": "bundle",
+  "specs": {
+   "contents": {
+    "value": "Explorer 100 Plus, 40W Jackery solar panel, Starlink Mini power cable",
+    "source": "https://www.satelliteinternet.com/resources/how-to-power-the-starlink-mini/"
+   }
+  },
+  "function": "Solar/battery bundle sold for Mini power.",
+  "pros": [
+   "Solar included"
+  ],
+  "limits": [
+   "Adequacy for a 25-40 W draw not confirmed in sources"
+  ],
+  "compatible_with": [
+   "Starlink Mini"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.satelliteinternet.com/resources/how-to-power-the-starlink-mini/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Sizing solar for a satellite dish (generic)",
+   "Sun hours vs watts explainer",
+   "Off-grid setup story"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Bundle vendor not confirmed."
+ },
+ {
+  "id": "mikrotik-hap-ax2",
+  "name": "MikroTik hAP ax2",
+  "maker": "MikroTik",
+  "category": "networking",
+  "generation": "Wi-Fi 6",
+  "version": "hAP ax2",
+  "specs": {
+   "ports": {
+    "value": "5 x 10/100/1000 Ethernet",
+    "source": "https://mikrotik.com/product/hap_ax2"
+   },
+   "poe": {
+    "value": "PoE-in and PoE-out",
+    "source": "https://mikrotik.com/product/hap_ax2"
+   }
+  },
+  "function": "Wi-Fi 6 home router/AP running RouterOS.",
+  "pros": [
+   "PoE in/out",
+   "Modern CPU, more RAM (maker)"
+  ],
+  "limits": [
+   "Detailed specs not read"
+  ],
+  "compatible_with": [
+   "Starlink via Ethernet adapter/LAN"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/hap_ax2",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Put a MikroTik behind Starlink: concept",
+   "Why PoE matters for installs",
+   "hAP lineup compared (ax2 vs ax3)"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-hap-ax3",
+  "name": "MikroTik hAP ax3",
+  "maker": "MikroTik",
+  "category": "networking",
+  "generation": "Wi-Fi 6",
+  "version": "C53UiG+5HPaxD2HPaxD",
+  "specs": {
+   "cpu": {
+    "value": "Quad-core IPQ-6010 1.8 GHz ARM64",
+    "source": "https://manual.mikrotik.com/hardware/hap-ax-3"
+   },
+   "ram_storage": {
+    "value": "1 GB RAM, 128 MB NAND",
+    "source": "https://manual.mikrotik.com/hardware/hap-ax-3"
+   },
+   "ports": {
+    "value": "4 x 1G + 1 x 2.5G (PoE-in/out on the 2.5G port per manual summary)",
+    "source": "https://manual.mikrotik.com/hardware/hap-ax-3"
+   },
+   "wifi": {
+    "value": "Dual-band 802.11ax dual-chain; 574 Mbit/s 2.4 GHz",
+    "source": "https://manual.mikrotik.com/hardware/hap-ax-3"
+   }
+  },
+  "function": "Wi-Fi 6 router/AP with 2.5G port and USB 3.0.",
+  "pros": [
+   "2.5G port",
+   "Quad-core"
+  ],
+  "limits": [
+   "PoE-out detail differs between sources",
+   "Only dual-chain Wi-Fi"
+  ],
+  "compatible_with": [
+   "Starlink (via adapter/bypass)"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/hap_ax3",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Home network upgrade story",
+   "2.5G port: do you need it?",
+   "RouterOS for shops, concept"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-hex-refresh-e50ug",
+  "name": "MikroTik hEX refresh (E50UG)",
+  "maker": "MikroTik",
+  "category": "networking",
+  "generation": "hEX 2024",
+  "version": "E50UG",
+  "specs": {
+   "cpu": {
+    "value": "EN7562CT dual-core ARM 950 MHz",
+    "source": "https://manual.mikrotik.com/hardware/hex-refresh/"
+   },
+   "ram": {
+    "value": "512 MB DDR3L (one retailer says DDR3)",
+    "source": "https://manual.mikrotik.com/hardware/hex-refresh/"
+   },
+   "ports": {
+    "value": "5 x 1G Ethernet + USB 2.0",
+    "source": "https://manual.mikrotik.com/hardware/hex-refresh/"
+   },
+   "power": {
+    "value": "DC jack or PoE-in on port 1, 12-28 V (retailer)",
+    "source": "https://manual.mikrotik.com/hardware/hex-refresh/"
+   }
+  },
+  "function": "Compact wired router (no Wi-Fi) for small networks.",
+  "pros": [
+   "5 gigabit ports",
+   "USB port"
+  ],
+  "limits": [
+   "No Wi-Fi",
+   "Retailer details conflict (PoE ports)"
+  ],
+  "compatible_with": [
+   "Starlink via Ethernet"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/hex_2024",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Cheap, solid wired router for a shop: what it does",
+   "Add Wi-Fi with a cAP/hAP behind it",
+   "Port map explainer"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-chateau-pro-ax",
+  "name": "MikroTik Chateau PRO ax",
+  "maker": "MikroTik",
+  "category": "networking",
+  "generation": "Wi-Fi 6",
+  "version": "Chateau PRO ax",
+  "specs": {
+   "cpu": {
+    "value": "Quad-core ARM 2.2 GHz, 4 spatial streams",
+    "source": "https://mikrotik.com/product/chateau_pro_ax"
+   },
+   "ports": {
+    "value": "5 x Gigabit Ethernet, 1 x USB 3.0 (datasheet)",
+    "source": "https://cdn.mikrotik.com/web-assets/product_files/ChateauPROax_260638.pdf"
+   },
+   "ram": {
+    "value": "1 GB",
+    "source": "https://cdn.mikrotik.com/web-assets/product_files/ChateauPROax_260638.pdf"
+   }
+  },
+  "function": "High-end home/office Wi-Fi 6 router.",
+  "pros": [
+   "Quad-core 2.2 GHz"
+  ],
+  "limits": [
+   "No 2.5G port (forum comment)"
+  ],
+  "compatible_with": [
+   "Starlink via Ethernet"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/chateau_pro_ax",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Big home Wi-Fi 6 setup concept",
+   "Chateau vs hAP choice guide",
+   "Why a faster CPU matters for many users"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-chateau-lte18-ax",
+  "name": "MikroTik Chateau LTE18 ax",
+  "maker": "MikroTik",
+  "category": "networking",
+  "generation": "Wi-Fi 6 + LTE",
+  "version": "S53UG+5HaxD2HaxD-TC&EG18-EA",
+  "specs": {
+   "cellular": {
+    "value": "LTE Cat 18, micro-SIM slot, 4 internal antennas",
+    "source": "https://mikrotik.com/product/chateaulte18_ax"
+   },
+   "cpu": {
+    "value": "Quad-core 1.8 GHz ARM64, 1 GB RAM",
+    "source": "https://mikrotik.com/product/chateaulte18_ax"
+   },
+   "ports": {
+    "value": "4 x 1G + 1 x 2.5G",
+    "source": "https://mikrotik.com/product/chateaulte18_ax"
+   },
+   "power": {
+    "value": "12-28 V DC, max 19 W",
+    "source": "https://mikrotik.com/product/chateaulte18_ax"
+   }
+  },
+  "function": "Wi-Fi 6 router with LTE modem for failover between mobile data and Starlink.",
+  "pros": [
+   "LTE backup option",
+   "RouterOS v7"
+  ],
+  "limits": [
+   "Band support depends on region (EA variant)"
+  ],
+  "compatible_with": [
+   "Starlink via Ethernet as primary"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/chateaulte18_ax",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Starlink plus SIM backup: failover concept",
+   "What Cat 18 means (plain)",
+   "Backup internet for shops"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-cap-ax",
+  "name": "MikroTik cAP ax",
+  "maker": "MikroTik",
+  "category": "networking",
+  "generation": "Wi-Fi 6",
+  "version": "cAPGi-5HaxD2HaxD",
+  "specs": {
+   "cpu_ram": {
+    "value": "Quad-core CPU, 1 GB RAM",
+    "source": "https://mikrotik.com/product/cap_ax"
+   },
+   "ports": {
+    "value": "2 x Gigabit Ethernet with PoE",
+    "source": "https://mikrotik.com/product/cap_ax"
+   },
+   "wifi": {
+    "value": "802.11ax (Wi-Fi 6)",
+    "source": "https://mikrotik.com/product/cap_ax"
+   }
+  },
+  "function": "Ceiling/wall Wi-Fi 6 access point.",
+  "pros": [
+   "PoE",
+   "Ceiling mounting AP"
+  ],
+  "limits": [
+   "Dual-band claim vs listing conflict noted in one search"
+  ],
+  "compatible_with": [
+   "Any MikroTik router/CAPsMAN"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/cap_ax",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Ceiling AP: cleaner Wi-Fi in a shop",
+   "PoE install overview",
+   "One router plus several APs"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-sxtsq-5-ac",
+  "name": "MikroTik SXTsq 5 ac",
+  "maker": "MikroTik",
+  "category": "antenna",
+  "generation": "5 GHz ac",
+  "version": "RBSXTsqG-5acD",
+  "specs": {
+   "antenna": {
+    "value": "16 dBi integrated, 5 GHz 802.11a/n/ac, 2 chains",
+    "source": "https://mikrotik.com/product/sxtsq_5_ac"
+   },
+   "power": {
+    "value": "Passive PoE 10-28 V, about 7 W max",
+    "source": "https://help.mikrotik.com/docs/spaces/UM/pages/14221556/SXTsq-series"
+   },
+   "cpu": {
+    "value": "IPQ-4018, 256 MB RAM",
+    "source": "https://mikrotik.com/product/sxtsq_5_ac"
+   }
+  },
+  "function": "Outdoor 5 GHz CPE/point-to-point link.",
+  "pros": [
+   "Compact",
+   "Passive PoE"
+  ],
+  "limits": [
+   "Range depends on line of sight (generic)"
+  ],
+  "compatible_with": [
+   "Other MikroTik/5 GHz links"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/sxtsq_5_ac",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Link two buildings without cable: concept",
+   "Line of sight explained",
+   "Outdoor install precautions"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "mikrotik-lhg-5-ac",
+  "name": "MikroTik LHG 5 ac (discontinued per product page)",
+  "maker": "MikroTik",
+  "category": "antenna",
+  "generation": "5 GHz ac",
+  "version": "RBLHGG-5acD",
+  "specs": {
+   "antenna": {
+    "value": "24.5 dBi, 2 chains, 802.11a/n/ac",
+    "source": "https://mikrotik.com/product/lhg_5_ac"
+   },
+   "status": {
+    "value": "Listed as discontinued",
+    "source": "https://mikrotik.com/product/lhg_5_ac"
+   }
+  },
+  "function": "Integrated high-gain 5 GHz CPE/PtP antenna.",
+  "pros": [
+   "24.5 dBi"
+  ],
+  "limits": [
+   "Discontinued"
+  ],
+  "compatible_with": [
+   "MikroTik 5 GHz links"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://mikrotik.com/product/lhg_5_ac",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Long link vs short link choice",
+   "Buying older stock: caution",
+   "Aiming basics"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ruijie-rg-ew1200g-pro",
+  "name": "Ruijie Reyee RG-EW1200G PRO",
+  "maker": "Ruijie Reyee",
+  "category": "router",
+  "generation": "Wi-Fi 5",
+  "version": "RG-EW1200G PRO",
+  "specs": {
+   "speeds": {
+    "value": "2.4 GHz 400 Mbps, 5 GHz 867 Mbps",
+    "source": "https://reyee.ruijie.com/en-global/products/home-wifi/wifi-router/wifi5-router/rg-ew1200g-pro/"
+   },
+   "ports": {
+    "value": "4 Gigabit Ethernet (German page)",
+    "source": "https://reyee.ruijie.com/de-de/products/home-wifi/wifi-router/wifi5-router/rg-ew1200g-pro/"
+   }
+  },
+  "function": "Wi-Fi 5 gigabit router with cloud management.",
+  "pros": [
+   "Ruijie Cloud"
+  ],
+  "limits": [
+   "Sources vary 1267/1300 Mbps naming"
+  ],
+  "compatible_with": [
+   "Starlink via LAN"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://reyee.ruijie.com/en-global/products/home-wifi/wifi-router/wifi5-router/rg-ew1200g-pro/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Simple managed router for small shops",
+   "Cloud app tour",
+   "Router choice for beginners"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ruijie-rg-rap2260",
+  "name": "Ruijie Reyee RG-RAP2260 (G/H variants)",
+  "maker": "Ruijie Reyee",
+  "category": "extender",
+  "generation": "Wi-Fi 6",
+  "version": "RG-RAP2260",
+  "specs": {
+   "g_variant": {
+    "value": "Wi-Fi 6 AX1800 indoor AP, 1775 Mbps, 500+ clients",
+    "source": "https://reyee.ruijie.com/en-global/resources/preview/76542"
+   },
+   "h_variant": {
+    "value": "2 x 10/100/1000/2500 ports, 512 MB RAM, PoE+/PoE++",
+    "source": "https://s3.amazonaws.com/zcom-media/sites/a0iE000000L4djCIAR/media/mediamanager/RG-RAP2260_H__Datasheet_Official_2025-10-20.pdf"
+   }
+  },
+  "function": "Ceiling Wi-Fi 6 access point.",
+  "pros": [
+   "PoE power",
+   "High client count (G datasheet)"
+  ],
+  "limits": [
+   "Variants differ"
+  ],
+  "compatible_with": [
+   "Reyee ecosystem"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://fr.ruijienetworks.com/products/Reyee-Wireless/reyee-indoor-ap/rap2260e",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Wi-Fi for cafes: ceiling AP idea",
+   "PoE explained",
+   "Clients per AP"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim. Base model datasheet not seen."
+ },
+ {
+  "id": "ubiquiti-unifi-u6-lite",
+  "name": "Ubiquiti UniFi U6 Lite",
+  "maker": "Ubiquiti",
+  "category": "extender",
+  "generation": "Wi-Fi 6",
+  "version": "U6 Lite",
+  "specs": {
+   "wifi": {
+    "value": "WiFi 6, 4 spatial streams (unconfirmed, single source)",
+    "source": "https://techspecs.ui.com/unifi/wifi/u6-lite"
+   },
+   "body": {
+    "value": "160 x 33 mm",
+    "source": "https://techspecs.ui.com/unifi/wifi/u6-lite"
+   }
+  },
+  "function": "Indoor Wi-Fi 6 access point.",
+  "pros": [
+   "Compact"
+  ],
+  "limits": [
+   "Spatial-stream figure unconfirmed"
+  ],
+  "compatible_with": [
+   "UniFi Network"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://techspecs.ui.com/unifi/wifi/u6-lite",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "UniFi AP in a small office",
+   "Controller concept explained",
+   "Ceiling mount look"
+  ],
+  "in_stock": "unknown",
+  "confidence": "unverified",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ubiquiti-unifi-express",
+  "name": "Ubiquiti UniFi Express (UX)",
+  "maker": "Ubiquiti",
+  "category": "router",
+  "generation": "n/a",
+  "version": "UX",
+  "specs": {
+   "size": {
+    "value": "98 x 98 x 30 mm",
+    "source": "https://techspecs.ui.com/unifi/cloud-gateways/ux"
+   },
+   "managed_devices": {
+    "value": "Up to 4 UniFi devices",
+    "source": "https://techspecs.ui.com/unifi/cloud-gateways/ux"
+   }
+  },
+  "function": "Compact cloud gateway with Wi-Fi.",
+  "pros": [
+   "Small"
+  ],
+  "limits": [
+   "Remains on Network 8.x; UX7 is the successor for 9.1+"
+  ],
+  "compatible_with": [
+   "UniFi"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://techspecs.ui.com/unifi/cloud-gateways/ux",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Tiny gateway for micro-offices",
+   "UX vs UX7: what changed (verified only)",
+   "Setup story"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ubiquiti-cloud-gateway-ultra",
+  "name": "Ubiquiti UniFi Cloud Gateway Ultra",
+  "maker": "Ubiquiti",
+  "category": "router",
+  "generation": "n/a",
+  "version": "UCG-Ultra",
+  "specs": {
+   "store_description": {
+    "value": "30+ UniFi devices / 300+ clients, 1 Gbps IPS routing, multi-WAN load balancing",
+    "source": "https://eu.store.ui.com/eu/en/category/cloud-gateways"
+   }
+  },
+  "function": "Compact gateway with multi-WAN.",
+  "pros": [
+   "Multi-WAN for Starlink + backup"
+  ],
+  "limits": [
+   "Details from store summary only"
+  ],
+  "compatible_with": [
+   "UniFi"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://eu.store.ui.com/eu/en/category/cloud-gateways",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Two internet lines, one network: concept",
+   "Starlink plus backup ISP",
+   "Gateway for a business"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ubiquiti-nanostation-5ac-loco",
+  "name": "Ubiquiti airMAX NanoStation 5AC Loco",
+  "maker": "Ubiquiti",
+  "category": "antenna",
+  "generation": "airMAX ac",
+  "version": "Loco5AC",
+  "specs": {
+   "size_weight": {
+    "value": "179 x 77.5 x 59.1 mm, 180 g",
+    "source": "https://techspecs.ui.com/uisp/wireless/loco5ac"
+   },
+   "power": {
+    "value": "passive PoE 24 V, about 7 W",
+    "source": "https://techspecs.ui.com/uisp/wireless/loco5ac"
+   },
+   "range": {
+    "value": "5150-5875 MHz; -40 to 70C",
+    "source": "https://sg.store.ui.com/sg/en/products/loco5ac"
+   }
+  },
+  "function": "5 GHz outdoor CPE/bridge.",
+  "pros": [
+   "Pole mounting included",
+   "Wide temp range"
+  ],
+  "limits": [
+   "PoE injector sold separately"
+  ],
+  "compatible_with": [
+   "airMAX"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://techspecs.ui.com/uisp/wireless/loco5ac",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Wireless bridge between two points",
+   "Weather ratings explained",
+   "Install tips"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ubiquiti-nanobeam-5ac-gen2",
+  "name": "Ubiquiti airMAX NanoBeam 5AC Gen2",
+  "maker": "Ubiquiti",
+  "category": "antenna",
+  "generation": "airMAX ac",
+  "version": "NBE-5AC-Gen2",
+  "specs": {
+   "size_weight": {
+    "value": "189 x 189 x 125 mm, 530 g",
+    "source": "https://techspecs.ui.com/uisp/wireless/nanobeam-5ac"
+   },
+   "mount": {
+    "value": "ball-joint",
+    "source": "https://techspecs.ui.com/uisp/wireless/nanobeam-5ac"
+   }
+  },
+  "function": "Compact 5 GHz directional bridge.",
+  "pros": [
+   "Ball-joint aiming"
+  ],
+  "limits": [
+   "TX/frequency figures in snippet unclear"
+  ],
+  "compatible_with": [
+   "airMAX"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://techspecs.ui.com/uisp/wireless/nanobeam-5ac",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Aiming a link: simple steps",
+   "Short vs long links",
+   "Pole mount basics"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "ubiquiti-litebeam-5ac-gen2",
+  "name": "Ubiquiti airMAX LiteBeam 5AC Gen2",
+  "maker": "Ubiquiti",
+  "category": "antenna",
+  "generation": "airMAX ac",
+  "version": "LBE-5AC-Gen2",
+  "specs": {
+   "size": {
+    "value": "358 x 271.95 x 272.5 mm",
+    "source": "https://techspecs.ui.com/uisp/wireless/litebeam-5ac"
+   },
+   "weight": {
+    "value": "800 g, 980 g with mount",
+    "source": "https://techspecs.ui.com/uisp/wireless/litebeam-5ac"
+   },
+   "tx_power": {
+    "value": "25 dBm (datasheet)",
+    "source": "https://netxl.com/ubiquiti/docs/Unifi LiteBeam AC Gen2 Datasheet.pdf"
+   }
+  },
+  "function": "Dish-style 5 GHz CPE/bridge.",
+  "pros": [
+   "Separate management radio"
+  ],
+  "limits": [
+   "LR variant differs"
+  ],
+  "compatible_with": [
+   "airMAX"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://techspecs.ui.com/uisp/wireless/litebeam-5ac",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Why dish shape matters for links",
+   "Install on a pole",
+   "Link planning basics"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-omada-eap610-outdoor",
+  "name": "TP-Link Omada EAP610-Outdoor",
+  "maker": "TP-Link",
+  "category": "extender",
+  "generation": "Wi-Fi 6",
+  "version": "EAP610-Outdoor",
+  "specs": {
+   "class": {
+    "value": "AX1800 dual-band Wi-Fi 6",
+    "source": "https://www.tp-link.com/us/business-networking/omada-wifi-outdoor/eap610-outdoor/v1/"
+   },
+   "poe": {
+    "value": "802.3at PoE+, 14.7 W; 1 gigabit port",
+    "source": "https://static.tp-link.com/upload/product-overview/2026/202601/20260108/Datasheet_EAP610-Outdoor V1.pdf"
+   },
+   "clients": {
+    "value": "250+ concurrent",
+    "source": "https://static.tp-link.com/upload/product-overview/2026/202601/20260108/Datasheet_EAP610-Outdoor V1.pdf"
+   }
+  },
+  "function": "Outdoor Wi-Fi 6 access point.",
+  "pros": [
+   "PoE+ powered",
+   "Cloud controller support (v1.20+)"
+  ],
+  "limits": [
+   "IP rating inconsistent (IP67 vs IP68 across pages); cloud ZTP not on v1.0"
+  ],
+  "compatible_with": [
+   "Omada"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.tp-link.com/us/business-networking/omada-wifi-outdoor/eap610-outdoor/v1/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Wi-Fi in a yard or shop front",
+   "PoE+ explained",
+   "Outdoor AP placement"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-omada-eap225-outdoor",
+  "name": "TP-Link Omada EAP225-Outdoor",
+  "maker": "TP-Link",
+  "category": "extender",
+  "generation": "Wi-Fi 5",
+  "version": "EAP225-Outdoor",
+  "specs": {
+   "class": {
+    "value": "AC1200 Wave 2, 2x2 MIMO",
+    "source": "https://tp-link.com/products/details/eap225-outdoor.html"
+   },
+   "poe": {
+    "value": "802.3af / passive PoE, adapter included; 1 gigabit port",
+    "source": "https://tp-link.com/au/business-networking/outdoor-ap/eap225-outdoor"
+   },
+   "ip": {
+    "value": "IP65",
+    "source": "https://tp-link.com/au/business-networking/outdoor-ap/eap225-outdoor"
+   }
+  },
+  "function": "Outdoor Wi-Fi 5 AP.",
+  "pros": [
+   "PoE adapter included"
+  ],
+  "limits": [
+   "Range claims (200 m+/300 m+) are retailer best-case, do not use"
+  ],
+  "compatible_with": [
+   "Omada"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://tp-link.com/products/details/eap225-outdoor.html",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Outdoor Wi-Fi without drilling much",
+   "Passive PoE caution",
+   "AP vs extender"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-deco-x55",
+  "name": "TP-Link Deco X55",
+  "maker": "TP-Link",
+  "category": "mesh",
+  "generation": "Wi-Fi 6",
+  "version": "AX3000 v1",
+  "specs": {
+   "speed": {
+    "value": "5 GHz 2402 Mbps, 2.4 GHz 574 Mbps",
+    "source": "https://www.tp-link.com/en/home-networking/deco/deco-x55/"
+   },
+   "ports": {
+    "value": "3 x Gigabit per unit",
+    "source": "https://www.tp-link.com/en/home-networking/deco/deco-x55/"
+   },
+   "size": {
+    "value": "110 x 110 x 114 mm",
+    "source": "https://www.tp-link.com/en/home-networking/deco/deco-x55/"
+   }
+  },
+  "function": "Whole-home Wi-Fi 6 mesh.",
+  "pros": [
+   "Mesh with other Deco",
+   "Connects 150+ devices (maker)"
+  ],
+  "limits": [
+   "Coverage claims differ by page"
+  ],
+  "compatible_with": [
+   "Other Deco models; Starlink via Ethernet/bypass"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.tp-link.com/en/home-networking/deco/deco-x55/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Use Deco behind Starlink: concept",
+   "Mesh placement tips",
+   "Wired backhaul"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-cpe210",
+  "name": "TP-Link CPE210",
+  "maker": "TP-Link",
+  "category": "antenna",
+  "generation": "2.4 GHz",
+  "version": "CPE210",
+  "specs": {
+   "class": {
+    "value": "2.4 GHz 300 Mbps 9 dBi outdoor CPE",
+    "source": "https://www.tp-link.com/in/products/details/cpe210.html"
+   },
+   "beamwidth": {
+    "value": "65 deg azimuth / 35 deg elevation",
+    "source": "https://static.tp-link.com/CPE_Series_Datasheet.pdf"
+   },
+   "protection": {
+    "value": "IPX5; 6 kV lightning, 15 kV ESD",
+    "source": "https://static.tp-link.com/CPE_Series_Datasheet.pdf"
+   }
+  },
+  "function": "Outdoor 2.4 GHz CPE.",
+  "pros": [
+   "Low cost class"
+  ],
+  "limits": [
+   "TX power figures differ between sources"
+  ],
+  "compatible_with": [
+   "Pharos"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.tp-link.com/hk/business-networking/pharos-cpe/cpe210/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "2.4 vs 5 GHz for outdoor links",
+   "Aiming outdoors",
+   "Basic PtP concept"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-cpe510",
+  "name": "TP-Link CPE510",
+  "maker": "TP-Link",
+  "category": "antenna",
+  "generation": "5 GHz",
+  "version": "CPE510",
+  "specs": {
+   "class": {
+    "value": "5 GHz 300 Mbps 13 dBi outdoor CPE",
+    "source": "https://www.tp-link.com/au/business-networking/pharos-cpe/cpe510/"
+   },
+   "beamwidth": {
+    "value": "45 deg azimuth / 30 deg elevation",
+    "source": "https://static.tp-link.com/CPE_Series_Datasheet.pdf"
+   },
+   "frequency": {
+    "value": "5.15-5.85 GHz",
+    "source": "https://static.tp-link.com/CPE_Series_Datasheet.pdf"
+   }
+  },
+  "function": "Outdoor 5 GHz CPE.",
+  "pros": [
+   "13 dBi"
+  ],
+  "limits": [
+   "TX power figures differ between sources"
+  ],
+  "compatible_with": [
+   "Pharos"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.tp-link.com/uk/service-provider/business-wireless/cpe510/",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "5 GHz link between buildings",
+   "Interference basics",
+   "Alignment steps"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-re605x",
+  "name": "TP-Link RE605X",
+  "maker": "TP-Link",
+  "category": "extender",
+  "generation": "Wi-Fi 6",
+  "version": "AX1800",
+  "specs": {
+   "speeds": {
+    "value": "574 Mbps 2.4 GHz + 1201 Mbps 5 GHz",
+    "source": "https://www.tp-link.com/us/document/113728/"
+   },
+   "ports": {
+    "value": "1 Gigabit Ethernet, 2 external antennas",
+    "source": "https://www.tp-link.com/us/document/113728/"
+   },
+   "security": {
+    "value": "WPA/WPA2/WPA3",
+    "source": "https://www.tp-link.com/us/document/113728/"
+   }
+  },
+  "function": "Wi-Fi 6 range extender / access point.",
+  "pros": [
+   "Can act as AP"
+  ],
+  "limits": [
+   "Power figure differs (11.5 vs 13.5 W)"
+  ],
+  "compatible_with": [
+   "Any Wi-Fi router, EasyMesh routers"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://static.tp-link.com/upload/product-overview/2024/202411/20241120/RE605X(US) 2.26 Datasheet.pdf",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Extender vs mesh: honest guide",
+   "Placement mid-way, not far away",
+   "Wired AP mode"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ },
+ {
+  "id": "tplink-re705x",
+  "name": "TP-Link RE705X",
+  "maker": "TP-Link",
+  "category": "extender",
+  "generation": "Wi-Fi 6",
+  "version": "AX3000",
+  "specs": {
+   "speeds": {
+    "value": "2402 Mbps 5 GHz + 574 Mbps 2.4 GHz",
+    "source": "https://www.tp-link.com/en/products/details/re705x.html"
+   },
+   "ports": {
+    "value": "1 Gigabit Ethernet",
+    "source": "https://www.tp-link.com/en/products/details/re705x.html"
+   },
+   "channel": {
+    "value": "2x2 160 MHz on 5 GHz",
+    "source": "https://www.tp-link.com/ca/products/details/re705x.html"
+   }
+  },
+  "function": "Wi-Fi 6 range extender / access point.",
+  "pros": [
+   "160 MHz"
+  ],
+  "limits": [
+   "EasyMesh not Wi-Fi Alliance certified for this model (TP-Link note)"
+  ],
+  "compatible_with": [
+   "Any router; EasyMesh routers"
+  ],
+  "images": [],
+  "model3d": [],
+  "videos": [],
+  "source_url": "https://www.tp-link.com/en/products/details/re705x.html",
+  "checked": "2026-12-03",
+  "rights": "images belong to maker; reference only",
+  "ad_ideas": [
+   "Weak signal fix steps",
+   "Extender vs AP",
+   "Where not to place an extender"
+  ],
+  "in_stock": "unknown",
+  "confidence": "official",
+  "access": "search-snippet",
+  "notes": "search-snippet only (WebFetch could not reach host); specs are as shown in WebSearch results, verify before any ad claim."
+ }
+]
