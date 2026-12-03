@@ -121,6 +121,7 @@ import {
 } from "@/lib/morningNotifications";
 import { getAutoBackupLastRun, getAutoBackupPassword, setAutoBackupPassword } from "@/lib/autoBackup";
 import { runAutoBackup, shareLatestAutoBackup } from "@/lib/autoBackupRunner";
+import { BackupProgressBar } from "@/components/BackupProgressBar";
 import { applyRestoredRepMode, backupRepName, withRepMode } from "@/lib/repBackup";
 import { REP_MODE_EVENT } from "@/lib/repDeviceTransfer";
 import { DriveFile, DriveUploadStatus, driveBackupAlert, driveBackupLabel, getDriveEmail, getDriveLastOk, getDriveLastUpload, isDriveLinked } from "@/lib/driveBackup";
@@ -1161,6 +1162,7 @@ function DriveSection() {
               ⛔ {alert.days === null ? "لم تُرفع نسخة إلى Drive بعد" : `لم تُرفع نسخة إلى Drive منذ ${alert.days} يوم`} - اضغط «رفع الآن».
             </p>
           )}
+          <BackupProgressBar />
           <div className="settings-actions">
             <button type="button" className="dialog-primary" disabled={busy !== null} onClick={uploadNow}>
               {busy === "upload" ? "جارِ الرفع…" : "رفع الآن"}
@@ -1545,6 +1547,7 @@ function AutoBackupSection() {
           <p className="settings-hint">
             ✓ مفعّل{lastRun.date ? <> - آخر نسخة: <bdi dir="ltr">{lastRun.date}</bdi></> : " - لم تُحفظ نسخة بعد"}
           </p>
+          <BackupProgressBar />
           <div className="settings-actions">
             <button type="button" className="dialog-primary" onClick={backupNow} disabled={busy}>
               {busy ? "جارِ الحفظ…" : "نسخ الآن"}

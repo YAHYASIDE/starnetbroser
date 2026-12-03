@@ -219,7 +219,14 @@ public class LocalBrowserPlugin extends Plugin {
         telegramExecutor.execute(() -> {
             try {
                 File file = new File(getContext().getCacheDir(), path);
-                String id = DriveUploader.upload(token, folderId, name, file);
+                // 📊 the page draws the bar from these (driveUploadProgress), always on the UI thread
+                String id = DriveUploader.upload(token, folderId, name, file, (sent, total) -> mainHandler.post(() -> {
+                    JSObject event = new JSObject();
+                    event.put("sent", sent);
+                    event.put("total", total);
+                    event.put("percent", total <= 0 ? 100 : (int) Math.min(100, sent * 100 / total));
+                    notifyListeners("driveUploadProgress", event);
+                }));
                 JSObject ret = new JSObject();
                 ret.put("id", id);
                 ret.put("name", name);
