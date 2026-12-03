@@ -352,9 +352,9 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     const name = a.$('div', '', 'STAR <span style="color:' + C.lime + '">NET</span>', `margin-top:${S(40)}px;font-size:${S(120)}px;font-weight:900;letter-spacing:${S(6)}px;overflow:hidden;line-height:1.1`, c); tl.from(name, { clipPath: 'inset(0 100% 0 0)', duration: .6, ease: 'power3.inOut' }, 1);
     a.cue('whoosh', 0, .5); a.cue('impact', .5, .8); a.cue('riser', 0, .3);
   });
-  register({ id: 'cta.phone', cat: 'Hook Animations', name: 'رقم واتساب نابض', dur: 3, params: { number: '+223 74646158', line: 'اطلب الآن على واتساب' } }, a => {
+  register({ id: 'cta.phone', cat: 'Hook Animations', name: 'رقم واتساب نابض', dur: 3, params: { number: '+223 74646158', line: 'اطلب الآن على واتساب', color: '' } }, a => {
     const { p, tl, S } = a; const c = a.ctr(`gap:${S(30)}px`);
-    const t = a.$('div', '', p.line, `font-size:${S(76)}px;font-weight:900`, c);
+    const t = a.$('div', '', p.line, `font-size:${S(76)}px;font-weight:900${p.color ? ';color:' + p.color : ''}`, c);
     const pill = a.$('div', '', `<span style="font-size:${S(70)}px">&#9742;</span> ${p.number}`, `direction:ltr;font-size:${S(100)}px;font-weight:900;background:${C.green};padding:${S(20)}px ${S(60)}px;border-radius:99px;box-shadow:0 0 ${S(60)}px rgba(8,135,68,.7)`, c);
     for (let i = 0; i < 3; i++) { const r = a.$('div', '', '', `position:absolute;left:50%;top:50%;width:${S(700)}px;height:${S(180)}px;margin:${-S(90)}px 0 0 ${-S(350)}px;border-radius:99px;border:${S(5)}px solid ${C.lime}`, a.R); tl.fromTo(r, { scale: 1, autoAlpha: .8 }, { scale: 1.9, autoAlpha: 0, duration: 1.2, ease: 'power2.out' }, .6 + i * .35); }
     tl.from(t, { yPercent: 120, autoAlpha: 0, duration: .5, ease: 'expo.out' }, 0).from(pill, { scale: .4, autoAlpha: 0, duration: .6, ease: 'back.out(2.4)' }, .25).to(pill, { scale: 1.05, duration: .5, yoyo: true, repeat: 3, ease: 'sine.inOut' }, 1);
@@ -409,6 +409,12 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     tl.fromTo(world, { z: -S(300) }, { z: S(1300), duration: .9, ease: 'power3.in' }, 0).to(world, { autoAlpha: 0, duration: .01 }, .95);
     const c = a.ctr(); const t = a.$('div', '', p.text, `font-size:${S(p.size)}px;font-weight:900;line-height:1;filter:blur(${S(40)}px)`, c); const s = a.$('div', '', p.sub, `font-size:${S(80)}px;font-weight:800;color:${C.gold};margin-top:${S(10)}px`, c);
     tl.set([t, s], { autoAlpha: 0 }, 0).set(t, { autoAlpha: 1 }, .8).fromTo(t, { scale: 2.2, filter: `blur(${S(40)}px)` }, { scale: 1, filter: 'blur(0px)', duration: .35, ease: 'expo.out' }, .8).fromTo(s, { autoAlpha: 1, yPercent: 100 }, { yPercent: 0, duration: .4, ease: 'expo.out' }, 1.1);
+    // 003-R01 rework: streaks get a real speed gradient, the landing gets a flash + shockwave ring + short shake, subtitle gets an underline bar, and the text keeps breathing to the end (no dead tail)
+    const fl = a.$('div', '', '', 'position:absolute;inset:0;background:#fff;opacity:0;z-index:30', a.R); tl.fromTo(fl, { opacity: .85 }, { opacity: 0, duration: .28, ease: 'power2.out', immediateRender: false }, .82);
+    const ring = a.$('div', '', '', `position:absolute;left:50%;top:50%;width:${S(300)}px;height:${S(300)}px;margin:${-S(150)}px 0 0 ${-S(150)}px;border-radius:50%;border:${S(10)}px solid ${C.gold};opacity:0`, a.R); tl.fromTo(ring, { scale: .2, opacity: .9 }, { scale: 7, opacity: 0, duration: .7, ease: 'power3.out', immediateRender: false }, .82);
+    const bar = a.$('div', '', '', `width:${S(420)}px;height:${S(10)}px;background:${C.gold};border-radius:99px;margin-top:${S(24)}px`, c); tl.set(bar, { autoAlpha: 0 }, 0).fromTo(bar, { autoAlpha: 1, scaleX: 0 }, { scaleX: 1, duration: .5, ease: 'expo.out' }, 1.2);
+    for (let k = 0; k < 6; k++) tl.set(c, { x: (a.rng() - .5) * S(34) * (1 - k / 6), y: (a.rng() - .5) * S(26) * (1 - k / 6) }, .85 + k * .035); tl.set(c, { x: 0, y: 0 }, 1.07);
+    tl.to(c, { scale: 1.05, duration: Math.max(.2, a.dur - 1.3), ease: 'sine.inOut' }, 1.25);
     a.cue('riser', 0, .6); a.cue('whoosh', .1, .8); a.cue('impact', .85, .9);
   });
   register({ id: 'hook.compare', cat: 'Hook Animations', name: 'هوك: مقارنة', dur: 2.8, params: { a: 'قبل', b: 'بعد', va: '', vb: '', ca: '#ff5a67', cb: C.lime } }, a => {
@@ -424,6 +430,10 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     const t = a.$('div', '', p.title, `position:absolute;left:0;right:0;top:${H * .22}px;text-align:center;font-size:${S(150)}px;font-weight:900;letter-spacing:${S(10)}px`, a.R); const q = a.$('div', '', p.reveal, `position:absolute;left:0;right:0;top:${H * .7}px;text-align:center;font-size:${S(90)}px;font-weight:900;direction:ltr;color:${C.cyan}`, a.R);
     tl.set(im, { filter: 'brightness(0) contrast(2)' }, 0).to(o, { r: S(150), duration: 1.4, ease: 'power1.in', onUpdate() { spot.style.setProperty('--r', o.r + 'px'); } }, .1).to(o, { r: S(1400), duration: .45, ease: 'power4.in', onUpdate() { spot.style.setProperty('--r', o.r + 'px'); } }, 1.5)
       .to(im, { filter: 'brightness(1) contrast(1)', duration: .45, ease: 'power3.in' }, 1.5).from(t, { yPercent: -50, autoAlpha: 0, duration: .6, ease: 'expo.out' }, 0).set(t, { autoAlpha: 0 }, 1.5).from(q, { autoAlpha: 0, scale: 1.6, duration: .4, ease: 'expo.out' }, 1.95);
+    // 003-R01 rework: the dark half is no longer empty - a sweeping light beam and a faint question glyph live there, and after the reveal the product keeps floating
+    const beam = a.$('div', '', '', `position:absolute;left:50%;top:-10%;width:${S(520)}px;height:${H * 1.2}px;margin-left:${-S(260)}px;transform-origin:50% 0;background:linear-gradient(180deg,rgba(150,210,255,.28),transparent 85%);clip-path:polygon(42% 0,58% 0,100% 100%,0 100%);opacity:0`, a.R); tl.fromTo(beam, { rotation: -32, opacity: .9 }, { rotation: 32, opacity: .9, duration: 1.4, ease: 'sine.inOut', immediateRender: false }, 0).to(beam, { opacity: 0, duration: .3 }, 1.4);
+    const qm = a.$('div', '', '?', `position:absolute;left:0;right:0;top:${H * .38}px;text-align:center;font-size:${S(700)}px;font-weight:900;color:#fff;opacity:0;line-height:1`, a.R); tl.fromTo(qm, { opacity: 0, scale: .9 }, { opacity: .1, scale: 1.05, duration: 1.3, ease: 'sine.inOut', immediateRender: false }, .1).to(qm, { opacity: 0, duration: .2 }, 1.45);
+    tl.to(im, { y: -S(18), scale: 1.05, duration: Math.max(.3, a.dur - 2), ease: 'sine.inOut' }, 1.98);
     a.cue('riser', 0, .6); a.cue('beep', .5, .35); a.cue('beep', 1.0, .4); a.cue('cinematic', 1.55, 1);
   });
   register({ id: 'hook.alert', cat: 'Hook Animations', name: 'هوك: تحذير وتنبيه', dur: 2.2, params: { text: 'انتبه', sub: 'قبل انتهاء الاشتراك' } }, a => {
@@ -433,8 +443,8 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     tl.from(card, { scale: 0, rotation: 12, duration: .45, ease: 'back.out(2.6)' }, 0).fromTo(card, { boxShadow: `0 0 ${S(30)}px rgba(255,0,40,.4)` }, { boxShadow: `0 0 ${S(130)}px rgba(255,0,40,1)`, duration: .25, yoyo: true, repeat: 7, ease: 'sine.inOut' }, .3).from(card, { x: S(-18), duration: .05, repeat: 7, yoyo: true, ease: 'none' }, .45);
     for (let i = 0; i < 4; i++) a.cue('beep', i * .5, .6); a.cue('impact', 0, .8);
   });
-  register({ id: 'hook.bigNumber', cat: 'Hook Animations', name: 'هوك: رقم ضخم متحرك', dur: 2.4, params: { value: 24, suffix: 'h', caption: 'متوفرون', size: 520 } }, a => {
-    const { p, tl, S } = a; const c = a.ctr(); const n = a.$('div', '', '', `font-size:${S(p.size)}px;font-weight:900;line-height:.95;color:#fff;direction:ltr;-webkit-text-stroke:${S(3)}px ${C.cyan};text-shadow:0 0 ${S(90)}px ${C.cyan}`, c); const cap = a.$('div', '', p.caption, `font-size:${S(110)}px;font-weight:900;color:${C.gold};margin-top:${S(10)}px`, c);
+  register({ id: 'hook.bigNumber', cat: 'Hook Animations', name: 'هوك: رقم ضخم متحرك', dur: 2.4, params: { value: 24, suffix: 'h', caption: 'متوفرون', size: 520, color: '', glow: 1 } }, a => {
+    const { p, tl, S } = a; const c = a.ctr(); const n = a.$('div', '', '', `font-size:${S(p.size)}px;font-weight:900;line-height:.95;color:${p.color || '#fff'};direction:ltr;${p.color ? '' : `-webkit-text-stroke:${S(3)}px ${C.cyan};`}${+p.glow ? `text-shadow:0 0 ${S(90)}px ${C.cyan}` : ''}`, c); const cap = a.$('div', '', p.caption, `font-size:${S(110)}px;font-weight:900;color:${C.gold};margin-top:${S(10)}px`, c);
     const o = { v: 0 }; const set = () => { n.textContent = Math.round(o.v) + p.suffix; }; set(); tl.to(o, { v: +p.value, duration: .9, ease: 'power4.out', onUpdate: set }, 0).fromTo(n, { scale: 2.2 }, { scale: 1, duration: .9, ease: 'expo.out' }, 0).from(cap, { yPercent: 130, duration: .5, ease: 'expo.out' }, .8).from(n, { x: S(-16), duration: .05, repeat: 7, yoyo: true, ease: 'none' }, .85);
     a.cue('riser', 0, .5); a.cue('impact', .85, 1); a.cue('bass', .85, .8);
   });
@@ -814,7 +824,7 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     ws.forEach((w, i) => {
       const f = a.$('div', '', '', `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${bgs[i % bgs.length]};visibility:hidden`, a.R);
       const t = a.$('div', '', w, `font-weight:900;font-size:${S(p.size)}px;color:${cols[i % cols.length]};white-space:nowrap;line-height:1.2`, f);
-      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at); if (i < ws.length - 1) tl.set(f, { visibility: 'hidden' }, at + p.step - .001); // the last word stays: no empty tail
+      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at); if (i < ws.length - 1) tl.set(f, { visibility: 'hidden' }, at + p.step - .001); else tl.set(f, { visibility: 'hidden' }, Math.max(at + .01, a.dur - .0002)); // the last word stays to the end of the scene, then hides (a visible child would otherwise leak into the next scene)
       tl.fromTo(t, { scale: 1.45, rotation: i % 2 ? 4 : -4 }, { scale: 1, rotation: 0, duration: .22, ease: 'expo.out' }, at);
       a.cue('click', at, .7);
     });
