@@ -314,4 +314,8 @@ mind). Exact texts and numbers live in the code - this file says where.
 - **Promo image «متوفر شحن ستارلينك جديد بسعر 8000 فقط، عرض محدود، بادر بسرعة»** (his text): `marketing/promo-8000-*.png`
   from `marketing/templates/promo.html` (Mali number only, green **CF** badge next to 8000 as for 13500 - assumed to
   follow his earlier CF choice; confirm). «شحن جديد» understood as a new Starlink recharge; confirm the exact meaning.
+- **Ad style he likes (his reference image):** dark navy «tech» look - glowing orbit arcs, HUD corner brackets and grid
+  ticks, the Starlink Mini standing on a glowing platform with a cyan light beam, big gold price + green CF badge.
+  Built in `marketing/templates/promo.html` (old plain version kept as `promo-plain.html`). Candidate to apply to the reel
+  videos' background too (ask him).
 

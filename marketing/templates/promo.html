@@ -5,38 +5,55 @@
 *{box-sizing:border-box;margin:0;padding:0}
 :root{--navy:#002657;--green:#088744;--blue:#1559c7;--gold:#ffd54a;--red:#e2312d}
 html,body{width:1080px;height:var(--h,1350px);overflow:hidden;font-family:Cairo,sans-serif;color:#fff}
-body{background:radial-gradient(circle at 50% 30%,#0d4aa3 0%,#002657 58%,#00112b 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 50px 48px;text-align:center;position:relative}
-.stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1.2px,transparent 1.6px);background-size:140px 170px;opacity:.18}
-.top{display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1}
+body{background:radial-gradient(ellipse at 18% 8%,rgba(40,120,255,.35) 0,transparent 42%),radial-gradient(ellipse at 50% 56%,rgba(0,200,255,.22) 0,transparent 46%),linear-gradient(180deg,#041334 0%,#020b22 55%,#010616 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 50px 48px;text-align:center;position:relative}
+.stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1.2px,transparent 1.6px);background-size:140px 170px;opacity:.14}
+.orbits{position:absolute;inset:0;width:100%;height:100%;z-index:0}
+.hud{position:absolute;z-index:0;border:0 solid rgba(90,170,255,.55)}
+.h1c{top:46px;right:34px;width:200px;height:130px;border-top-width:3px;border-right-width:3px}
+.h2c{bottom:60px;left:34px;width:200px;height:130px;border-bottom-width:3px;border-left-width:3px}
+.grid{position:absolute;z-index:0;width:44px;height:200px;opacity:.55;background-image:linear-gradient(rgba(90,170,255,.55) 2px,transparent 2px),linear-gradient(90deg,rgba(90,170,255,.55) 2px,transparent 2px);background-size:22px 22px}
+.g1{left:0;top:42%}.g2{right:0;top:30%}
+.stage{position:relative;width:700px;height:var(--sh,250px);display:flex;justify-content:center;z-index:1}
+.beam{position:absolute;left:50%;bottom:var(--pb,56px);transform:translateX(-50%);width:var(--bw,430px);height:var(--bh,200px);background:linear-gradient(to top,rgba(0,229,255,.55),rgba(0,229,255,.05));clip-path:polygon(34% 100%,66% 100%,100% 0,0 0);filter:blur(5px)}
+.plat{position:absolute;left:50%;transform:translateX(-50%);border-radius:50%}
+.p1{bottom:0;width:600px;height:100px;border:3px solid rgba(30,111,255,.8);box-shadow:0 0 40px rgba(30,111,255,.7),inset 0 0 40px rgba(30,111,255,.5)}
+.p2{bottom:12px;width:470px;height:78px;border:3px solid rgba(0,229,255,.85);box-shadow:0 0 30px rgba(0,229,255,.8)}
+.p3{bottom:24px;width:340px;height:54px;background:radial-gradient(ellipse at 50% 30%,#06324f 0,#021426 80%);border:3px solid rgba(110,240,255,.95);box-shadow:0 0 34px rgba(0,229,255,.9)}
+.stage img{position:absolute;left:50%;transform:translateX(-50%);bottom:var(--ib,-30px);width:var(--img,300px);height:var(--img,300px);object-fit:contain;filter:drop-shadow(0 18px 24px rgba(0,0,0,.6))}
+.top{position:relative;display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1}
 .brand{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.1);padding:6px 22px 6px 10px;border-radius:70px;direction:ltr;border:2px solid rgba(255,255,255,.25)}
 .brand img{width:60px;height:60px;border-radius:50%}.brand b{font-size:38px;font-weight:900;font-style:italic}.brand em{color:#5fe39a;font-style:normal}
 .phone{font-size:34px;font-weight:900;direction:ltr;background:var(--green);border-radius:40px;padding:0 24px}
-.ribbon{background:var(--red);font-size:38px;font-weight:900;padding:2px 34px;border-radius:12px;transform:rotate(-2deg);box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:1}
-h1{font-size:70px;font-weight:900;line-height:1.1;z-index:1}h1 span{display:block}h1 .g{color:var(--gold)}
+.ribbon{position:relative;background:var(--red);font-size:38px;font-weight:900;padding:2px 34px;border-radius:12px;transform:rotate(-2deg);box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:1}
+h1{position:relative;font-size:70px;font-weight:900;line-height:1.1;z-index:1}h1 span{display:block}h1 .g{color:var(--gold)}
 .dev{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
-.dev img{width:var(--img,340px);height:var(--img,340px);margin:var(--mg,-85px 0 -75px);object-fit:contain;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}
-.wifi{width:190px;height:124px}
-.price{z-index:1}
+.wifi{width:150px;height:98px}
+.price{position:relative;z-index:1}
 .price small{display:block;font-size:36px;font-weight:800}
 .row{display:flex;align-items:flex-end;justify-content:center;gap:18px;direction:ltr}
 .num{font-size:170px;font-weight:900;line-height:1;color:var(--gold);text-shadow:0 0 60px rgba(255,213,74,.55)}
 .badge{font-size:62px;font-weight:900;background:var(--green);border-radius:22px;padding:0 20px;margin-bottom:26px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
 .only{font-size:60px;font-weight:900;line-height:1}
-.urg{background:#fff;color:var(--red);font-size:40px;font-weight:900;padding:4px 32px;border-radius:50px;z-index:1;border:5px solid var(--red)}
-.cta{display:flex;align-items:center;gap:18px;background:#25d366;color:#003d1c;border-radius:70px;padding:6px 36px;font-size:46px;font-weight:900;z-index:1}
+.urg{position:relative;background:#fff;color:var(--red);font-size:40px;font-weight:900;padding:4px 32px;border-radius:50px;z-index:1;border:5px solid var(--red)}
+.cta{position:relative;display:flex;align-items:center;gap:18px;background:#25d366;color:#003d1c;border-radius:70px;padding:6px 36px;font-size:46px;font-weight:900;z-index:1}
 .cta b{direction:ltr;font-size:52px}
 .tall body{padding:110px 50px 150px}
 .tall .brand img{width:70px;height:70px}.tall .brand b{font-size:42px}.tall .phone{font-size:38px}
 .tall .ribbon{font-size:46px}.tall h1{font-size:90px}
-.tall .dev img{--img:600px;--mg:-140px 0 -130px}.tall .wifi{width:250px;height:163px}
+.tall{--sh:420px;--img:480px;--bw:560px;--bh:340px;--pb:70px;--ib:-40px}.tall .wifi{width:210px;height:137px}.tall .p1{width:800px;height:140px}.tall .p2{width:620px;height:110px;bottom:16px}.tall .p3{width:440px;height:76px;bottom:34px}.tall .stage{width:860px}
 .tall .price small{font-size:42px}.tall .num{font-size:215px}.tall .badge{font-size:76px;margin-bottom:34px}.tall .only{font-size:70px}
 .tall .urg{font-size:48px;padding:8px 38px}.tall .cta{font-size:56px;padding:10px 42px}.tall .cta b{font-size:62px}
 </style></head><body>
 <div class="stars"></div>
+<svg class="orbits" viewBox="0 0 1080 1920" preserveAspectRatio="xMidYMid slice"><defs><filter id="gl" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter><linearGradient id="og" x1="0" x2="1"><stop offset="0" stop-color="#fff" stop-opacity=".95"/><stop offset=".5" stop-color="#3aa0ff" stop-opacity=".7"/><stop offset="1" stop-color="#3aa0ff" stop-opacity="0"/></linearGradient></defs>
+<g fill="none" filter="url(#gl)" stroke="url(#og)" stroke-linecap="round"><ellipse cx="520" cy="900" rx="620" ry="250" transform="rotate(-18 520 900)" stroke-width="4" stroke-dasharray="1500 2400" stroke-dashoffset="-200"/><ellipse cx="560" cy="940" rx="700" ry="300" transform="rotate(14 560 940)" stroke-width="3" stroke-dasharray="1300 2700" stroke-dashoffset="-1700" opacity=".8"/><ellipse cx="540" cy="1010" rx="480" ry="120" stroke-width="3" opacity=".6"/></g>
+<g fill="#fff" filter="url(#gl)"><circle cx="205" cy="770" r="7"/><circle cx="905" cy="720" r="6"/><circle cx="160" cy="1140" r="5"/></g></svg>
+<div class="hud h1c"></div><div class="hud h2c"></div><div class="grid g1"></div><div class="grid g2"></div>
 <div class="top"><div class="brand"><img src="img/logo.png"><b>STAR <em>NET</em></b></div><div class="phone">📲 +223 74646158</div></div>
 <div class="ribbon">🔥 عرض محدود</div>
 <h1><span class="g">متوفر الآن</span><span>شحن ستارلينك جديد</span></h1>
-<div class="dev"><svg class="wifi" viewBox="0 0 200 130"><g fill="none" stroke="#5fe39a" stroke-width="14" stroke-linecap="round"><path d="M20 56 A110 110 0 0 1 180 56"/><path d="M50 82 A70 70 0 0 1 150 82"/><path d="M78 106 A32 32 0 0 1 122 106"/></g><circle cx="100" cy="124" r="9" fill="#5fe39a"/></svg><img src="img/starlink-mini.png"></div>
+<div class="dev"><svg class="wifi" viewBox="0 0 200 130"><g fill="none" stroke="#5fe39a" stroke-width="14" stroke-linecap="round"><path d="M20 56 A110 110 0 0 1 180 56"/><path d="M50 82 A70 70 0 0 1 150 82"/><path d="M78 106 A32 32 0 0 1 122 106"/></g><circle cx="100" cy="124" r="9" fill="#5fe39a"/></svg>
+<div class="stage"><div class="beam"></div><div class="plat p1"></div><div class="plat p2"></div><div class="plat p3"></div><img src="img/starlink-mini.png"></div></div>
 <div class="price"><small>فقط بسعر</small><div class="row"><div class="num">8000</div><div class="badge">CF</div></div><div class="only">فقط!</div></div>
 <div class="urg">⏳ العرض محدود · بادر بسرعة!</div>
 <div class="cta">📲 واتساب <b>+223 74646158</b></div>

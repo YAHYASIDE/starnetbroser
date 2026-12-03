@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<link href="https://fonts.googleapis.com/css2?family=Cairo:wght@700;800;900&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+:root{--navy:#002657;--green:#088744;--blue:#1559c7;--gold:#ffd54a;--red:#e2312d}
+html,body{width:1080px;height:var(--h,1350px);overflow:hidden;font-family:Cairo,sans-serif;color:#fff}
+body{background:radial-gradient(circle at 50% 30%,#0d4aa3 0%,#002657 58%,#00112b 100%);display:flex;flex-direction:column;align-items:center;justify-content:space-between;padding:44px 50px 48px;text-align:center;position:relative}
+.stars{position:absolute;inset:0;background-image:radial-gradient(#fff 1.2px,transparent 1.6px);background-size:140px 170px;opacity:.18}
+.top{display:flex;flex-direction:column;align-items:center;gap:8px;z-index:1}
+.brand{display:flex;align-items:center;gap:12px;background:rgba(255,255,255,.1);padding:6px 22px 6px 10px;border-radius:70px;direction:ltr;border:2px solid rgba(255,255,255,.25)}
+.brand img{width:60px;height:60px;border-radius:50%}.brand b{font-size:38px;font-weight:900;font-style:italic}.brand em{color:#5fe39a;font-style:normal}
+.phone{font-size:34px;font-weight:900;direction:ltr;background:var(--green);border-radius:40px;padding:0 24px}
+.ribbon{background:var(--red);font-size:38px;font-weight:900;padding:2px 34px;border-radius:12px;transform:rotate(-2deg);box-shadow:0 10px 30px rgba(0,0,0,.4);z-index:1}
+h1{font-size:70px;font-weight:900;line-height:1.1;z-index:1}h1 span{display:block}h1 .g{color:var(--gold)}
+.dev{position:relative;z-index:1;display:flex;flex-direction:column;align-items:center}
+.dev img{width:var(--img,340px);height:var(--img,340px);margin:var(--mg,-85px 0 -75px);object-fit:contain;filter:drop-shadow(0 30px 40px rgba(0,0,0,.55))}
+.wifi{width:190px;height:124px}
+.price{z-index:1}
+.price small{display:block;font-size:36px;font-weight:800}
+.row{display:flex;align-items:flex-end;justify-content:center;gap:18px;direction:ltr}
+.num{font-size:170px;font-weight:900;line-height:1;color:var(--gold);text-shadow:0 0 60px rgba(255,213,74,.55)}
+.badge{font-size:62px;font-weight:900;background:var(--green);border-radius:22px;padding:0 20px;margin-bottom:26px;box-shadow:0 10px 30px rgba(0,0,0,.4)}
+.only{font-size:60px;font-weight:900;line-height:1}
+.urg{background:#fff;color:var(--red);font-size:40px;font-weight:900;padding:4px 32px;border-radius:50px;z-index:1;border:5px solid var(--red)}
+.cta{display:flex;align-items:center;gap:18px;background:#25d366;color:#003d1c;border-radius:70px;padding:6px 36px;font-size:46px;font-weight:900;z-index:1}
+.cta b{direction:ltr;font-size:52px}
+.tall body{padding:110px 50px 150px}
+.tall .brand img{width:70px;height:70px}.tall .brand b{font-size:42px}.tall .phone{font-size:38px}
+.tall .ribbon{font-size:46px}.tall h1{font-size:90px}
+.tall .dev img{--img:600px;--mg:-140px 0 -130px}.tall .wifi{width:250px;height:163px}
+.tall .price small{font-size:42px}.tall .num{font-size:215px}.tall .badge{font-size:76px;margin-bottom:34px}.tall .only{font-size:70px}
+.tall .urg{font-size:48px;padding:8px 38px}.tall .cta{font-size:56px;padding:10px 42px}.tall .cta b{font-size:62px}
+</style></head><body>
+<div class="stars"></div>
+<div class="top"><div class="brand"><img src="img/logo.png"><b>STAR <em>NET</em></b></div><div class="phone">📲 +223 74646158</div></div>
+<div class="ribbon">🔥 عرض محدود</div>
+<h1><span class="g">متوفر الآن</span><span>شحن ستارلينك جديد</span></h1>
+<div class="dev"><svg class="wifi" viewBox="0 0 200 130"><g fill="none" stroke="#5fe39a" stroke-width="14" stroke-linecap="round"><path d="M20 56 A110 110 0 0 1 180 56"/><path d="M50 82 A70 70 0 0 1 150 82"/><path d="M78 106 A32 32 0 0 1 122 106"/></g><circle cx="100" cy="124" r="9" fill="#5fe39a"/></svg><img src="img/starlink-mini.png"></div>
+<div class="price"><small>فقط بسعر</small><div class="row"><div class="num">8000</div><div class="badge">CF</div></div><div class="only">فقط!</div></div>
+<div class="urg">⏳ العرض محدود · بادر بسرعة!</div>
+<div class="cta">📲 واتساب <b>+223 74646158</b></div>
+<script>if(new URLSearchParams(location.search).get('v')){document.documentElement.classList.add('tall');document.documentElement.style.setProperty('--h','1920px');}</script>
+</body></html>
