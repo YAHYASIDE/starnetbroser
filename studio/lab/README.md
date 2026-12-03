@@ -31,3 +31,11 @@
 - المسابقة: `ideas-round1.md`, `competition-brief.md`, `verdict-round1.md`.
 - مخرجات مرئية: `prevA-sand-rises.mp4`, `prevB-mosaic.mp4`, `prevC-cracks.mp4`, `lab-reel-01.mp4` (12 تجربة)، و`studio/output/x1-earth-heals.mp4` (إعلان بلا كلام).
 - دراسة المصادر والتراخيص: `studio/research/2026-12-03-creative-lab-sources.md`.
+
+## تحديث 004-R01 (مجالات بُنيت داخل إعلانات حقيقية)
+| المجال | الحالة | الإعلان / الملف |
+|---|---|---|
+| Macro Cinematography + CGI + Realistic Lighting/Materials + Optical Illusions | **بُني (أولي، يحتاج صقلاً)** | `cg.cable` في `engine/motions/cg.js` ← `output/c1-cable-illusion.mp4` (three.js، عمق ميدان، ظلال، مواد PBR، مثلث مستحيل يُغلق بمحاذاة الكاميرا) |
+| Infinite Zoom | **بُني** | `zoom.chain` في `motions/zoom.js` ← `c2-infinite-zoom.mp4` (4 صور حقيقية مرخّصة: قمر صناعي ← طبق ← صندوق المعدات ← راوتر) |
+| Mixed Media / Paper / Stop Motion | **بُني** | `mix.tea` في `motions/mix.js` ← `c3-tea-collage.mp4` (قصاصات ورق، هاف تون، 8 إطارات/ث، راوتر مقصوص بـmultiply، كوب شاي ورقي وبخاره يتحول لأقواس إشارة) |
+| Camera Projection Mapping | **لم يُنفَّذ** | مخطط (صورة على سطح مُزاح بالعمق + بارالاكس)؛ أُجّل لضيق الوقت |

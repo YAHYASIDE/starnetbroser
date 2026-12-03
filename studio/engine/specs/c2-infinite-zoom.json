@@ -1,0 +1,63 @@
+{
+ "id": "c2-infinite-zoom",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 14.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": "auto",
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#07090f",
+ "approved": {
+  "claims": [
+   "الدعم الفني"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 11.0,
+   "motion": "zoom.chain",
+   "params": {}
+  },
+  {
+   "at": 11.0,
+   "dur": 3.5,
+   "motion": "sig.close",
+   "params": {
+    "claims": "الدعم الفني",
+    "ink": "#ffd24a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "satellite from space"
+  },
+  {
+   "at": 2.4,
+   "role": "build",
+   "note": "dive into the portal"
+  },
+  {
+   "at": 5.0,
+   "role": "calm",
+   "note": "dish on the mast"
+  },
+  {
+   "at": 8.0,
+   "role": "surprise",
+   "note": "router reached"
+  },
+  {
+   "at": 11.0,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "style": "lab-zoom"
+}

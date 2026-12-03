@@ -1,0 +1,63 @@
+{
+ "id": "c3-tea-collage",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 14.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": "auto",
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#07090f",
+ "approved": {
+  "claims": [
+   "الدعم الفني"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 11.0,
+   "motion": "mix.tea",
+   "params": {}
+  },
+  {
+   "at": 11.0,
+   "dur": 3.5,
+   "motion": "sig.close",
+   "params": {
+    "claims": "الدعم الفني",
+    "ink": "#ffd24a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "paper strips slide"
+  },
+  {
+   "at": 1.4,
+   "role": "build",
+   "note": "router card drops in"
+  },
+  {
+   "at": 4.5,
+   "role": "calm",
+   "note": "tea pours"
+  },
+  {
+   "at": 7.8,
+   "role": "surprise",
+   "note": "steam becomes signal"
+  },
+  {
+   "at": 11.0,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "style": "lab-paper"
+}
