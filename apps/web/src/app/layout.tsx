@@ -37,6 +37,7 @@ import { DeskSidebar, DeskKeys } from "@/components/DeskSidebar";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { BigStorageGate } from "@/components/BigStorageGate";
 import { LongTaskWatch } from "@/components/LongTaskWatch";
+import { TapGuard } from "@/components/TapGuard";
 import { WhatsAppAppPicker } from "@/components/WhatsAppAppPicker";
 import { BackgroundPart, SafeModeBanner } from "@/components/SafeMode";
 import { SAFE_MODE_BOOT_SCRIPT } from "@/lib/safeMode";
@@ -74,6 +75,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <LaunchSplash />
         {/* 🗄️ the data is loaded from IndexedDB (moved there once) before anything reads it - lib/bigStorage.ts */}
         <LongTaskWatch />
+        {/* 👆 a repeated tap on the same button is one tap - no second session, page or copy */}
+        <TapGuard />
         <BigStorageGate>
         {/* 🔐 nothing runs on a phone that wasn't activated with his code - not even the bridges below. */}
         <ActivationGate>

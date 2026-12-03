@@ -17,6 +17,7 @@ import {
 } from "./autoBackup";
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
 import { recordBackupExported } from "./settingsStore";
+import { singleFlight } from "./singleFlight";
 
 export type AutoBackupOutcome =
   | { status: "skipped" }
@@ -28,7 +29,12 @@ const DATA_MARK = "data:";
 
 /** Writes today's encrypted backup to Documents/STARNET (Android only), pruning to the last 7.
  * `force` runs even if today's file already exists (the "نسخ الآن" button). */
-export async function runAutoBackup(accounts: StarlinkAccountSummary[], force = false): Promise<AutoBackupOutcome> {
+export function runAutoBackup(accounts: StarlinkAccountSummary[], force = false): Promise<AutoBackupOutcome> {
+  // one copy at a time: a second tap on «نسخ الآن» or a return to the app joins the copy already running
+  return singleFlight("auto-backup", () => runAutoBackupOnce(accounts, force));
+}
+
+async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<AutoBackupOutcome> {
   const password = getAutoBackupPassword();
   const today = new Date().toISOString().slice(0, 10);
   if (!password || !isRunningInAndroidApp()) return { status: "skipped" };

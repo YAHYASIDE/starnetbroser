@@ -28,6 +28,7 @@ import {
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { notifyPhone } from "./appEvents";
+import { singleFlight } from "./singleFlight";
 
 /**
  * Wires driveBackup.ts to the phone: Google sign-in through the LocalBrowser plugin
@@ -138,10 +139,14 @@ export async function unlinkGoogleDrive(): Promise<void> {
  * Encrypts a full backup (same file as the daily auto-backup, same password) and uploads it.
  * Automatic runs (`force` false) happen at most once an hour and never show a Google screen.
  */
-export async function runDriveBackup(
-  accounts: StarlinkAccountSummary[],
-  force = false,
-): Promise<{ status: "skipped" } | { status: "uploaded"; fileName: string } | { status: "failed"; message: string }> {
+export type DriveBackupOutcome = { status: "skipped" } | { status: "uploaded"; fileName: string } | { status: "failed"; message: string };
+
+/** One upload at a time: a second tap on «رفع الآن» or the hourly run beside a running one joins it, never a second copy. */
+export function runDriveBackup(accounts: StarlinkAccountSummary[], force = false): Promise<DriveBackupOutcome> {
+  return singleFlight("drive-backup", () => runDriveBackupOnce(accounts, force));
+}
+
+async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<DriveBackupOutcome> {
   if (!isRunningInAndroidApp() || !isDriveLinked()) return { status: "skipped" };
   if (!force && !isDriveUploadDue(getDriveLastUpload())) return { status: "skipped" };
   // 📶 weak internet (his button): the hourly upload waits - «رفع الآن» still works
