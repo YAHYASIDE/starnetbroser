@@ -22,3 +22,6 @@
 19. qa-motion measures at 54x96: slow global drift barely moves the score; calm seconds are legitimate if the rhythm plan marks them `calm` - but say so, do not claim a PASS.
 20. Loudness target on effect-only mixes: SFX in silence cannot reach -16 LUFS without becoming loud clicks (crest ~70). Add a continuous quiet bed; then two-pass measure/correct with a look-ahead limiter. Default profile: -16 LUFS, <= -1 dBTP.
 21. A QA metric that cannot tell stillness from calm forces fake motion. Classify (static/subtle/gentle/active/dynamic) and let the rhythm plan declare intended calm; measure on known clips before trusting a threshold; 135x240 beats 54x96 for slow motion.
+22. Generators that look like a decorative background lose; every layer needs a narrative job. The strongest no-words ad came from a visual metaphor (healing ground) not from tech imagery.
+23. Pre-simulate procedural motion at build time from the seeded rng and draw by progress: scrubbing/rendering stays deterministic. Cap segment length when particles snap toward targets or trails become scribbles.
+24. AAC encoding can raise true peak ~0.3-0.5 dB above the WAV: leave >=1 dB of limiter margin below the -1 dBTP target.

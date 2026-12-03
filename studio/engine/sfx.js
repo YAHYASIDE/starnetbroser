@@ -15,12 +15,14 @@ const DEF = { // type -> [duration, aevalsrc expression, optional -af]
   kick: [0.4, `0.95*sin(2*PI*(46+130*exp(-t*28))*t)*exp(-t*9)`, ''],
   hat: [0.07, `0.5*${N}*exp(-t*60)`, 'highpass=f=6500'],
   clap: [0.2, `0.8*${N}*(exp(-t*30)+0.6*exp(-(t-0.02)*30)*gt(t,0.02))`, 'highpass=f=900,lowpass=f=6500'],
+  sand: [0.9, `0.5*${N}*sin(PI*t/0.9)^2`, 'highpass=f=1800,lowpass=f=9000,tremolo=f=22:d=.5'],
   sub: [0.45, `0.8*sin(2*PI*55*t)*exp(-t*3)*(1-exp(-t*150))`, ''],
 };
 function file(type, dir) {
   fs.mkdirSync(dir, { recursive: true }); const f = path.join(dir, type.replace(':', '_') + '.wav'); if (fs.existsSync(f)) return f;
   let d, ex, af = '';
   if (type.startsWith('pluck:')) { const hz = +type.split(':')[1]; d = 0.5; ex = `0.5*(sin(2*PI*${hz}*t)+0.4*sin(4*PI*${hz}*t)+0.2*sin(6*PI*${hz}*t))*exp(-t*7)*(1-exp(-t*300))`; }
+  else if (type.startsWith('bell:')) { const hz = +type.split(':')[1]; d = 1.6; ex = `0.5*(sin(2*PI*${hz}*t)*exp(-t*2.4)+0.35*sin(2*PI*${hz}*2.76*t)*exp(-t*4.2)+0.18*sin(2*PI*${hz}*5.4*t)*exp(-t*7))*(1-exp(-t*400))`; af = 'aecho=0.6:0.4:120:0.28'; }
   else if (type.startsWith('bassn:')) { const hz = +type.split(':')[1]; d = 0.42; ex = `0.8*sin(2*PI*${hz}*t)*exp(-t*3.5)*(1-exp(-t*200))`; }
   else { const e = DEF[type]; if (!e) throw new Error('unknown sfx ' + type); [d, ex, af] = e; }
   const args = ['-v', 'error', '-y', '-f', 'lavfi', '-i', `aevalsrc='${ex}':d=${d}:s=44100`]; if (af) args.push('-af', af); args.push('-ar', '44100', '-ac', '1', f);

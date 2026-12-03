@@ -1,0 +1,21 @@
+{
+ "version": 1,
+ "updated": "2026-12-03",
+ "note": "Creative taste map. CONFIRMED = stated or repeatedly chosen by the owner. HYPOTHESIS = inferred (incl. ChatGPT's external review) and must be tested before it becomes a rule. A single rating or comparison is only a hint; promote to confirmed only after >=3 consistent comparisons AND the owner says yes.",
+ "confirmed": [
+  {"id": "no-repeat-tech-look", "rule": "Do not repeat the same stars/grid/orbits/platform look in every ad", "source": "owner, task 001-003"},
+  {"id": "no-ai-presenters", "rule": "No AI presenters, face or voice swaps", "source": "owner"},
+  {"id": "no-unapproved-facts", "rule": "No 8000, no currency, no «عرض محدود» without his confirmation", "source": "owner 2026-12-03"},
+  {"id": "no-forced-motion", "rule": "QA must not force constant motion; calm cinematic holds are allowed when intended", "source": "owner 003-R01"},
+  {"id": "audio-default", "rule": "-16 LUFS default target (not a hard floor), true peak <= -1 dBTP", "source": "owner 003-R02"},
+  {"id": "logo-must-read", "rule": "Logo/number must stay readable on any background", "source": "owner 003-R02"}
+ ],
+ "hypotheses": [
+  {"id": "device-hero", "claim": "The device should have a visual job (large, central) - small decorative product shots score low", "evidence": "ChatGPT external review of p1b (5.5/10)", "status": "needs owner test"},
+  {"id": "not-slides", "claim": "Text-over-flat-background sequences read as slideshows; prefer metaphor + camera/physics", "evidence": "same review", "status": "needs owner test"},
+  {"id": "number-needs-evolution", "claim": "A held number must visually evolve, not sit still", "evidence": "same review", "status": "needs owner test"},
+  {"id": "non-traditional-endings", "claim": "Phone-button + rings endings feel traditional", "evidence": "same review", "status": "needs owner test; sig.close is the alternative being tested"},
+  {"id": "metaphor-over-tech", "claim": "Original visual metaphors (healing earth, sand rising) beat tech visuals", "evidence": "lab critic + my own judgement, NOT yet the owner's", "status": "needs owner test (compare x1 vs p1b)"}
+ ],
+ "comparisons": []
+}

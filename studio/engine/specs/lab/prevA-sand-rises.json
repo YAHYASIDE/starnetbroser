@@ -1,0 +1,61 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "chrome": false,
+ "bg": {
+  "motion": "none"
+ },
+ "approved": {},
+ "audio": {
+  "lufs": -16,
+  "tp": -1
+ },
+ "id": "prevA-sand-rises",
+ "duration": 6,
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 6,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "gen.shader",
+      "params": {
+       "mood": "dusk",
+       "sunFrom": 0.0,
+       "sunTo": 0.3
+      },
+      "at": 0,
+      "dur": 6,
+      "z": 0
+     },
+     {
+      "motion": "gen.gravity",
+      "params": {
+       "n": 300,
+       "flipAt": 0.42,
+       "floor": 0.82
+      },
+      "at": 0,
+      "dur": 3.4,
+      "z": 2
+     },
+     {
+      "motion": "gen.flow",
+      "params": {
+       "n": 1700,
+       "formAt": 0.1,
+       "cy": 0.5,
+       "size": 980,
+       "color": "#ffe2b0"
+      },
+      "at": 2.2,
+      "dur": 3.8,
+      "z": 3
+     }
+    ]
+   }
+  }
+ ]
+}

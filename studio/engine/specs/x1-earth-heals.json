@@ -1,0 +1,83 @@
+{
+ "id": "x1-earth-heals",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 14.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": "auto",
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#07090f",
+ "approved": {
+  "claims": [
+   "شحن",
+   "تجديد",
+   "تفعيل"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 7.6,
+   "motion": "gen.cracks",
+   "params": {
+    "sites": 52
+   },
+   "seed": 3
+  },
+  {
+   "at": 7.1,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 7.6,
+   "dur": 3.4,
+   "motion": "sig.reveal",
+   "params": {
+    "img": "mini",
+    "w": 960
+   }
+  },
+  {
+   "at": 11.0,
+   "dur": 3.5,
+   "motion": "sig.close",
+   "params": {
+    "claims": "شحن · تجديد · تفعيل",
+    "ink": "#ffd24a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "dry cracked earth, one crack lights"
+  },
+  {
+   "at": 2.5,
+   "role": "build",
+   "note": "light runs through the cracks"
+  },
+  {
+   "at": 5.2,
+   "role": "surprise",
+   "note": "cracks heal from the rim"
+  },
+  {
+   "at": 7.6,
+   "role": "calm",
+   "note": "product rises from the dune"
+  },
+  {
+   "at": 11.0,
+   "role": "close",
+   "note": "signature arcs lock around the number"
+  }
+ ],
+ "style": "lab-earth"
+}

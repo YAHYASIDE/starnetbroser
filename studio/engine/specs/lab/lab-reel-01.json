@@ -1,0 +1,182 @@
+{
+ "id": "lab-reel-01",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 31.2,
+ "chrome": false,
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#07090f",
+ "approved": {},
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.6,
+   "motion": "gen.flow",
+   "params": {
+    "formAt": 0.15,
+    "n": 1500,
+    "size": 900,
+    "cy": 0.5
+   },
+   "seed": 1
+  },
+  {
+   "at": 2.25,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 2.6,
+   "dur": 2.6,
+   "motion": "gen.waves",
+   "params": {},
+   "seed": 2
+  },
+  {
+   "at": 4.85,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 5.2,
+   "dur": 2.6,
+   "motion": "gen.gravity",
+   "params": {
+    "flipAt": 0.5
+   },
+   "seed": 3
+  },
+  {
+   "at": 7.45,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 7.8,
+   "dur": 2.6,
+   "motion": "gen.shader",
+   "params": {
+    "mood": "dusk"
+   },
+   "seed": 4
+  },
+  {
+   "at": 10.05,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 10.4,
+   "dur": 2.6,
+   "motion": "gen.spiro",
+   "params": {
+    "k": 7
+   },
+   "seed": 5
+  },
+  {
+   "at": 12.65,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 13.0,
+   "dur": 2.6,
+   "motion": "gen.morph",
+   "params": {},
+   "seed": 6
+  },
+  {
+   "at": 15.25,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 15.6,
+   "dur": 2.6,
+   "motion": "gen.pulse",
+   "params": {},
+   "seed": 7
+  },
+  {
+   "at": 17.85,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 18.2,
+   "dur": 2.6,
+   "motion": "gen.tiles",
+   "params": {
+    "cols": 8
+   },
+   "seed": 8
+  },
+  {
+   "at": 20.45,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 20.8,
+   "dur": 2.6,
+   "motion": "gen.cracks",
+   "params": {},
+   "seed": 9
+  },
+  {
+   "at": 23.05,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 23.4,
+   "dur": 2.6,
+   "motion": "sig.open",
+   "params": {},
+   "seed": 10
+  },
+  {
+   "at": 25.65,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 26.0,
+   "dur": 2.6,
+   "motion": "sig.reveal",
+   "params": {
+    "img": "mini"
+   },
+   "seed": 11
+  },
+  {
+   "at": 28.25,
+   "dur": 0.7,
+   "motion": "tr.dune",
+   "params": {}
+  },
+  {
+   "at": 28.6,
+   "dur": 2.6,
+   "motion": "sig.close",
+   "params": {
+    "claims": "شحن · تجديد · تفعيل",
+    "ink": "#ffd24a"
+   },
+   "seed": 12
+  }
+ ]
+}

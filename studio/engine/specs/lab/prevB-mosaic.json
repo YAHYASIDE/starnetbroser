@@ -1,0 +1,25 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "chrome": false,
+ "bg": {
+  "motion": "none"
+ },
+ "approved": {},
+ "audio": {
+  "lufs": -16,
+  "tp": -1
+ },
+ "id": "prevB-mosaic",
+ "duration": 6,
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 6,
+   "motion": "gen.tiles",
+   "params": {
+    "cols": 9
+   }
+  }
+ ]
+}

@@ -34,4 +34,6 @@ node studio/intel/tools/idea-bank.js dedupe | grep -q "^0 similar" && pass "idea
 node studio/engine/import-ratings.js /tmp/work/rt.json --out /tmp/rt-out.json >/dev/null 2>&1 || { echo '{"exportedAt":"2026-12-03","ratings":{"text.glitch":{"m":6}},"favorites":[]}' > /tmp/rt.json; node studio/engine/import-ratings.js /tmp/rt.json --out /tmp/rt-out.json >/dev/null 2>&1; }; [ -s /tmp/rt-out.json ] && pass "ratings importer" || fail "ratings importer"
 bash studio/tests/qa-motion-classes.sh >/dev/null 2>&1 && pass "qa-motion v2 classes (static/slow/fast known clips)" || fail "qa-motion classes"
 bash studio/tests/pg-e2e.sh 2>&1 | grep -q "imported:.*hint" && pass "playground e2e: rate+sound+note+fav+combine+export+import" || fail "playground e2e"
+node studio/engine/invent.js --seed 11 --out /tmp/inv11a.json >/dev/null && node studio/engine/invent.js --seed 11 --out /tmp/inv11b.json >/dev/null && cmp -s /tmp/inv11a.json /tmp/inv11b.json && pass "invent.js reproducible (same seed -> identical spec)" || fail "invent reproducibility"
+node studio/engine/record-taste.js >/dev/null 2>&1; [ $? -eq 2 ] && pass "record-taste validates input" || fail "record-taste"
 echo "result: $ok passed, $bad failed"; [ $bad -eq 0 ]

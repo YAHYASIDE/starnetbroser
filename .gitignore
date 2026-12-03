@@ -42,3 +42,8 @@ apps/android/www/
 # Test coverage
 coverage/
 *.tsbuildinfo
+
+# studio lab previews (sent to the owner as files, not committed)
+studio/lab/*.mp4
+studio/lab/*.png
+studio/lab/*.cues.json
