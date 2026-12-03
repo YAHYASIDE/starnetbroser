@@ -299,4 +299,7 @@ mind). Exact texts and numbers live in the code - this file says where.
   13500 on screen only (a marketing hint that the currency is the CFA franc) - it is **never spoken**.
   Risk flagged to him: asking for verification codes in an ad looks like a scam pattern to viewers and to TikTok
   moderation; say it only if true and consider «نطلب الرمز مرة واحدة فقط ولا نطلب كلمة المرور».
+- **Background music for the Arabic video (his OK):** ElevenLabs Music v2.5, 38 s instrumental, 5.53 credits
+  (`marketing/music/charge-bg.mp3`, not committed: check the plan's commercial terms). The renderer ducks it
+  under the voice (`cfg.music`, `musicVolume`). He said the video is «جيد جدًا».
 

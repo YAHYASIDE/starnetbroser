@@ -40,7 +40,26 @@ const dur = f => parseFloat(execFileSync('ffprobe', ['-v', 'error', '-show_entri
   });
   const args = ['-v', 'error', '-y', '-framerate', String(fps), '-i', path.join(dir, 'f%04d.jpg')];
   cues.forEach(c => args.push('-i', c[0]));
-  const fc = cues.map((c, i) => `[${i + 1}:a]${c[3]}adelay=${Math.round(c[1] * 1000)}|${Math.round(c[1] * 1000)},volume=${c[2]}[a${i}]`).join(';') + ';' + cues.map((_, i) => `[a${i}]`).join('') + `amix=inputs=${cues.length}:normalize=0,volume=${hasVoice ? 1.2 : 1.9},alimiter=limit=0.9,apad,atrim=0:${total},afade=t=out:st=${total - 0.6}:d=0.6[aout]`;
+  // optional background music (cfg.music): normalized, ducked under the voice, faded out
+  const musicPath = cfg.music && fs.existsSync(path.resolve(cfg.music)) ? path.resolve(cfg.music) : null;
+  if (musicPath) args.push('-i', musicPath);
+  const mi = cues.length + 1; // input index of the music
+  const voiceIdx = cues.map((c, i) => (c[3] ? i : -1)).filter(i => i >= 0);
+  const parts = cues.map((c, i) => {
+    const base = `[${i + 1}:a]${c[3]}adelay=${Math.round(c[1] * 1000)}|${Math.round(c[1] * 1000)},volume=${c[2]}`;
+    return (musicPath && c[3]) ? `${base},asplit=2[a${i}][v${i}]` : `${base}[a${i}]`;
+  });
+  let labels = cues.map((_, i) => `[a${i}]`).join('');
+  let nIn = cues.length;
+  if (musicPath) {
+    const vb = voiceIdx.length ? voiceIdx.map(i => `[v${i}]`).join('') + `amix=inputs=${voiceIdx.length}:normalize=0,apad=whole_dur=${total}[vb]` : null;
+    parts.push(`[${mi}:a]loudnorm=I=-27:TP=-2:LRA=11,volume=${cfg.musicVolume || 1},atrim=0:${total},afade=t=in:d=0.8,afade=t=out:st=${total - 2}:d=2[m1]`);
+    if (vb) { parts.push(vb); parts.push('[m1][vb]sidechaincompress=threshold=0.05:ratio=3:attack=40:release=700[md]'); }
+    else parts.push('[m1]anull[md]');
+    labels += '[md]'; nIn += 1;
+  }
+  const fc = parts.join(';') + ';' + labels + `amix=inputs=${nIn}:normalize=0,volume=${hasVoice ? 1.2 : 1.9},alimiter=limit=0.9,apad,atrim=0:${total},afade=t=out:st=${total - 0.6}:d=0.6[aout]`;
+  if (process.env.DEBUG_FC) { console.log(fc); console.log(args.filter(a => /mp3|wav/.test(a)).length, 'audio inputs'); }
   args.push('-filter_complex', fc, '-map', '0:v', '-map', '[aout]', '-c:v', 'libx264', '-crf', '19', '-pix_fmt', 'yuv420p', '-c:a', 'aac', '-b:a', '160k', '-shortest', '-movflags', '+faststart', out);
   execFileSync('ffmpeg', args); fs.rmSync(dir, { recursive: true, force: true });
   console.log('done', out, total.toFixed(1) + 's');

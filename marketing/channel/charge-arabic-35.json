@@ -70,5 +70,7 @@
    "dur": 4.5,
    "minDur": 4.5
   }
- ]
+ ],
+ "music": "marketing/music/charge-bg.mp3",
+ "musicVolume": 1.7
 }
