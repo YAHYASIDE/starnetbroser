@@ -294,4 +294,9 @@ mind). Exact texts and numbers live in the code - this file says where.
 - **Arabic 35 s video v2 (his edits):** payment-methods scene removed; the Starlink Mini photo
   (`marketing/assets/starlink-mini.png`, transparent) with an animated Wi-Fi sign above it; the noisy «تش تش»
   transition replaced by a tonal sweep + soft chime. AI voice-over (ElevenLabs preset Holden) cost ~2 credits.
+- **Process step in the Arabic video (his wording):** the customer sends his **Starlink account email**, then the
+  **verification code** he receives, and STAR NET logs in and recharges. **Price badge:** a green **«CF»** sits next to
+  13500 on screen only (a marketing hint that the currency is the CFA franc) - it is **never spoken**.
+  Risk flagged to him: asking for verification codes in an ad looks like a scam pattern to viewers and to TikTok
+  moderation; say it only if true and consider «نطلب الرمز مرة واحدة فقط ولا نطلب كلمة المرور».
 

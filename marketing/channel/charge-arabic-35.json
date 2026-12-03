@@ -1,12 +1,74 @@
 {
-  "price": 13500,
-  "scenes": [
-    {"type":"hook","lines":["توقّف! 🛑","لا تجدّد ستارلينك قبل أن تشاهد هذا"],"voice":"marketing/voice/ar-1.mp3","dur":3.5,"minDur":3.5},
-    {"type":"device","img":"starlink-mini.png","head":"شحن ستارلينك","caption":"شهر كامل · لا محدود","voice":"marketing/voice/ar-2.mp3","dur":4,"minDur":4},
-    {"type":"price","label":"بسعر خاص","cur":"","sub":"عرض خاص 🔥","voice":"marketing/voice/ar-3.mp3","dur":4.5,"minDur":4.5},
-    {"type":"list","head":"الطريقة سهلة","items":["أرسل رقم جهازك","واسم الحساب"],"voice":"marketing/voice/ar-4.mp3","dur":4.5,"minDur":4.5},
-    {"type":"list","head":"ونحن نشحن لك","items":["ضمان","سرعة وأمان","متوفرون 24 ساعة"],"voice":"marketing/voice/ar-5.mp3","dur":8,"minDur":4},
-    {"type":"countdown","head":"العرض ينتهي بعد","foot":"سبعة أيام فقط!","voice":"marketing/voice/ar-6.mp3","dur":4,"minDur":4},
-    {"type":"cta","head":"راسلنا الآن","sub":"الرقم على الشاشة 👆","voice":"marketing/voice/ar-7.mp3","dur":4.5,"minDur":4.5}
-  ]
+ "price": 13500,
+ "scenes": [
+  {
+   "type": "hook",
+   "lines": [
+    "توقّف! 🛑",
+    "لا تجدّد ستارلينك قبل أن تشاهد هذا"
+   ],
+   "voice": "marketing/voice/ar-1.mp3",
+   "dur": 3.5,
+   "minDur": 3.5
+  },
+  {
+   "type": "device",
+   "img": "starlink-mini.png",
+   "head": "شحن ستارلينك",
+   "caption": "شهر كامل · لا محدود",
+   "voice": "marketing/voice/ar-2.mp3",
+   "dur": 4,
+   "minDur": 4
+  },
+  {
+   "type": "price",
+   "label": "بسعر خاص",
+   "cur": "",
+   "sub": "عرض خاص 🔥",
+   "voice": "marketing/voice/ar-3.mp3",
+   "dur": 4.5,
+   "minDur": 4.5,
+   "badge": "CF"
+  },
+  {
+   "type": "list",
+   "head": "الطريقة سهلة",
+   "items": [
+    "أرسل إيميل حسابك",
+    "ثم رمز التحقق",
+    "ونحن ندخل ونشحن لك"
+   ],
+   "voice": "marketing/voice/ar-4.mp3",
+   "dur": 6,
+   "minDur": 6
+  },
+  {
+   "type": "list",
+   "head": "مع STAR NET",
+   "items": [
+    "ضمان",
+    "سرعة وأمان",
+    "متوفرون 24 ساعة"
+   ],
+   "voice": "marketing/voice/ar-5.mp3",
+   "dur": 8,
+   "minDur": 4
+  },
+  {
+   "type": "countdown",
+   "head": "العرض ينتهي بعد",
+   "foot": "سبعة أيام فقط!",
+   "voice": "marketing/voice/ar-6.mp3",
+   "dur": 4,
+   "minDur": 4
+  },
+  {
+   "type": "cta",
+   "head": "راسلنا الآن",
+   "sub": "الرقم على الشاشة 👆",
+   "voice": "marketing/voice/ar-7.mp3",
+   "dur": 4.5,
+   "minDur": 4.5
+  }
+ ]
 }
