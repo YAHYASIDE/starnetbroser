@@ -18,6 +18,7 @@ import {
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
 import { recordBackupExported } from "./settingsStore";
 import { singleFlight } from "./singleFlight";
+import { finishBackupProgress, reportBackupProgress } from "./backupProgress";
 
 export type AutoBackupOutcome =
   | { status: "skipped" }
@@ -39,10 +40,13 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
   const today = new Date().toISOString().slice(0, 10);
   if (!password || !isRunningInAndroidApp()) return { status: "skipped" };
   if (!force && !isAutoBackupDue(getAutoBackupLastRun().date, today)) return { status: "skipped" };
+  reportBackupProgress("sessions", 0, true);
   try {
     const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
+    reportBackupProgress("build", 0);
     const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage));
     if (!created.ok) return { status: "failed", message: created.message };
+    reportBackupProgress("cache", 0);
     const file = `${AUTO_BACKUP_DIR}/${autoBackupFileName(today)}`;
     // Public Documents first (survives uninstalling the app); older Android versions that don't
     // allow it fall back to the app's own storage, from where "مشاركة آخر نسخة" can still copy it.
@@ -53,6 +57,7 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
       directory = Directory.Data;
       await Filesystem.writeFile({ path: file, data: created.fileContents, directory, encoding: Encoding.UTF8, recursive: true });
     }
+    reportBackupProgress("cache", 1);
     try {
       const listing = await Filesystem.readdir({ path: AUTO_BACKUP_DIR, directory });
       for (const name of filesToPrune(listing.files.map((f) => f.name))) {
@@ -67,6 +72,8 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
     return { status: "saved", file, inAppStorage };
   } catch (err) {
     return { status: "failed", message: err instanceof Error ? err.message : "تعذر حفظ النسخة التلقائية" };
+  } finally {
+    finishBackupProgress();
   }
 }
 

@@ -551,6 +551,11 @@ export interface LocalBrowserPlugin {
   /** 📲 Downloads an update in the background (Wi-Fi only by default) - `ready` = one tap installs it. */
   prefetchAppUpdate(options: { url: string; commit: string; wifiOnly?: boolean }): Promise<{ ready: boolean }>;
   addListener(eventName: "appUpdateProgress", listenerFunc: (event: { percent: number }) => void): Promise<PluginListenerHandle>;
+  /** 📊 While uploadDriveFile runs: the bytes sent so far (about every 512 KB). */
+  addListener(
+    eventName: "driveUploadProgress",
+    listenerFunc: (event: { sent: number; total: number; percent: number }) => void,
+  ): Promise<PluginListenerHandle>;
 
   /** 📌 Pins a page of the app ("/tools#pay") to the phone's home screen; the phone asks to confirm. */
   pinShortcut(options: { id: string; label: string; route: string; emoji?: string; color?: string }): Promise<{ pinned: boolean; unsupported: boolean }>;

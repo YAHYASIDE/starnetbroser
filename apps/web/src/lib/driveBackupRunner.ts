@@ -28,6 +28,7 @@ import {
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { notifyPhone } from "./appEvents";
+import { finishBackupProgress, reportBackupProgress } from "./backupProgress";
 import { singleFlight } from "./singleFlight";
 
 /**
@@ -94,12 +95,16 @@ async function writeCacheFile(path: string, text: string): Promise<void> {
 
 /** Streams the cache file to Drive from the native side; a rejection keeps its HTTP status (401 = the token is dropped and retried). */
 async function uploadFromCache(token: string, folderId: string, name: string): Promise<DriveFile> {
+  // 📊 the native side reports the bytes as they go up; the bar follows them
+  const progress = await LocalBrowser.addListener("driveUploadProgress", (event) => reportBackupProgress("upload", event.percent / 100));
   try {
     const file = await LocalBrowser.uploadDriveFile({ accessToken: token, folderId, name, path: `${CACHE_PART}` });
     return { id: file.id, name: file.name };
   } catch (err) {
     const code = Number((err as { code?: string })?.code);
     throw new DriveError(err instanceof Error ? err.message : "تعذر الرفع إلى Google Drive", Number.isFinite(code) ? code : -1);
+  } finally {
+    await progress.remove();
   }
 }
 
@@ -157,11 +162,15 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
     if (force) return { status: "failed", message };
     return { status: "skipped" };
   }
+  reportBackupProgress("sessions", 0, true);
   try {
     const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
+    reportBackupProgress("build", 0);
     const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage));
     if (!created.ok) throw new Error(created.message);
+    reportBackupProgress("cache", 0);
     await writeCacheFile(CACHE_PART, created.fileContents);
+    reportBackupProgress("cache", 1);
     const file = await withDrive(force, async (token) => {
       const folderId = await ensureDriveFolder(nativeHttp, token);
       const uploaded = await uploadFromCache(token, folderId, driveBackupFileName(new Date()));
@@ -178,6 +187,8 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
     // 🔔 an automatic try that fails says so once (the operator sees it even with the app closed)
     if (!force) void notifyPhone(`☁️ فشل رفع النسخة إلى Google Drive: ${message}\nافتح الإعدادات ← النسخ الاحتياطي.`, "/settings");
     return { status: "failed", message };
+  } finally {
+    finishBackupProgress();
   }
 }
 

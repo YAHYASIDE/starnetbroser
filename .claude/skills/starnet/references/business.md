@@ -4213,3 +4213,7 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - His report: almost every button, if pressed several times, opens several sessions / pages / copies, and the phone then asks to close the app («أكبر مسببات خروج التطبيق»), also in the backups.
 - Decision: every button ignores a repeat tap on the same control within 450 ms (`lib/tapGuard.ts`, one page-wide listener; a control that must take every tap carries `data-tap-repeat`). Long jobs never run twice at once (`lib/singleFlight.ts`: backups, Drive upload - a second request joins the run in progress).
 - Opening a device's Starlink browser (or its mailbox) twice within 2 s is one open, and a device whose browser is already on screen is not opened again (`LaunchGate` on the Android side). If the browser is in the background, tapping again does nothing new - it is still open behind; «الرجوع» to it.
+
+## 📊 Backup progress bar (Dec 2026)
+
+- His ask «اجعله يظهر خط عملية نسبة مئوية» for the copies. Settings ← النسخ الاحتياطي and Google Drive show a bar with the step and the percent while a copy runs: تجهيز الجلسات → تشفير النسخة → تجهيز الملف → الرفع إلى Google Drive (the upload's percent comes from the phone itself, as the bytes go up). The bar disappears when the run ends; success/failure messages stay as before.

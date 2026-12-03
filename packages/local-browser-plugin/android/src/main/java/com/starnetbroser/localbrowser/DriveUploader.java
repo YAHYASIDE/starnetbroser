@@ -32,8 +32,20 @@ final class DriveUploader {
         }
     }
 
+    /** Told how many bytes have gone up so far (about every 512 KB, and once at the end). */
+    interface Progress {
+        void onBytes(long sent, long total);
+    }
+
+    private static final long REPORT_EVERY = 512L * 1024;
+
     /** Uploads `file` as `name` into `folderId`; returns the Drive file id. */
     static String upload(String token, String folderId, String name, File file) throws IOException {
+        return upload(token, folderId, name, file, null);
+    }
+
+    /** Same as {@link #upload(String, String, String, File)}, reporting progress as the bytes go up. */
+    static String upload(String token, String folderId, String name, File file, Progress progress) throws IOException {
         long length = file.length();
         if (length <= 0) throw new UploadError("الملف فارغ", -1);
         String location = startSession(token, folderId, name, length);
@@ -48,7 +60,17 @@ final class DriveUploader {
         try (InputStream in = new FileInputStream(file); OutputStream out = put.getOutputStream()) {
             byte[] buffer = new byte[64 * 1024];
             int read;
-            while ((read = in.read(buffer)) != -1) out.write(buffer, 0, read);
+            long sent = 0;
+            long reported = 0;
+            while ((read = in.read(buffer)) != -1) {
+                out.write(buffer, 0, read);
+                sent += read;
+                if (progress != null && sent - reported >= REPORT_EVERY) {
+                    reported = sent;
+                    progress.onBytes(sent, length);
+                }
+            }
+            if (progress != null) progress.onBytes(sent, length);
         }
         int status = put.getResponseCode();
         String body = read(status >= 400 ? put.getErrorStream() : put.getInputStream());
