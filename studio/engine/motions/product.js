@@ -78,7 +78,7 @@
     const core = a.$('div', '', '', `position:absolute;left:50%;top:50%;width:${sl.w * .8}px;height:${S(14)}px;margin:${-S(7)}px 0 0 ${-sl.w * .4}px;background:${C.cyan};box-shadow:0 0 ${S(60)}px ${C.cyan};border-radius:99px`, a.R); tl.fromTo(core, { scaleX: 0, autoAlpha: 0 }, { scaleX: 1, autoAlpha: 1, duration: .4, ease: 'expo.out' }, 1.5);
     tl.to(sl.parts[0], { y: -S(140), rotationX: 12, duration: .55, ease: 'expo.out' }, 1.5).to(sl.parts[1], { y: S(140), rotationX: -12, duration: .55, ease: 'expo.out' }, 1.5);
     [[p.left, -1], [p.right, 1]].forEach(([t, s], i) => { const e = a.$('div', '', t, `position:absolute;top:${H / 2 + s * S(250)}px;${s < 0 ? 'left' : 'right'}:${S(70)}px;font-size:${S(50)}px;font-weight:900;direction:ltr;padding:${S(6)}px ${S(24)}px;border-left:${S(8)}px solid ${C.cyan};background:rgba(0,20,60,.7)`, a.R); tl.from(e, { x: s * S(120), autoAlpha: 0, duration: .45, ease: 'expo.out' }, 1.8 + i * .15); });
-    const tt = a.$('div', '', p.title, `position:absolute;left:0;right:0;top:${Math.max(S(310), H * .12)}px;text-align:center;font-size:${S(100)}px;font-weight:900`, a.R); tl.from(tt, { yPercent: 60, autoAlpha: 0, duration: .5, ease: 'expo.out' }, .2);
+    const tt = a.$('div', '', p.title, `position:absolute;left:0;right:0;top:${H > W * 1.3 ? Math.max(S(310), H * .12) : S(40)}px;text-align:center;font-size:${S(100)}px;font-weight:900`, a.R); tl.from(tt, { yPercent: 60, autoAlpha: 0, duration: .5, ease: 'expo.out' }, .2);
     a.cue('impact', 0, .8); a.cue('beep', .55, .4); a.cue('whoosh', 1.45, .6); a.cue('click', 1.8, .5); a.cue('click', 1.95, .5);
   });
 })();

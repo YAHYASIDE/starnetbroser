@@ -1,0 +1,204 @@
+{
+ "status": "provisional",
+ "reviewed": "2026-12-03",
+ "by": "Claude (visual review of contact sheets); replace with owner ratings via Playground export",
+ "rubric": "A=exceptional & usable now; B=good but generic/needs a purpose or rework; C=demo-level/generic: kept for compatibility, not offered by default",
+ "tiers": {
+  "hook.alert": {
+   "tier": "A",
+   "why": "واضحة وقوية وقابلة للقراءة فوراً"
+  },
+  "hook.question": {
+   "tier": "A",
+   "why": "سؤال بكلمة مميزة وحركة نظيفة"
+  },
+  "hook.problemSolution": {
+   "tier": "A",
+   "why": "قلب لون + شطب: قصة في ثانيتين"
+  },
+  "hook.compare": {
+   "tier": "A",
+   "why": "تقسيم قبل/بعد واضح مع VS"
+  },
+  "hook.bigNumber": {
+   "tier": "A",
+   "why": "رقم كبير متوهج بتسلسل واضح"
+  },
+  "hook.explosion": {
+   "tier": "A",
+   "why": "تدرج لوني مفاجئ ثم كشف مضيء"
+  },
+  "text.wordRise": {
+   "tier": "A",
+   "why": "رفع كلمات بقناع، آمن للعربية"
+  },
+  "text.kineticStack": {
+   "tier": "A",
+   "why": "أحجام متباينة وإيقاع جيد"
+  },
+  "text.glitch": {
+   "tier": "A",
+   "why": "تشويش RGB قصير ومتحكَّم به"
+  },
+  "text.clipReveal": {
+   "tier": "A",
+   "why": "كتابة بقطع القناع مع مؤشر، آمنة للعربية"
+  },
+  "prod.floatHero": {
+   "tier": "A",
+   "why": "المنتج الحقيقي بطفو هادئ وظل"
+  },
+  "prod.assemble": {
+   "tier": "A",
+   "why": "تركيب من طبقات الصورة الحقيقية دون اختراع أجزاء"
+  },
+  "prod.explode": {
+   "tier": "A",
+   "why": "تفكيك طبقي مع تسميات؛ لا يخترع داخلاً"
+  },
+  "logo.reveal": {
+   "tier": "A",
+   "why": "كشف الشعار الحقيقي مع حلقة"
+  },
+  "cta.phone": {
+   "tier": "A",
+   "why": "رقم مالي كبير بخاتمة واضحة (قاعدة المالك)"
+  },
+  "wifi.waves": {
+   "tier": "A",
+   "why": "أيقونة موجات بسيطة وجميلة"
+  },
+  "hook.mystery": {
+   "tier": "B",
+   "why": "مركّبة جيدة لكن النصف الأيسر فارغ"
+  },
+  "hook.fastCamera": {
+   "tier": "B",
+   "why": "سرعة جيدة لكن النصوص صغيرة وضعيفة التركيب"
+  },
+  "hook.price": {
+   "tier": "B",
+   "why": "تحتاج قيمة معتمدة من المالك قبل أي تقييم"
+  },
+  "hook.teardown": {
+   "tier": "B",
+   "why": "أُصلح تراكب العنوان؛ ما زال الثلث السفلي فارغاً"
+  },
+  "text.neon": {
+   "tier": "B",
+   "why": "جيدة لكنها نمط مألوف"
+  },
+  "text.lowerThird": {
+   "tier": "B",
+   "why": "وظيفية؛ تحتاج تفاصيل فنية أكثر"
+  },
+  "text.maskWipe": {
+   "tier": "B",
+   "why": "أُصلح تجاوز العرض؛ شريط أخضر عام"
+  },
+  "text.cutWords": {
+   "tier": "B",
+   "why": "أُصلح الإطار الفارغ؛ تقوم على قص الألوان الاعتيادي"
+  },
+  "prod.rotate3d": {
+   "tier": "B",
+   "why": "حلقات مدارية: النمط الذي طلب المالك ألا يتكرر"
+  },
+  "prod.parallax": {
+   "tier": "B",
+   "why": "تكاد تطابق floatHero"
+  },
+  "fx.glassCard": {
+   "tier": "B",
+   "why": "بطاقة زجاجية جيدة لكنها شائعة"
+  },
+  "fx.hud": {
+   "tier": "B",
+   "why": "واجهة HUD تقنية؛ تُستعمل في أسلوب Future فقط"
+  },
+  "fx.lightTrails": {
+   "tier": "B",
+   "why": "خطوط ضوء ضعيفة الحضور"
+  },
+  "svg.morph": {
+   "tier": "B",
+   "why": "فكرة جيدة (دائرة→مربع→نجمة) تحتاج هدفاً سردياً"
+  },
+  "cam.speedRamp": {
+   "tier": "B",
+   "why": "حركة كاميرا جيدة لكن خلفية النجوم متكررة"
+  },
+  "num.counter": {
+   "tier": "B",
+   "why": "تُقيَّم بقيمة معتمدة فقط"
+  },
+  "num.rolling": {
+   "tier": "B",
+   "why": "تُقيَّم بقيمة معتمدة فقط"
+  },
+  "price.stamp": {
+   "tier": "B",
+   "why": "تُقيَّم بقيمة معتمدة فقط (ممنوعة حتى التأكيد)"
+  },
+  "chart.bars": {
+   "tier": "B",
+   "why": "بيانات حقيقية فقط"
+  },
+  "mag.attract": {
+   "tier": "B",
+   "why": "جسيمات تتجمع في دائرة: جميلة لكنها أقرب لعرض تقني"
+  },
+  "path.orbit": {
+   "tier": "B",
+   "why": "خط مداري باهت وضعيف"
+  },
+  "fx.energyWaves": {
+   "tier": "C",
+   "why": "حلقات موجية عامة بلا غرض سردي"
+  },
+  "fx.particles": {
+   "tier": "C",
+   "why": "عرض جسيمات بلا معنى، ينتهي بإطار فارغ"
+  },
+  "fx.speedLines": {
+   "tier": "C",
+   "why": "خطوط سرعة شائعة"
+  },
+  "beat.pulse": {
+   "tier": "C",
+   "why": "دائرة زرقاء بسيطة: عرض إيقاع وليس تصميماً"
+  },
+  "tr.whip": {
+   "tier": "C",
+   "why": "انتقال جاهز عام"
+  },
+  "tr.iris": {
+   "tier": "C",
+   "why": "قزحية بلون مسطح عام"
+  },
+  "tr.zoom": {
+   "tier": "C",
+   "why": "ومضة بيضاء عامة"
+  },
+  "tr.blocks": {
+   "tier": "C",
+   "why": "مربعات عامة"
+  },
+  "tr.glitch": {
+   "tier": "C",
+   "why": "مشهد أبيض كامل قاسٍ"
+  },
+  "tr.shutter": {
+   "tier": "C",
+   "why": "شرائح عامة"
+  },
+  "tr.matchCircle": {
+   "tier": "C",
+   "why": "لم تُراجَع بصرياً بعد"
+  },
+  "tr.flash": {
+   "tier": "C",
+   "why": "لم تُراجَع بصرياً بعد (ومضة؛ مستعملة في اختبارات قديمة)"
+  }
+ }
+}

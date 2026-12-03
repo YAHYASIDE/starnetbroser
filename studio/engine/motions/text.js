@@ -22,7 +22,7 @@
     a.cue('impact', .1 + (ls.length - 1) * .22 + .3, .6);
   });
 
-  register({ id: 'text.maskWipe', cat: 'Mask Reveal', name: 'كشف بشريط ملوّن', dur: 2, params: { text: 'شحن ستار لينك', size: 150, color: '#fff', bar: C.green } }, a => {
+  register({ id: 'text.maskWipe', cat: 'Mask Reveal', name: 'كشف بشريط ملوّن', dur: 2, params: { text: 'شحن ستار لينك', size: 112, color: '#fff', bar: C.green } }, a => {
     const { p, tl, S, rtl } = a; const c = a.ctr(); const w = a.$('div', '', '', 'position:relative;overflow:hidden;padding:.12em .3em', c);
     const t = a.$('div', '', p.text, `font-weight:900;font-size:${S(p.size)}px;color:${p.color};white-space:nowrap;line-height:1.2`, w);
     const bar = a.$('div', '', '', `position:absolute;inset:0;background:${p.bar};transform-origin:${rtl ? '100% 50%' : '0% 50%'}`, w);
@@ -37,7 +37,7 @@
     ws.forEach((w, i) => {
       const f = a.$('div', '', '', `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${bgs[i % bgs.length]};visibility:hidden`, a.R);
       const t = a.$('div', '', w, `font-weight:900;font-size:${S(p.size)}px;color:${cols[i % cols.length]};white-space:nowrap;line-height:1.2`, f);
-      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at).set(f, { visibility: 'hidden' }, at + p.step - .001);
+      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at); if (i < ws.length - 1) tl.set(f, { visibility: 'hidden' }, at + p.step - .001); // the last word stays: no empty tail
       tl.fromTo(t, { scale: 1.45, rotation: i % 2 ? 4 : -4 }, { scale: 1, rotation: 0, duration: .22, ease: 'expo.out' }, at);
       a.cue('click', at, .7);
     });

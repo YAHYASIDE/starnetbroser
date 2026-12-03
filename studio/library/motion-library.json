@@ -1,6 +1,6 @@
 {
  "generated": "2026-12-03",
- "count": 52,
+ "count": 65,
  "motions": [
   {
    "id": "prod.rotate3d",
@@ -43,6 +43,167 @@
    "params": {
     "width": 900,
     "light": "#26d0ff"
+   }
+  },
+  {
+   "id": "combo.layers",
+   "category": "Combination",
+   "name": "دمج حركات (طبقات متعددة في مشهد واحد)",
+   "duration": 4,
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 4,
+      "params": {
+       "width": 900
+      }
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.6,
+      "dur": 3.4,
+      "params": {
+       "text": "اتصال بلا حدود",
+       "size": 130
+      },
+      "z": 5,
+      "y": -430
+     }
+    ]
+   }
+  },
+  {
+   "id": "style.brutal",
+   "category": "Creative Styles",
+   "name": "Brutalist Motion — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.doc",
+   "category": "Creative Styles",
+   "name": "Documentary Style — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.fast",
+   "category": "Creative Styles",
+   "name": "Fast-Paced Commercial — مشهد التوقيع",
+   "duration": 4,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.future",
+   "category": "Creative Styles",
+   "name": "Futuristic Technology — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.geo",
+   "category": "Creative Styles",
+   "name": "Abstract Geometry — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.kinetic",
+   "category": "Creative Styles",
+   "name": "Kinetic Typography — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.liquid",
+   "category": "Creative Styles",
+   "name": "Liquid Glass — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.lux",
+   "category": "Creative Styles",
+   "name": "Luxury Cinematic — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.minimal",
+   "category": "Creative Styles",
+   "name": "Apple-Inspired Minimalism — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.mixed",
+   "category": "Creative Styles",
+   "name": "Mixed Media — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.showcase",
+   "category": "Creative Styles",
+   "name": "Premium Product Showcase — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
+   }
+  },
+  {
+   "id": "style.swiss",
+   "category": "Creative Styles",
+   "name": "Swiss Design — مشهد التوقيع",
+   "duration": 6,
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "اتصال يبدأ من هنا",
+    "brand": "STAR NET"
    }
   },
   {
@@ -178,9 +339,9 @@
    "name": "هوك: كشف السعر",
    "duration": 2.6,
    "params": {
-    "value": 8000,
-    "badge": "CF",
-    "tag": "عرض محدود"
+    "value": "",
+    "badge": "",
+    "tag": ""
    }
   },
   {
@@ -305,8 +466,8 @@
    "name": "كشف بشريط ملوّن",
    "duration": 2,
    "params": {
-    "text": "عرض محدود",
-    "size": 150,
+    "text": "شحن ستار لينك",
+    "size": 112,
     "color": "#fff",
     "bar": "#088744"
    }
@@ -349,7 +510,7 @@
    "name": "عدّاد صاعد",
    "duration": 2.4,
    "params": {
-    "to": 13500,
+    "to": 0,
     "from": 0,
     "size": 300,
     "color": "#FFD54A",
@@ -397,11 +558,11 @@
    "name": "ختم السعر",
    "duration": 2.6,
    "params": {
-    "value": "8000",
-    "badge": "CF",
+    "value": "",
+    "badge": "",
     "size": 340,
     "color": "#FFD54A",
-    "tag": "عرض محدود",
+    "tag": "",
     "tagColor": "#ff3b4a"
    }
   },
@@ -422,7 +583,7 @@
    "name": "أرقام دوّارة (عدّاد ميكانيكي)",
    "duration": 2.6,
    "params": {
-    "value": "8000",
+    "value": "",
     "size": 280,
     "color": "#FFD54A",
     "spins": 2
