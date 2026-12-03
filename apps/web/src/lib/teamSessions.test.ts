@@ -203,5 +203,32 @@ describe("🔐 Starlink sessions in the team (his Oct 31 2026 choice)", () => {
     const alone = await diagnoseSessions({ ...base, memberId: "phone", name: "phone" } as LinkConfig, [{ id: "phone", name: "هاتفي", at: "" }, { id: "zz", name: "جديد", at: "" }], () => null, fb, 0);
     expect(alone.join("\n")).toContain("جديد: لم يعرض أي جلسة على الخادم بعد");
   });
+
+  it("🩺 the check stops asking members once its time budget is spent (the screen never waits for the whole team)", async () => {
+    let calls = 0;
+    const counting: typeof fetch = async () => {
+      calls++;
+      return new Response("{}", { status: 404 });
+    };
+    const lines = await diagnoseSessions(
+      { ...base, memberId: "phone", name: "phone" } as LinkConfig,
+      [{ id: "m1", name: "أ", at: "" }, { id: "m2", name: "ب", at: "" }],
+      () => null,
+      counting,
+      0,
+      0,
+    );
+    expect(calls).toBe(0);
+    expect(lines.join("\n")).toContain("توقف الفحص");
+  });
+
+  it("🩺 a member the phone cannot reach is reported as a read problem, never as a wrong key", async () => {
+    const offline: typeof fetch = async () => {
+      throw new TypeError("Failed to fetch");
+    };
+    const lines = await diagnoseSessions({ ...base, memberId: "phone", name: "phone" } as LinkConfig, [{ id: "m1", name: "أ", at: "" }], () => null, offline, 0);
+    expect(lines.find((l) => l.startsWith("أ:"))).toBeTruthy();
+    expect(lines.join("\n")).not.toContain("مفتاح مختلف");
+  });
 });
 
