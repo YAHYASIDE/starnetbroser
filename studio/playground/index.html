@@ -573,7 +573,7 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     const core = a.$('div', '', '', `position:absolute;left:50%;top:50%;width:${sl.w * .8}px;height:${S(14)}px;margin:${-S(7)}px 0 0 ${-sl.w * .4}px;background:${C.cyan};box-shadow:0 0 ${S(60)}px ${C.cyan};border-radius:99px`, a.R); tl.fromTo(core, { scaleX: 0, autoAlpha: 0 }, { scaleX: 1, autoAlpha: 1, duration: .4, ease: 'expo.out' }, 1.5);
     tl.to(sl.parts[0], { y: -S(140), rotationX: 12, duration: .55, ease: 'expo.out' }, 1.5).to(sl.parts[1], { y: S(140), rotationX: -12, duration: .55, ease: 'expo.out' }, 1.5);
     [[p.left, -1], [p.right, 1]].forEach(([t, s], i) => { const e = a.$('div', '', t, `position:absolute;top:${H / 2 + s * S(250)}px;${s < 0 ? 'left' : 'right'}:${S(70)}px;font-size:${S(50)}px;font-weight:900;direction:ltr;padding:${S(6)}px ${S(24)}px;border-left:${S(8)}px solid ${C.cyan};background:rgba(0,20,60,.7)`, a.R); tl.from(e, { x: s * S(120), autoAlpha: 0, duration: .45, ease: 'expo.out' }, 1.8 + i * .15); });
-    const tt = a.$('div', '', p.title, `position:absolute;left:0;right:0;top:${Math.max(S(310), H * .12)}px;text-align:center;font-size:${S(100)}px;font-weight:900`, a.R); tl.from(tt, { yPercent: 60, autoAlpha: 0, duration: .5, ease: 'expo.out' }, .2);
+    const tt = a.$('div', '', p.title, `position:absolute;left:0;right:0;top:${H > W * 1.3 ? Math.max(S(310), H * .12) : S(40)}px;text-align:center;font-size:${S(100)}px;font-weight:900`, a.R); tl.from(tt, { yPercent: 60, autoAlpha: 0, duration: .5, ease: 'expo.out' }, .2);
     a.cue('impact', 0, .8); a.cue('beep', .55, .4); a.cue('whoosh', 1.45, .6); a.cue('click', 1.8, .5); a.cue('click', 1.95, .5);
   });
 })();
@@ -604,7 +604,12 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
   M.style({ id: 'doc', name: 'Documentary Style', font: 'Tajawal', colors: { gold: '#e8c98f', cyan: '#e8c98f', navy: '#1a1612', deep: '#0e0c0a', ink: '#1a1612', green: '#8a7550', lime: '#e8c98f', blue: '#3a3226', red: '#a33' }, chrome: 'plain', chromeColors: { ink: '#f2e6cf', acc: '#e8c98f' } });
   M.style({ id: 'showcase', name: 'Premium Product Showcase', font: 'Plex', colors: { gold: '#111111', cyan: '#4a6fa5', navy: '#eef0f3', deep: '#e3e6ea', ink: '#14171c', green: '#14171c', lime: '#4a6fa5', blue: '#4a6fa5', red: '#b3261e' }, chrome: 'plain', chromeColors: { ink: '#14171c', acc: '#4a6fa5' } });
 
-  const STY = (id, name, fn, dur) => register({ id: 'style.' + id, cat: 'Creative Styles', name: name + ' — مشهد التوقيع', dur: dur || 6, params: Object.assign({}, P) }, fn);
+  // slow camera drift for calm styles so the hold seconds are never frozen (QA: low-energy seconds); alternating direction per style
+  const DRIFT = { lux: 1, minimal: -1, swiss: 1, geo: -1, doc: 1, showcase: -1 };
+  const STY = (id, name, fn, dur) => register({ id: 'style.' + id, cat: 'Creative Styles', name: name + ' — مشهد التوقيع', dur: dur || 6, params: Object.assign({}, P) }, a => {
+    fn(a);
+    const d = DRIFT[id]; if (d) { const { tl, S } = a; tl.set(a.R, { transformOrigin: '50% 55%' }, 0).fromTo(a.R, { scale: 1, x: 0 }, { scale: 1.08, x: d * S(36), duration: a.dur, ease: 'sine.inOut' }, 0); }
+  });
 
   // 1 ---------------------------------------------------------------- Luxury Cinematic: darkness, gold, slow dolly, letterbox, reflection
   STY('lux', 'Luxury Cinematic', a => {
@@ -794,7 +799,7 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     a.cue('impact', .1 + (ls.length - 1) * .22 + .3, .6);
   });
 
-  register({ id: 'text.maskWipe', cat: 'Mask Reveal', name: 'كشف بشريط ملوّن', dur: 2, params: { text: 'شحن ستار لينك', size: 150, color: '#fff', bar: C.green } }, a => {
+  register({ id: 'text.maskWipe', cat: 'Mask Reveal', name: 'كشف بشريط ملوّن', dur: 2, params: { text: 'شحن ستار لينك', size: 112, color: '#fff', bar: C.green } }, a => {
     const { p, tl, S, rtl } = a; const c = a.ctr(); const w = a.$('div', '', '', 'position:relative;overflow:hidden;padding:.12em .3em', c);
     const t = a.$('div', '', p.text, `font-weight:900;font-size:${S(p.size)}px;color:${p.color};white-space:nowrap;line-height:1.2`, w);
     const bar = a.$('div', '', '', `position:absolute;inset:0;background:${p.bar};transform-origin:${rtl ? '100% 50%' : '0% 50%'}`, w);
@@ -809,7 +814,7 @@ input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);d
     ws.forEach((w, i) => {
       const f = a.$('div', '', '', `position:absolute;inset:0;display:flex;align-items:center;justify-content:center;background:${bgs[i % bgs.length]};visibility:hidden`, a.R);
       const t = a.$('div', '', w, `font-weight:900;font-size:${S(p.size)}px;color:${cols[i % cols.length]};white-space:nowrap;line-height:1.2`, f);
-      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at).set(f, { visibility: 'hidden' }, at + p.step - .001);
+      const at = i * p.step; tl.set(f, { visibility: 'visible' }, at); if (i < ws.length - 1) tl.set(f, { visibility: 'hidden' }, at + p.step - .001); // the last word stays: no empty tail
       tl.fromTo(t, { scale: 1.45, rotation: i % 2 ? 4 : -4 }, { scale: 1, rotation: 0, duration: .22, ease: 'expo.out' }, at);
       a.cue('click', at, .7);
     });

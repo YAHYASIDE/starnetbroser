@@ -23,7 +23,12 @@
   M.style({ id: 'doc', name: 'Documentary Style', font: 'Tajawal', colors: { gold: '#e8c98f', cyan: '#e8c98f', navy: '#1a1612', deep: '#0e0c0a', ink: '#1a1612', green: '#8a7550', lime: '#e8c98f', blue: '#3a3226', red: '#a33' }, chrome: 'plain', chromeColors: { ink: '#f2e6cf', acc: '#e8c98f' } });
   M.style({ id: 'showcase', name: 'Premium Product Showcase', font: 'Plex', colors: { gold: '#111111', cyan: '#4a6fa5', navy: '#eef0f3', deep: '#e3e6ea', ink: '#14171c', green: '#14171c', lime: '#4a6fa5', blue: '#4a6fa5', red: '#b3261e' }, chrome: 'plain', chromeColors: { ink: '#14171c', acc: '#4a6fa5' } });
 
-  const STY = (id, name, fn, dur) => register({ id: 'style.' + id, cat: 'Creative Styles', name: name + ' — مشهد التوقيع', dur: dur || 6, params: Object.assign({}, P) }, fn);
+  // slow camera drift for calm styles so the hold seconds are never frozen (QA: low-energy seconds); alternating direction per style
+  const DRIFT = { lux: 1, minimal: -1, swiss: 1, geo: -1, doc: 1, showcase: -1 };
+  const STY = (id, name, fn, dur) => register({ id: 'style.' + id, cat: 'Creative Styles', name: name + ' — مشهد التوقيع', dur: dur || 6, params: Object.assign({}, P) }, a => {
+    fn(a);
+    const d = DRIFT[id]; if (d) { const { tl, S } = a; tl.set(a.R, { transformOrigin: '50% 55%' }, 0).fromTo(a.R, { scale: 1, x: 0 }, { scale: 1.08, x: d * S(36), duration: a.dur, ease: 'sine.inOut' }, 0); }
+  });
 
   // 1 ---------------------------------------------------------------- Luxury Cinematic: darkness, gold, slow dolly, letterbox, reflection
   STY('lux', 'Luxury Cinematic', a => {
