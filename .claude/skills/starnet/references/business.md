@@ -308,4 +308,7 @@ mind). Exact texts and numbers live in the code - this file says where.
   removed). The FAQ video is postponed. Customers' screenshots (names, ACC-/SL- ids) are never stored in git or shown.
   I do not know how he fixes it: I told him I won't advertise any method that deceives Starlink (spoofing); the video
   makes no bypass claim and keeps «النتيجة تختلف من جهاز لآخر» on screen.
+- **Channel videos show only the Mali number (his order):** **+223 74646158**, fixed under the STAR NET logo in every
+  scene AND big in the closing scene (`reel.html` default `CFG.phone`; 22227268 removed from the channel videos; the
+  static ad images still carry both numbers). Re-exported: charge-arabic-35-music, why-starnet, restricted-device.
 

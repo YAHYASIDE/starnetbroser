@@ -7,7 +7,8 @@ html,body{width:1080px;height:1920px;overflow:hidden;font-family:Cairo,sans-seri
 #bg{position:absolute;inset:0;background:radial-gradient(circle at 50% 38%,#0d4aa3 0%,#002657 55%,#00112b 100%)}
 canvas{position:absolute;inset:0}
 .layer{position:absolute;left:40px;right:40px;top:310px;bottom:290px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;opacity:0;gap:26px}
-#brand{position:absolute;top:130px;left:0;right:0;display:flex;justify-content:center}
+#brand{position:absolute;top:120px;left:0;right:0;display:flex;flex-direction:column;align-items:center;gap:12px}
+.phone{font-size:42px;font-weight:900;direction:ltr;background:#088744;border-radius:40px;padding:2px 30px;box-shadow:0 6px 20px rgba(0,0,0,.35)}
 .brand{display:flex;align-items:center;gap:16px;background:rgba(255,255,255,.1);padding:10px 30px 10px 14px;border-radius:70px;direction:ltr;border:2px solid rgba(255,255,255,.25)}
 .brand img{width:84px;height:84px;border-radius:50%}.brand b{font-size:50px;font-weight:900;font-style:italic}.brand b em{color:#5fe39a;font-style:normal}
 #tag{position:absolute;bottom:130px;left:0;right:0;text-align:center;font-size:32px;font-weight:700;opacity:.8}
@@ -50,8 +51,9 @@ const html={
  alert:s=>`<div class="alert"><div class="at">⚠️ ${s.title}</div><div class="ab">${s.body}</div></div>${s.sub?`<div class="mid">${s.sub}</div>`:''}`,
  list:s=>`<div class="mid gold">${s.head||''}</div><div class="list">${(s.items||[]).map(i=>`<div>✅ ${i}</div>`).join('')}</div>`,
  countdown:s=>`<div class="mid">${s.head||'العرض ينتهي بعد'}</div><div class="cd"><div><b class="d">07</b><small>أيام</small></div><div><b class="h">00</b><small>ساعة</small></div><div><b class="m">00</b><small>دقيقة</small></div></div><div class="big gold" style="font-size:96px">${s.foot||'لمدة 7 أيام فقط!'}</div>`,
- cta:s=>`<div class="mid">${s.head||'اطلب الآن'}</div><div class="btn">📲 واتساب</div><div class="nums">${(s.nums||['22227268','74646158']).join('<br>')}</div>${s.sub?`<div class="sm">${s.sub}</div>`:''}`
+ cta:s=>`<div class="mid">${s.head||'اطلب الآن'}</div><div class="btn">📲 واتساب</div><div class="nums">${(s.nums||[CFG.phone||'+223 74646158']).join('<br>')}</div>${s.sub?`<div class="sm">${s.sub}</div>`:''}`
 };
+if(CFG.phone!==false){const ph=document.createElement('div');ph.className='phone';ph.textContent='📲 '+(CFG.phone||'+223 74646158');$('#brand').appendChild(ph);}
 if(CFG.disclaimer){const d=document.createElement('div');d.id='disc';d.textContent=CFG.disclaimer;document.body.appendChild(d);}
 const els=CFG.scenes.map(s=>{const d=document.createElement('div');d.className='layer';d.innerHTML=html[s.type](s);stage.appendChild(d);return d;});
 const stars=Array.from({length:70},(_,i)=>({x:(i*397)%1080,y:(i*653)%1920,r:1+(i%3),s:.4+(i%5)*.15}));
