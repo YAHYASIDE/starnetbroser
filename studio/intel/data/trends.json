@@ -1,0 +1,137 @@
+[
+ {
+  "id": "t-mini2",
+  "topic": "Starlink Mini 2 (detachable battery, Wi-Fi 6)",
+  "evidence": "ISPreview, Techloy, DigitalTrends and an X post reported launch ~Nov 2026; US preorders by invitation (search snippets)",
+  "region": "US/global",
+  "languages": "en",
+  "source_url": "https://www.techloy.com/brief/starlink-mini-2-launches-with-detachable-battery-and-wi-fi-6-14t6vm0/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-us-pricing",
+  "topic": "US plan reshuffle and price changes 2026",
+  "evidence": "Multiple outlets: Jan new plan lineup, promos, May increases (snippets disagree on amounts)",
+  "region": "US",
+  "languages": "en",
+  "source_url": "https://www.satelliteinternet.com/resources/starlink-2026-price-increase/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-senegal",
+  "topic": "Starlink live in Senegal (Feb 2026), legal dispute",
+  "evidence": "Space in Africa, RFI, France 24; search summary notes Supreme Court freeze challenge (unconfirmed detail)",
+  "region": "Senegal / West Africa",
+  "languages": "fr,en",
+  "source_url": "https://spaceinafrica.com/2026/02/04/starlink-goes-live-in-senegal/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-mali-status",
+  "topic": "Mali Starlink status unclear (ban lifted 2024, framework pending)",
+  "evidence": "Techpoint, Dabafinance, Dakaractu 2024 reports; TikTok post on registration rules; no 2026 confirmation found",
+  "region": "Mali",
+  "languages": "fr,en",
+  "source_url": "https://techpoint.africa/news/mali-lifts-starlink-ban/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-mauritania-tender",
+  "topic": "Mauritania satellite licensing tender (Jan 2026)",
+  "evidence": "techafricanews and Arabic search summary: ARE tender announced 22 Jan 2026; Starlink not confirmed licensed",
+  "region": "Mauritania",
+  "languages": "ar,fr,en",
+  "source_url": "https://techafricanews.com/2026/01/29/mauritania-launches-tender-for-satellite-internet-licenses-to-expand-connectivity/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-africa-26",
+  "topic": "Africa count: Starlink in 26+ African markets",
+  "evidence": "Technext24 headline 'Senegal its 26th African market'; Cote d'Ivoire live July 2026 (Space in Africa)",
+  "region": "Africa",
+  "languages": "en,fr",
+  "source_url": "https://technext24.com/news/starlink-launch-internet-service-senegal/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-airtel-d2c",
+  "topic": "Airtel Africa + Starlink direct-to-cell",
+  "evidence": "Mobile World Live, Connecting Africa, allAfrica incl. DRC launch Aug 2026",
+  "region": "Africa",
+  "languages": "en,fr",
+  "source_url": "https://www.connectingafrica.com/connectivity/airtel-africa-starlink-launch-satellite-to-mobile-service-in-drc",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-hardware-cost",
+  "topic": "Hardware cost is main barrier in Africa",
+  "evidence": "TechCabal summary: upfront kit cost over monthly fee",
+  "region": "Africa",
+  "languages": "en,fr",
+  "source_url": "https://techcabal.com/2025/03/27/starlink-price-in-africa/",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-subscribers",
+  "topic": "13M broadband and 22M mobile customers (mid-2026)",
+  "evidence": "ISPreview snippet via search; X post said 10M+ customers Feb 2026",
+  "region": "Global",
+  "languages": "en",
+  "source_url": "https://www.ispreview.co.uk/?p=48216",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-v3",
+  "topic": "Starlink V3 satellites launched (Sep 28 2026, 26 sats)",
+  "evidence": "ISPreview snippet",
+  "region": "Global",
+  "languages": "en",
+  "source_url": "https://www.ispreview.co.uk/?p=48216",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-sahel-security",
+  "topic": "Starlink use in Sahel conflicts and trafficking",
+  "evidence": "Jamestown, Counter-IED report, Revue Conflits (search results)",
+  "region": "Sahel (Mali)",
+  "languages": "en,fr",
+  "source_url": "https://jamestown.org/security-risks-of-centralized-satellite-internet-in-junta-led-sahel-states",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-troubleshoot",
+  "topic": "Troubleshooting videos: Offline / keeps disconnecting",
+  "evidence": "10 YouTube results for one query; high video supply on the topic",
+  "region": "Global",
+  "languages": "en",
+  "source_url": "https://www.youtube.com/watch?v=w1MgZvJL6yw",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-arabic-price-videos",
+  "topic": "Arabic price/installation videos by country (Iraq, Sudan, Yemen, Jordan)",
+  "evidence": "Several Arabic YouTube titles in one search",
+  "region": "Arab world",
+  "languages": "ar",
+  "source_url": "https://www.youtube.com/watch?v=S5Ejnwwc5aI",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-mini-vs-standard",
+  "topic": "Mini vs Standard comparisons",
+  "evidence": "7+ YouTube comparison titles in one search",
+  "region": "Global",
+  "languages": "en",
+  "source_url": "https://www.youtube.com/watch?v=HfIEVL_hnAo",
+  "checked": "2026-12-03"
+ },
+ {
+  "id": "t-complaints",
+  "topic": "Consumer complaints about Starlink",
+  "evidence": "Fast Company ~1,000 complaints (search summary)",
+  "region": "US",
+  "languages": "en",
+  "source_url": "https://www.fastcompany.com/section/starlink",
+  "checked": "2026-12-03"
+ }
+]

@@ -1,0 +1,588 @@
+[
+ {
+  "id": "starlink-com",
+  "name": "Starlink official site",
+  "url": "https://www.starlink.com",
+  "type": "official",
+  "language": [
+   "en",
+   "fr",
+   "ar"
+  ],
+  "reliability": 5,
+  "what_for": "Official plans, hardware, availability map",
+  "how_to_access": "WebSearch snippets only (PDF guides incl. ar-SA appeared in search); direct fetch blocked",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here. Official PDFs (installation guides, ar-SA) surfaced in search results."
+ },
+ {
+  "id": "starlink-updates",
+  "name": "Starlink Updates",
+  "url": "https://www.starlink.com/updates",
+  "type": "official",
+  "language": [
+   "en"
+  ],
+  "reliability": 5,
+  "what_for": "Official announcements",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "starlink-specs",
+  "name": "Starlink Specifications",
+  "url": "https://www.starlink.com/specifications",
+  "type": "official",
+  "language": [
+   "en"
+  ],
+  "reliability": 5,
+  "what_for": "Confirmed hardware specs per kit",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "starlink-support",
+  "name": "Starlink Support",
+  "url": "https://www.starlink.com/support",
+  "type": "official",
+  "language": [
+   "en",
+   "fr",
+   "ar"
+  ],
+  "reliability": 5,
+  "what_for": "Troubleshooting, official procedures",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "x-starlink",
+  "name": "Starlink on X",
+  "url": "https://x.com/Starlink",
+  "type": "official",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Product announcements (e.g. Mini 2 post, Starlink Mobile)",
+  "how_to_access": "WebSearch with allowed_domains x.com returned post text",
+  "checked": "2026-12-03",
+  "notes": "Posts are company marketing claims."
+ },
+ {
+  "id": "dishytech",
+  "name": "DISHYtech",
+  "url": "https://www.dishytech.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Unofficial Starlink news, reviews, guides (e.g. Mini 6-month review)",
+  "how_to_access": "WebSearch returned its pages (newsletter, about, Mini review)",
+  "checked": "2026-12-03",
+  "notes": "Self-described unaffiliated with SpaceX. Direct fetch blocked."
+ },
+ {
+  "id": "dishytech-yt",
+  "name": "YouTube @DISHY_tech",
+  "url": "https://www.youtube.com/@DISHY_tech",
+  "type": "creator",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Starlink video reviews",
+  "how_to_access": "not confirmed by any search in this run",
+  "checked": "2026-12-03",
+  "notes": "Listed from the brief; not verified here."
+ },
+ {
+  "id": "starlinkinsider",
+  "name": "Starlink Insider",
+  "url": "https://starlinkinsider.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Starlink news and tips",
+  "how_to_access": "not seen in search results; direct fetch blocked",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "reddit-starlink",
+  "name": "Reddit r/Starlink",
+  "url": "https://www.reddit.com/r/Starlink/",
+  "type": "community",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "User-experience reports, outages, early rumors",
+  "how_to_access": "BLOCKED: search tool refuses reddit.com; WebFetch refused",
+  "checked": "2026-12-03",
+  "notes": "Not accessible in this session. Treat all content as user-experience/rumor."
+ },
+ {
+  "id": "techcabal",
+  "name": "TechCabal",
+  "url": "https://techcabal.com",
+  "type": "news",
+  "language": [
+   "en",
+   "fr"
+  ],
+  "reliability": 4,
+  "what_for": "Africa tech/Starlink pricing by country (EN + FR editions)",
+  "how_to_access": "WebSearch snippets (price-in-Africa article, FR edition)",
+  "checked": "2026-12-03",
+  "notes": "Direct fetch blocked."
+ },
+ {
+  "id": "mikrotik-products",
+  "name": "MikroTik products",
+  "url": "https://mikrotik.com/products",
+  "type": "vendor",
+  "language": [
+   "en"
+  ],
+  "reliability": 5,
+  "what_for": "Router/switch specs (hAP, etc.)",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "mikrotik-docs",
+  "name": "MikroTik Help",
+  "url": "https://help.mikrotik.com",
+  "type": "vendor",
+  "language": [
+   "en"
+  ],
+  "reliability": 5,
+  "what_for": "RouterOS documentation",
+  "how_to_access": "named in search summary only",
+  "checked": "2026-12-03",
+  "notes": "Not fetched."
+ },
+ {
+  "id": "ruijie",
+  "name": "Ruijie",
+  "url": "https://www.ruijie.com",
+  "type": "vendor",
+  "language": [
+   "en"
+  ],
+  "reliability": 5,
+  "what_for": "Ruijie/Reyee Wi-Fi gear specs",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "ubiquiti",
+  "name": "Ubiquiti",
+  "url": "https://ui.com",
+  "type": "vendor",
+  "language": [
+   "en"
+  ],
+  "reliability": 5,
+  "what_for": "UniFi/airMAX specs",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "tplink",
+  "name": "TP-Link",
+  "url": "https://www.tp-link.com",
+  "type": "vendor",
+  "language": [
+   "en",
+   "ar",
+   "fr"
+  ],
+  "reliability": 5,
+  "what_for": "Router/extender specs",
+  "how_to_access": "manual browse by owner",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "sketchfab-starlink",
+  "name": "Sketchfab (starlink tag)",
+  "url": "https://sketchfab.com/tags/starlink",
+  "type": "stock",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "3D models; check each license",
+  "how_to_access": "not reached",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here. Licenses vary per model."
+ },
+ {
+  "id": "openverse",
+  "name": "Openverse",
+  "url": "https://openverse.org",
+  "type": "api",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Openly licensed images; API gives license field",
+  "how_to_access": "api.openverse.org did not resolve",
+  "checked": "2026-12-03",
+  "notes": "Blocked here."
+ },
+ {
+  "id": "wikimedia-commons",
+  "name": "Wikimedia Commons",
+  "url": "https://commons.wikimedia.org",
+  "type": "stock",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Free-licensed media; check license per file",
+  "how_to_access": "not reached",
+  "checked": "2026-12-03",
+  "notes": "Direct WebFetch blocked in this session (host does not resolve); known from the brief/prior knowledge, not read here."
+ },
+ {
+  "id": "google-trends",
+  "name": "Google Trends",
+  "url": "https://trends.google.com",
+  "type": "api",
+  "language": [
+   "en",
+   "fr",
+   "ar"
+  ],
+  "reliability": 4,
+  "what_for": "Search interest by country",
+  "how_to_access": "BLOCKED: trends.google.com did not resolve",
+  "checked": "2026-12-03",
+  "notes": "Not reachable; no Trends data in trends.json."
+ },
+ {
+  "id": "spaceinafrica",
+  "name": "Space in Africa",
+  "url": "https://spaceinafrica.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Africa space/Starlink launch news (Senegal, Cote d'Ivoire)",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered in search."
+ },
+ {
+  "id": "osiris-sn",
+  "name": "Osiris Senegal",
+  "url": "https://www.osiris.sn",
+  "type": "news",
+  "language": [
+   "fr"
+  ],
+  "reliability": 3,
+  "what_for": "French West Africa Starlink news",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "techpoint-africa",
+  "name": "Techpoint Africa",
+  "url": "https://techpoint.africa",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Mali lifts Starlink ban coverage",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "dabafinance",
+  "name": "Daba Finance",
+  "url": "https://dabafinance.com",
+  "type": "news",
+  "language": [
+   "en",
+   "fr"
+  ],
+  "reliability": 3,
+  "what_for": "Mali ban lifted / Liberia",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "dakaractu",
+  "name": "Dakaractu",
+  "url": "https://www.dakaractu.com",
+  "type": "news",
+  "language": [
+   "fr"
+  ],
+  "reliability": 3,
+  "what_for": "Senegal/Mali news in French",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "tesla-mag",
+  "name": "Tesla Mag (Starlink Afrique)",
+  "url": "https://www.tesla-mag.com/starlink-afrique-30-pays-autorises/",
+  "type": "news",
+  "language": [
+   "fr"
+  ],
+  "reliability": 2,
+  "what_for": "Africa authorization roundup incl. Mali status",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered; secondary source."
+ },
+ {
+  "id": "techafricanews",
+  "name": "Tech Africa News",
+  "url": "https://techafricanews.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Mauritania satellite licensing tender",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "developingtelecoms",
+  "name": "Developing Telecoms",
+  "url": "https://developingtelecoms.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Mauritania space race article",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "connectingafrica",
+  "name": "Connecting Africa",
+  "url": "https://www.connectingafrica.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Airtel Africa / Starlink Mobile",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "telegeography",
+  "name": "TeleGeography blog",
+  "url": "https://blog.telegeography.com/starlink-expanding-in-africa",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Starlink Africa expansion table",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "ispreview",
+  "name": "ISPreview UK",
+  "url": "https://www.ispreview.co.uk",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Starlink customer numbers, Mini 2, prices",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "techblog-comsoc",
+  "name": "IEEE ComSoc Technology Blog",
+  "url": "https://techblog.comsoc.org",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Starlink/SpaceX industry news",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "satnews",
+  "name": "SatNews",
+  "url": "https://satnews.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Satellite industry news",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "rvmobileinternet",
+  "name": "RV Mobile Internet",
+  "url": "https://www.rvmobileinternet.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Starlink plan/price change coverage",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "notebookcheck",
+  "name": "Notebookcheck",
+  "url": "https://www.notebookcheck.net",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Starlink price news",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "techloy",
+  "name": "Techloy",
+  "url": "https://www.techloy.com/brief/tag/starlink/",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Starlink briefs (Mini 2)",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "nextspaceflight",
+  "name": "Next Spaceflight",
+  "url": "https://www.nextspaceflight.com",
+  "type": "api",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Launch tracker (Starlink launches)",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered; launch tracker."
+ },
+ {
+  "id": "spaceflightnow",
+  "name": "Spaceflight Now",
+  "url": "https://spaceflightnow.com/tag/starlink-v2-mini/",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 4,
+  "what_for": "Falcon 9 Starlink launch coverage",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered."
+ },
+ {
+  "id": "highspeedinternet",
+  "name": "HighSpeedInternet.com",
+  "url": "https://highspeedinternet.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "US plan comparisons",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered; affiliate-supported ISP review site likely."
+ },
+ {
+  "id": "satelliteinternet-com",
+  "name": "SatelliteInternet.com",
+  "url": "https://www.satelliteinternet.com",
+  "type": "news",
+  "language": [
+   "en"
+  ],
+  "reliability": 3,
+  "what_for": "Starlink price changes",
+  "how_to_access": "WebSearch snippets",
+  "checked": "2026-12-03",
+  "notes": "Discovered; ISP review site."
+ },
+ {
+  "id": "yt-rfi",
+  "name": "RFI on YouTube (Starlink Senegal/Africa reports, FR)",
+  "url": "https://www.youtube.com/watch?v=Df69x9t8EWc",
+  "type": "news",
+  "language": [
+   "fr"
+  ],
+  "reliability": 4,
+  "what_for": "French-language Africa Starlink news video",
+  "how_to_access": "WebSearch result titles",
+  "checked": "2026-12-03",
+  "notes": "Channel page not fetched."
+ },
+ {
+  "id": "tiktok-starlink-tag",
+  "name": "TikTok #starlink / kit starlink mali",
+  "url": "https://www.tiktok.com/discover/kit-starlink-mali",
+  "type": "community",
+  "language": [
+   "fr",
+   "ar",
+   "en"
+  ],
+  "reliability": 2,
+  "what_for": "Social chatter in West Africa",
+  "how_to_access": "WebSearch snippets of discover pages",
+  "checked": "2026-12-03",
+  "notes": "Unverified user posts."
+ }
+]
