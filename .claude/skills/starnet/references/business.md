@@ -4207,3 +4207,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - His report: activating / paying from the STAR NET browsers often fails («رسالة رفض أو خطأ في الدفع»), the same card works in Chrome; the card payment step is always the one that breaks.
 - First fix (AccountBrowserActivity): third-party cookies ON (the card form and the bank's 3-D Secure are other sites' iframes), JS pop-ups open in the same page, and a Chrome-like user agent (`BrowserAgent.chromeLike` - no «; wv» / «Version/4.0»). If it still declines, the cause may be the IP / network → he must send the exact error text (a «🧪 لقطة تشخيص» of the payment page).
 - VPN per browser: he has none yet and does not know the options. Android allows ONE VPN for the whole phone; per-browser traffic can only go through a proxy (host:port). NOT built - waiting for him to say what he has / wants to buy.
+
+## 👆 Repeated taps must not open things twice (Dec 2026)
+
+- His report: almost every button, if pressed several times, opens several sessions / pages / copies, and the phone then asks to close the app («أكبر مسببات خروج التطبيق»), also in the backups.
+- Decision: every button ignores a repeat tap on the same control within 450 ms (`lib/tapGuard.ts`, one page-wide listener; a control that must take every tap carries `data-tap-repeat`). Long jobs never run twice at once (`lib/singleFlight.ts`: backups, Drive upload - a second request joins the run in progress).
+- Opening a device's Starlink browser (or its mailbox) twice within 2 s is one open, and a device whose browser is already on screen is not opened again (`LaunchGate` on the Android side). If the browser is in the background, tapping again does nothing new - it is still open behind; «الرجوع» to it.

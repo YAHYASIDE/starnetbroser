@@ -299,6 +299,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
 
         profileName = getIntent().getStringExtra(EXTRA_PROFILE_NAME);
         accountId = getIntent().getStringExtra(EXTRA_ACCOUNT_ID);
+        LaunchGate.opened(accountId == null ? null : "account:" + accountId, this);
         String accountName = getIntent().getStringExtra(EXTRA_ACCOUNT_NAME);
         deviceLabel = accountName != null ? accountName : "";
         String cn = getIntent().getStringExtra(EXTRA_CUSTOMER_NAME);
@@ -1094,6 +1095,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
     @Override
     protected void onDestroy() {
         super.onDestroy();
+        LaunchGate.closed(accountId == null ? null : "account:" + accountId, this);
         // Closed (by hand, or by Android) before its auto-sync ended.
         if (autoSyncThenClose) AutoSyncResults.record(this, accountId, "closed");
         twoStepHandler.removeCallbacksAndMessages(null);

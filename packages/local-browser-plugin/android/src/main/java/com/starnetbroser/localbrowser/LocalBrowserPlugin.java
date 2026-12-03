@@ -988,6 +988,11 @@ public class LocalBrowserPlugin extends Plugin {
             call.reject("Invalid accountId: " + ex.getMessage());
             return;
         }
+        // 👆 a repeated tap, or this account's browser already on screen, opens nothing new (LaunchGate)
+        if (!LaunchGate.mayOpen("account:" + accountId, SystemClock.elapsedRealtime())) {
+            call.resolve();
+            return;
+        }
         getActivity().startActivity(intent);
         call.resolve();
     }
@@ -1096,6 +1101,11 @@ public class LocalBrowserPlugin extends Plugin {
         String accountId = call.getString("accountId");
         if (accountId == null || accountId.trim().isEmpty()) {
             call.reject("accountId is required");
+            return;
+        }
+        // 👆 a repeated tap on «البريد» opens one mailbox, not one per tap (LaunchGate)
+        if (!LaunchGate.mayOpen("mail:" + accountId, SystemClock.elapsedRealtime())) {
+            call.resolve();
             return;
         }
         if (!isMultiProfileSupported()) {
