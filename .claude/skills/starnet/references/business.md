@@ -287,4 +287,8 @@ mind). Exact texts and numbers live in the code - this file says where.
   hear audio, so he types any word he changes. **Hassaniya learning loop:** `.claude/skills/hassaniya` (glossary
   of his corrections, my guesses marked (؟)). Configs: `marketing/channel/*.json`; scenes follow his recordings'
   length (`render-reel.js`). Decisions: price scene shows **13500 with no currency** (he says the currency aloud); the two WhatsApp numbers are **not spoken** («الرقم على الشاشة»); the g-sound is written **گ**.
+- **Hassaniya postponed (his latest call):** start with **Arabic** and **one 35-second video only about «شحن
+  ستارلينك»** (not products): `marketing/scripts/charge-arabic-35.md`, config
+  `marketing/channel/charge-arabic-35.json` (the three Hassaniya videos in `marketing/channel/charge-{offer,how,trust}.json`
+  are parked). Arabic voice-over by AI text-to-speech is very cheap (~0.3 credit per line, ~2-3 per video).
 
