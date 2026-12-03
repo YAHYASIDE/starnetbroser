@@ -311,4 +311,7 @@ mind). Exact texts and numbers live in the code - this file says where.
 - **Channel videos show only the Mali number (his order):** **+223 74646158**, fixed under the STAR NET logo in every
   scene AND big in the closing scene (`reel.html` default `CFG.phone`; 22227268 removed from the channel videos; the
   static ad images still carry both numbers). Re-exported: charge-arabic-35-music, why-starnet, restricted-device.
+- **Promo image «متوفر شحن ستارلينك جديد بسعر 8000 فقط، عرض محدود، بادر بسرعة»** (his text): `marketing/promo-8000-*.png`
+  from `marketing/templates/promo.html` (Mali number only, green **CF** badge next to 8000 as for 13500 - assumed to
+  follow his earlier CF choice; confirm). «شحن جديد» understood as a new Starlink recharge; confirm the exact meaning.
 
