@@ -1,0 +1,109 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 16,
+ "bpm": 120,
+ "beatOffset": 0,
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0a3d91"
+  }
+ },
+ "beatTrack": {
+  "bpm": 120,
+  "from": 0,
+  "dense": false
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.0,
+   "motion": "hook.explosion",
+   "params": {
+    "text": "جاهز"
+   },
+   "lock": 0.5
+  },
+  {
+   "at": 1.96,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 2.0,
+   "dur": 2.0,
+   "motion": "text.cutWords",
+   "params": {
+    "words": "سرعة عالية|أمان|دعم فني|شحن",
+    "step": 0.5,
+    "size": 190
+   }
+  },
+  {
+   "at": 3.96,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 4.0,
+   "dur": 3.0,
+   "motion": "hook.price",
+   "params": {
+    "value": 8000
+   },
+   "lock": 5.5
+  },
+  {
+   "at": 6.96,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 7.0,
+   "dur": 2.0,
+   "motion": "hook.fastCamera",
+   "params": {
+    "text": "انطلق",
+    "sub": "بادر بسرعة"
+   },
+   "lock": 8.0
+  },
+  {
+   "at": 8.96,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 8.6,
+   "dur": 3.4,
+   "motion": "prod.assemble",
+   "params": {
+    "parts": 8,
+    "gap": 0.125
+   },
+   "lock": 10.0,
+   "shake": [
+    {
+     "t": 1.43,
+     "amp": 20,
+     "dur": 0.3
+    }
+   ]
+  },
+  {
+   "at": 11.96,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 12.0,
+   "dur": 4.0,
+   "motion": "cta.phone",
+   "params": {
+    "line": "اطلب الآن"
+   },
+   "lock": 12.5
+  }
+ ]
+}

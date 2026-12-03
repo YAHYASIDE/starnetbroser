@@ -1,0 +1,1 @@
+{"name":"starnet-studio-engine","private":true,"version":"0.1.0","description":"STAR NET motion engine v3 (GSAP timeline, deterministic)","license":"UNLICENSED","dependencies":{"gsap":"3.15.1","three":"0.187.0"}}

@@ -1,0 +1,120 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 15,
+ "bg": {
+  "motion": "bg.grid",
+  "params": {
+   "color": "#26d0ff"
+  }
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.4,
+   "motion": "text.glitch",
+   "params": {
+    "text": "الاتصال يبدأ هنا",
+    "size": 112
+   }
+  },
+  {
+   "at": 0,
+   "dur": 2.4,
+   "motion": "fx.hud"
+  },
+  {
+   "at": 2.1,
+   "dur": 0.5,
+   "motion": "tr.whip",
+   "params": {
+    "color": "#26d0ff",
+    "dir": 1
+   }
+  },
+  {
+   "at": 2.4,
+   "dur": 3.0,
+   "motion": "wifi.waves",
+   "params": {
+    "size": 600
+   }
+  },
+  {
+   "at": 2.4,
+   "dur": 3.0,
+   "motion": "fx.energyWaves",
+   "z": 9
+  },
+  {
+   "at": 5.0,
+   "dur": 0.7,
+   "motion": "tr.matchCircle",
+   "params": {
+    "color": "#2fe38b",
+    "from": ".5|.5",
+    "to": ".5|.5"
+   }
+  },
+  {
+   "at": 5.35,
+   "dur": 3.0,
+   "motion": "fx.glassCard",
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "دعم فني معك"
+   }
+  },
+  {
+   "at": 5.35,
+   "dur": 3.0,
+   "motion": "text.clipReveal",
+   "params": {
+    "text": "نشحن لك الآن",
+    "size": 90,
+    "cursor": "#2fe38b"
+   },
+   "z": 14,
+   "dy": 420
+  },
+  {
+   "at": 8.0,
+   "dur": 0.7,
+   "motion": "tr.blocks",
+   "params": {
+    "cols": 6,
+    "accent": "#2fe38b"
+   }
+  },
+  {
+   "at": 8.35,
+   "dur": 3.0,
+   "motion": "price.stamp",
+   "params": {
+    "value": "8000",
+    "badge": "CF",
+    "tag": "عرض محدود"
+   },
+   "shake": [
+    {
+     "t": 0.72,
+     "amp": 18,
+     "dur": 0.35
+    }
+   ]
+  },
+  {
+   "at": 11.0,
+   "dur": 0.45,
+   "motion": "tr.glitch"
+  },
+  {
+   "at": 11.2,
+   "dur": 3.8,
+   "motion": "cta.phone",
+   "params": {
+    "line": "بادر بسرعة"
+   }
+  }
+ ]
+}

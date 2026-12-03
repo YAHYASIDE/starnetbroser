@@ -1,0 +1,95 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 12.6,
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0b3a8a"
+  }
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 1.9,
+   "motion": "hook.question",
+   "params": {
+    "text": "هل تحتاج إنترنت الآن",
+    "size": 150
+   }
+  },
+  {
+   "at": 1.8,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 1.9,
+   "dur": 2.0,
+   "motion": "text.cutWords",
+   "params": {
+    "words": "سرعة عالية|أمان|دعم فني|شحن",
+    "step": 0.5,
+    "size": 190
+   }
+  },
+  {
+   "at": 3.8,
+   "dur": 0.5,
+   "motion": "tr.glitch"
+  },
+  {
+   "at": 3.95,
+   "dur": 2.5,
+   "motion": "hook.bigNumber",
+   "params": {
+    "value": 24,
+    "suffix": "",
+    "caption": "ساعة · متوفرون",
+    "size": 560
+   }
+  },
+  {
+   "at": 6.3,
+   "dur": 0.7,
+   "motion": "tr.blocks",
+   "params": {
+    "cols": 5
+   }
+  },
+  {
+   "at": 6.65,
+   "dur": 2.6,
+   "motion": "num.rolling",
+   "params": {
+    "value": "8000",
+    "size": 300
+   }
+  },
+  {
+   "at": 6.65,
+   "dur": 2.6,
+   "motion": "text.maskWipe",
+   "params": {
+    "text": "عرض محدود",
+    "size": 110,
+    "bar": "#ff3b4a"
+   },
+   "z": 14,
+   "dy": -340
+  },
+  {
+   "at": 9.0,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 9.2,
+   "dur": 3.4,
+   "motion": "cta.phone",
+   "params": {
+    "line": "بادر بسرعة"
+   }
+  }
+ ]
+}

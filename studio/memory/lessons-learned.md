@@ -8,3 +8,12 @@
 7. The container cannot reach TikTok or Higgsfield media hosts unless the owner approves the environment allow-list from a computer (phone cards have no approve button).
 8. Customer screenshots hold private data: never store or show them.
 9. Static ads kept both phone numbers; videos use the Mali number only: do not mix.
+
+## Motion department (2026-12-03)
+10. A frame-by-frame automatic inspector finds what stills miss: dead stretches (static holds), clipped text (320 px Arabic word overflowed 1080), a blank first frame in a hook, a gap between scenes. Always run `qa-motion.js` AND view a 2 fps contact sheet of the whole video.
+11. Hooks must show motion/visual interest in frame 0: a "build-up" that starts empty (explosion) fails the first-second rule - add converging streaks/scaling text from t=0.
+12. Beat sync = make the DATA agree: cues come from the same timeline; `lock` shifts a scene so its first impact lands on a beat; roll clicks on 16th notes (0.125 s at 120 bpm).
+13. Static holds need purposeful idle (wobble, breathing, shine) - a slow camera push alone reads as frozen.
+14. CORS blocks CSS `mask-image:url(file://)`: do not rely on image masks in file:// pages; duplicate the image with a clipped filter instead.
+15. GSAP license (Standard no-charge) forbids building a competing visual animation-builder product: keep the Playground internal, do not publish/redistribute it as a tool.
+16. imMamdouhaboammar/motion-graphics-skills is proprietary (all rights reserved) - never copy; hyperframes' skill sends telemetry - do not install it.

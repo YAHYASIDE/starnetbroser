@@ -1,0 +1,119 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 15,
+ "bg": {
+  "motion": "bg.aurora"
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 3.7,
+   "motion": "prod.floatHero",
+   "cam": {
+    "from": {
+     "scale": 1
+    },
+    "to": {
+     "scale": 1.12
+    }
+   },
+   "params": {
+    "width": 1020
+   },
+   "dy": 40
+  },
+  {
+   "at": 1.5,
+   "dur": 2.2,
+   "motion": "text.clipReveal",
+   "params": {
+    "text": "ستارلينك ميني",
+    "size": 130,
+    "cursor": "#FFD54A"
+   },
+   "z": 12,
+   "shake": [],
+   "dy": 340
+  },
+  {
+   "at": 3.45,
+   "dur": 0.6,
+   "motion": "tr.iris",
+   "params": {
+    "color": "#FFD54A",
+    "ox": 0.5,
+    "oy": 0.55
+   }
+  },
+  {
+   "at": 3.75,
+   "dur": 3.9,
+   "motion": "fx.glassCard",
+   "params": {
+    "title": "شحن ستار لينك",
+    "sub": "سرعة عالية · دعم فني"
+   },
+   "cam": {
+    "from": {
+     "scale": 1.0
+    },
+    "to": {
+     "scale": 1.06
+    }
+   }
+  },
+  {
+   "at": 7.35,
+   "dur": 0.7,
+   "motion": "tr.whip",
+   "params": {
+    "color": "#1559c7",
+    "dir": 1
+   }
+  },
+  {
+   "at": 7.7,
+   "dur": 3.9,
+   "motion": "price.stamp",
+   "params": {
+    "value": "8000",
+    "badge": "CF",
+    "tag": "عرض محدود"
+   },
+   "cam": {
+    "from": {
+     "scale": 1
+    },
+    "to": {
+     "scale": 1.07
+    }
+   },
+   "shake": [
+    {
+     "t": 0.72,
+     "amp": 16,
+     "dur": 0.4
+    }
+   ]
+  },
+  {
+   "at": 11.3,
+   "dur": 0.6,
+   "motion": "tr.iris",
+   "params": {
+    "color": "#088744",
+    "ox": 0.5,
+    "oy": 0.5
+   }
+  },
+  {
+   "at": 11.6,
+   "dur": 3.4,
+   "motion": "cta.phone",
+   "params": {
+    "line": "بادر بسرعة"
+   }
+  }
+ ]
+}

@@ -13,4 +13,6 @@ node studio/tools/insights.js | grep -q "Not enough real results" && pass "insig
 node studio/tools/studio-status.js | grep -q "completed" && pass "studio-status" || fail "studio-status"
 echo "[4] engine formats (low fps)"
 mkdir -p /tmp/studio-test; for k in vertical-stars square-tech wide-tech vertical-fr-tech; do node studio/tools/render-reel.js studio/tests/engine-$k.json /tmp/studio-test/$k.mp4 4 >/dev/null 2>&1 && ffprobe -v error -show_entries stream=width,height -of csv=p=0 /tmp/studio-test/$k.mp4 | head -1 | grep -q "," && pass "render $k $(ffprobe -v error -show_entries stream=width,height -of csv=p=0 /tmp/studio-test/$k.mp4 | head -1)" || fail "render $k"; done
+echo "[5] motion engine v3"
+(cd studio/engine && [ -d node_modules/gsap ] || npm ci >/dev/null 2>&1; node test-determinism.js | tee /tmp/motion-det.txt >/dev/null) && pass "motion engine: all motions build + deterministic" || fail "motion engine determinism"
 echo "result: $ok passed, $bad failed"; [ $bad -eq 0 ]

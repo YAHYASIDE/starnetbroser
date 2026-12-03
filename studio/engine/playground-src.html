@@ -1,0 +1,80 @@
+<!doctype html><html lang="ar" dir="rtl"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>STAR NET Motion Playground</title>
+<style>
+/*INLINE_FONTS*/
+:root{--bg:#07142e;--card:#0d2147;--line:#1d3a72;--ink:#eaf2ff;--mut:#8fa8d6;--acc:#26d0ff;--grn:#088744;--gold:#FFD54A}
+*{box-sizing:border-box}html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Cairo,system-ui,sans-serif}
+header{padding:12px 16px;border-bottom:1px solid var(--line);display:flex;gap:12px;align-items:center;flex-wrap:wrap}
+header h1{font-size:18px;margin:0;font-weight:900}header small{color:var(--mut)}
+main{display:grid;grid-template-columns:260px 1fr 300px;gap:0;min-height:calc(100vh - 56px)}
+@media(max-width:900px){main{grid-template-columns:1fr}}
+aside,section{padding:12px;overflow:auto}aside{border-left:1px solid var(--line)}.right{border-right:1px solid var(--line)}
+.cat{margin:10px 0 4px;color:var(--acc);font-weight:800;font-size:13px}
+.m{display:flex;align-items:center;gap:6px;padding:7px 9px;border-radius:9px;cursor:pointer;font-size:14px}
+.m:hover{background:var(--card)}.m.on{background:var(--grn)}.m .id{color:var(--mut);font-size:11px;direction:ltr;margin-inline-start:auto}
+.star{cursor:pointer;color:var(--mut)}.star.f{color:var(--gold)}
+.stagewrap{background:#000;border:1px solid var(--line);border-radius:12px;overflow:hidden;margin:0 auto;position:relative}
+#stage-host{transform-origin:0 0;position:absolute;left:0;top:0}
+.bar{display:flex;gap:8px;align-items:center;margin:10px 0;flex-wrap:wrap}
+button,select,input[type=text]{background:var(--card);color:var(--ink);border:1px solid var(--line);border-radius:9px;padding:7px 11px;font:inherit;font-size:14px}
+button.p{background:var(--grn);border-color:var(--grn)}button:hover{filter:brightness(1.15)}
+input[type=range]{flex:1;min-width:120px}label{font-size:12px;color:var(--mut);display:block;margin-top:8px}
+.par input[type=text],.par input[type=number]{width:100%}
+.seq{margin-top:10px;display:flex;flex-direction:column;gap:6px}.si{display:flex;gap:6px;align-items:center;background:var(--card);padding:6px 9px;border-radius:9px;font-size:13px}
+.si b{flex:1}.cue{font-size:11px;color:var(--mut);direction:ltr;text-align:left}.note{font-size:12px;color:var(--mut)}
+.fmt button.on{background:var(--acc);color:#001}
+</style></head><body>
+<header><h1>STAR NET · Motion Playground</h1><small id="count"></small><small>معاينة حركية داخل studio فقط — لا تنشر ولا تعدّل التطبيق</small></header>
+<main>
+<aside><input id="q" type="text" placeholder="بحث..." style="width:100%"><div id="fav"></div><div id="list"></div></aside>
+<section>
+ <div class="bar fmt"><button data-f="vertical" class="on">1080×1920</button><button data-f="square">1080×1080</button><button data-f="wide">1920×1080</button>
+  <button id="play" class="p">▶ تشغيل</button><button id="loop">⟳ تكرار</button><span id="tt" class="note">0.00s</span></div>
+ <div class="bar"><input id="scrub" type="range" min="0" max="1000" value="0"></div>
+ <div class="stagewrap" id="sw"><div id="stage-host"><div id="stage"></div></div></div>
+ <p class="note" id="desc"></p><div class="cue" id="cues"></div>
+</section>
+<section class="right">
+ <b id="title">—</b> <span class="star" id="favbtn">★</span>
+ <div class="note" id="meta"></div>
+ <div class="par" id="par"></div>
+ <div class="bar"><button id="add" class="p">+ أضف إلى التسلسل</button><button id="apply">تحديث المعاينة</button></div>
+ <b>التسلسل</b> <div class="seq" id="seq"></div>
+ <div class="bar"><button id="pseq">▶ معاينة التسلسل</button><button id="exp">تصدير spec</button><button id="expf">تصدير المفضلة</button><button id="clr">مسح</button></div>
+ <p class="note">الأصوات: تُركَّب عند التصيير (FFmpeg). هنا تظهر قائمة الإشارات الصوتية فقط. للتصيير: <code style="direction:ltr;display:inline-block">node studio/engine/render-motion.js spec.json out.mp4</code></p>
+</section></main>
+<script>/*INLINE_GSAP*/</script>
+<script>/*INLINE_SCRIPTS*/</script>
+<script>
+const ASSETS=/*INLINE_ASSETS*/;const M=window.MOTION;const $=s=>document.querySelector(s);
+const DIMS={vertical:[1080,1920],square:[1080,1080],wide:[1920,1080]};let fmt='vertical',cur=null,params={},seq=[],mode='one',spec=null,T=0,playing=false,loop=true,dur=1,last=0;
+const ls={get(k,d){try{return JSON.parse(localStorage.getItem(k))||d}catch(e){return d}},set(k,v){try{localStorage.setItem(k,JSON.stringify(v))}catch(e){}}};let favs=ls.get('sn_favs',[]);
+function cats(){const o={};Object.values(M.REG).filter(r=>!r.meta.id.startsWith('bg.')).forEach(r=>(o[r.meta.cat]=o[r.meta.cat]||[]).push(r.meta));return o}
+function renderList(){const q=$('#q').value.trim();const c=cats();let h='',n=0;Object.keys(c).sort().forEach(k=>{const it=c[k].filter(m=>!q||(m.name+m.id+k).includes(q));if(!it.length)return;h+=`<div class="cat">${k} (${it.length})</div>`;it.forEach(m=>{n++;h+=`<div class="m ${cur&&cur.id===m.id?'on':''}" data-id="${m.id}"><span class="star ${favs.includes(m.id)?'f':''}" data-s="${m.id}">★</span>${m.name}<span class="id">${m.id}</span></div>`})});$('#list').innerHTML=h;$('#count').textContent=Object.values(M.REG).filter(r=>!r.meta.id.startsWith('bg.')).length+' حركة'}
+function fit(){const [W,H]=DIMS[fmt];const sw=$('#sw');const maxw=Math.min(sw.parentNode.clientWidth-4,560);const maxh=Math.max(360,innerHeight-220);const sc=Math.min(maxw/W,maxh/H);sw.style.width=W*sc+'px';sw.style.height=H*sc+'px';$('#stage-host').style.transform=`scale(${sc})`}
+function build(s){spec=s;const r=M.build(Object.assign({assets:ASSETS,bg:{motion:'bg.stars'}},s));dur=s.duration;$('#cues').textContent='🔊 '+r.cues.map(c=>c.type+'@'+c.t.toFixed(2)).join('  ');T=0;setT(0);fit()}
+function one(){if(!cur)return;mode='one';build({format:fmt,lang:'ar',duration:cur.dur+.4,chrome:true,scenes:[{at:0,dur:cur.dur+.3,motion:cur.id,params}]});$('#desc').textContent=cur.name+' · '+cur.cat+' · '+cur.dur+'s'}
+function pick(id){cur=M.REG[id].meta;params=Object.assign({},cur.params);$('#title').textContent=cur.name;$('#meta').textContent=cur.id+' · '+cur.cat;$('#favbtn').className='star '+(favs.includes(id)?'f':'');
+ $('#par').innerHTML=Object.entries(cur.params).map(([k,v])=>`<label>${k}</label>`+(typeof v==='number'?`<input type="number" step="any" data-k="${k}" value="${v}">`:(/^#[0-9a-f]{3,8}$/i.test(v)?`<input type="color" data-k="${k}" value="${v}">`:`<input type="text" data-k="${k}" value="${String(v).replace(/"/g,'&quot;')}">`))).join('');
+ renderList();one();play(true)}
+function readParams(){document.querySelectorAll('#par [data-k]').forEach(i=>{const k=i.dataset.k;params[k]=typeof cur.params[k]==='number'?+i.value:i.value})}
+function play(on){playing=on;$('#play').textContent=playing?'⏸ إيقاف':'▶ تشغيل';last=performance.now()}
+function tick(now){if(playing){T+=(now-last)/1000;last=now;if(T>dur){if(loop)T=0;else{T=dur;play(false)}}setT(T)}$('#scrub').value=1000*T/dur;$('#tt').textContent=T.toFixed(2)+'s';requestAnimationFrame(tick)}
+function seqSpec(){let t=0;const scenes=[];seq.forEach((s,i)=>{const m=M.REG[s.id].meta;if(m.cat==='Transitions'){scenes.push({at:Math.max(0,t-m.dur/2),dur:m.dur,motion:s.id,params:s.params})}else{scenes.push({at:t,dur:s.dur,motion:s.id,params:s.params});t+=s.dur}});return{format:fmt,lang:'ar',duration:+(t+.2).toFixed(2),chrome:true,bg:{motion:'bg.grid'},scenes}}
+function renderSeq(){$('#seq').innerHTML=seq.map((s,i)=>`<div class="si"><b>${M.REG[s.id].meta.name}</b><input type="number" step=".1" value="${s.dur}" data-d="${i}" style="width:60px"><button data-u="${i}">↑</button><button data-x="${i}">✕</button></div>`).join('')}
+$('#list').onclick=e=>{const s=e.target.closest('[data-s]');if(s){const id=s.dataset.s;favs=favs.includes(id)?favs.filter(x=>x!==id):favs.concat(id);ls.set('sn_favs',favs);renderList();return}const m=e.target.closest('.m');if(m)pick(m.dataset.id)};
+$('#favbtn').onclick=()=>{if(!cur)return;favs=favs.includes(cur.id)?favs.filter(x=>x!==cur.id):favs.concat(cur.id);ls.set('sn_favs',favs);$('#favbtn').className='star '+(favs.includes(cur.id)?'f':'');renderList()};
+$('#q').oninput=renderList;$('#apply').onclick=()=>{readParams();one();play(true)};
+$('#add').onclick=()=>{if(!cur)return;readParams();seq.push({id:cur.id,params:Object.assign({},params),dur:M.REG[cur.id].meta.cat==='Transitions'?cur.dur:cur.dur});renderSeq()};
+$('#seq').onclick=e=>{const x=e.target.dataset.x,u=e.target.dataset.u;if(x!=null){seq.splice(+x,1);renderSeq()}if(u!=null&&+u>0){const i=+u;[seq[i-1],seq[i]]=[seq[i],seq[i-1]];renderSeq()}};
+$('#seq').oninput=e=>{if(e.target.dataset.d!=null)seq[+e.target.dataset.d].dur=+e.target.value};
+$('#pseq').onclick=()=>{if(!seq.length)return;mode='seq';build(seqSpec());play(true)};$('#clr').onclick=()=>{seq=[];renderSeq()};
+function dl(name,obj){const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify(obj,null,1)],{type:'application/json'}));a.download=name;a.click()}
+$('#exp').onclick=()=>{const s=seq.length?seqSpec():spec;if(s){s.assets=undefined;dl('motion-spec.json',s)}};
+$('#expf').onclick=()=>dl('motion-favorites.json',{exportedAt:new Date().toISOString().slice(0,10),favorites:favs});
+$('#play').onclick=()=>play(!playing);$('#loop').onclick=()=>{loop=!loop;$('#loop').style.opacity=loop?1:.5};
+$('#scrub').oninput=e=>{play(false);T=dur*e.target.value/1000;setT(T)};
+document.querySelectorAll('.fmt [data-f]').forEach(b=>b.onclick=()=>{fmt=b.dataset.f;document.querySelectorAll('.fmt [data-f]').forEach(x=>x.classList.toggle('on',x===b));mode==='seq'&&seq.length?build(seqSpec()):one();fit()});
+addEventListener('resize',fit);
+document.fonts.load('900 40px Cairo').then(()=>{renderList();pick('hook.price');requestAnimationFrame(tick)});
+</script></body></html>

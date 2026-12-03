@@ -334,3 +334,8 @@ mind). Exact texts and numbers live in the code - this file says where.
   audience-results log, growing library, skill evolution every 5 ads, anti-repeat, memory in GitHub without secrets/customer
   data, long-term goal = full digital agency. Remotion postponed. No standing paid budget granted yet.
 
+
+## Motion department upgrade (2026-12-03) - owner request
+- He asked for a professional motion-graphics department: study the listed repos/sites, nine roles as agents, a Motion Library (goal 200+, 35 categories), Hook Library (10), sound engineering (10 effect types, royalty-free, no paid service without approval), one deterministic timeline in the existing Playwright+FFmpeg engine, Arabic RTL with joined letters, reference-video learning (10 steps), a Motion Playground inside `studio/`, and five different test videos (luxury Mini, kinetic text+numbers, 3D explode/assemble, tech interface transitions, beat-synced) that he will rate.
+- Standing rules he repeated: no fade-in/out everywhere, no repeated templates, motion with a purpose, don't modify the app/customer data, don't publish without approval, don't invent prices/offers, check code/license/security before installing any external skill, don't replace the current engine before a proven better one.
+- Delivered: engine v3 (`studio/engine/`), 49 motions, 11 agents, research dossier (one repo rejected as proprietary, one skill not installed for telemetry), 5 tests in `studio/output/motion-tests/`. His ratings are PENDING; the price in the tests (8000 + CF + «عرض محدود») is his existing offer text (CF still unconfirmed for 8000).

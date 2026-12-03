@@ -404,6 +404,126 @@
    "files": [
     "studio/output/renewal-reminder-fr-square.mp4"
    ]
+  },
+  {
+   "id": "motion-t1-luxury-mini",
+   "date": "2026-12-03",
+   "type": "video",
+   "topic": "Luxury cinematic Starlink Mini ad (motion test 1)",
+   "goal": "engine v3 test (no new offer: price 8000 CF = his existing «عرض محدود»)",
+   "audience": "owner review",
+   "hook_type": "reveal",
+   "hook": "هل ... (no question hook: slow reveal)",
+   "colors": "navy / green / gold / cyan",
+   "fonts": "Cairo (vendored)",
+   "style": "floatHero + clipReveal + glass card + price stamp 8000 CF + CTA",
+   "background": "aurora (luxury)",
+   "motion": "prod.floatHero, text.clipReveal, tr.iris, fx.glassCard, tr.whip, price.stamp, cta.phone",
+   "ai_made": [],
+   "owner_rating": null,
+   "owner_notes": "awaiting his rating; test of the new motion engine",
+   "status": "delivered-for-rating",
+   "internal_score": null,
+   "format": "1080x1920 15s",
+   "files": [
+    "studio/engine/specs/t1-luxury-mini.json"
+   ]
+  },
+  {
+   "id": "motion-t2-kinetic-numbers",
+   "date": "2026-12-03",
+   "type": "video",
+   "topic": "Fast kinetic text + numbers ad (motion test 2)",
+   "goal": "engine v3 test (no new offer: price 8000 CF = his existing «عرض محدود»)",
+   "audience": "owner review",
+   "hook_type": "question",
+   "hook": "هل تحتاج إنترنت الآن",
+   "colors": "navy / green / gold / cyan",
+   "fonts": "Cairo (vendored)",
+   "style": "question hook, cut-words on beats, big number 24, rolling 8000",
+   "background": "stars",
+   "motion": "hook.question, text.cutWords, hook.bigNumber, num.rolling, text.maskWipe, tr.flash/glitch/blocks",
+   "ai_made": [],
+   "owner_rating": null,
+   "owner_notes": "awaiting his rating; test of the new motion engine",
+   "status": "delivered-for-rating",
+   "internal_score": null,
+   "format": "1080x1920 12.6s",
+   "files": [
+    "studio/engine/specs/t2-kinetic-numbers.json"
+   ]
+  },
+  {
+   "id": "motion-t3-3d-explode-assemble",
+   "date": "2026-12-03",
+   "type": "video",
+   "topic": "3D explode / assemble device ad (motion test 3)",
+   "goal": "engine v3 test (no new offer: price 8000 CF = his existing «عرض محدود»)",
+   "audience": "owner review",
+   "hook_type": "teardown",
+   "hook": "شاهد الجهاز",
+   "colors": "navy / green / gold / cyan",
+   "fonts": "Cairo (vendored)",
+   "style": "teardown hook, exploded view, assemble, turntable",
+   "background": "perspective grid",
+   "motion": "hook.teardown, prod.explode, prod.assemble, prod.rotate3d, text.kineticStack, tr.zoom/whip/iris",
+   "ai_made": [],
+   "owner_rating": null,
+   "owner_notes": "awaiting his rating; test of the new motion engine",
+   "status": "delivered-for-rating",
+   "internal_score": null,
+   "format": "1080x1920 16s",
+   "files": [
+    "studio/engine/specs/t3-3d-explode-assemble.json"
+   ]
+  },
+  {
+   "id": "motion-t4-tech-interface",
+   "date": "2026-12-03",
+   "type": "video",
+   "topic": "Tech ad with connected transitions and digital interfaces (motion test 4)",
+   "goal": "engine v3 test (no new offer: price 8000 CF = his existing «عرض محدود»)",
+   "audience": "owner review",
+   "hook_type": "glitch",
+   "hook": "الاتصال يبدأ هنا",
+   "colors": "navy / green / gold / cyan",
+   "fonts": "Cairo (vendored)",
+   "style": "glitch title + HUD, Wi-Fi waves, match-circle to glass card, price stamp",
+   "background": "perspective grid",
+   "motion": "text.glitch, fx.hud, wifi.waves, tr.matchCircle, fx.glassCard, text.clipReveal, tr.blocks, price.stamp",
+   "ai_made": [],
+   "owner_rating": null,
+   "owner_notes": "awaiting his rating; test of the new motion engine",
+   "status": "delivered-for-rating",
+   "internal_score": null,
+   "format": "1080x1920 15s",
+   "files": [
+    "studio/engine/specs/t4-tech-interface.json"
+   ]
+  },
+  {
+   "id": "motion-t5-beat-synced",
+   "date": "2026-12-03",
+   "type": "video",
+   "topic": "Beat-synced ad at 120 bpm (motion test 5)",
+   "goal": "engine v3 test (no new offer: price 8000 CF = his existing «عرض محدود»)",
+   "audience": "owner review",
+   "hook_type": "explosion",
+   "hook": "جاهز",
+   "colors": "navy / green / gold / cyan",
+   "fonts": "Cairo (vendored)",
+   "style": "every cut and hit on the 0.5 s grid; royalty-free drum/bass/pluck loop",
+   "background": "stars",
+   "motion": "hook.explosion, text.cutWords, hook.price, hook.fastCamera, prod.assemble, cta.phone",
+   "ai_made": [],
+   "owner_rating": null,
+   "owner_notes": "awaiting his rating; test of the new motion engine",
+   "status": "delivered-for-rating",
+   "internal_score": null,
+   "format": "1080x1920 16s",
+   "files": [
+    "studio/engine/specs/t5-beat-synced.json"
+   ]
   }
  ]
 }

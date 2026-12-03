@@ -32,3 +32,6 @@ read memory -> goal -> audience -> idea (run `node studio/tools/check-repeat.js`
 
 ## Evolution
 After every 5 completed ads (`node studio/tools/studio-status.js` says when) review the six skills, test improvements on a sample, snapshot the old versions (`bash studio/tools/snapshot-skills.sh`) and write what changed and why in `evolution/log.md`. Never delete approved preferences or change these rules without his consent.
+
+## Motion department (engine v3)
+Read `studio/engine/README.md` and `studio/research/2026-12-03-motion-sources.md` before motion work. Agents: `.claude/agents/motion-*.md`. Libraries: `studio/library/{motion-library,hook-library,sound-library}.md`. Never install external skills/packages without the license/security check recorded in `studio/research/`.

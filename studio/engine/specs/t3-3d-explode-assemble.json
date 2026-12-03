@@ -1,0 +1,88 @@
+{
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 16,
+ "bg": {
+  "motion": "bg.grid"
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 3.0,
+   "motion": "hook.teardown",
+   "params": {
+    "title": "شاهد الجهاز"
+   }
+  },
+  {
+   "at": 2.75,
+   "dur": 0.5,
+   "motion": "tr.zoom"
+  },
+  {
+   "at": 3.0,
+   "dur": 3.4,
+   "motion": "prod.explode",
+   "params": {
+    "parts": 6,
+    "hold": 2.2,
+    "labels": "الطبق|واي فاي"
+   }
+  },
+  {
+   "at": 6.15,
+   "dur": 0.5,
+   "motion": "tr.whip",
+   "params": {
+    "dir": -1
+   }
+  },
+  {
+   "at": 6.4,
+   "dur": 2.8,
+   "motion": "prod.assemble",
+   "params": {
+    "parts": 8
+   }
+  },
+  {
+   "at": 6.4,
+   "dur": 2.8,
+   "motion": "fx.energyWaves",
+   "z": 9
+  },
+  {
+   "at": 9.0,
+   "dur": 3.4,
+   "motion": "prod.rotate3d"
+  },
+  {
+   "at": 9.0,
+   "dur": 3.4,
+   "motion": "text.kineticStack",
+   "params": {
+    "lines": "ستارلينك|ميني",
+    "size": 130,
+    "colors": "#fff|#FFD54A"
+   },
+   "z": 14,
+   "dy": -420
+  },
+  {
+   "at": 12.2,
+   "dur": 0.6,
+   "motion": "tr.iris",
+   "params": {
+    "color": "#088744"
+   }
+  },
+  {
+   "at": 12.5,
+   "dur": 3.5,
+   "motion": "cta.phone",
+   "params": {
+    "line": "اطلب الآن"
+   }
+  }
+ ]
+}
