@@ -14,9 +14,9 @@
     const { p, tl, S, W, H } = a; const bars = []; for (let i = 0; i < 5; i++) bars.push(a.$('div', '', '', `position:absolute;top:0;bottom:0;width:${W / 5 + 1}px;left:${i * W / 5}px;background:${i % 2 ? C.navy : C.blue}`, a.R));
     tl.to(bars, { yPercent: -101, duration: .45, ease: 'power4.in', stagger: .06 }, .05);
     const c = a.ctr(); const row = a.$('div', '', '', `display:flex;align-items:center;gap:${S(24)}px;direction:ltr`, c);
-    const n = a.$('div', '', '0', `font-size:${S(360)}px;font-weight:900;line-height:1;color:${C.gold};text-shadow:0 0 ${S(70)}px rgba(255,213,74,.5)`, row); const b = a.$('div', '', p.badge, `font-size:${S(96)}px;font-weight:900;background:${C.green};padding:${S(6)}px ${S(28)}px;border-radius:${S(22)}px`, row);
+    const n = a.$('div', '', '0', `white-space:nowrap;font-size:${S(255)}px;font-weight:900;line-height:1;color:${C.gold};text-shadow:0 0 ${S(70)}px rgba(255,213,74,.5)`, row); const b = a.$('div', '', p.badge, `font-size:${S(96)}px;font-weight:900;background:${C.green};padding:${S(6)}px ${S(28)}px;border-radius:${S(22)}px`, row);
     const tag = a.$('div', '', p.tag, `margin-top:${S(40)}px;font-size:${S(60)}px;font-weight:900;background:${C.red};padding:${S(6)}px ${S(34)}px;border-radius:99px`, c);
-    const o = { v: 0 }; tl.set([row, tag], { autoAlpha: 0 }, 0).set(row, { autoAlpha: 1 }, .4).to(o, { v: +p.value, duration: .9, ease: 'power3.out', onUpdate() { n.textContent = Math.round(o.v); } }, .45)
+    const o = { v: 0 }; tl.set([row, tag], { autoAlpha: 0 }, 0).set(row, { autoAlpha: 1 }, .4).to(o, { v: +p.value, duration: .9, ease: 'power3.out', onUpdate() { n.textContent = String(Math.round(o.v)).replace(/\B(?=(\d{3})+(?!\d))/g, ' '); } }, .45)
       .fromTo(b, { scale: 0 }, { scale: 1, duration: .4, ease: 'back.out(3)' }, 1.2).fromTo(tag, { autoAlpha: 1, scale: 2, rotation: -10 }, { scale: 1, rotation: -3, duration: .35, ease: 'power4.out' }, 1.45);
     a.cue('whoosh', 0, .7); a.cue('riser', .3, .4); a.cue('impact', 1.3, 1); a.cue('bass', 1.3, .8);
   });

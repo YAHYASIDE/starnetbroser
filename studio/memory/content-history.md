@@ -142,3 +142,9 @@ Check this before every new ad. `node studio/tools/check-repeat.js "<hook>" "<ta
 - goal: useful tips content, trust; no sale claims | style: three different looks (navy step cards / cream diagram / graphite spec cards) | audio: soft effects only, -16 to -17 LUFS, peak <= -1.1 dBFS
 - sources: Starlink Help Center pages (studio/research/008-official-sources.md); photos CC BY/CC0 credited on screen + in captions (studio/content/008/*.md)
 - owner rating: not given yet | notes: first real-production batch under order 006
+
+## ad-charge-A / ad-charge-B - 2026-12-04 - video 1080x1920 16.5/14.2s - delivered for review (order 009)
+- topic: STAR NET Starlink recharge/renewal; today's price 13 500 CF (ad-day price only, not permanent)
+- A: question hook «لماذا تدفع أكثر لشحن ستارلينك؟» then price slam, Mini hero, 3 promises, devices names, signature | B: price-first hook (count-up 13 500 + CF) then question, Mini hero, devices names, phone CTA
+- devices: Mini photo only (no licensed/owned Standard 3/4 photo exists; names shown as text) | no voice-over (not approved credit) | sound effects only
+- owner rating: not given yet

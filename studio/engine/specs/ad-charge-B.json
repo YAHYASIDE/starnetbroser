@@ -1,0 +1,253 @@
+{
+ "id": "ad-charge-B",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 14.2,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-aurora-price",
+ "bg": {
+  "motion": "bg.aurora",
+  "params": {
+   "a": "#0a3d91",
+   "b": "#088744",
+   "c": "#26d0ff"
+  }
+ },
+ "bgColor": "#06224a",
+ "approved": {
+  "prices": [
+   "13500",
+   "13 500"
+  ],
+  "currencies": [
+   "CF"
+  ],
+  "claims": [
+   "شحن"
+  ]
+ },
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "price-first hook"
+  },
+  {
+   "at": 2.8,
+   "role": "build",
+   "note": "question"
+  },
+  {
+   "at": 5.1,
+   "role": "calm",
+   "note": "Mini hero"
+  },
+  {
+   "at": 8.6,
+   "role": "surprise",
+   "note": "device names"
+  },
+  {
+   "at": 10.9,
+   "role": "close",
+   "note": "phone"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.7,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "hook.price",
+      "at": 0,
+      "dur": 2.7,
+      "params": {
+       "value": "13500",
+       "badge": "CF",
+       "tag": "سعر اليوم"
+      },
+      "y": 0,
+      "z": 5
+     },
+     {
+      "motion": "prod.floatHero",
+      "at": 0.9,
+      "dur": 1.8,
+      "params": {
+       "width": 900
+      },
+      "y": 640,
+      "z": 2
+     }
+    ]
+   }
+  },
+  {
+   "at": 2.45,
+   "dur": 0.6,
+   "motion": "tr.whip",
+   "params": {
+    "color": "#1559c7"
+   }
+  },
+  {
+   "at": 2.8,
+   "dur": 2.4,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "text.wordRise",
+      "at": 0,
+      "dur": 2.4,
+      "params": {
+       "text": "لماذا تدفع أكثر؟",
+       "size": 150,
+       "accent": "أكثر",
+       "accentColor": "#FFD54A"
+      },
+      "z": 4
+     },
+     {
+      "motion": "fx.speedLines",
+      "at": 0,
+      "dur": 1.4,
+      "params": {
+       "n": 30
+      },
+      "z": 1
+     }
+    ]
+   }
+  },
+  {
+   "at": 5.0,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 5.1,
+   "dur": 3.4,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 3.4,
+      "params": {
+       "width": 1040
+      },
+      "y": 330,
+      "z": 2
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 0.3,
+      "dur": 3.1,
+      "params": {
+       "text": "سعر تنافسي",
+       "size": 104,
+       "bar": "#ff3b4a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 1.0,
+      "dur": 2.4,
+      "params": {
+       "text": "سرعة في التفعيل",
+       "size": 96,
+       "accent": "التفعيل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -380,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 8.3,
+   "dur": 0.6,
+   "motion": "tr.blocks",
+   "params": {
+    "cols": 5
+   }
+  },
+  {
+   "at": 8.6,
+   "dur": 2.4,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "text.cutWords",
+      "at": 0,
+      "dur": 2.4,
+      "params": {
+       "words": "Mini|Standard 3|Standard 4",
+       "step": 0.75,
+       "size": 215,
+       "colors": "#fff|#FFD54A|#26d0ff"
+      },
+      "y": 0,
+      "z": 5
+     },
+     {
+      "motion": "fx.lightTrails",
+      "at": 0,
+      "dur": 2.4,
+      "params": {
+       "n": 14,
+       "color": "#26d0ff"
+      },
+      "y": 0,
+      "z": 1
+     }
+    ]
+   }
+  },
+  {
+   "at": 10.8,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 10.9,
+   "dur": 3.3,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "cta.phone",
+      "at": 0,
+      "dur": 3.3,
+      "params": {
+       "line": "اشحن جهازك الآن"
+      },
+      "y": -80,
+      "z": 5
+     },
+     {
+      "motion": "prod.floatHero",
+      "at": 0.5,
+      "dur": 2.8,
+      "params": {
+       "width": 820
+      },
+      "y": 600,
+      "z": 2
+     }
+    ]
+   }
+  }
+ ]
+}

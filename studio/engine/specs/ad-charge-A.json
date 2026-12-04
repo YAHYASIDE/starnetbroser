@@ -1,0 +1,215 @@
+{
+ "id": "ad-charge-A",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 16.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0b3a8a"
+  }
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [
+   "13500",
+   "13 500"
+  ],
+  "currencies": [
+   "CF"
+  ],
+  "claims": [
+   "شحن",
+   "تجديد",
+   "تفعيل"
+  ]
+ },
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "hook question"
+  },
+  {
+   "at": 2.45,
+   "role": "surprise",
+   "note": "price slam"
+  },
+  {
+   "at": 5.2,
+   "role": "calm",
+   "note": "price holds on Mini"
+  },
+  {
+   "at": 8.3,
+   "role": "build",
+   "note": "3 promises"
+  },
+  {
+   "at": 13.9,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.6,
+   "motion": "hook.question",
+   "params": {
+    "text": "لماذا تدفع أكثر لشحن ستارلينك؟",
+    "size": 112,
+    "accent": "أكثر"
+   }
+  },
+  {
+   "at": 2.35,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 2.45,
+   "dur": 5.9,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 5.9,
+      "params": {
+       "width": 1040
+      },
+      "y": 520,
+      "z": 2
+     },
+     {
+      "motion": "wifi.waves",
+      "at": 0.6,
+      "dur": 5.3,
+      "params": {
+       "color": "#2fe38b",
+       "size": 560
+      },
+      "y": 250,
+      "z": 1
+     },
+     {
+      "motion": "price.stamp",
+      "at": 0,
+      "dur": 5.9,
+      "params": {
+       "value": "13 500",
+       "badge": "CF",
+       "size": 215,
+       "tag": "سعر اليوم"
+      },
+      "y": -210,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 1.5,
+      "dur": 4.4,
+      "params": {
+       "text": "سعر تنافسي",
+       "size": 96,
+       "bar": "#088744"
+      },
+      "y": 10,
+      "z": 7
+     }
+    ]
+   }
+  },
+  {
+   "at": 8.2,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 8.3,
+   "dur": 3.2,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "text.cutWords",
+      "at": 0,
+      "dur": 3.2,
+      "params": {
+       "words": "سرعة في التفعيل|أمان وموثوقية|دعم فني ومتابعة",
+       "step": 1.0,
+       "size": 104,
+       "colors": "#fff|#FFD54A|#26d0ff"
+      },
+      "y": 0,
+      "z": 5
+     },
+     {
+      "motion": "fx.lightTrails",
+      "at": 0,
+      "dur": 3.2,
+      "params": {
+       "n": 14,
+       "color": "#26d0ff"
+      },
+      "y": 0,
+      "z": 1
+     }
+    ]
+   }
+  },
+  {
+   "at": 11.4,
+   "dur": 0.5,
+   "motion": "tr.glitch"
+  },
+  {
+   "at": 11.55,
+   "dur": 2.4,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "text.kineticStack",
+      "at": 0,
+      "dur": 2.4,
+      "params": {
+       "lines": "Mini|Standard 3|Standard 4",
+       "size": 190,
+       "colors": "#FFD54A|#fff|#26d0ff"
+      },
+      "y": -40,
+      "z": 3
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 0.7,
+      "dur": 1.7,
+      "params": {
+       "text": "اشحن جهازك الآن",
+       "size": 104,
+       "bar": "#088744"
+      },
+      "y": 480,
+      "z": 5
+     }
+    ]
+   }
+  },
+  {
+   "at": 13.9,
+   "dur": 2.6,
+   "motion": "sig.close",
+   "params": {
+    "claims": "شحن · تجديد · تفعيل",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
