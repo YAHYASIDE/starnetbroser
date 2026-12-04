@@ -148,3 +148,4 @@ Check this before every new ad. `node studio/tools/check-repeat.js "<hook>" "<ta
 - A: question hook «لماذا تدفع أكثر لشحن ستارلينك؟» then price slam, Mini hero, 3 promises, devices names, signature | B: price-first hook (count-up 13 500 + CF) then question, Mini hero, devices names, phone CTA
 - devices: Mini photo only (no licensed/owned Standard 3/4 photo exists; names shown as text) | no voice-over (not approved credit) | sound effects only
 - owner rating: not given yet
+- 2026-12-04 · 009 · إعلان A (الشحن) اختاره المالك الأفضل → أُضيف تعليق صوتي عربي (Holden) بلا نطق العملة؛ output/ad-charge-A-voice.mp4.
