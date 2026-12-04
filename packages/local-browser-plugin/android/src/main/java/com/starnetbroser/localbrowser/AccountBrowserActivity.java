@@ -275,6 +275,8 @@ public class AccountBrowserActivity extends AppCompatActivity {
     private String customerPhone = "";
     /** 📸 Android 14+: told when he takes a screenshot here. */
     private Object shotCallback;
+    /** 🗂️ «لقطات متعددة»: each press of the tab adds one shot here; a long press sends the whole batch at once. */
+    private final java.util.ArrayList<java.io.File> multiShots = new java.util.ArrayList<>();
 
     // ---- 📷 Starlink's identity check: «التقاط صورة» and uploading a proof (CameraAccess) ----
     /** A page's camera request waiting for Android's camera permission, or null. */
@@ -428,6 +430,11 @@ public class AccountBrowserActivity extends AppCompatActivity {
         findViewById(R.id.starnet_remind_handle).setOnClickListener(v -> askReminder());
         findViewById(R.id.starnet_flag_handle).setOnClickListener(v -> askTeamFlag(null));
         findViewById(R.id.starnet_shot_handle).setOnClickListener(v -> takeShot());
+        findViewById(R.id.starnet_multishot_handle).setOnClickListener(v -> addMultiShot());
+        findViewById(R.id.starnet_multishot_handle).setOnLongClickListener(v -> {
+            sendMultiShots();
+            return true;
+        });
 
         // 💳 Before the first page: the card-fill script must run at the start of every frame.
         cardFill.setUp(webView);
@@ -1641,6 +1648,16 @@ public class AccountBrowserActivity extends AppCompatActivity {
      * in the device's record, 🚩 an alert with it, 📤 any app. From the 📸 tab, or the phone's own screenshot (14+).
      */
     private void takeShot() {
+        captureShot(this::keepShot);
+    }
+
+    /** Receives a captured shot, or null when it could not be taken. */
+    private interface ShotSink {
+        void got(android.graphics.Bitmap shot);
+    }
+
+    /** The screen as it is, for the single 📸 and the batch 🗂️ alike; `sink` gets the picture. */
+    private void captureShot(ShotSink sink) {
         if (webView == null || accountId == null || isFinishing()) return;
         // 📸 the screen exactly as he sees it (the window - the balance line and the whole page part on screen); drawing
         // the WebView itself lost what was scrolled (his report: «تأتي صورة مقطوعة»)
@@ -1657,15 +1674,15 @@ public class AccountBrowserActivity extends AppCompatActivity {
             }
             try {
                 android.view.PixelCopy.request(getWindow(), shot, result -> {
-                    if (result == android.view.PixelCopy.SUCCESS) keepShot(shot);
-                    else keepShot(drawWebView());
+                    if (result == android.view.PixelCopy.SUCCESS) sink.got(shot);
+                    else sink.got(drawWebView());
                 }, new android.os.Handler(android.os.Looper.getMainLooper()));
                 return;
             } catch (IllegalArgumentException e) {
                 // the window isn't ready - the page alone below
             }
         }
-        keepShot(drawWebView());
+        sink.got(drawWebView());
     }
 
     /** The page alone, drawn where it is scrolled to (older phones / PixelCopy refused). */
@@ -1684,23 +1701,87 @@ public class AccountBrowserActivity extends AppCompatActivity {
     }
 
     private void keepShot(android.graphics.Bitmap shot) {
+        java.io.File file = saveShotFile(shot);
+        if (file == null) return;
+        showShotActions(shot, file);
+    }
+
+    /** The picture as a PNG in the app's share folder; null (after a message) when it could not be taken or saved. */
+    private java.io.File saveShotFile(android.graphics.Bitmap shot) {
         if (shot == null || isFinishing()) {
             Toast.makeText(this, "تعذّرت اللقطة", Toast.LENGTH_SHORT).show();
-            return;
+            return null;
         }
-        java.io.File file;
         try {
             java.io.File dir = new java.io.File(getCacheDir(), "starnet_share");
             if (!dir.exists() && !dir.mkdirs()) throw new java.io.IOException("cache");
-            file = new java.io.File(dir, "shot-" + System.currentTimeMillis() + ".png");
+            java.io.File file = new java.io.File(dir, "shot-" + System.currentTimeMillis() + ".png");
             try (java.io.FileOutputStream out = new java.io.FileOutputStream(file)) {
                 shot.compress(android.graphics.Bitmap.CompressFormat.PNG, 100, out);
             }
+            return file;
         } catch (java.io.IOException e) {
             Toast.makeText(this, "تعذّر حفظ اللقطة", Toast.LENGTH_SHORT).show();
+            return null;
+        }
+    }
+
+    /** 🗂️ One more shot for the batch: the page as it is now. The tab shows how many are waiting. */
+    private void addMultiShot() {
+        captureShot(shot -> {
+            java.io.File file = saveShotFile(shot);
+            if (file == null) return;
+            multiShots.add(file);
+            refreshMultiShotTab();
+            Toast.makeText(this, "أُضيفت اللقطة (" + multiShots.size() + ") - اضغط مطولًا على 🗂️ لإرسالها كلها", Toast.LENGTH_SHORT).show();
+        });
+    }
+
+    private void refreshMultiShotTab() {
+        android.widget.TextView tab = findViewById(R.id.starnet_multishot_handle);
+        tab.setText(multiShots.isEmpty() ? "🗂️" : "🗂️" + multiShots.size());
+    }
+
+    /** 📤 Every shot of the batch in one share (a long press on 🗂️); the batch stays until he clears it. */
+    private void sendMultiShots() {
+        if (multiShots.isEmpty()) {
+            Toast.makeText(this, "لا لقطات بعد - اضغط 🗂️ على كل لقطة تريدها", Toast.LENGTH_LONG).show();
             return;
         }
-        showShotActions(shot, file);
+        new android.app.AlertDialog.Builder(this)
+            .setTitle("🗂️ " + multiShots.size() + " لقطة")
+            .setItems(new String[] {"📤 أرسل الكل دفعة واحدة", "🗑️ امسح الكل"}, (d, which) -> {
+                if (which == 0) {
+                    shareShots(new java.util.ArrayList<>(multiShots));
+                } else {
+                    multiShots.clear();
+                    refreshMultiShotTab();
+                }
+            })
+            .setNegativeButton("إلغاء", null)
+            .show();
+    }
+
+    private void shareShots(java.util.ArrayList<java.io.File> files) {
+        try {
+            java.util.ArrayList<android.net.Uri> uris = new java.util.ArrayList<>();
+            android.content.ClipData clip = null;
+            for (java.io.File f : files) {
+                android.net.Uri uri = androidx.core.content.FileProvider.getUriForFile(this, getPackageName() + CaptureFileProvider.AUTHORITY_SUFFIX, f);
+                uris.add(uri);
+                // the ClipData carries the read permission to the app he picks for every picture
+                if (clip == null) clip = android.content.ClipData.newRawUri("", uri);
+                else clip.addItem(new android.content.ClipData.Item(uri));
+            }
+            Intent send = new Intent(Intent.ACTION_SEND_MULTIPLE);
+            send.setType("image/png");
+            send.putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris);
+            send.setClipData(clip);
+            send.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            startActivity(Intent.createChooser(send, "أرسل اللقطات"));
+        } catch (RuntimeException e) {
+            Toast.makeText(this, "تعذّر إرسال اللقطات", Toast.LENGTH_LONG).show();
+        }
     }
 
     private void showShotActions(android.graphics.Bitmap shot, java.io.File file) {
