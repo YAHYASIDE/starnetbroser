@@ -103,6 +103,20 @@
             android:text="📸"
             android:textSize="17sp" />
 
+        <!-- 🗂️ «لقطات متعددة»: each press adds one shot to the batch (the count shows on the tab); a long press sends them all. -->
+        <TextView
+            android:id="@+id/starnet_multishot_handle"
+            android:layout_width="34dp"
+            android:layout_height="46dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="224dp"
+            android:background="@drawable/starnet_remind_handle"
+            android:contentDescription="لقطات متعددة"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="🗂️"
+            android:textSize="15sp" />
+
         <LinearLayout
             android:id="@+id/starnet_error_overlay"
             android:layout_width="match_parent"
