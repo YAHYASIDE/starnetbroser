@@ -1,0 +1,63 @@
+{
+ "id": "products-001",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 23.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": "auto",
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#0d0f14",
+ "approved": {
+  "claims": [
+   "الدعم الفني"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 20.0,
+   "motion": "prod8.products001",
+   "params": {}
+  },
+  {
+   "at": 20.0,
+   "dur": 3.5,
+   "motion": "sig.close",
+   "params": {
+    "claims": "الدعم الفني",
+    "ink": "#ffd24a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "question hook"
+  },
+  {
+   "at": 3.85,
+   "role": "build",
+   "note": "power paths"
+  },
+  {
+   "at": 9.65,
+   "role": "surprise",
+   "note": "100W rule"
+  },
+  {
+   "at": 15.45,
+   "role": "calm",
+   "note": "W vs Wh"
+  },
+  {
+   "at": 20.0,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "style": "prod-graphite"
+}

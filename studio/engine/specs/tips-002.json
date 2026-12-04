@@ -1,0 +1,64 @@
+{
+ "id": "tips-002",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 22.5,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": "auto",
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#f4eddd",
+ "approved": {
+  "claims": [
+   "الدعم الفني"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 19.0,
+   "motion": "prod8.tips002",
+   "params": {}
+  },
+  {
+   "at": 19.0,
+   "dur": 3.5,
+   "motion": "sig.close",
+   "params": {
+    "claims": "الدعم الفني",
+    "ink": "#ffd24a",
+    "bg": "#12284a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "hook"
+  },
+  {
+   "at": 3.9,
+   "role": "build",
+   "note": "obstruction diagram"
+  },
+  {
+   "at": 9.8,
+   "role": "calm",
+   "note": "placement"
+  },
+  {
+   "at": 14.8,
+   "role": "surprise",
+   "note": "not only obstructions"
+  },
+  {
+   "at": 19.0,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "style": "tips-paper"
+}

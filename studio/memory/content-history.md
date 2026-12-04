@@ -136,3 +136,9 @@ Check this before every new ad. `node studio/tools/check-repeat.js "<hook>" "<ta
 - AI-made: none
 - owner rating: not given | notes: Autonomous-mode trial: topic chosen by the studio; silent version (effects only), voice-over awaiting price approval | internal score: 85
 - future improvements: add AI voice-over (~1.5 credits) and music from TikTok to reach the 90 target; confirm wording
+
+## tips-001 / tips-002 / products-001 - 2026-12-04 - video 1080x1920 20/22.5/23.5s - delivered for review (order 008)
+- topics: Starlink offline checklist (official source) | why drops with active plan (obstructions + other causes) | can Starlink Mini run on a portable battery (100 W USB-C PD rule)
+- goal: useful tips content, trust; no sale claims | style: three different looks (navy step cards / cream diagram / graphite spec cards) | audio: soft effects only, -16 to -17 LUFS, peak <= -1.1 dBFS
+- sources: Starlink Help Center pages (studio/research/008-official-sources.md); photos CC BY/CC0 credited on screen + in captions (studio/content/008/*.md)
+- owner rating: not given yet | notes: first real-production batch under order 006

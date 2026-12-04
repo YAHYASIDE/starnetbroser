@@ -1,0 +1,63 @@
+{
+ "id": "tips-001",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 20.0,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": "auto",
+ "bg": {
+  "motion": "none"
+ },
+ "bgColor": "#07101f",
+ "approved": {
+  "claims": [
+   "الدعم الفني"
+  ]
+ },
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 16.4,
+   "motion": "prod8.tips001",
+   "params": {}
+  },
+  {
+   "at": 16.4,
+   "dur": 3.6,
+   "motion": "sig.close",
+   "params": {
+    "claims": "الدعم الفني",
+    "ink": "#ffd24a"
+   }
+  }
+ ],
+ "rhythm": [
+  {
+   "at": 0.2,
+   "role": "attention",
+   "note": "offline hook"
+  },
+  {
+   "at": 3.2,
+   "role": "build",
+   "note": "step 1"
+  },
+  {
+   "at": 7.8,
+   "role": "calm",
+   "note": "step 2"
+  },
+  {
+   "at": 12.2,
+   "role": "surprise",
+   "note": "step 3 tree"
+  },
+  {
+   "at": 16.4,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "style": "tips-navy"
+}

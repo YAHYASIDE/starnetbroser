@@ -349,3 +349,6 @@ mind). Exact texts and numbers live in the code - this file says where.
 
 ## Studio audio standard (owner, 003-R01, 2026-12-03)
 Social-ad loudness default: -16 LUFS integrated, true peak <= -1 dBTP, two-pass when needed, balanced music/voice/effects, no random boosting; justified exceptions allowed per ad type. The motion QA must help the director (separate unintended stillness from intended calm), never force constant motion.
+
+## قرارات المالك: المحتوى الإعلامي (الأمر 008، 2026-12-04)
+عربي فقط حالياً؛ تأجيل خبر مناقصة موريتانيا والأخبار غير المؤكدة؛ الإكسسوارات (بطاريات، كابلات، حوامل...) تُذكر كمعلومات فقط ولا يُدَّعى توفرها للبيع حتى يؤكد؛ إسناد الصور (المؤلف/المصدر/الترخيص/التعديل) في الوصف وداخل الفيديو عند الحاجة؛ المصدر الرسمي لنصائح الأعطال هو مركز مساعدة Starlink.
