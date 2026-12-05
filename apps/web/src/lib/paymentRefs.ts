@@ -136,6 +136,11 @@ export function saveUsedRefs(list: UsedRef[]): void {
   window.localStorage.setItem(PAYMENT_REFS_KEY, JSON.stringify(list));
 }
 
+/** His numbers the money goes to: every payment way with a number (a receipt to any other number is flagged). */
+export function receivingNumbersOf(ways: PayWays): string[] {
+  return Object.values(ways).flatMap((w) => (w?.account ? [w.account] : []));
+}
+
 export function loadPayWays(): PayWays {
   try {
     const raw = window.localStorage.getItem(PORTAL_PAY_KEY);

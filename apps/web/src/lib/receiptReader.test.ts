@@ -67,7 +67,7 @@ describe("🧾 reading the reps' receipts as they arrive", () => {
     const w = world([old], { f1: "img1" }, { img1: RECEIPT });
     expect(receiptsToRead(w.list())).toHaveLength(1);
     expect(await readPendingReceipts(w.deps)).toBe(1);
-    expect(w.list()[0]!.receipt).toMatchObject({ amount: 50000, v: 2 });
+    expect(w.list()[0]!.receipt).toMatchObject({ amount: 50000, v: 3 });
     expect(w.told).toEqual([]);
     expect(receiptsToRead(w.list())).toHaveLength(0);
   });
