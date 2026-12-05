@@ -103,7 +103,7 @@
        "width": 1180,
        "light": "#FFD54A"
       },
-      "y": 330,
+      "y": 640,
       "z": 1
      },
      {
@@ -239,11 +239,11 @@
       "params": {
        "imgs": "../assets/proof-restricted-2.png",
        "ar": "477",
-       "width": 900,
+       "width": 800,
        "gap": 0,
        "stagger": 0
       },
-      "y": 330,
+      "y": 100,
       "z": 8
      }
     ]
