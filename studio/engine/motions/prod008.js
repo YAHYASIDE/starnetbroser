@@ -152,4 +152,10 @@
     const chk = T('تحقّق دائماً من قدرة المخرج المكتوبة على البطارية', `top:${H * .755}px;left:${W * .07}px;right:${W * .07}px;font-size:${42 * u}px;color:${GRN};font-weight:800`, s4); pop(chk, 18.3); a.cue('bell:587.3', 18.3, .3);
     const src4 = T('المصدر: مركز مساعدة Starlink — «How much power does my Starlink need?» (الأرقام متوسطات تقريبية؛ المثال حساب منا وليس رقماً رسمياً)', `top:${H * .835}px;left:${W * .07}px;right:${W * .07}px;font-size:${25 * u}px;color:rgba(255,255,255,.6);font-weight:500`, s4); pop(src4, 18.5);
   });
+  /* Order 009 follow-up: two cropped Starlink notice cards (no emails/ids) as proof of the problems we handle. Layer motion, one-off. */
+  register({ id: 'prod8.proofCards', cat: 'إنتاج 008', name: 'بطاقتان من تنبيهات ستارلينك (إثبات المشاكل)', dur: 5, params: { imgs: '../assets/proof-warning-1.png|../assets/proof-restricted-2.png', ar: '355|477', width: 900, gap: 44, stagger: 1.0 } }, a => {
+    const { p, tl, u } = a, c = a.ctr(), srcs = String(p.imgs).split('|'), hs = String(p.ar).split('|').map(Number);
+    const w = p.width * u, els = srcs.map((src, i) => { const h = w * hs[i] / 965; const d = a.$('div', '', '', `width:${w}px;height:${h}px;border-radius:${26 * u}px;background:#000 url(${src}) center/cover no-repeat;border:${3 * u}px solid #FFD54A;box-shadow:0 ${20 * u}px ${60 * u}px rgba(0,0,0,.65),0 0 ${40 * u}px rgba(255,213,74,.28);margin-top:${i ? p.gap * u : 0}px`, '', c); return d; });
+    els.forEach((d, i) => { tl.fromTo(d, { y: 120 * u, opacity: 0, rotation: i ? 2.5 : -2.5, scale: .92 }, { y: 0, opacity: 1, rotation: i ? 1 : -1, scale: 1, duration: .6, ease: 'back.out(1.4)' }, .1 + i * p.stagger); tl.to(d, { opacity: 0, duration: .3 }, a.dur - .35); });
+  });
 })();

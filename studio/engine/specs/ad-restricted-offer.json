@@ -219,6 +219,18 @@
       },
       "y": -330,
       "z": 6
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 13.4,
+      "dur": 4.2,
+      "params": {
+       "width": 880,
+       "gap": 40,
+       "stagger": 1.1
+      },
+      "y": 260,
+      "z": 8
      }
     ]
    }
