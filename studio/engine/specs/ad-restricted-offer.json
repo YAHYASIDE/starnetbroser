@@ -1,0 +1,241 @@
+{
+ "id": "ad-restricted-offer",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 22.3,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.aurora",
+  "params": {
+   "a": "#4a3508",
+   "b": "#0a0a0a",
+   "c": "#b8892b"
+  }
+ },
+ "bgColor": "#050505",
+ "approved": {
+  "prices": [
+   "35000",
+   "35 000"
+  ],
+  "currencies": [
+   "أوقية"
+  ],
+  "claims": [
+   "شحن",
+   "جهاز جديد",
+   "جهاز مقيّد",
+   "نقل",
+   "حلول",
+   "التقيّد",
+   "خارج البلد",
+   "فواتير",
+   "النتيجة تختلف من جهاز لآخر"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "hook توقف / عندك جهاز ستارلينك؟"
+  },
+  {
+   "at": 2.2,
+   "role": "attention",
+   "note": "title"
+  },
+  {
+   "at": 5.0,
+   "role": "build",
+   "note": "conditions"
+  },
+  {
+   "at": 9.2,
+   "role": "surprise",
+   "note": "price"
+  },
+  {
+   "at": 13.6,
+   "role": "calm",
+   "note": "solutions"
+  },
+  {
+   "at": 17.0,
+   "role": "build",
+   "note": "bills"
+  },
+  {
+   "at": 19.7,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.4000000000000004,
+   "motion": "hook.alert",
+   "params": {
+    "text": "توقّف! توقّف!",
+    "sub": "عندك جهاز ستارلينك؟"
+   }
+  },
+  {
+   "at": 2.0,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 2.1,
+   "dur": 17.6,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 17.6,
+      "params": {
+       "width": 1240,
+       "light": "#FFD54A"
+      },
+      "y": 400,
+      "z": 1
+     },
+     {
+      "motion": "fx.particles",
+      "at": 0,
+      "dur": 17.6,
+      "params": {
+       "n": 30,
+       "color": "#FFD54A",
+       "power": 500,
+       "size": 14
+      },
+      "y": 0,
+      "z": 2
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 2.5,
+      "params": {
+       "text": "شروط شحن ستارلينك",
+       "size": 118,
+       "accent": "شروط",
+       "accentColor": "#FFD54A"
+      },
+      "y": -330,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 2.9,
+      "dur": 3.2,
+      "params": {
+       "text": "جهاز جديد",
+       "size": 110,
+       "bar": "#b8892b"
+      },
+      "y": -400,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 4.2,
+      "dur": 3.1,
+      "params": {
+       "text": "جهاز مقيّد: يحتاج نقل",
+       "size": 84,
+       "bar": "#b8892b"
+      },
+      "y": -260,
+      "z": 6
+     },
+     {
+      "motion": "price.stamp",
+      "at": 7.1,
+      "dur": 4.2,
+      "params": {
+       "value": "35 000",
+       "badge": "أوقية",
+       "size": 205,
+       "tag": "فقط · نقل الجهاز المقيّد",
+       "tagColor": "#b8892b"
+      },
+      "y": -300,
+      "z": 7
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 11.5,
+      "dur": 3.2,
+      "params": {
+       "text": "متوفر حلول لمشكلة التقيّد",
+       "size": 68,
+       "accent": "حلول",
+       "accentColor": "#FFD54A"
+      },
+      "y": -420,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 12.4,
+      "dur": 2.3,
+      "params": {
+       "text": "خارج البلد",
+       "size": 110,
+       "bar": "#b8892b"
+      },
+      "y": -290,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 13.0,
+      "dur": 1.7,
+      "params": {
+       "text": "النتيجة تختلف من جهاز لآخر",
+       "size": 46,
+       "bar": "#7a5a1a"
+      },
+      "y": -170,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 14.9,
+      "dur": 2.6,
+      "params": {
+       "text": "دفع فواتير ستارلينك",
+       "size": 104,
+       "accent": "فواتير",
+       "accentColor": "#FFD54A"
+      },
+      "y": -330,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 19.6,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 19.7,
+   "dur": 2.6,
+   "motion": "sig.close",
+   "params": {
+    "claims": "شحن · نقل · فواتير",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
