@@ -20,9 +20,16 @@ export interface ReceiptRead {
   unit?: "CFA" | "MRU";
   /** When the transfer was made, local time «yyyy-mm-ddThh:mm» (time optional). */
   at?: string;
+  /** The beneficiary's number as printed (digits only): the account or phone the money went to. */
+  to?: string;
 }
 
-const REF_LABEL = /(r[ée]f[ée]rence|reference|\br[ée]f\b\.?|transaction\s*id|id\s*(de\s*)?(la\s*)?transaction|n[°o]\s*(de\s*)?(la\s*)?transaction|txn\s*id|المرجع|رقم\s*العملية|رقم\s*المعاملة)/i;
+/** The transaction ID's labels: Bankily's «معرف المعاملة» / «ID Trs» / «ID de transaction» (his Nov 2026 report: the
+ * beneficiary's account was read as the reference instead). */
+const REF_LABEL = /(r[ée]f[ée]rence|reference|\br[ée]f\b\.?|transaction\s*id|id\s*(de\s*)?(la\s*)?transaction|\bid\s*trs\b|n[°o]\s*(de\s*)?(la\s*)?transaction|txn\s*id|المرجع|رقم\s*العملية|رقم\s*المعاملة|معرف\s*(ال)?معاملة)/i;
+const ID_LABEL = /(\bid\s*trs\b|id\s*(de\s*)?(la\s*)?transaction|transaction\s*id|معرف\s*(ال)?معاملة)/i;
+/** The receiver's line: «Bénéficiaire», «المستفيد», «لصالح». Its number is never the reference. */
+const BENEFICIARY_LABEL = /(b[ée]n[ée]ficiaire|المستفيد|لصالح)/i;
 const AMOUNT_LABEL = /(montant|amount|المبلغ|somme)/i;
 const UNIT = "(F\\s?CFA|CFA|XOF|MRU|MRO|UM|أوقية)";
 const AMOUNT_RE = new RegExp(`(\\d{1,3}(?:[ \\u00a0\\u202f.,]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?\\s*${UNIT}`, "gi");
@@ -56,16 +63,35 @@ function tokens(line: string): string[] {
   return line.match(/[A-Za-z0-9][A-Za-z0-9.\-_/]{4,}[A-Za-z0-9]/g) ?? [];
 }
 
+/** Bankily prints a long ID in two groups, «142610040744522 5267»: a long digit group and the short one after it are one number. */
+function joinDigitGroups(text: string): string {
+  let out = text;
+  let prev = "";
+  while (prev !== out) {
+    prev = out;
+    out = out.replace(/(\d{6,})\s+(\d{1,10})(?!\d)/g, "$1$2");
+  }
+  return out;
+}
+
 function readRef(lines: string[]): string | undefined {
   let best: { ref: string; score: number; line: number } | undefined;
   lines.forEach((line, i) => {
     const labelled = REF_LABEL.test(line);
-    const after = labelled ? line.slice(line.search(REF_LABEL)).replace(REF_LABEL, "") : line;
+    const idLine = ID_LABEL.test(line);
+    const prevLabel = i > 0 && REF_LABEL.test(lines[i - 1]!) ? lines[i - 1]! : undefined;
+    // the receiver's number is never the reference, unless the label names it
+    const receiver = BENEFICIARY_LABEL.test(line) || (i > 0 && BENEFICIARY_LABEL.test(lines[i - 1]!));
+    if (receiver && !labelled) return;
+    const raw = labelled ? line.slice(line.search(REF_LABEL)).replace(REF_LABEL, "") : line;
+    // Bankily's ID: on its label's line, or the line under a label that stands alone (the page's bottom, his Nov 2026 2nd layout)
+    const idValue = idLine || (i > 0 && ID_LABEL.test(lines[i - 1]!));
+    const after = idValue ? joinDigitGroups(raw) : raw;
     for (const tok of tokens(after)) {
       let score = refScore(tok);
       if (!score) continue;
       if (labelled) score += 40;
-      else if (i > 0 && REF_LABEL.test(lines[i - 1]!) && tokens(lines[i - 1]!.replace(REF_LABEL, "")).every((t) => !refScore(t))) score += 30;
+      else if (prevLabel && tokens(prevLabel.replace(REF_LABEL, "")).every((t) => !refScore(t))) score += 30;
       if (!best || score > best.score) best = { ref: tok, score, line: i };
     }
   });
@@ -75,6 +101,20 @@ function readRef(lines: string[]): string | undefined {
   const next = lines[best.line + 1]?.trim();
   if (next && /^[A-Za-z0-9]{1,3}$/.test(next)) ref += next;
   return ref.toUpperCase().replace(/\s+/g, "");
+}
+
+/** The beneficiary's number: on the label's line, or the line under it (a two-column sheet). Digits only. */
+function readBeneficiary(lines: string[]): string | undefined {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i]!;
+    if (!BENEFICIARY_LABEL.test(line)) continue;
+    const after = line.slice(line.search(BENEFICIARY_LABEL)).replace(BENEFICIARY_LABEL, "");
+    for (const text of [after, lines[i + 1] ?? ""]) {
+      const m = joinDigitGroups(text).match(/\+?(\d{8,})/);
+      if (m) return m[1];
+    }
+  }
+  return undefined;
 }
 
 const TOTAL_LABEL = /^\s*total\b|الإجمالي|المجموع/i;
@@ -132,7 +172,26 @@ export function parseReceipt(text: string): ReceiptRead {
   if (amount) Object.assign(out, amount);
   const at = readDate(lines.join("\n"));
   if (at) out.at = at;
+  const to = readBeneficiary(lines);
+  if (to) out.to = to;
   return out;
+}
+
+export type BeneficiaryCheck = "ok" | "mismatch" | "unknown";
+
+/** Digits only: «+222 2222 7268» → «22222227268». */
+export const digitsOnly = (text: string): string => latinDigits(String(text ?? "")).replace(/\D/g, "");
+
+/**
+ * Was the money sent to one of his numbers (his payment ways: Bankily, مصرفي's bank account, Orange…)? A phone printed with its
+ * country code («22222227268») ends with his 8-digit number; a bank account must match whole. A beneficiary he doesn't know
+ * → «mismatch» (he asked for an alert); nothing read or no numbers saved → «unknown».
+ */
+export function checkReceiptBeneficiary(read: ReceiptRead, numbers: string[]): BeneficiaryCheck {
+  if (!read.to || read.to.length < 8) return "unknown";
+  const mine = numbers.map(digitsOnly).filter((n) => n.length >= 8);
+  if (!mine.length) return "unknown";
+  return mine.some((n) => read.to === n || read.to!.endsWith(n)) ? "ok" : "mismatch";
 }
 
 /** 1 سيفا = 5 فرنك CFA (his rule). */

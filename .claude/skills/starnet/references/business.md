@@ -4217,3 +4217,21 @@ is never pressed while a field is empty - it refills and saves on the next try (
 ## 📊 Backup progress bar (Dec 2026)
 
 - His ask «اجعله يظهر خط عملية نسبة مئوية» for the copies. Settings ← النسخ الاحتياطي and Google Drive show a bar with the step and the percent while a copy runs: تجهيز الجلسات → تشفير النسخة → تجهيز الملف → الرفع إلى Google Drive (the upload's percent comes from the phone itself, as the bytes go up). The bar disappears when the run ends; success/failure messages stay as before.
+
+## 🧾 Bankily receipts: the reference is the transaction ID, the beneficiary is checked (Nov 2026)
+
+- His words: «معرف معاملات بنكيلي ليس المستفيد، المستفيد هو رقم حسابي وحفظه عندك؛ عندما لا يرسل على نفس
+  الرقم اعطِ عليه تنبيه». Second layout: «ارسال بنكيلي ويأتي على رقم، لكن تأكد أن الرقم هو 22227268
+  ومعرف المعاملة هناك أسفل الصفحة واضح».
+- **Reference** = the transaction ID: labels `معرف المعاملة`, `ID Trs`, `ID de transaction` (on the same line,
+  or alone with the value under it, or at the bottom of the page). Its digits are joined when the reader
+  splits them in two groups (`142610040744522 5267`).
+- **Beneficiary** (`Bénéficiaire` / `المستفيد` / `لصالح`) is never the reference. The number it shows is
+  checked against **his payment ways** (`receivingNumbersOf`: Bankily 22227268, Orange 74646158, and the
+  bank account he sets in «طرق الدفع» → مصرفي). A phone printed with the country code (222…) matches his
+  8 digits. A number that is none of his → `toCheck: "mismatch"` → an orange warning on the rep's
+  receipt card («المستفيد ليس أحد أرقامك في طرق الدفع - تأكد قبل الموافقة»). Nothing read → no warning.
+- The beneficiary number itself is not stored (only the check result). Re-reading: READER_VERSION 3; a
+  reference read wrongly before is removed from the registry for that same request.
+- Open: his bank account number must be typed in «طرق الدفع» (مصرفي) to be «محفوظ»; until then a
+  transfer to it shows the warning.

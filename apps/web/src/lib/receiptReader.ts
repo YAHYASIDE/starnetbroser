@@ -5,7 +5,7 @@
  * Orchestration only, every step injected (tested with fakes); the reading itself is receiptCheck.ts.
  */
 
-import { findReceiptUse, parseReceipt, receiptKeys, registerReceipt, type ReceiptRead, type ReceiptRegistry } from "./receiptCheck";
+import { checkReceiptBeneficiary, findReceiptUse, parseReceipt, receiptKeys, registerReceipt, type BeneficiaryCheck, type ReceiptRead, type ReceiptRegistry } from "./receiptCheck";
 import type { RepRequest, RepRequestList } from "./repRequests";
 
 export interface ReceiptReaderDeps {
@@ -20,13 +20,15 @@ export interface ReceiptReaderDeps {
   /** Keeps the picture for the card's thumbnail. */
   keepImage(requestId: string, dataUrl: string): Promise<void>;
   tellRep(repId: string, text: string, bot: "reps" | "money"): Promise<void>;
+  /** His numbers the money may go to (the payment ways): a receipt sent to any other number is flagged. */
+  receivingNumbers?(): string[];
   now?: () => Date;
 }
 
 const MAX_TRIES = 3;
 /** Raised when the reading improves: a pending request read by an older one is read again (v2, Nov 10 2026: the
  * wallet's balance above a receipt sheet was taken for the amount). */
-export const READER_VERSION = 2;
+export const READER_VERSION = 3;
 
 /** The requests whose photo is still to read. */
 export function receiptsToRead(list: RepRequestList): RepRequest[] {
@@ -37,6 +39,12 @@ export function receiptsToRead(list: RepRequestList): RepRequest[] {
       r.proofFileId &&
       (!r.receipt || (r.receipt.error ? (r.receipt.tries ?? 0) < MAX_TRIES : (r.receipt.v ?? 1) < READER_VERSION)),
   );
+}
+
+/** Keeps the receipt's fields the reader reads; the beneficiary's number itself is not kept, only whether it was his. */
+export function receiptForStore(read: ReceiptRead, toCheck: BeneficiaryCheck): Omit<ReceiptRead, "to"> & { toCheck?: "ok" | "mismatch" } {
+  const { to: _to, ...rest } = read;
+  return toCheck === "unknown" ? rest : { ...rest, toCheck };
 }
 
 /** What the rep is told when he sends a receipt already used. */
@@ -63,10 +71,17 @@ export async function readPendingReceipts(d: ReceiptReaderDeps): Promise<number>
       const [hash, text] = await Promise.all([d.hash(dataUrl), d.readText(dataUrl).catch(() => null)]);
       await d.keepImage(request.id, dataUrl).catch(() => undefined);
       const read = text ? parseReceipt(text) : {};
+      const toCheck = checkReceiptBeneficiary(read, d.receivingNumbers?.() ?? []);
       const list = d.load();
       const rejected = (id: string) => list.find((r) => r.id === id)?.status === "rejected";
       const keys = receiptKeys(read, hash);
-      const registry = d.loadRegistry();
+      // a re-read (a newer reader) may have read another reference: the old one is no longer this request's
+      let registry = d.loadRegistry();
+      const prevRef = request.receipt?.ref;
+      if (prevRef && prevRef !== read.ref && registry[`ref:${prevRef}`]?.requestId === request.id) {
+        const { [`ref:${prevRef}`]: _old, ...others } = registry;
+        registry = others;
+      }
       const found = findReceiptUse(registry, keys, request.id, rejected);
       const dup = found ? { requestId: found.use.requestId, repId: found.use.repId, at: found.use.at, by: found.key.startsWith("ref:") ? ("ref" as const) : ("img" as const) } : undefined;
       d.saveRegistry(registerReceipt(registry, keys, { requestId: request.id, repId: request.repId, at: request.createdAt, ...(request.amount ? { amount: request.amount } : {}), ...(request.currency ? { currency: request.currency } : {}) }, rejected));
@@ -74,7 +89,7 @@ export async function readPendingReceipts(d: ReceiptReaderDeps): Promise<number>
         d.load().map((r) => {
           if (r.id !== request.id) return r;
           const { error: _e, tries: _t, amount: _a, unit: _u, ref: _r, at: _at, ...was } = r.receipt ?? { readAt: "" };
-          return { ...r, receipt: { ...was, ...read, hash, readAt: now.toISOString(), v: READER_VERSION }, ...(dup ? { receiptDup: dup } : {}) };
+          return { ...r, receipt: { ...was, ...receiptForStore(read, toCheck), hash, readAt: now.toISOString(), v: READER_VERSION }, ...(dup ? { receiptDup: dup } : {}) };
         }),
       );
       // (a re-read by a newer reader never tells him twice)

@@ -1,12 +1,12 @@
 import { describe, expect, it } from "vitest";
-import { checkReceiptAmount, findReceiptUse, parseReceipt, receiptAmountLabel, receiptDateLabel, receiptIsOld, receiptKeys, registerReceipt } from "./receiptCheck";
+import { checkReceiptAmount, checkReceiptBeneficiary, findReceiptUse, parseReceipt, receiptAmountLabel, receiptDateLabel, receiptIsOld, receiptKeys, registerReceipt } from "./receiptCheck";
 
 // Fake receipts only - made-up numbers and references, laid out the way the phone's reader returns them.
 const TWO_COLUMNS = ["Transfert d'argent réussi !", "Bénéficiaire", "70000001", "Montant", "50 000 CFA", "Total", "50 000 CFA", "Expéditeur", "70000002", "Date", "01 11 2026 à 09:30", "Référence", "PP261101.0930.B1234", "5"].join("\n");
 
 describe("🧾 reading a transfer receipt (his Nov 7 2026 ask)", () => {
   it("a two-column receipt: the reference (with its broken last digit), the amount and the date", () => {
-    expect(parseReceipt(TWO_COLUMNS)).toEqual({ ref: "PP261101.0930.B12345", amount: 50000, unit: "CFA", at: "2026-11-01T09:30" });
+    expect(parseReceipt(TWO_COLUMNS)).toEqual({ ref: "PP261101.0930.B12345", amount: 50000, unit: "CFA", at: "2026-11-01T09:30", to: "70000001" });
   });
 
   it("label and value on one line; a digits-only reference; أوقية and Arabic", () => {
@@ -28,6 +28,34 @@ describe("🧾 reading a transfer receipt (his Nov 7 2026 ask)", () => {
   it("a phone number, a date or a year is never taken for the reference; nothing readable → nothing", () => {
     expect(parseReceipt("Bénéficiaire 70000001\nDate 01 11 2026\nMontant 5 000 CFA").ref).toBeUndefined();
     expect(parseReceipt("photo floue")).toEqual({});
+  });
+
+  it("Bankily (his Nov 2026 report): the transaction ID is the reference, never the beneficiary's account - in both layouts", () => {
+    // layout 1: the beneficiary's long account printed above, the transaction ID («معرف المعاملة») under it, split in two groups
+    const layout1 = ["المستفيد", "111222333444 555666777", "المبلغ 4600 MRU", "معرف المعاملة 032612051228165000 0"].join("\n");
+    const read1 = parseReceipt(layout1);
+    expect(read1).toEqual({ ref: "0326120512281650000", amount: 4600, unit: "MRU", to: "111222333444555666777" });
+    expect(checkReceiptBeneficiary(read1, ["33334444"])).toBe("mismatch");
+    expect(checkReceiptBeneficiary(read1, ["33334444", "111222333444555666777"])).toBe("ok");
+    // layout 2: the phone as beneficiary, the ID at the bottom of the page on its own label line, its value under it
+    const layout2 = ["Transfert réussi", "Montant : 4500 MRU", "Bénéficiaire : 70000001", "ID de transaction", "142610040744522 5267"].join("\n");
+    const read2 = parseReceipt(layout2);
+    expect(read2).toEqual({ ref: "1426100407445225267", amount: 4500, unit: "MRU", to: "70000001" });
+    expect(checkReceiptBeneficiary(read2, ["70000001"])).toBe("ok");
+    expect(checkReceiptBeneficiary(read2, ["22227268"])).toBe("mismatch");
+  });
+
+  it("a Bankily «ID Trs» line on its own: the ID, never the number of the sender or the beneficiary", () => {
+    const text = "Versement espèces\nBénéficiaire 70000001\nVotre compte a été crédité de 11800 MRU\nID Trs : 142610040744522 5267";
+    expect(parseReceipt(text)).toMatchObject({ ref: "1426100407445225267", to: "70000001" });
+  });
+
+  it("the beneficiary check: a phone with its country code matches his 8 digits; nothing read or saved → unknown", () => {
+    expect(checkReceiptBeneficiary({ to: "22222227268" }, ["22227268"])).toBe("ok");
+    expect(checkReceiptBeneficiary({ to: "22227268" }, ["22227268", "000180010221012585 8540141"])).toBe("ok");
+    expect(checkReceiptBeneficiary({ to: "70000001" }, ["22227268"])).toBe("mismatch");
+    expect(checkReceiptBeneficiary({}, ["22227268"])).toBe("unknown");
+    expect(checkReceiptBeneficiary({ to: "70000001" }, [])).toBe("unknown");
   });
 
   it("the amount against what he wrote: 1 سيفا = 5 فرنك", () => {

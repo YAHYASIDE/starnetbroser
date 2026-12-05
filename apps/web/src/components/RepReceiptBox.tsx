@@ -100,6 +100,7 @@ export function RepReceiptBox({ request, repName, onLoaded }: { request: RepRequ
                   {receiptIsOld(r, request.createdAt) ? " ⚠️ أقدم من طلبه بأكثر من يوم" : ""}
                 </span>
               )}
+              {r.toCheck === "mismatch" && <span className="rep-receipt-warn">⚠️ المستفيد ليس أحد أرقامك في طرق الدفع - تأكد قبل الموافقة</span>}
               {!r.ref && r.amount === undefined && !r.at && <span className="rep-receipt-muted">لم يُقرأ نص من الصورة - راجعها بعينك</span>}
             </>
           )}
