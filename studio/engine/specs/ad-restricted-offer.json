@@ -100,10 +100,10 @@
       "at": 0,
       "dur": 17.6,
       "params": {
-       "width": 1240,
+       "width": 1180,
        "light": "#FFD54A"
       },
-      "y": 400,
+      "y": 330,
       "z": 1
      },
      {
@@ -230,6 +230,20 @@
        "stagger": 1.1
       },
       "y": 260,
+      "z": 8
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 2.9,
+      "dur": 10.3,
+      "params": {
+       "imgs": "../assets/proof-restricted-2.png",
+       "ar": "477",
+       "width": 900,
+       "gap": 0,
+       "stagger": 0
+      },
+      "y": 330,
       "z": 8
      }
     ]
