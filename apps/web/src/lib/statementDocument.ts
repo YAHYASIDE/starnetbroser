@@ -31,9 +31,20 @@ export function sharpenForImage(html: string, scale = IMAGE_FONT_SCALE): string 
     .replaceAll("#5b6472", "#3a4250");
 }
 
+/** The operation's icon in the statement (inline SVG, see ICON_PATHS). */
+export type StatementIcon = "shipping" | "pay" | "debt" | "adjust" | "return" | "cancel";
+/** red = it raises what he owes, green = it lowers it, grey = a cancelled operation (not counted). */
+export type StatementTone = "debt" | "paid" | "void";
+
 export interface StatementRowView {
+  /** 🔢 The operation's serial number in the whole statement (1 = the oldest), so the picture's last rows keep theirs. */
+  seq: number;
   date: string;
   label: string;
+  icon: StatementIcon;
+  tone: StatementTone;
+  /** «أضيفت بواسطة» - the real creator when it was recorded, else «غير مسجل»; undefined for a cancelled operation. */
+  addedBy?: string;
   note?: string;
   /** Signed, with its currency - e.g. "+46,000 أوقية". */
   amount: string;
@@ -98,6 +109,20 @@ function currencyLabel(code: string): string {
   return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
 }
 
+/** «أضيفت بواسطة» for an operation whose creator is not recorded (the records keep no creator yet). */
+export const NOT_RECORDED = "غير مسجل";
+
+/** The statement's wording, icon and colour for one operation (the picture and the PDF; the app's list keeps statementKindLabel). */
+export function statementRowLook(row: PartyStatementRow, isClient: boolean): { label: string; icon: StatementIcon; tone: StatementTone } {
+  const tone: StatementTone = row.type === "deleted" ? "void" : row.delta < 0 ? "paid" : "debt";
+  if (row.type === "deleted") return { label: "إلغاء عملية · لا تُحسب", icon: "cancel", tone };
+  if (row.type === "return") return { label: "مرتجع", icon: "return", tone };
+  if (row.type === "adjustment" && row.adjustment) return { label: row.adjustment.direction === "owesUs" ? "رصيد عليه" : "رصيد له", icon: "adjust", tone };
+  if (row.type === "device-charge") return { label: `شحن Starlink · ${row.deviceName ?? ""}`.trim(), icon: "shipping", tone };
+  if (row.type === "device-payment") return { label: `تسديد · ${row.deviceName ?? ""}`.trim(), icon: "pay", tone };
+  return { label: isClient ? "فاتورة بيع (المتجر)" : "فاتورة شراء", icon: "debt", tone };
+}
+
 export function buildStatementData(
   party: { name: string; phone?: string },
   isClient: boolean,
@@ -120,14 +145,21 @@ export function buildStatementData(
       adjusted: t.adjusted,
       remaining: t.remaining,
     })),
-    rows: statement.map((row) => ({
-      date: row.date,
-      label: statementKindLabel(row, isClient),
-      note: row.note?.trim() || undefined,
-      amount: row.type === "deleted" ? `🗑️ ${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}` : `${row.delta < 0 ? "-" : "+"}${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}`,
-      balance: `${formatAmount(row.balanceAfter)} ${currencyLabel(row.currencyCode)}`,
-      due: row.balanceAfter > EPSILON,
-    })),
+    rows: statement.map((row, index) => {
+      const look = statementRowLook(row, isClient);
+      return {
+        seq: statement.length - index,
+        date: row.date,
+        label: look.label,
+        icon: look.icon,
+        tone: look.tone,
+        ...(row.type === "deleted" ? {} : { addedBy: NOT_RECORDED }),
+        note: row.note?.trim() || undefined,
+        amount: row.type === "deleted" ? `${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}` : `${row.delta < 0 ? "-" : "+"}${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}`,
+        balance: `${formatAmount(row.balanceAfter)} ${currencyLabel(row.currencyCode)}`,
+        due: row.balanceAfter > EPSILON,
+      };
+    }),
   };
 }
 
@@ -259,7 +291,47 @@ export interface StatementHtmlOptions {
   hideDevices?: boolean;
 }
 
-/** The invoice-style statement page. */
+/** The statement's reference number «SN-yyyymmdd-XXXX» - the same for the same party and moment. */
+export function statementReference(partyName: string, generatedAt: string): string {
+  const day = (generatedAt.match(/\d{4}-\d{2}-\d{2}/) ?? [""])[0].replace(/-/g, "") || "00000000";
+  let h = 2166136261;
+  for (const ch of `${partyName}|${generatedAt}`) {
+    h ^= ch.charCodeAt(0);
+    h = Math.imul(h, 16777619);
+  }
+  return `SN-${day}-${(h >>> 0).toString(16).toUpperCase().padStart(8, "0").slice(-4)}`;
+}
+
+/** The operation icons (Feather-style paths, stroke drawn in the current colour). */
+const ICON_PATHS: Record<StatementIcon, string> = {
+  shipping: '<path d="M3 7h11v9H3zM14 10h4l3 3v3h-7z"/><circle cx="7" cy="18" r="1.6"/><circle cx="17" cy="18" r="1.6"/>',
+  pay: '<rect x="2.5" y="6" width="19" height="13" rx="2"/><path d="M2.5 10h19"/>',
+  debt: '<path d="M12 5v14M5 12h14"/>',
+  adjust: '<path d="M4 7h10M4 17h16"/><circle cx="16" cy="7" r="2.2"/><circle cx="8" cy="17" r="2.2"/>',
+  return: '<path d="M9 14 4 9l5-5"/><path d="M4 9h10a6 6 0 0 1 0 12h-3"/>',
+  cancel: '<circle cx="12" cy="12" r="8.5"/><path d="M8.5 8.5l7 7"/>',
+};
+
+function iconHtml(icon: StatementIcon, size = 14): string {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="vertical-align:-2px;margin-left:4px">${ICON_PATHS[icon]}</svg>`;
+}
+
+/** The colours of the statement (the approved design of Dec 5 2026, «اختر هاذ»). */
+const S = {
+  navy: "#0b1f3a",
+  navy2: "#163463",
+  ink: "#111827",
+  muted: "#6b7280",
+  line: "#d9dee6",
+  zebra: "#e9edf1",
+  debt: "#b91c1c",
+  debtSoft: "#fdecec",
+  paid: "#15803d",
+  paidSoft: "#e7f5ec",
+  voidGrey: "#6b7280",
+};
+
+/** The invoice-style statement page (the approved design: navy header, due card, summary cards, zebra rows with serial numbers). */
 export function buildStatementHtml(
   data: StatementData,
   business: BusinessProfile,
@@ -267,8 +339,11 @@ export function buildStatementHtml(
   options: StatementHtmlOptions,
 ): string {
   const e = escapeHtml;
-  const title = data.isClient ? "كشف حساب زبون" : "كشف حساب مورد";
+  const title = data.isClient ? "كشف حساب عميل" : "كشف حساب مورد";
+  const titleFr = data.isClient ? "Relevé de compte client" : "Relevé de compte fournisseur";
   const dueWord = data.isClient ? "المبلغ المستحق عليك" : "المبلغ المستحق لك";
+  const dueFr = data.isClient ? "Montant dû" : "Montant à recevoir";
+  const partyLabel = data.isClient ? "السيد/ة · Client" : "المورد · Fournisseur";
   // ⚖️ 2+ currencies: the net in his currency is what he owes (or is owed) - never one currency alone.
   const net = data.net;
   const owed = net
@@ -278,106 +353,130 @@ export function buildStatementHtml(
     ? net.amount < -EPSILON ? [{ currency: net.currency, remaining: net.amount }] : []
     : data.totals.filter((t) => t.remaining < -EPSILON);
   const netNote = net
-    ? `<div style="margin:-6px 0 12px;padding:8px 10px;border-radius:10px;background:${C.soft};font-size:12px;color:${C.muted}">` +
-      `<div style="font-weight:700;color:${C.ink}">⚖️ الحساب بعملتك (${e(net.currency)})${Math.abs(net.amount) <= EPSILON ? " - متعادل" : ""}</div>` +
+    ? `<div style="margin:0 0 12px;padding:8px 10px;border-radius:10px;background:${S.zebra};font-size:12px;color:${S.muted}">` +
+      `<div style="font-weight:700;color:${S.ink}">⚖️ الحساب بعملتك (${e(net.currency)})${Math.abs(net.amount) <= EPSILON ? " - متعادل" : ""}</div>` +
       net.lines.map((l) => `<div>${e(l)}</div>`).join("") +
       `</div>`
     : "";
 
   const dueBox =
     owed.length > 0
-      ? `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background:${C.dueSoft};border:2px solid ${C.due}">` +
-        `<div style="font-size:14px;font-weight:700;color:${C.due}">${dueWord}</div>` +
+      ? `<div style="margin:16px 0 14px;padding:18px 22px;border-radius:16px;background:${S.debtSoft};border:1.5px solid #f3b4b4;display:flex;justify-content:space-between;align-items:center;gap:16px">` +
+        `<div><div style="font-size:14px;font-weight:700;color:${S.debt}">${dueWord}</div>` +
+        `<div dir="ltr" style="font-size:11.5px;color:${S.debt};opacity:.8;text-align:right;margin-top:2px">${dueFr}</div></div>` +
+        `<div dir="ltr" style="text-align:left">` +
         owed
           .map(
             (t) =>
-              `<div style="display:flex;justify-content:space-between;align-items:baseline;margin-top:4px">` +
-              `<span style="font-size:15px;color:${C.ink}">${e(t.currency)}</span>` +
-              `<span dir="ltr" style="font-size:28px;font-weight:800;color:${C.due}">${e(money(t.remaining))}</span></div>`,
+              `<div style="font-size:36px;font-weight:800;color:${S.debt};line-height:1">${e(money(t.remaining))}</div>` +
+              `<div dir="rtl" style="font-size:14px;font-weight:700;color:${S.debt};margin-top:4px;text-align:right">${e(t.currency)}</div>`,
           )
           .join("") +
-        `</div>`
-      : `<div style="margin:14px 0;padding:14px 16px;border-radius:14px;background:${C.clearSoft};border:2px solid ${C.clear};font-size:17px;font-weight:800;color:${C.clear};text-align:center">✓ لا يوجد مبلغ مستحق${net && Math.abs(net.amount) <= EPSILON ? " - الحساب متعادل" : ""}</div>`;
+        `</div></div>`
+      : `<div style="margin:16px 0 14px;padding:16px;border-radius:16px;background:${S.paidSoft};border:1.5px solid #a7dcb9;font-size:17px;font-weight:800;color:${S.paid};text-align:center">✓ لا يوجد مبلغ مستحق${net && Math.abs(net.amount) <= EPSILON ? " - الحساب متعادل" : ""}</div>`;
   const creditLine = credit
     .map(
       (t) =>
-        `<div style="margin:-6px 0 12px;font-size:13px;color:${C.clear};font-weight:700">رصيد ${data.isClient ? "لك" : "لنا"}: <span dir="ltr">${e(money(t.remaining))}</span> ${e(t.currency)}</div>`,
+        `<div style="margin:-6px 0 12px;font-size:13px;color:${S.paid};font-weight:700">رصيد ${data.isClient ? "لك" : "لنا"}: <span dir="ltr">${e(money(t.remaining))}</span> ${e(t.currency)}</div>`,
     )
     .join("");
 
-  const cell = (label: string, value: string, color = C.ink) =>
-    `<td style="padding:8px 6px;border-bottom:1px solid ${C.line};text-align:center"><div style="font-size:11px;color:${C.muted}">${label}</div>` +
-    `<div dir="ltr" style="font-size:15px;font-weight:700;color:${color}">${value}</div></td>`;
-  const totalsTable = data.totals.length
-    ? `<table style="width:100%;border-collapse:collapse;border:1px solid ${C.line};border-radius:10px;overflow:hidden;margin-bottom:14px">` +
-      data.totals
-        .map(
-          (t) =>
-            `<tr><td style="padding:8px 10px;border-bottom:1px solid ${C.line};background:${C.soft};font-weight:700;font-size:13px;white-space:nowrap">${e(t.currency)}</td>` +
-            cell(data.isClient ? "المبيعات" : "المشتريات", e(money(t.total))) +
-            cell("المدفوع", e(money(t.paid)), C.clear) +
-            (Math.abs(t.returned) > EPSILON ? cell("المرتجع", e(money(t.returned))) : "") +
-            (Math.abs(t.adjusted) > EPSILON ? cell("رصيد سابق", `${t.adjusted > 0 ? "+" : "-"}${e(money(t.adjusted))}`) : "") +
-            cell(t.remaining < -EPSILON ? "رصيد له" : "المتبقي", e(money(t.remaining)), t.remaining > EPSILON ? C.due : C.clear) +
-            `</tr>`,
-        )
-        .join("") +
-      `</table>`
-    : "";
+  // 📇 The summary cards: one row of cards per currency (only the figures that are not zero).
+  const card = (label: string, value: string, unit: string, color = S.ink) =>
+    `<div style="flex:1;min-width:0;border:1px solid ${S.line};border-radius:12px;padding:10px 10px 9px;background:#fff">` +
+    `<div style="font-size:11.5px;color:${S.muted}">${label}</div>` +
+    `<div dir="ltr" style="font-size:16px;font-weight:800;color:${color};text-align:right;margin-top:4px">${value}</div>` +
+    `<div style="font-size:10.5px;color:${S.muted};font-weight:600">${unit}</div></div>`;
+  const cardsHtml = data.totals
+    .map((t) => {
+      const cards = [
+        card(data.isClient ? "إجمالي المبيعات" : "إجمالي المشتريات", e(money(t.total)), e(t.currency)),
+        card("المدفوع", e(money(t.paid)), e(t.currency), S.paid),
+        ...(Math.abs(t.returned) > EPSILON ? [card("المرتجع", e(money(t.returned)), e(t.currency))] : []),
+        ...(Math.abs(t.adjusted) > EPSILON ? [card("رصيد سابق", `${t.adjusted > 0 ? "+" : "-"}${e(money(t.adjusted))}`, e(t.currency))] : []),
+        t.remaining < -EPSILON
+          ? card("رصيد له", e(money(t.remaining)), e(t.currency), S.paid)
+          : card("المتبقي", e(money(t.remaining)), e(t.currency), t.remaining > EPSILON ? S.debt : S.paid),
+      ];
+      return `<div style="display:flex;gap:8px;margin-bottom:8px">${cards.join("")}</div>`;
+    })
+    .join("");
 
   const shown = options.maxRows === undefined ? data.rows : data.rows.slice(0, options.maxRows);
   const rowsHtml = shown
-    .map(
-      (row, index) =>
-        `<tr style="background:${index % 2 ? "#fafbfc" : "#fff"}">` +
-        `<td dir="ltr" style="padding:7px 6px;border-bottom:1px solid ${C.line};font-size:12px;white-space:nowrap;text-align:right;color:${C.muted}">${e(row.date)}</td>` +
-        `<td style="padding:7px 6px;border-bottom:1px solid ${C.line};font-size:12px;overflow-wrap:anywhere">${e(row.label)}` +
-        (row.note ? `<div style="font-size:11px;color:${C.muted}">${e(row.note)}</div>` : "") +
+    .map((row, index) => {
+      const color = row.tone === "debt" ? S.debt : row.tone === "paid" ? S.paid : S.voidGrey;
+      const strike = row.tone === "void" ? "text-decoration:line-through;" : "";
+      const weight = row.tone === "void" ? "600" : "700";
+      const bg = index % 2 ? S.zebra : "#ffffff";
+      const kindColor = row.tone === "void" ? S.voidGrey : color;
+      return (
+        `<tr style="background:${bg}">` +
+        `<td style="padding:8px 6px;border-bottom:1px solid ${S.line};font-size:11.5px;font-weight:700;color:${S.muted};text-align:center;vertical-align:top">#${row.seq}</td>` +
+        `<td dir="ltr" style="padding:8px 6px;border-bottom:1px solid ${S.line};font-size:11.5px;white-space:nowrap;text-align:right;color:${S.muted};vertical-align:top">${e(row.date)}</td>` +
+        `<td style="padding:8px 6px;border-bottom:1px solid ${S.line};font-size:12.5px;vertical-align:top;overflow-wrap:anywhere">` +
+        `<span style="display:inline-block;font-weight:700;color:${kindColor};${strike}">${iconHtml(row.icon)}${e(row.label)}</span>` +
+        (row.note ? `<span style="display:block;font-size:10.5px;color:${S.muted};margin-top:2px">${e(row.note)}</span>` : "") +
+        (row.addedBy ? `<span style="display:block;font-size:10.5px;color:${S.muted};margin-top:3px">أضيفت بواسطة: ${e(row.addedBy)}</span>` : "") +
         `</td>` +
-        `<td style="padding:7px 6px;border-bottom:1px solid ${C.line};font-size:12px;white-space:nowrap;font-weight:700">${moneyCell(row.amount)}</td>` +
-        `<td style="padding:7px 6px;border-bottom:1px solid ${C.line};font-size:12px;white-space:nowrap;font-weight:700;color:${row.due ? C.due : C.clear}">${moneyCell(row.balance)}</td>` +
-        `</tr>`,
-    )
+        `<td dir="ltr" style="padding:8px 6px;border-bottom:1px solid ${S.line};font-size:12.5px;white-space:nowrap;text-align:right;vertical-align:top;font-weight:${weight};color:${kindColor};${strike}">${moneyCell(row.amount)}</td>` +
+        `<td dir="ltr" style="padding:8px 6px;border-bottom:1px solid ${S.line};font-size:12.5px;white-space:nowrap;text-align:right;vertical-align:top;font-weight:700;color:${row.due ? S.debt : S.paid}">${moneyCell(row.balance)}</td>` +
+        `</tr>`
+      );
+    })
     .join("");
-  const th = (label: string) => `<th style="padding:8px 6px;text-align:right;font-size:12px;font-weight:700">${label}</th>`;
-  const rowsTitle =
-    shown.length < data.rows.length ? `آخر ${shown.length} عملية من أصل ${data.rows.length}` : `العمليات (${data.rows.length})`;
+  const th = (label: string, width = "") =>
+    `<th style="padding:9px 8px;text-align:right;font-size:12px;font-weight:700;background:${S.navy};color:#fff;${width ? `width:${width};` : ""}">${label}</th>`;
   const operations =
     data.rows.length === 0
-      ? `<p style="text-align:center;color:${C.muted};padding:12px">لا توجد عمليات</p>`
-      : `<div style="font-size:14px;font-weight:700;margin:4px 0 8px;color:${C.ink}">${rowsTitle}</div>` +
-        `<table style="width:100%;border-collapse:collapse;table-layout:auto"><thead><tr style="background:${C.brand};color:#fff">` +
-        th("التاريخ") + th("البيان") + th("المبلغ") + th("الرصيد") +
+      ? `<p style="text-align:center;color:${S.muted};padding:12px">لا توجد عمليات</p>`
+      : `<div style="display:flex;justify-content:space-between;align-items:baseline;margin:6px 0 8px">` +
+        `<div style="font-size:15px;font-weight:800;color:${S.ink}">تفاصيل العمليات</div>` +
+        `<div style="font-size:12px;color:${S.muted}">${shown.length < data.rows.length ? `آخر ${shown.length} عملية من أصل ${data.rows.length}` : `عرض ${data.rows.length} من أصل ${data.rows.length} عمليات`}</div>` +
+        `</div>` +
+        `<table style="width:100%;border-collapse:collapse;table-layout:auto"><thead><tr>` +
+        th("#", "7%") + th("التاريخ", "16%") + th("البيان") + th("المبلغ", "17%") + th("الرصيد بعدها", "17%") +
         `</tr></thead><tbody>${rowsHtml}</tbody></table>`;
 
   const devices = data.devices?.length && !options.hideDevices
-    ? `<div style="display:flex;flex-wrap:wrap;gap:6px;margin-top:8px">` +
+    ? `<div style="display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:320px">` +
       data.devices
-        .map((d) => `<span dir="ltr" style="font-size:11px;padding:3px 9px;border-radius:999px;background:${C.soft};border:1px solid ${C.line};color:${C.ink}">📡 ${e(d)}</span>`)
+        .map((d) => `<span dir="ltr" style="font-size:11.5px;padding:3px 9px;border-radius:999px;background:#f0f3f7;border:1px solid ${S.line};color:${S.muted}">${e(d)}</span>`)
         .join("") +
       `</div>`
     : "";
   const contact = [business.phone, business.address].filter(Boolean).map((v) => e(v!)).join(" · ");
+  const reference = statementReference(data.partyName, generatedAt);
 
   return (
-    `<div dir="rtl" style="width:${options.width}px;box-sizing:border-box;padding:24px;background:#fff;color:${C.ink};font-family:Tahoma,Arial,sans-serif">` +
-    `<div style="display:flex;justify-content:space-between;align-items:center;gap:12px;padding:16px 18px;border-radius:16px;background:linear-gradient(135deg,${C.brand2},${C.brand});color:#fff">` +
-    `<div><div style="font-size:24px;font-weight:800">★ ${e(business.name)}</div>` +
-    (contact ? `<div style="font-size:12px;opacity:.9;margin-top:4px">${contact}</div>` : "") +
-    `</div><div style="text-align:left"><div style="font-size:18px;font-weight:800">${title}</div>` +
-    `<div dir="ltr" style="font-size:12px;opacity:.9;margin-top:4px">${e(generatedAt)}</div></div></div>` +
-    `<div style="margin-top:16px;padding:12px 14px;border:1px solid ${C.line};border-radius:12px">` +
-    `<div style="font-size:12px;color:${C.muted}">${data.isClient ? "السيد/ة" : "المورد"}</div>` +
-    `<div style="font-size:21px;font-weight:800;margin-top:2px">${e(data.partyName)}</div>` +
-    (data.partyPhone ? `<div dir="ltr" style="font-size:13px;color:${C.muted};text-align:right;margin-top:2px">${e(data.partyPhone)}</div>` : "") +
-    devices +
+    `<div dir="rtl" style="width:${options.width}px;box-sizing:border-box;background:#fff;color:${S.ink};font-family:Tahoma,Arial,sans-serif">` +
+    // header: navy, the brand on the right, the bilingual title on the left
+    `<div style="display:flex;justify-content:space-between;align-items:center;gap:16px;padding:22px 26px;background:${S.navy};color:#fff">` +
+    `<div style="display:flex;align-items:center;gap:12px">` +
+    `<div style="width:44px;height:44px;border-radius:12px;background:${S.navy2};border:1px solid #2c4b7d;display:flex;align-items:center;justify-content:center">${iconHtmlWithStroke("#fff", 24)}</div>` +
+    `<div><div dir="ltr" style="font-size:26px;font-weight:800;letter-spacing:1px">${e(business.name)}</div>` +
+    `<div style="font-size:12px;color:#b8c6dc;margin-top:2px">${contact || "Starlink · الخدمات والاشتراكات"}</div></div></div>` +
+    `<div style="text-align:left"><div style="font-size:20px;font-weight:800">${title}</div>` +
+    `<div dir="ltr" style="font-size:12px;color:#b8c6dc;margin-top:3px;text-align:right">${titleFr}</div></div>` +
     `</div>` +
+    // the issue date and the reference
+    `<div style="display:flex;justify-content:space-between;gap:12px;padding:14px 26px;background:#f5f7fa;border-bottom:1px solid ${S.line};font-size:12.5px;color:${S.muted}">` +
+    `<span>تاريخ الإصدار: <b dir="ltr" style="color:${S.ink};font-weight:700">${e(generatedAt)}</b></span>` +
+    `<span>الرقم المرجعي: <b dir="ltr" style="color:${S.ink};font-weight:700;font-family:Consolas,'Courier New',monospace;letter-spacing:.4px">${e(reference)}</b></span>` +
+    `</div>` +
+    `<div style="padding:18px 26px 22px">` +
+    // the party
+    `<div style="display:flex;justify-content:space-between;align-items:flex-start;gap:16px">` +
+    `<div><div style="font-size:12px;color:${S.muted}">${partyLabel}</div>` +
+    `<div style="font-size:22px;font-weight:800;margin-top:2px">${e(data.partyName)}</div>` +
+    (data.partyPhone ? `<div dir="ltr" style="font-size:13px;color:${S.muted};text-align:right;margin-top:3px">${e(data.partyPhone)}</div>` : "") +
+    `</div>${devices}</div>` +
     dueBox +
     creditLine +
     netNote +
-    totalsTable +
+    cardsHtml +
     operations +
-    // 🟠 The franc line only for سيفا he really owes (with a net: only when the net itself is in سيفا).
+    // the payment methods and the WhatsApp codes (the same block as before)
     contactBlockHtml(
       business,
       64,
@@ -385,7 +484,13 @@ export function buildStatementHtml(
         ? data.net.currency === LEDGER_CURRENCY_LABELS.SIFA ? Math.max(0, data.net.amount) : 0
         : (data.totals.find((t) => t.currency === LEDGER_CURRENCY_LABELS.SIFA)?.remaining ?? 0),
     ) +
-    `<p style="font-size:11px;color:#8a94a3;margin-top:14px;text-align:center">${e(business.name)} - شكراً لتعاملكم معنا</p>` +
+    `<div style="margin-top:14px;padding-top:10px;border-top:1px solid ${S.line};text-align:center;font-size:11.5px;color:${S.muted}">${e(business.name)} - شكراً لتعاملكم معنا</div>` +
+    `</div>` +
     `</div>`
   );
+}
+
+/** The brand mark's star, drawn in the given colour. */
+function iconHtmlWithStroke(color: string, size: number): string {
+  return `<svg width="${size}" height="${size}" viewBox="0 0 24 24" fill="none" stroke="${color}" stroke-width="1.8" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.2 4.1 1 5.8L12 17l-5.3 2.6 1-5.8-4.2-4.1 5.9-.9z"/></svg>`;
 }

@@ -4235,3 +4235,18 @@ is never pressed while a field is empty - it refills and saves on the next try (
   reference read wrongly before is removed from the registry for that same request.
 - Open: his bank account number must be typed in «طرق الدفع» (مصرفي) to be «محفوظ»; until then a
   transfer to it shows the warning.
+
+## 🧾 Statement V2: the approved design (Dec 5 2026)
+
+- His choice «اختر هاذ» = the «after» mockup (statement-v2/after.html): navy header with STAR NET and the
+  bilingual title (كشف حساب عميل / Relevé de compte client), the issue date and a reference
+  «SN-yyyymmdd-XXXX», the red due card, one row of summary cards per currency (إجمالي المبيعات، المدفوع،
+  المرتجع، المتبقي), zebra rows #E9EDF1, red = raises what he owes, green = lowers it, grey and struck through
+  = a cancelled operation (not counted), icons instead of emojis.
+- **Serial number per operation** (his ask «جعل لها رقم تسلسلي لكل عملية»): counted from the oldest (1) over the
+  whole statement, so the picture's last rows keep their numbers. Display only - nothing stored.
+- **«أضيفت بواسطة»**: the records keep no creator yet, so every ordinary operation shows «غير مسجل»; a
+  cancelled operation shows none. The real name needs a field on new records (a data change - waits for his
+  approval), and he has not yet said which operations are automatic («النظام»).
+- Balances, amounts and accounting are unchanged - presentation only. The in-app list keeps its own labels.
+- Not done yet: the export choice (5 / 10 / 20 / all / period) and the Cairo/Tajawal font files.

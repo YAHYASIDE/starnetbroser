@@ -8,8 +8,11 @@ import {
   buildStatementHtml,
   contactBlockHtml,
   IMAGE_STATEMENT_ROWS,
+  NOT_RECORDED,
   qrSvg,
   sharpenForImage,
+  statementReference,
+  statementRowLook,
   whatsappContacts,
 } from "./statementDocument";
 
@@ -101,7 +104,7 @@ describe("buildStatementHtml", () => {
     const data = buildStatementData({ name: "DEMO NAME" }, true, totals, rows);
     const html = buildStatementHtml(data, business, "2026-10-04 12:00", { width: 600, maxRows: IMAGE_STATEMENT_ROWS });
     expect(html).toContain(`آخر ${IMAGE_STATEMENT_ROWS} عملية من أصل 20`);
-    expect(html.match(/<tr style="background:#f/g)).toHaveLength(IMAGE_STATEMENT_ROWS);
+    expect(html.match(/<tr style="background:#/g)).toHaveLength(IMAGE_STATEMENT_ROWS);
     expect(html).toContain("المبلغ المستحق عليك");
     expect(html).toContain("46,000");
     expect(html).toContain("demo@example.com");
@@ -130,8 +133,8 @@ describe("buildStatementHtml", () => {
   it("the PDF shows every operation", () => {
     const data = buildStatementData({ name: "DEMO NAME" }, true, totals, rows);
     const html = buildStatementHtml(data, business, "2026-10-04 12:00", { width: 794 });
-    expect(html).toContain("العمليات (20)");
-    expect(html.match(/<tr style="background:#f/g)).toHaveLength(20);
+    expect(html).toContain("عرض 20 من أصل 20 عمليات");
+    expect(html.match(/<tr style="background:#/g)).toHaveLength(20);
   });
 
   it("says nothing is due when every balance is settled", () => {
@@ -192,5 +195,59 @@ describe("business contact settings", () => {
   it("keeps a cleared field cleared instead of restoring the default", () => {
     saveBusinessProfile({ name: "STAR NET", email: "", whatsappMauritania: "11112222", whatsappMali: "" });
     expect(loadBusinessProfile()).toMatchObject({ email: "", whatsappMauritania: "11112222", whatsappMali: "" });
+  });
+});
+
+// 🧾 The approved layout (Dec 5 2026): serial numbers, icons, creator wording, reference. Fake rows only.
+describe("the statement's operations (approved design)", () => {
+  const base = { id: "x", createdAt: "", currencyCode: "MRU", paid: 0, balanceAfter: 0 };
+  const statement: PartyStatementRow[] = [
+    { ...base, id: "a", type: "device-charge", date: "2026-12-01", deviceName: "demo-a", amount: 6000, delta: 6000, balanceAfter: 9000 },
+    { ...base, id: "b", type: "device-payment", date: "2026-11-20", deviceName: "demo-b", amount: 3000, delta: -3000, balanceAfter: 3000 },
+    { ...base, id: "c", type: "deleted", date: "2026-11-12", amount: 1500, delta: 0, balanceAfter: 8000 },
+  ];
+
+  it("serial numbers count from the oldest (1); the newest row carries the highest", () => {
+    const data = buildStatementData({ name: "DEMO NAME" }, true, { MRU: { total: 0, paid: 0, returned: 0, adjusted: 0, remaining: 0 } as PartyStoreTotals }, statement);
+    expect(data.rows.map((r) => r.seq)).toEqual([3, 2, 1]);
+  });
+
+  it("the picture's last rows keep their numbers (the serials are of the whole statement)", () => {
+    const rows = Array.from({ length: 20 }, (_, i) => row(i + 1, 46000));
+    const data = buildStatementData({ name: "DEMO NAME" }, true, {}, rows);
+    const html = buildStatementHtml(data, business, "2026-10-04 12:00", { width: 600, maxRows: 3 });
+    expect(html).toContain("#20");
+    expect(html).toContain("#18");
+    expect(html).not.toContain("#17<");
+  });
+
+  it("the look: a charge is red, a payment green, a cancelled operation grey and not counted", () => {
+    expect(statementRowLook(statement[0]!, true)).toEqual({ label: "شحن Starlink · demo-a", icon: "shipping", tone: "debt" });
+    expect(statementRowLook(statement[1]!, true)).toEqual({ label: "تسديد · demo-b", icon: "pay", tone: "paid" });
+    expect(statementRowLook(statement[2]!, true)).toEqual({ label: "إلغاء عملية · لا تُحسب", icon: "cancel", tone: "void" });
+    expect(statementRowLook({ ...base, type: "return" as const, date: "2026-11-14", delta: -2000, amount: 2000, balanceAfter: 0 }, true).label).toBe("مرتجع");
+  });
+
+  it("«أضيفت بواسطة»: غير مسجل where no creator is recorded; a cancelled operation has no creator line", () => {
+    const data = buildStatementData({ name: "DEMO NAME" }, true, {}, statement);
+    expect(data.rows[0]!.addedBy).toBe(NOT_RECORDED);
+    expect(data.rows[2]!.addedBy).toBeUndefined();
+    const html = buildStatementHtml(data, business, "2026-12-05 10:00", { width: 720 });
+    expect(html).toContain("أضيفت بواسطة: غير مسجل");
+    expect(html.match(/أضيفت بواسطة/g)).toHaveLength(2);
+  });
+
+  it("the amounts and the balances are the same figures as before (presentation only)", () => {
+    const data = buildStatementData({ name: "DEMO NAME" }, true, {}, statement);
+    expect(data.rows[0]).toMatchObject({ amount: "+6,000 أوقية", balance: "9,000 أوقية", due: true });
+    expect(data.rows[1]).toMatchObject({ amount: "-3,000 أوقية", balance: "3,000 أوقية" });
+    expect(data.rows[2]!.amount).toBe("1,500 أوقية");
+  });
+
+  it("the reference «SN-yyyymmdd-XXXX»: the same for the same party and moment, different otherwise", () => {
+    const ref = statementReference("DEMO NAME", "2026-12-05 10:00");
+    expect(ref).toMatch(/^SN-20261205-[0-9A-F]{4}$/);
+    expect(statementReference("DEMO NAME", "2026-12-05 10:00")).toBe(ref);
+    expect(statementReference("OTHER", "2026-12-05 10:00")).not.toBe(ref);
   });
 });
