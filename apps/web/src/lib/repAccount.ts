@@ -176,7 +176,7 @@ export function repRowAccount(row: RepStatementRow): "debt" | "profit" {
   return "debt";
 }
 
-export type RepPeriodKind = "all" | "day" | "month" | "custom";
+export type RepPeriodKind = "all" | "day" | "yesterday" | "month" | "custom";
 
 export interface RepPeriod {
   /** yyyy-mm-dd, inclusive; unset = from the beginning. */
@@ -185,8 +185,18 @@ export interface RepPeriod {
   to?: string;
 }
 
+/** The day before a yyyy-mm-dd day (calendar arithmetic in UTC, so no time zone shifts it). */
+export function previousDay(day: string): string {
+  const [y, m, d] = day.split("-").map(Number);
+  return new Date(Date.UTC(y!, m! - 1, d! - 1)).toISOString().slice(0, 10);
+}
+
 export function repPeriod(kind: RepPeriodKind, today: string, custom: RepPeriod = {}): RepPeriod {
   if (kind === "day") return { from: today, to: today };
+  if (kind === "yesterday") {
+    const yesterday = previousDay(today);
+    return { from: yesterday, to: yesterday };
+  }
   if (kind === "month") return { from: `${today.slice(0, 7)}-01`, to: `${today.slice(0, 7)}-31` };
   if (kind === "custom") return { from: custom.from || undefined, to: custom.to || undefined };
   return {};

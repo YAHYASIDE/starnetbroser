@@ -176,6 +176,7 @@ function useFx(): Fx {
 
 const PERIOD_LABELS: Record<RepPeriodKind, string> = {
   day: "اليوم",
+  yesterday: "الأمس",
   month: "الشهر",
   custom: "من - إلى",
   all: "الكل",
@@ -1025,7 +1026,7 @@ function RepCard({
   const periodLabel =
     periodKind === "all"
       ? "كل العمليات"
-      : periodKind === "day"
+      : periodKind === "day" || periodKind === "yesterday"
         ? `يوم ${ltrText(period.from ?? "")}`
         : periodKind === "month"
           ? `شهر ${monthLabel(periodMonth)}`
@@ -1248,7 +1249,7 @@ function RepCard({
           <details className="rep-older">
             <summary>📜 كل العمليات حسب الفترة</summary>
             <div className="rep-period-chips" role="tablist" aria-label="فترة الكشف">
-              {(["day", "month", "custom", "all"] as RepPeriodKind[]).map((kind) => (
+              {(["day", "yesterday", "month", "custom", "all"] as RepPeriodKind[]).map((kind) => (
                 <button
                   key={kind}
                   type="button"
