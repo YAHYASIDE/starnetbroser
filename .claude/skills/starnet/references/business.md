@@ -4273,3 +4273,14 @@ is never pressed while a field is empty - it refills and saves on the next try (
   kind, amount, currency and day (or twice in the same file), is **not added**: it is turned down by itself, the operator is
   told which one (device, kind, amount, day), and the rep is told too. Nothing is deleted. A genuine second operation of the
   same kind and day is added by hand (the notice says so).
+
+## 🗑️ D removed from the card, the profit waits for his review (Dec 6 2026, final)
+
+- The operator (المسؤول) removes an open D: the D leaves the card at once and the shipment earns nothing meanwhile.
+- The review shows above the rep's profit with three buttons: **✅ صحيح** (the removal stands), **❌ رفض** (the D comes
+  back on the card exactly as it was), **✏️ تعديل** (the day and the note).
+
+## 🧹 Old double shares hidden (Dec 6 2026)
+
+- «🧹 إخفاء الحصص القديمة»: a rep's double shares of months before the current month are hidden from the warning and its
+  list. Nothing is deleted - they stay in the statement. Stored per rep (`starnet_double_cutoff_v1`).
