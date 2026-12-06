@@ -4284,3 +4284,13 @@ is never pressed while a field is empty - it refills and saves on the next try (
 
 - «🧹 إخفاء الحصص القديمة»: a rep's double shares of months before the current month are hidden from the warning and its
   list. Nothing is deleted - they stay in the statement. Stored per rep (`starnet_double_cutoff_v1`).
+
+## 🎙️ Floating assistant - phase 1 (Dec 6 2026)
+
+- His ask: a **round button over every app** (drag it anywhere; a tap opens STAR NET), then voice commands, taught recipes
+  (places, copying saved text, QR codes, images), and a personal assistant that learns his daily routine and suggests.
+- Built so far: the button service and its permission («الظهور فوق التطبيقات») only. Nothing taps other apps yet.
+- Limits he accepted: the assistant never takes full control of the phone. It taps only inside recipes he teaches, only in
+  the apps he chooses, and asks before any money action.
+- Privacy: only the typed/spoken command text goes to an external AI service (never customer data). The routine learning
+  stays on the phone.

@@ -2741,6 +2741,42 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 🎙️ The floating assistant button: is it allowed, and is it showing right now. */
+    @PluginMethod
+    public void assistantStatus(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("canOverlay", FloatingAssistantService.canOverlay(getContext()));
+        ret.put("running", FloatingAssistantService.isRunning());
+        call.resolve(ret);
+    }
+
+    /** 🎙️ Shows the floating button. `started` false when the «الظهور فوق التطبيقات» permission is missing. */
+    @PluginMethod
+    public void assistantStart(PluginCall call) {
+        JSObject ret = new JSObject();
+        Context context = getContext();
+        if (!FloatingAssistantService.canOverlay(context)) {
+            ret.put("started", false);
+            call.resolve(ret);
+            return;
+        }
+        Intent intent = new Intent(context, FloatingAssistantService.class);
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            context.startForegroundService(intent);
+        } else {
+            context.startService(intent);
+        }
+        ret.put("started", true);
+        call.resolve(ret);
+    }
+
+    /** 🎙️ Removes the floating button. */
+    @PluginMethod
+    public void assistantStop(PluginCall call) {
+        getContext().stopService(new Intent(getContext(), FloatingAssistantService.class));
+        call.resolve();
+    }
+
     private boolean isMultiProfileSupported() {
         return WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE);
     }

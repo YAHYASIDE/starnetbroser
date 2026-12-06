@@ -594,6 +594,12 @@ export interface LocalBrowserPlugin {
   backgroundSyncStatus(): Promise<{ canRun: boolean }>;
   /** Opens Android's «الظهور فوق التطبيقات» page for STAR NET. */
   openOverlaySettings(): Promise<void>;
+  /** 🎙️ The floating assistant button: is the overlay permission on, and is the button showing. */
+  assistantStatus(): Promise<{ canOverlay: boolean; running: boolean }>;
+  /** 🎙️ Shows the floating button over other apps; `started` false when the permission is missing. */
+  assistantStart(): Promise<{ started: boolean }>;
+  /** 🎙️ Removes the floating button. */
+  assistantStop(): Promise<void>;
   /** 🔄 «مزامنة الآن» fully in the background, one device after another; `started` false when the
    * permission is missing. Progress is a notification with «إيقاف»; the report goes to the bot. */
   startBackgroundSync(options: {
