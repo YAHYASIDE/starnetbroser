@@ -1,0 +1,190 @@
+{
+ "id": "ad-today-1",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 15.6,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.grid",
+  "params": {}
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [
+   "35000",
+   "35 000"
+  ],
+  "currencies": [
+   "أوقية"
+  ],
+  "claims": [
+   "مقيّد",
+   "التقيّد",
+   "نقل",
+   "الجهاز المقيّد",
+   "النتيجة تختلف من جهاز لآخر",
+   "شحن",
+   "فواتير"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "hook"
+  },
+  {
+   "at": 2.4,
+   "role": "build",
+   "note": "alert card"
+  },
+  {
+   "at": 7.4,
+   "role": "surprise",
+   "note": "price"
+  },
+  {
+   "at": 12.9,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 2.6,
+   "motion": "hook.question",
+   "params": {
+    "text": "جهازك ستارلينك مقيّد؟",
+    "size": 118,
+    "accent": "مقيّد"
+   }
+  },
+  {
+   "at": 2.45,
+   "dur": 0.2,
+   "motion": "tr.glitch"
+  },
+  {
+   "at": 2.55,
+   "dur": 5.0,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 5.0,
+      "params": {
+       "width": 1100,
+       "light": "#ff5a67"
+      },
+      "y": 640,
+      "z": 1
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 0.2,
+      "dur": 4.7,
+      "params": {
+       "imgs": "../assets/proof-restricted-2.png",
+       "ar": "477",
+       "width": 900,
+       "gap": 0,
+       "stagger": 0
+      },
+      "y": -120,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 1.4,
+      "dur": 3.4,
+      "params": {
+       "text": "رسالة التقيّد؟ لها حل",
+       "size": 78,
+       "bar": "#c0283a"
+      },
+      "y": -470,
+      "z": 7
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 2.2,
+      "dur": 2.6,
+      "params": {
+       "text": "النتيجة تختلف من جهاز لآخر",
+       "size": 44,
+       "bar": "#7a1d27"
+      },
+      "y": 330,
+      "z": 7
+     }
+    ]
+   }
+  },
+  {
+   "at": 7.4,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 7.5,
+   "dur": 5.2,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 5.2,
+      "params": {
+       "width": 1040,
+       "light": "#26d0ff"
+      },
+      "y": 520,
+      "z": 2
+     },
+     {
+      "motion": "wifi.waves",
+      "at": 0.5,
+      "dur": 4.7,
+      "params": {
+       "color": "#2fe38b",
+       "size": 520
+      },
+      "y": 250,
+      "z": 1
+     },
+     {
+      "motion": "price.stamp",
+      "at": 0,
+      "dur": 5.2,
+      "params": {
+       "value": "35 000",
+       "badge": "أوقية",
+       "size": 205,
+       "tag": "نقل الجهاز المقيّد · فقط",
+       "tagColor": "#c0283a"
+      },
+      "y": -250,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 12.9,
+   "dur": 2.7,
+   "motion": "sig.close",
+   "params": {
+    "claims": "نقل · شحن · فواتير",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
