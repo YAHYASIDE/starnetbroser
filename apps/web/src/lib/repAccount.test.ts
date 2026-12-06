@@ -179,6 +179,10 @@ describe("period statement", () => {
   it("builds day / month / custom ranges", () => {
     expect(repPeriod("day", "2026-09-25")).toEqual({ from: "2026-09-25", to: "2026-09-25" });
     expect(repPeriod("month", "2026-09-25")).toEqual({ from: "2026-09-01", to: "2026-09-31" });
+    // «الأمس» is the calendar day before, across a month and a year boundary too
+    expect(repPeriod("yesterday", "2026-09-25")).toEqual({ from: "2026-09-24", to: "2026-09-24" });
+    expect(repPeriod("yesterday", "2026-01-01")).toEqual({ from: "2025-12-31", to: "2025-12-31" });
+    expect(repPeriod("yesterday", "2026-03-01")).toEqual({ from: "2026-02-28", to: "2026-02-28" });
     expect(repPeriod("custom", "2026-09-25", { from: "2026-08-01", to: "" })).toEqual({ from: "2026-08-01", to: undefined });
     expect(repPeriod("all", "2026-09-25")).toEqual({});
   });

@@ -4250,3 +4250,8 @@ is never pressed while a field is empty - it refills and saves on the next try (
   approval), and he has not yet said which operations are automatic («النظام»).
 - Balances, amounts and accounting are unchanged - presentation only. The in-app list keeps its own labels.
 - Not done yet: the export choice (5 / 10 / 20 / all / period) and the Cairo/Tajawal font files.
+
+## 📄 Rep statement: «الأمس» (Dec 6 2026)
+
+- His ask «زر كشف حساب… اليوم أو الأمس أو من كذا إلى كذا»: the rep's statement period has «الأمس» next to «اليوم»
+  (the calendar day before, not the last 24 hours). «من - إلى» and «الشهر» were already there.
