@@ -20,7 +20,7 @@ import { RepAppCodePanel } from "@/components/RepAppCodePanel";
 import { copyGaps, copyGapsText, loadRepCopySentDevices } from "@/lib/repCopy";
 import { setRepAutoStatement, setRepCustomersHidden, setRepCustomersStay, setRepRates } from "@/lib/repStore";
 import { repDeletedRows } from "@/lib/repStore";
-import { doubleShareGroups } from "@/lib/repDoubleShares";
+import { doubleShareGroups, loadDoubleCutoffs, saveDoubleCutoff } from "@/lib/repDoubleShares";
 import { deletedNow, restoreDeletedOp } from "@/lib/deletedOpsStore";
 import { requestDataReload } from "@/lib/dataReload";
 import { shipmentProfitMoment } from "@/lib/accountingStore";
@@ -855,7 +855,9 @@ function RepCard({
   const [editingShipment, setEditingShipment] = useState<{ accountId: string; entry: LedgerEntry } | null>(null);
   const allDeviceRows = useMemo(() => listRepDeviceCommissions(rep.id, ledgerStore), [rep.id, ledgerStore]);
   // ⚠️ a device with two shares in one month (his Nov 13 2026 report) - told, never changed by itself
-  const doubleShares = useMemo(() => doubleShareGroups(allDeviceRows), [allDeviceRows]);
+  // 🧹 the months before the cut are hidden (his «تختفي الحصص القديمة»); nothing is deleted
+  const [hideBefore, setHideBefore] = useState<string | undefined>(() => loadDoubleCutoffs()[rep.id]);
+  const doubleShares = useMemo(() => doubleShareGroups(allDeviceRows, hideBefore), [allDeviceRows, hideBefore]);
   const secondShares = useMemo(() => new Set(doubleShares.flatMap((g) => g.rows.slice(1).map((r) => r.entry.id))), [doubleShares]);
   // Only records after his reset (تصفير) count; older ones are the archive.
   const active = useMemo(
@@ -1619,6 +1621,20 @@ function RepCard({
       {sheet?.kind === "doubles" && (
         <PartySheet title="⚠️ حصتان لنفس الجهاز في شهر" onClose={() => setSheet(null)}>
           <p className="settings-hint">كل شحن على جهاز المندوب يعطيه حصته. هذه الأجهزة نزلت لها حصتان أو أكثر في نفس الشهر - افتح ما لا يجب أن يُحسب وعدّله أو احذفه.</p>
+          {!readOnly && doubleShares.length > 0 && (
+            <button
+              type="button"
+              className="dialog-secondary"
+              onClick={() => {
+                const now = new Date();
+                const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
+                saveDoubleCutoff(rep.id, thisMonth);
+                setHideBefore(thisMonth);
+              }}
+            >
+              🧹 إخفاء الحصص القديمة - البدء من هذا الشهر
+            </button>
+          )}
           <div className="rep-double-list">
             {doubleShares.map((g) => (
               <section key={`${g.accountId}-${g.month}`} className="rep-double-group">

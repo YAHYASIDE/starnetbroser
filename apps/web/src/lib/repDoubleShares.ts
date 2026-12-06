@@ -22,8 +22,29 @@ function landed(row: RepDeviceCommissionRow): boolean {
   return row.repShareUsd !== undefined && Math.abs(row.repShareUsd) > 0.000001;
 }
 
+/** 🧹 «إخفاء القديم» (his Dec 6 2026 «تختفي الحصص القديمة»): a rep's shares of months before `hideBefore` (yyyy-mm) are
+ * hidden from the warning and its list - they stay in the statement, nothing is deleted. Stored per rep. */
+export const DOUBLE_CUTOFF_KEY = "starnet_double_cutoff_v1";
+
+export function loadDoubleCutoffs(): Record<string, string> {
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(DOUBLE_CUTOFF_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : {};
+  } catch {
+    return {};
+  }
+}
+
+export function saveDoubleCutoff(repId: string, month: string): void {
+  try {
+    window.localStorage.setItem(DOUBLE_CUTOFF_KEY, JSON.stringify({ ...loadDoubleCutoffs(), [repId]: month }));
+  } catch {
+    // storage full - nothing hidden
+  }
+}
+
 /** Every device + month with two shares or more, newest month first. */
-export function doubleShareGroups(rows: RepDeviceCommissionRow[]): DoubleShareGroup[] {
+export function doubleShareGroups(rows: RepDeviceCommissionRow[], hideBefore?: string): DoubleShareGroup[] {
   const groups = new Map<string, DoubleShareGroup>();
   for (const row of rows) {
     if (!landed(row)) continue;
@@ -33,12 +54,12 @@ export function doubleShareGroups(rows: RepDeviceCommissionRow[]): DoubleShareGr
     g.rows.push(row);
     groups.set(key, g);
   }
-  const out = [...groups.values()].filter((g) => g.rows.length > 1);
+  const out = [...groups.values()].filter((g) => g.rows.length > 1 && (!hideBefore || g.month >= hideBefore));
   for (const g of out) g.rows.sort((a, b) => (a.entry.createdAt < b.entry.createdAt ? -1 : a.entry.createdAt > b.entry.createdAt ? 1 : 0));
   return out.sort((a, b) => (a.month < b.month ? 1 : a.month > b.month ? -1 : a.accountId < b.accountId ? -1 : 1));
 }
 
 /** The shipments that are a device's second (or later) share of their month - marked «⚠️» in his statement. */
-export function secondShareIds(rows: RepDeviceCommissionRow[]): Set<string> {
-  return new Set(doubleShareGroups(rows).flatMap((g) => g.rows.slice(1).map((r) => r.entry.id)));
+export function secondShareIds(rows: RepDeviceCommissionRow[], hideBefore?: string): Set<string> {
+  return new Set(doubleShareGroups(rows, hideBefore).flatMap((g) => g.rows.slice(1).map((r) => r.entry.id)));
 }

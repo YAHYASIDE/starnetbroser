@@ -26,3 +26,17 @@ describe("⚠️ two shares for one device in a month (his Nov 13 2026 report)",
     expect([...secondShareIds(rows)]).toEqual(["b"]);
   });
 });
+
+describe("🧹 hiding the old double shares (his Dec 6 2026 «تختفي الحصص القديمة»)", () => {
+  it("a cut hides the months before it; this month's double stays", () => {
+    const rows = [
+      { accountId: "d1", entry: { id: "a", createdAt: "2026-10-03T08:00:00.000Z", date: "2026-10-03" } },
+      { accountId: "d1", entry: { id: "b", createdAt: "2026-10-04T08:00:00.000Z", date: "2026-10-04" } },
+      { accountId: "d1", entry: { id: "c", createdAt: "2026-12-02T08:00:00.000Z", date: "2026-12-02" } },
+      { accountId: "d1", entry: { id: "d", createdAt: "2026-12-03T08:00:00.000Z", date: "2026-12-03" } },
+    ].map((r) => ({ ...r, repShareUsd: 5, profit: {}, percent: 10 })) as unknown as Parameters<typeof doubleShareGroups>[0];
+    expect(doubleShareGroups(rows).map((g) => g.month)).toEqual(["2026-12", "2026-10"]);
+    expect(doubleShareGroups(rows, "2026-12").map((g) => g.month)).toEqual(["2026-12"]);
+    expect(secondShareIds(rows, "2026-12")).toEqual(new Set(["d"]));
+  });
+});
