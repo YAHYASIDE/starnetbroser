@@ -1,0 +1,228 @@
+{
+ "id": "ad-today-causes",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 23.2,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.grid",
+  "params": {}
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [],
+  "currencies": [],
+  "claims": [
+   "التقيّد",
+   "استهلاك رصيد كبير",
+   "أجهزة السيارات",
+   "بين الدول",
+   "بدون سبب",
+   "Business",
+   "الاستخدام التجاري",
+   "نقل",
+   "شحن",
+   "فواتير"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "question"
+  },
+  {
+   "at": 2.7,
+   "role": "build",
+   "note": "cause 1"
+  },
+  {
+   "at": 6.4,
+   "role": "build",
+   "note": "cause 2"
+  },
+  {
+   "at": 11.5,
+   "role": "build",
+   "note": "cause 3"
+  },
+  {
+   "at": 15.6,
+   "role": "calm",
+   "note": "reason"
+  },
+  {
+   "at": 20.5,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 20.5,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 20.5,
+      "params": {
+       "width": 1180,
+       "light": "#ff5a67"
+      },
+      "y": 640,
+      "z": 1
+     },
+     {
+      "motion": "fx.particles",
+      "at": 0,
+      "dur": 20.5,
+      "params": {
+       "n": 24,
+       "color": "#ff8a94",
+       "power": 450,
+       "size": 12
+      },
+      "y": 0,
+      "z": 2
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 2.5,
+      "params": {
+       "text": "لماذا يتقيّد جهاز ستارلينك؟",
+       "size": 100,
+       "accent": "يتقيّد",
+       "accentColor": "#FFD54A"
+      },
+      "y": -430,
+      "z": 6
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 0.3,
+      "dur": 2.3,
+      "params": {
+       "imgs": "../assets/proof-restricted-2.png",
+       "ar": "477",
+       "width": 800,
+       "gap": 0,
+       "stagger": 0
+      },
+      "y": 60,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 2.7,
+      "dur": 3.7,
+      "params": {
+       "text": "السبب الأول",
+       "size": 58,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 2.9,
+      "dur": 3.5,
+      "params": {
+       "text": "استهلاك رصيد كبير",
+       "size": 112,
+       "accent": "كبير",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 6.4,
+      "dur": 5.0,
+      "params": {
+       "text": "السبب الثاني",
+       "size": 58,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 6.6,
+      "dur": 4.8,
+      "params": {
+       "text": "أجهزة السيارات التي تتنقل بين الدول",
+       "size": 92,
+       "accent": "تتنقل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 11.5,
+      "dur": 3.9,
+      "params": {
+       "text": "السبب الثالث",
+       "size": 58,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 11.7,
+      "dur": 3.7,
+      "params": {
+       "text": "أحياناً بدون سبب واضح",
+       "size": 104,
+       "accent": "بدون سبب",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 15.6,
+      "dur": 4.9,
+      "params": {
+       "text": "ستارلينك تمنع بيع رصيد Business للاستخدام التجاري",
+       "size": 84,
+       "accent": "تمنع",
+       "accentColor": "#FFD54A"
+      },
+      "y": -330,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 20.4,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 20.5,
+   "dur": 2.7,
+   "motion": "sig.close",
+   "params": {
+    "claims": "STAR NET",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
