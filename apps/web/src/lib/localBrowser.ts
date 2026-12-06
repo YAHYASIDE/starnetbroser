@@ -315,6 +315,36 @@ export async function backgroundSyncCanRun(): Promise<boolean> {
   }
 }
 
+/** 🎙️ The floating assistant button: permission and whether it is showing. */
+export async function assistantStatus(): Promise<{ canOverlay: boolean; running: boolean }> {
+  if (!isRunningInAndroidApp()) return { canOverlay: false, running: false };
+  try {
+    return await LocalBrowser.assistantStatus();
+  } catch {
+    return { canOverlay: false, running: false };
+  }
+}
+
+/** 🎙️ Shows the floating button; false when the overlay permission is missing or the call fails. */
+export async function assistantStart(): Promise<boolean> {
+  if (!isRunningInAndroidApp()) return false;
+  try {
+    return (await LocalBrowser.assistantStart()).started;
+  } catch {
+    return false;
+  }
+}
+
+/** 🎙️ Removes the floating button. */
+export async function assistantStop(): Promise<void> {
+  if (!isRunningInAndroidApp()) return;
+  try {
+    await LocalBrowser.assistantStop();
+  } catch {
+    // already gone
+  }
+}
+
 export async function openOverlaySettings(): Promise<void> {
   if (!isRunningInAndroidApp()) return;
   try {

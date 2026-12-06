@@ -10,6 +10,7 @@ import { RepModeEntrySection } from "@/components/RepModeEntrySection";
 import { RepPairButton } from "@/components/RepPairButton";
 import { ActivationCostsSection } from "@/components/ActivationCostsSection";
 import { PhoneShortcutsSection } from "@/components/PhoneShortcutsSection";
+import { FloatingAssistantSection } from "@/components/FloatingAssistantSection";
 import { UsedPasswordsSection } from "@/components/UsedPasswordsSection";
 import { GmailCodesSection } from "@/components/GmailCodesSection";
 import { CardGmailSection } from "@/components/CardGmailSection";
@@ -345,7 +346,7 @@ export default function SettingsPage() {
         {group === "general" && (
           <>
       <SettingsFold id="whats-new"><WhatsNewSection /></SettingsFold>
-      <SettingsFold id="shortcuts"><PhoneShortcutsSection /></SettingsFold>
+      <SettingsFold id="shortcuts"><PhoneShortcutsSection /><FloatingAssistantSection /></SettingsFold>
       <UsedPasswordsSection />
       <SettingsFold id="gmail-codes"><GmailCodesSection /></SettingsFold>
       <SettingsFold id="mail-domain"><MailDomainSection /></SettingsFold>
