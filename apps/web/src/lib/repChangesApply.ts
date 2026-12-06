@@ -5,7 +5,7 @@ import { loadDemoAccounts, saveDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
 import { replaceWithNew } from "./deviceMerge";
 import { loadDeviceNotes, mergeDeviceNotes, saveDeviceNotes } from "./deviceNotes";
-import { loadLedgerStore, saveLedgerStore } from "./ledgerStore";
+import { getAccountEntries, loadLedgerStore, saveLedgerStore } from "./ledgerStore";
 import { exportAccountSessions, importAccountSessions } from "./localBrowser";
 import { loadAllocationStore, saveAllocationStore } from "./paymentAllocationStore";
 import { loadPreviousDebts, savePreviousDebts } from "./previousDebt";
@@ -31,10 +31,11 @@ import {
 export { REP_INBOX_EVENT, repInboxCount } from "./repInbox";
 import { sendRepCopy } from "./repCopySend";
 import { loadRepInbox, saveRepInbox, type RepInboxFile } from "./repInbox";
+import { findRepeatedItems, repeatNoticeText } from "./repRepeats";
 import { repDeviceCode, repPhoneKey, setRepPhoneKey } from "./repDeviceTransfer";
 import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
 import { loadRepresentativeStore } from "./repStore";
-import { ACCOUNTS_KEY, readStores } from "./repWorkspace";
+import { ACCOUNTS_KEY, LEDGER_KEY, readStores } from "./repWorkspace";
 import { isDemoMode } from "./settingsStore";
 import { REP_INBOX_ROUTE, tellOwner } from "./appEvents";
 import { sendRepText } from "./telegram";
@@ -60,6 +61,16 @@ function waiting(payload: RepChangesPayload, decisions: RepDecisions): RepChange
  * kept, still encrypted, for the operator to review item by item - nothing reaches his devices
  * before he approves it. `fromRepId`: the bot chat it came from (the file must be his).
  */
+/** Turns the given items down in the rep's decisions (each part by its own hash), so they are not offered again. */
+function markRejected(repId: string, list: RepChangeItem[]): void {
+  if (list.length === 0) return;
+  const inbox = loadRepInbox();
+  const decisions = { ...(inbox.decisions[repId] ?? {}) };
+  const at = new Date().toISOString();
+  for (const item of list) for (const part of item.parts) decisions[`${part.store}|${part.path}`] = { hash: part.hash, decision: "rejected", at };
+  saveRepInbox({ ...inbox, decisions: { ...inbox.decisions, [repId]: decisions } });
+}
+
 export async function receiveRepChanges(text: string, fromRepId?: string): Promise<ReceiveChangesResult> {
   const fileRep = repChangesFileRep(text);
   if (!fileRep) return { ok: false, message: "هذا ليس ملف تسجيلات مندوب" };
@@ -97,7 +108,19 @@ export async function receiveRepChanges(text: string, fromRepId?: string): Promi
   const inbox = loadRepInbox();
   const current = inbox.files.find((f) => f.repId === repId);
   if (current && current.sentAt >= payload.sentAt) return { ok: false, message: `هذه تسجيلات ${rep.name} وصلت من قبل` };
-  const items = waiting(payload, inbox.decisions[repId] ?? {});
+  // 🔁 an operation already on the device is not added a second time: turned down by itself, the operator and the rep are told
+  const allWaiting = waiting(payload, inbox.decisions[repId] ?? {});
+  const liveAccounts = loadDemoAccounts(demoAccounts);
+  const ledgerStore = loadLedgerStore();
+  const repeats = findRepeatedItems(allWaiting, (payload.changes[LEDGER_KEY]?.set ?? {}) as Record<string, unknown>, (id) => getAccountEntries(ledgerStore, id));
+  const repeatKeys = new Set(repeats.map((r) => r.key));
+  if (repeats.length > 0) {
+    markRejected(repId, allWaiting.filter((i) => repeatKeys.has(i.key)));
+    const named = repeats.map((r) => ({ accountName: liveAccounts.find((a) => a.id === r.accountId)?.name || "جهاز", entry: r.entry }));
+    await tellOwner(repeatNoticeText(rep.name, named), REP_INBOX_ROUTE);
+    await sendRepText(repId, `🔁 ${repeats.length} من العمليات التي أرسلتها مسجلة عندنا من قبل، فلم تُضف مرة ثانية.`);
+  }
+  const items = allWaiting.filter((i) => !repeatKeys.has(i.key));
   // 🗑️ his devices in the operator's trash: a resend never brings them back - only «↩️ استرجاع» (his Nov 14 2026 report)
   const trashed = trashedDevicesOfRep(loadDemoAccounts(demoAccounts), repId, payload.deviceIds);
   if (trashed.length) {

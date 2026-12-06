@@ -98,7 +98,8 @@ export function computeShipmentProfit(entry: LedgerEntry): ShipmentProfit {
   const starlinkCostUsd = resolveUsdValue(cost.amount, cost.currencyCode, cost.rate);
   if (saleValueUsd === undefined || starlinkCostUsd === undefined) return { status: "pending" };
 
-  const profitUsd = saleValueUsd - starlinkCostUsd;
+  // 🗑️ a removed D (lib/dRemoval.ts): the sale stays, but it earns nothing - neither for him nor for the rep
+  const profitUsd = cost.dropped ? 0 : saleValueUsd - starlinkCostUsd;
   const rates = entry.profitCurrencyRates;
   return {
     status: "computed",
