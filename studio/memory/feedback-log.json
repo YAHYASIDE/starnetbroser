@@ -100,6 +100,16 @@
    "owner_words": "«نترك الحسانية لبعدين، نبدأ بالعربية»",
    "interpretation": "Arabic first; Hassaniya skill + glossary kept for later.",
    "confirmed": true
+  },
+  {
+   "id": "f-howto-1",
+   "date": "2026-12-06",
+   "item": "ad-howto-app",
+   "scope": "single-design",
+   "type": "rating",
+   "owner_words": "«جيد احفظه»",
+   "interpretation": "تقييم جيد لفيديو الشرح؛ ليس تفضيلاً دائماً. قراره: لقطات التطبيق تظهر بياناتها كما هي (قرار هذا الفيديو).",
+   "confirmed": true
   }
  ]
 }
