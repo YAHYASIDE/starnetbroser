@@ -1,0 +1,340 @@
+{
+ "id": "ad-howto-login",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 33.6,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0b3a8a"
+  }
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [],
+  "currencies": [],
+  "claims": [
+   "تسجيل الدخول",
+   "STAR NET"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "title"
+  },
+  {
+   "at": 3.8,
+   "role": "build",
+   "note": "steps"
+  },
+  {
+   "at": 30.8,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 30.8,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 3.4,
+      "params": {
+       "text": "كيف تسجّل الدخول بإيميلك في تطبيق ستارلينك؟",
+       "size": 96,
+       "accent": "إيميلك",
+       "accentColor": "#FFD54A"
+      },
+      "y": -60,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 3.8,
+      "dur": 3.0,
+      "params": {
+       "text": "الخطوة 1",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 3.9,
+      "dur": 2.8,
+      "params": {
+       "text": "افتح تطبيق Starlink",
+       "size": 64,
+       "accent": "Starlink",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 3.8,
+      "dur": 3.0,
+      "params": {
+       "imgs": "../assets/howto-private/app.jpg",
+       "taps": "-",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 7.0,
+      "dur": 3.6,
+      "params": {
+       "text": "الخطوة 2",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 7.1,
+      "dur": 3.4,
+      "params": {
+       "text": "اضغط الثلاث شرطات ثم «تسجيل الدخول»",
+       "size": 64,
+       "accent": "تسجيل الدخول",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 7.0,
+      "dur": 3.6,
+      "params": {
+       "imgs": "../assets/howto-private/app.jpg|../assets/howto-private/signin.jpg",
+       "taps": "0.91,0.075|0.5,0.26",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 10.8,
+      "dur": 2.9,
+      "params": {
+       "text": "الخطوة 3",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 10.9,
+      "dur": 2.6999999999999997,
+      "params": {
+       "text": "اكتب إيميلك ثم «التالي»",
+       "size": 64,
+       "accent": "التالي",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 10.8,
+      "dur": 2.9,
+      "params": {
+       "imgs": "../assets/howto-private/email.jpg",
+       "taps": "0.5,0.31",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 13.9,
+      "dur": 3.9,
+      "params": {
+       "text": "الخطوة 4",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 14.0,
+      "dur": 3.6999999999999997,
+      "params": {
+       "text": "اكتب كلمة المرور ثم «تسجيل الدخول»",
+       "size": 64,
+       "accent": "كلمة المرور",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 13.9,
+      "dur": 3.9,
+      "params": {
+       "imgs": "../assets/howto-private/pass.jpg",
+       "taps": "0.5,0.40",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 18.0,
+      "dur": 5.0,
+      "params": {
+       "text": "الخطوة 5",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 18.1,
+      "dur": 4.8,
+      "params": {
+       "text": "افتح بريدك وانسخ رمز التحقق",
+       "size": 64,
+       "accent": "رمز التحقق",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 18.0,
+      "dur": 5.0,
+      "params": {
+       "imgs": "../assets/howto-private/inbox.jpg|../assets/howto-private/code.jpg",
+       "taps": "0.5,0.23|0.83,0.35",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 23.2,
+      "dur": 3.1,
+      "params": {
+       "text": "الخطوة 6",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 23.3,
+      "dur": 2.9,
+      "params": {
+       "text": "اكتب الرمز ثم «التحقق»",
+       "size": 64,
+       "accent": "التحقق",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 23.2,
+      "dur": 3.1,
+      "params": {
+       "imgs": "../assets/howto-private/enter.jpg",
+       "taps": "0.5,0.40",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 26.5,
+      "dur": 4.1,
+      "params": {
+       "text": "الخطوة 7",
+       "size": 52,
+       "bar": "#088744"
+      },
+      "y": -800,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 26.6,
+      "dur": 3.8999999999999995,
+      "params": {
+       "text": "تظهر قائمة حسابك وجهازك متصل",
+       "size": 64,
+       "accent": "جهازك متصل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -660,
+      "z": 6
+     },
+     {
+      "motion": "prod8.stepShot",
+      "at": 26.5,
+      "dur": 4.1,
+      "params": {
+       "imgs": "../assets/howto-private/account.jpg",
+       "taps": "0.5,0.74",
+       "width": 560
+      },
+      "y": 210,
+      "z": 4
+     }
+    ]
+   }
+  },
+  {
+   "at": 30.7,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 30.8,
+   "dur": 2.8,
+   "motion": "sig.close",
+   "params": {
+    "claims": "STAR NET",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}

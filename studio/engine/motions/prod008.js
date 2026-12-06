@@ -158,4 +158,21 @@
     const w = p.width * u, els = srcs.map((src, i) => { const h = w * hs[i] / 965; const d = a.$('div', '', '', `width:${w}px;height:${h}px;border-radius:${26 * u}px;background:#000 url(${src}) center/cover no-repeat;border:${3 * u}px solid #FFD54A;box-shadow:0 ${20 * u}px ${60 * u}px rgba(0,0,0,.65),0 0 ${40 * u}px rgba(255,213,74,.28);margin-top:${i ? p.gap * u : 0}px`, c); return d; });
     els.forEach((d, i) => { tl.fromTo(d, { y: 120 * u, opacity: 0, rotation: i ? 2.5 : -2.5, scale: .92 }, { y: 0, opacity: 1, rotation: i ? 1 : -1, scale: 1, duration: .6, ease: 'back.out(1.4)' }, .1 + i * p.stagger); tl.to(d, { opacity: 0, duration: .3 }, a.dur - .35); });
   });
+  /* Order 009 how-to: real app screenshots (private, not committed) as a phone card with a pulsing tap ring. Layer motion, one-off. */
+  register({ id: 'prod8.stepShot', cat: 'إنتاج 008', name: 'لقطة تطبيق مع حلقة ضغط', dur: 4, params: { imgs: '../assets/howto-private/app.jpg', taps: '-', width: 560, ratio: 2.024 } }, a => {
+    const { p, tl } = a, u = a.S(1), c = a.ctr(), srcs = String(p.imgs).split('|'), taps = String(p.taps).split('|');
+    const w = p.width * u, h = w * p.ratio, n = srcs.length, seg = a.dur / n;
+    const box = a.$('div', '', '', `width:${w}px;height:${h}px;border-radius:${44 * u}px;overflow:hidden;position:relative;background:#000;border:${5 * u}px solid #FFD54A;box-shadow:0 ${24 * u}px ${70 * u}px rgba(0,0,0,.7),0 0 ${46 * u}px rgba(255,213,74,.3)`, c);
+    tl.fromTo(box, { y: 140 * u, opacity: 0, scale: .92, rotation: -1.5 }, { y: 0, opacity: 1, scale: 1, rotation: 0, duration: .6, ease: 'back.out(1.3)' }, .05);
+    tl.to(box, { opacity: 0, duration: .3 }, a.dur - .3);
+    srcs.forEach((src, i) => {
+      const im = a.$('div', '', '', `position:absolute;inset:0;background:url(${src}) center/cover no-repeat;opacity:${i ? 0 : 1}`, box);
+      if (i) tl.to(im, { opacity: 1, duration: .25 }, i * seg);
+      const t = taps[i] && taps[i] !== '-' ? taps[i].split(',').map(Number) : null; if (!t) return;
+      const r = 78 * u, ring = a.$('div', '', '', `position:absolute;left:${t[0] * w - r / 2}px;top:${t[1] * h - r / 2}px;width:${r}px;height:${r}px;border-radius:50%;border:${7 * u}px solid #FFD54A;background:rgba(255,213,74,.22);opacity:0`, box);
+      const t0 = i * seg + .55; tl.fromTo(ring, { opacity: 0, scale: 1.9 }, { opacity: 1, scale: 1, duration: .35, ease: 'power3.out' }, t0);
+      tl.to(ring, { scale: 1.35, opacity: .55, duration: .5, yoyo: true, repeat: 3, ease: 'sine.inOut' }, t0 + .4);
+      tl.to(ring, { opacity: 0, duration: .2 }, (i + 1) * seg - .05);
+    });
+  });
 })();
