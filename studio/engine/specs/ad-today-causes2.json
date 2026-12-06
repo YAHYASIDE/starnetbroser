@@ -1,0 +1,287 @@
+{
+ "id": "ad-today-causes2",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 28.0,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.grid",
+  "params": {}
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [],
+  "currencies": [],
+  "claims": [
+   "التقيّد",
+   "استهلاك رصيد كبير",
+   "أجهزة السيارات",
+   "بين الدول",
+   "بدون سبب",
+   "Business",
+   "الاستخدام التجاري",
+   "نقل",
+   "شحن",
+   "فواتير",
+   "أسباب حظر",
+   "الاستخدام التجاري",
+   "الخطط المنزلية",
+   "إعادة بيع الخدمة",
+   "شروطه حسب البلد"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "question"
+  },
+  {
+   "at": 2.7,
+   "role": "build",
+   "note": "cause 1"
+  },
+  {
+   "at": 6.4,
+   "role": "build",
+   "note": "cause 2"
+  },
+  {
+   "at": 11.5,
+   "role": "build",
+   "note": "cause 3"
+  },
+  {
+   "at": 15.5,
+   "role": "calm",
+   "note": "commercial use"
+  },
+  {
+   "at": 19.8,
+   "role": "calm",
+   "note": "resale"
+  },
+  {
+   "at": 25.3,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 25.3,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 25.3,
+      "params": {
+       "width": 1180,
+       "light": "#ff5a67"
+      },
+      "y": 640,
+      "z": 1
+     },
+     {
+      "motion": "fx.particles",
+      "at": 0,
+      "dur": 25.3,
+      "params": {
+       "n": 24,
+       "color": "#ff8a94",
+       "power": 450,
+       "size": 12
+      },
+      "y": 0,
+      "z": 2
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 2.5,
+      "params": {
+       "text": "أسباب حظر جهاز ستارلينك",
+       "size": 100,
+       "accent": "حظر",
+       "accentColor": "#FFD54A"
+      },
+      "y": -430,
+      "z": 6
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 0.3,
+      "dur": 2.3,
+      "params": {
+       "imgs": "../assets/proof-restricted-2.png",
+       "ar": "477",
+       "width": 800,
+       "gap": 0,
+       "stagger": 0
+      },
+      "y": 60,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 2.7,
+      "dur": 3.7,
+      "params": {
+       "text": "السبب الأول",
+       "size": 58,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 2.9,
+      "dur": 3.5,
+      "params": {
+       "text": "استهلاك رصيد كبير",
+       "size": 112,
+       "accent": "كبير",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 6.4,
+      "dur": 5.0,
+      "params": {
+       "text": "السبب الثاني",
+       "size": 58,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 6.6,
+      "dur": 4.8,
+      "params": {
+       "text": "أجهزة السيارات التي تتنقل بين الدول",
+       "size": 92,
+       "accent": "تتنقل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 11.5,
+      "dur": 3.9,
+      "params": {
+       "text": "السبب الثالث",
+       "size": 58,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 11.7,
+      "dur": 3.7,
+      "params": {
+       "text": "أحياناً بدون سبب واضح",
+       "size": 104,
+       "accent": "بدون سبب",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 15.5,
+      "dur": 4.2,
+      "params": {
+       "text": "ما هو الاستخدام التجاري؟",
+       "size": 56,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 15.7,
+      "dur": 4.0,
+      "params": {
+       "text": "الخطط المنزلية للاستخدام الشخصي فقط، لا للأعمال",
+       "size": 80,
+       "accent": "لا للأعمال",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 19.8,
+      "dur": 5.3,
+      "params": {
+       "text": "إعادة بيع الخدمة",
+       "size": 56,
+       "bar": "#c0283a"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 20.0,
+      "dur": 5.1,
+      "params": {
+       "text": "ممنوعة إلا بإذن ستارلينك",
+       "size": 92,
+       "accent": "ممنوعة",
+       "accentColor": "#FFD54A"
+      },
+      "y": -340,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 22.2,
+      "dur": 3.0,
+      "params": {
+       "text": "رصيد Business: له شروطه حسب البلد",
+       "size": 50,
+       "bar": "#7a1d27"
+      },
+      "y": -20,
+      "z": 7
+     }
+    ]
+   }
+  },
+  {
+   "at": 25.2,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 25.3,
+   "dur": 2.7,
+   "motion": "sig.close",
+   "params": {
+    "claims": "STAR NET",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
