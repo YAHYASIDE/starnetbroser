@@ -1,0 +1,207 @@
+{
+ "id": "ad-msg-1",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 20.3,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0b3a8a"
+  }
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [],
+  "currencies": [],
+  "claims": [
+   "رسالة التقيّد",
+   "بدل السفر",
+   "العنوان المسجّل",
+   "خطة تدعم التنقل",
+   "STAR NET"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "question"
+  },
+  {
+   "at": 2.6,
+   "role": "build",
+   "note": "alert 1"
+  },
+  {
+   "at": 7.8,
+   "role": "build",
+   "note": "alert 2"
+  },
+  {
+   "at": 14.9,
+   "role": "calm",
+   "note": "source line"
+  },
+  {
+   "at": 17.6,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 17.6,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 17.6,
+      "params": {
+       "width": 1180,
+       "light": "#26d0ff"
+      },
+      "y": 640,
+      "z": 1
+     },
+     {
+      "motion": "wifi.waves",
+      "at": 0.2,
+      "dur": 17.200000000000003,
+      "params": {
+       "color": "#2fe38b",
+       "size": 520
+      },
+      "y": 470,
+      "z": 0
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 2.4,
+      "params": {
+       "text": "ماذا تقول رسالة التقيّد؟",
+       "size": 124,
+       "accent": "التقيّد",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 2.6,
+      "dur": 5.0,
+      "params": {
+       "imgs": "../assets/proof-warning-1.png",
+       "ar": "355",
+       "width": 940,
+       "gap": 0,
+       "stagger": 0
+      },
+      "y": 130,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 2.6,
+      "dur": 5.0,
+      "params": {
+       "text": "التنبيه الأول",
+       "size": 56,
+       "bar": "#088744"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 2.8,
+      "dur": 4.8,
+      "params": {
+       "text": "خارج بلد الجهاز؟ الخدمة تتقيّد بعد انتهاء بدل السفر",
+       "size": 68,
+       "accent": "تتقيّد",
+       "accentColor": "#FFD54A"
+      },
+      "y": -340,
+      "z": 6
+     },
+     {
+      "motion": "prod8.proofCards",
+      "at": 7.8,
+      "dur": 7.0,
+      "params": {
+       "imgs": "../assets/proof-restricted-2.png",
+       "ar": "477",
+       "width": 940,
+       "gap": 0,
+       "stagger": 0
+      },
+      "y": 130,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 7.8,
+      "dur": 6.9,
+      "params": {
+       "text": "لاستئناف الخدمة",
+       "size": 56,
+       "bar": "#088744"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 8.0,
+      "dur": 6.7,
+      "params": {
+       "text": "استخدمه في العنوان المسجّل، أو بدّل إلى خطة تدعم التنقل",
+       "size": 68,
+       "accent": "بدّل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -340,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 14.9,
+      "dur": 2.7,
+      "params": {
+       "text": "هذا ما تقوله رسالة ستارلينك نفسها",
+       "size": 84,
+       "accent": "نفسها",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 17.5,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 17.6,
+   "dur": 2.7,
+   "motion": "sig.close",
+   "params": {
+    "claims": "STAR NET",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
