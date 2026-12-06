@@ -30,6 +30,7 @@ import { applyRepRatePlans, stampRepRates, withBaseRates, type RepRatePlan } fro
 import { RepRequestsSection } from "@/components/RepRequestsSection";
 import { DuplicatesButton } from "@/components/DuplicatesButton";
 import { RepDuplicateOpsButton } from "@/components/RepDuplicateOpsButton";
+import { RepDRemovalsCard, RepRemoveDButton } from "@/components/RepDRemovals";
 import { findDuplicateOps, opDuplicateMarks } from "@/lib/repDuplicateOps";
 import { duplicateMark, duplicatesByDevice, findDuplicates } from "@/lib/duplicateDevices";
 import { SendRatesToReps } from "@/components/SendRatesToReps";
@@ -1169,6 +1170,7 @@ function RepCard({
 
       {panel === "statement" && (
         <div className="party-panel rep-statement">
+          {!readOnly && <RepDRemovalsCard repId={rep.id} deviceName={(id) => accounts.find((a) => a.id === id)?.name || "جهاز"} />}
           {doubleShares.length > 0 && !readOnly && (
             <button type="button" className="rep-double-banner" data-tour="rep-double-shares" onClick={() => setSheet({ kind: "doubles" })}>
               ⚠️ {doubleShares.length === 1 ? "جهاز له" : `${doubleShares.length} أجهزة لها`} حصتان في نفس الشهر - راجعها
@@ -1323,6 +1325,9 @@ function RepCard({
             <div><span>الحركة</span><strong><bdi dir="ltr">{rowSheet.row.type === "deleted" ? `🗑️ ${formatAmount(rowSheet.row.amount)} ${currencyLabel(rowSheet.row.currency)} - لا تُحسب` : signedList(rowSheet.delta)}</bdi></strong></div>
             <div><span>بعد العملية</span><strong>{balanceText(rowSheet.after)}</strong></div>
           </div>
+          {rowSheet.row.type === "device" && !readOnly && (
+            <RepRemoveDButton accountId={rowSheet.row.row.accountId} repId={rep.id} entry={rowSheet.row.row.entry} />
+          )}
           <RowPhoto plan={rowProofPlan(rowSheet.row, opLog, rep.id, keptProofs)} />
           {rowSheet.row.type === "deleted" ? (
             <div className="party-sheet-options">

@@ -4255,3 +4255,21 @@ is never pressed while a field is empty - it refills and saves on the next try (
 
 - His ask «زر كشف حساب… اليوم أو الأمس أو من كذا إلى كذا»: the rep's statement period has «الأمس» next to «اليوم»
   (the calendar day before, not the last 24 hours). «من - إلى» and «الشهر» were already there.
+
+## 🗑️ Removing a D without profit waits for his approval (Dec 6 2026)
+
+- His words: «أن لا يزيل D عن الجهاز تبقى معلقة لي في أرباح المندوبين، تظهر لي فوق الأرباح مع إمكانية الرفض أو القبول أو التعديل».
+  The rep never removes a D himself - only the operator does.
+- The operator removes an open D from a device's operation sheet (in «المندوبون» → the rep's statement): it becomes a
+  **request** (`starnet_d_removals_v1`) shown above the rep's profit with the whole operation: device, day, sale, D, the
+  profit that would drop, the note. **قبول**: the D is settled at 0 with `starlinkCost.dropped`, the sale stays, and the
+  shipment's profit is 0 for him and for the rep. **رفض**: nothing changes. **تعديل**: the day and the note before he accepts.
+- A D that was paid meanwhile closes its request by itself as «رُفض».
+
+## 🔁 A repeated operation is not added twice (Dec 6 2026)
+
+- His ask: «نبهني لو كانت هناك عمليات مكررة، ولا يضيفها، وأن يكون هناك حرص وتأكيد على حسابه ربح».
+- A shipment or a payment that the rep's phone sends, and that the operator already has on the same device with the same
+  kind, amount, currency and day (or twice in the same file), is **not added**: it is turned down by itself, the operator is
+  told which one (device, kind, amount, day), and the rep is told too. Nothing is deleted. A genuine second operation of the
+  same kind and day is added by hand (the notice says so).
