@@ -94,6 +94,16 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { canRun: false };
   }
 
+  async assistantStatus(): Promise<{ canOverlay: boolean; running: boolean }> {
+    return { canOverlay: false, running: false };
+  }
+
+  async assistantStart(): Promise<{ started: boolean }> {
+    return { started: false };
+  }
+
+  async assistantStop(): Promise<void> {}
+
   async openOverlaySettings(): Promise<void> {
     return;
   }

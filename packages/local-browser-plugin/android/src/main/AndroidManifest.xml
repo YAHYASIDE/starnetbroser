@@ -138,6 +138,16 @@
 
         <!-- 🏦 BankWatchService: the permanent «يقرأ إشعارات البنوك» notification - keeps the
              notification reader above connected while «Notification access» is on. -->
+        <!-- 🎙️ FloatingAssistantService: the round button on top of every app (his Dec 6 2026 ask). Needs «الظهور فوق التطبيقات». -->
+        <service
+            android:name="com.starnetbroser.localbrowser.FloatingAssistantService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the operator's floating assistant button over other apps while he uses it" />
+        </service>
+
         <service
             android:name="com.starnetbroser.localbrowser.BankWatchService"
             android:exported="false"
