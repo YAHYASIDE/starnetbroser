@@ -168,11 +168,17 @@
     srcs.forEach((src, i) => {
       const im = a.$('div', '', '', `position:absolute;inset:0;background:url(${src}) center/cover no-repeat;opacity:${i ? 0 : 1}`, box);
       if (i) tl.to(im, { opacity: 1, duration: .25 }, i * seg);
-      const t = taps[i] && taps[i] !== '-' ? taps[i].split(',').map(Number) : null; if (!t) return;
-      const r = 78 * u, ring = a.$('div', '', '', `position:absolute;left:${t[0] * w - r / 2}px;top:${t[1] * h - r / 2}px;width:${r}px;height:${r}px;border-radius:50%;border:${7 * u}px solid #FFD54A;background:rgba(255,213,74,.22);opacity:0`, box);
-      const t0 = i * seg + .55; tl.fromTo(ring, { opacity: 0, scale: 1.9 }, { opacity: 1, scale: 1, duration: .35, ease: 'power3.out' }, t0);
-      tl.to(ring, { scale: 1.35, opacity: .55, duration: .5, yoyo: true, repeat: 3, ease: 'sine.inOut' }, t0 + .4);
-      tl.to(ring, { opacity: 0, duration: .2 }, (i + 1) * seg - .05);
+      const list = taps[i] && taps[i] !== '-' ? taps[i].split(';').map(q => q.split(',').map(Number)) : []; const sub = seg / Math.max(1, list.length);
+      list.forEach((t, j) => {
+        const r = 78 * u, x = t[0] * w, y = t[1] * h, t0 = i * seg + j * sub + .5, t1 = i * seg + (j + 1) * sub - .05;
+        const ring = a.$('div', '', '', `position:absolute;left:${x - r / 2}px;top:${y - r / 2}px;width:${r}px;height:${r}px;border-radius:50%;border:${7 * u}px solid #FFD54A;background:rgba(255,213,74,.22);opacity:0`, box);
+        const ar = a.$('div', '', '▼', `position:absolute;left:${x - 60 * u}px;top:${y - r / 2 - 120 * u}px;width:${120 * u}px;text-align:center;font-size:${110 * u}px;line-height:1;color:#FFD54A;text-shadow:0 0 ${24 * u}px rgba(255,213,74,.9),0 ${6 * u}px ${14 * u}px #000;opacity:0`, box);
+        tl.fromTo(ring, { opacity: 0, scale: 1.9 }, { opacity: 1, scale: 1, duration: .35, ease: 'power3.out' }, t0);
+        tl.fromTo(ar, { opacity: 0 }, { opacity: 1, duration: .2 }, t0);
+        tl.fromTo(ar, { y: -18 * u }, { y: 14 * u, duration: .35, yoyo: true, repeat: Math.max(1, Math.round((t1 - t0 - .3) / .35)), ease: 'sine.inOut' }, t0);
+        tl.to(ring, { scale: 1.35, opacity: .55, duration: .5, yoyo: true, repeat: Math.max(1, Math.round((t1 - t0 - .4) / .5)), ease: 'sine.inOut' }, t0 + .35);
+        tl.to([ring, ar], { opacity: 0, duration: .2 }, t1);
+      });
     });
   });
 })();
