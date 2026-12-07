@@ -29,6 +29,7 @@ export const VOICE_TARGETS: VoiceTarget[] = [
   { route: "/tools#today", label: "خطة اليوم", phrases: ["خطة اليوم"] },
   { route: "/tools#promises", label: "وعود الدفع", phrases: ["وعود الدفع"] },
   { route: "/?action=sync", label: "مزامنة الآن", phrases: ["مزامنة الآن", "مزامنة", "زامن"] },
+  { route: "/?action=recipes", label: "الوصفات", phrases: ["الوصفات", "وصفاتي"] },
   { route: "/?action=add-account", label: "إضافة حساب", phrases: ["إضافة حساب", "أضف حساب", "اضف حساب", "حساب جديد"] },
 ];
 

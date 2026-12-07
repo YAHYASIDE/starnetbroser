@@ -21137,3 +21137,49 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   background: var(--brand);
   transition: width 0.3s ease;
 }
+
+/* 📝 The recipe run panel: on every page while a recipe runs (RecipeRunPanel). */
+.recipe-run-panel {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  left: 12px;
+  right: 12px;
+  z-index: 90;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: var(--card-shadow);
+  font-size: 0.95rem;
+}
+.recipe-run-actions {
+  display: flex;
+  gap: 8px;
+  align-items: center;
+}
+
+/* 📝🎙️ Inputs of the assistant sheets (recipes, voice): one compact line, colors from the theme. */
+.assistant-input {
+  display: block;
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 44px;
+  margin: 6px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 1rem;
+}
+.assistant-input:focus {
+  outline: 2px solid var(--accent, #3b82f6);
+  outline-offset: 1px;
+}

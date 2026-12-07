@@ -24,6 +24,7 @@ import { CallManager } from "@/components/CallManager";
 import { DesktopFocusFix } from "@/components/DesktopFocusFix";
 import { ReceiptReaderRunner } from "@/components/ReceiptReaderRunner";
 import { PhoneShortcutLayer } from "@/components/PhoneShortcutLayer";
+import { RecipeRunPanel } from "@/components/RecipeRunPanel";
 import { DeleteCodeHost } from "@/components/DeleteCodePrompt";
 import { LatinDigitInputs } from "@/components/LatinDigitInputs";
 import { WhatsNewTour } from "@/components/WhatsNewTour";
@@ -128,6 +129,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <CallManager />
         </BackgroundPart>
         <PhoneShortcutLayer />
+        <RecipeRunPanel />
         <StorageFullBanner />
         <DeleteCodeHost />
         <LatinDigitInputs />

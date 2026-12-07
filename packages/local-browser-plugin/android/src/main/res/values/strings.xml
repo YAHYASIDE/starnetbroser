@@ -15,4 +15,5 @@
     <string name="starnet_rate_limited">⏸ ستارلينك طلبت التوقف لكثرة الطلبات (429) - انتظر 15 إلى 20 دقيقة ثم اضغط «تحديث». أوقفنا كل المزامنة 20 دقيقة.</string>
     <string name="starnet_sync_success">تم إرسال البيانات إلى STAR NET</string>
     <string name="starnet_sync_save_failed">تعذر حفظ نتيجة القراءة على الجهاز - حاول مرة أخرى</string>
+    <string name="starnet_assistant_accessibility_description">يسجّل الضغطات التي تعلّمها لي في تطبيق تختاره، ويعيدها بأمرك فقط. لا يقرأ شيئا خارج التطبيق الذي تختاره.</string>
 </resources>

@@ -1,10 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { assistantStart, assistantStatus, assistantStop, isRunningInAndroidApp, openOverlaySettings } from "@/lib/localBrowser";
 
 /** 🎙️ The round assistant button over other apps: on/off here. It needs «الظهور فوق التطبيقات». */
 export function FloatingAssistantSection() {
+  const router = useRouter();
   const [loaded, setLoaded] = useState(false);
   const [canOverlay, setCanOverlay] = useState(false);
   const [running, setRunning] = useState(false);
@@ -55,7 +57,10 @@ export function FloatingAssistantSection() {
         </button>
       )}
       {message && <p className="settings-hint">{message}</p>}
-      <p className="settings-hint">اسحب الزر إلى أي مكان. اضغط عليه لفتح STAR NET. الأوامر الصوتية تأتي لاحقا.</p>
+      <button type="button" className="text-action" onClick={() => router.push("/?action=recipes")}>
+        📝 وصفاتي
+      </button>
+      <p className="settings-hint">اسحب الزر إلى أي مكان. اضغط عليه لفتح STAR NET، أو قل الأمر. الوصفات تعمل فقط في التطبيقات التي تعلّمها.</p>
     </div>
   );
 }

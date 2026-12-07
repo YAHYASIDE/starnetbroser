@@ -16,6 +16,8 @@ import android.os.Handler;
 import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
+import android.content.ComponentName;
+import android.content.pm.ResolveInfo;
 import android.webkit.CookieManager;
 import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
@@ -2894,6 +2896,144 @@ public class LocalBrowserPlugin extends Plugin {
         JSObject ret = new JSObject();
         if (text != null) ret.put("text", text);
         if (error != null) ret.put("error", error);
+        call.resolve(ret);
+    }
+
+    // ---- 📝 Recipes: taught in one app, replayed by the accessibility service ----
+
+    /** The service's progress, to the web: stage = started | step | approve | done | failed | stopped | recording | recorded. */
+    public static void emitRecipeEvent(String stage, String detail, int index, int total) {
+        LocalBrowserPlugin instance = activeInstance != null ? activeInstance.get() : null;
+        if (instance == null) {
+            return;
+        }
+        JSObject event = new JSObject();
+        event.put("stage", stage);
+        event.put("detail", detail == null ? "" : detail);
+        event.put("index", index);
+        event.put("total", total);
+        instance.notifyListeners("recipeEvent", event);
+    }
+
+    /** Is the STAR NET accessibility service switched on, and is it connected right now. */
+    @PluginMethod
+    public void recipeServiceStatus(PluginCall call) {
+        Context context = getContext();
+        ComponentName me = new ComponentName(context, AssistantAccessibilityService.class);
+        String enabled = Settings.Secure.getString(context.getContentResolver(), Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES);
+        boolean switchedOn = enabled != null && (enabled.contains(me.flattenToString()) || enabled.contains(me.flattenToShortString()));
+        JSObject ret = new JSObject();
+        ret.put("enabled", switchedOn);
+        ret.put("connected", AssistantAccessibilityService.isConnected());
+        call.resolve(ret);
+    }
+
+    /** Opens Android's accessibility list, where he switches STAR NET on. */
+    @PluginMethod
+    public void openAccessibilitySettings(PluginCall call) {
+        Intent intent = new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        getContext().startActivity(intent);
+        call.resolve();
+    }
+
+    /** The apps he can teach a recipe in: the ones with a launcher icon, by name, not STAR NET itself. */
+    @PluginMethod
+    public void launchableApps(PluginCall call) {
+        PackageManager pm = getContext().getPackageManager();
+        Intent main = new Intent(Intent.ACTION_MAIN);
+        main.addCategory(Intent.CATEGORY_LAUNCHER);
+        java.util.Map<String, String> byPackage = new java.util.HashMap<>();
+        for (ResolveInfo info : pm.queryIntentActivities(main, 0)) {
+            if (info.activityInfo == null) continue;
+            String pkg = info.activityInfo.packageName;
+            if (pkg == null || pkg.equals(getContext().getPackageName())) continue;
+            if (!byPackage.containsKey(pkg)) byPackage.put(pkg, String.valueOf(info.loadLabel(pm)));
+        }
+        java.util.List<java.util.Map.Entry<String, String>> list = new ArrayList<>(byPackage.entrySet());
+        list.sort((a, b) -> a.getValue().compareToIgnoreCase(b.getValue()));
+        JSArray apps = new JSArray();
+        for (java.util.Map.Entry<String, String> entry : list) {
+            JSObject app = new JSObject();
+            app.put("package", entry.getKey());
+            app.put("label", entry.getValue());
+            apps.put(app);
+        }
+        JSObject ret = new JSObject();
+        ret.put("apps", apps);
+        call.resolve(ret);
+    }
+
+    /** Starts teaching: opens the app he chose, and records the taps he makes in it. */
+    @PluginMethod
+    public void recipeRecordStart(PluginCall call) {
+        String pkg = call.getString("package");
+        JSObject ret = new JSObject();
+        if (pkg == null || pkg.isEmpty()) {
+            call.reject("اختر التطبيق أولا");
+            return;
+        }
+        boolean started = AssistantAccessibilityService.startRecording(pkg);
+        if (started) {
+            Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
+            if (launch != null) {
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                getContext().startActivity(launch);
+            }
+        }
+        ret.put("started", started);
+        call.resolve(ret);
+    }
+
+    /** Stops teaching; resolves { steps } - the taps recorded. */
+    @PluginMethod
+    public void recipeRecordStop(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("steps", AssistantAccessibilityService.stopRecording());
+        call.resolve(ret);
+    }
+
+    /** The steps of a recording that ended while the app was closed (the floating button stopped it), once. */
+    @PluginMethod
+    public void recipeTakeRecording(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("steps", AssistantAccessibilityService.takeRecording());
+        call.resolve(ret);
+    }
+
+    /** Runs a recipe: { name, package, steps } - the app opens and the steps are taken one by one. */
+    @PluginMethod
+    public void recipeRun(PluginCall call) {
+        String error = AssistantAccessibilityService.startRun(call.getString("name"), call.getString("package"), call.getArray("steps"));
+        JSObject ret = new JSObject();
+        ret.put("started", error == null);
+        if (error != null) ret.put("error", error);
+        call.resolve(ret);
+    }
+
+    /** He approved the money tap the run is waiting at. */
+    @PluginMethod
+    public void recipeApprove(PluginCall call) {
+        AssistantAccessibilityService.approveRun();
+        call.resolve();
+    }
+
+    /** He stopped the run. */
+    @PluginMethod
+    public void recipeStop(PluginCall call) {
+        AssistantAccessibilityService.stopRun();
+        call.resolve();
+    }
+
+    /** Where the run is now (the app may have been closed while it ran): state idle | running | waiting. */
+    @PluginMethod
+    public void recipeState(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("state", AssistantAccessibilityService.runState);
+        ret.put("name", AssistantAccessibilityService.runName);
+        ret.put("index", AssistantAccessibilityService.runIndex);
+        ret.put("total", AssistantAccessibilityService.runTotal);
+        ret.put("detail", AssistantAccessibilityService.runDetail);
         call.resolve(ret);
     }
 

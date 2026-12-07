@@ -5,6 +5,8 @@ import { usePathname, useRouter } from "next/navigation";
 import { HOME_ACTION_EVENT, parseHomeAction } from "@/lib/homeActions";
 import { isRunningInAndroidApp, listenVoice, openAppDetails } from "@/lib/localBrowser";
 import { matchVoiceCommand, VOICE_EXAMPLES } from "@/lib/voiceCommands";
+import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
+import { RecipeConfirm } from "@/components/RecipeConfirm";
 
 const PROBLEMS: Record<string, string> = {
   unavailable: "هذا الهاتف لا يدعم التعرّف على الصوت. اكتب الأمر أدناه.",
@@ -26,6 +28,7 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const [problem, setProblem] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [typed, setTyped] = useState("");
+  const [recipe, setRecipe] = useState<AssistantRecipe | null>(null);
 
   function openRoute(route: string) {
     const query = route.includes("?") ? route.slice(route.indexOf("?") + 1) : "";
@@ -43,6 +46,9 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     setProblem(null);
     const command = matchVoiceCommand(text);
     if (command.kind === "open") return openRoute(command.route);
+    // Not a page: maybe a recipe he taught with this word.
+    const taught = recipeForCommand(text, loadRecipes());
+    if (taught) return setRecipe(taught);
     setProblem(`ما فهمت «${text}». قل مثلا: ${VOICE_EXAMPLES}.`);
   }
 
@@ -69,6 +75,8 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     if (typed.trim()) run(typed.trim());
   }
 
+  if (recipe) return <RecipeConfirm recipe={recipe} onClose={onClose} onStarted={onClose} />;
+
   return (
     <div className="party-sheet-backdrop" role="presentation" onClick={onClose}>
       <div className="party-sheet" role="dialog" aria-modal="true" aria-label="المساعد" onClick={(e) => e.stopPropagation()}>
@@ -94,7 +102,7 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
         </div>
         <form onSubmit={submitTyped}>
           <input
-            className="search-input"
+            className="assistant-input"
             value={typed}
             onChange={(e) => setTyped(e.target.value)}
             placeholder="مثلا: الزبائن"
