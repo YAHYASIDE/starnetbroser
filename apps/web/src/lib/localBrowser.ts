@@ -315,6 +315,26 @@ export async function backgroundSyncCanRun(): Promise<boolean> {
   }
 }
 
+/** 🎤 One spoken command in Arabic. `text` when heard; otherwise `error`: unavailable | permission | no-speech | busy | failed. Never throws. */
+export async function listenVoice(): Promise<{ text?: string; error?: string }> {
+  if (!isRunningInAndroidApp()) return { error: "unavailable" };
+  try {
+    return await LocalBrowser.listenVoice();
+  } catch {
+    return { error: "failed" };
+  }
+}
+
+/** Opens STAR NET's Android settings page (to allow the microphone). */
+export async function openAppDetails(): Promise<void> {
+  if (!isRunningInAndroidApp()) return;
+  try {
+    await LocalBrowser.openAppDetails();
+  } catch {
+    // nothing to open
+  }
+}
+
 /** 🎙️ The floating assistant button: permission and whether it is showing. */
 export async function assistantStatus(): Promise<{ canOverlay: boolean; running: boolean }> {
   if (!isRunningInAndroidApp()) return { canOverlay: false, running: false };

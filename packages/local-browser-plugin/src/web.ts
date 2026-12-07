@@ -104,6 +104,12 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
 
   async assistantStop(): Promise<void> {}
 
+  async listenVoice(): Promise<{ text?: string; error?: string }> {
+    return { error: "unavailable" };
+  }
+
+  async openAppDetails(): Promise<void> {}
+
   async openOverlaySettings(): Promise<void> {
     return;
   }

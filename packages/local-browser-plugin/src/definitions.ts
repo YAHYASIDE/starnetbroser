@@ -600,6 +600,10 @@ export interface LocalBrowserPlugin {
   assistantStart(): Promise<{ started: boolean }>;
   /** 🎙️ Removes the floating button. */
   assistantStop(): Promise<void>;
+  /** 🎤 One spoken command in Arabic: `text` when heard; else `error` - unavailable | permission | no-speech | busy | failed. Never rejects. */
+  listenVoice(): Promise<{ text?: string; error?: string }>;
+  /** Opens STAR NET's Android settings page (to allow the microphone). */
+  openAppDetails(): Promise<void>;
   /** 🔄 «مزامنة الآن» fully in the background, one device after another; `started` false when the
    * permission is missing. Progress is a notification with «إيقاف»; the report goes to the bot. */
   startBackgroundSync(options: {

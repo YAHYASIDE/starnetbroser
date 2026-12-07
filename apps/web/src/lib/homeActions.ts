@@ -5,9 +5,9 @@
  * it navigates to "/?action=..." and HomeView runs the action once on arrival.
  */
 
-export type HomeAction = "add-account" | "sync" | "clients";
+export type HomeAction = "add-account" | "sync" | "clients" | "voice";
 
-const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients"];
+const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients", "voice"];
 
 /** "💵 دفعة من زبون" (the clients page): the home screen opens that device's ledger for a payment. */
 export function homePaymentHref(accountId: string): string {

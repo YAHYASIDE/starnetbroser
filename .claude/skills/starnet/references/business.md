@@ -4294,3 +4294,11 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the apps he chooses, and asks before any money action.
 - Privacy: only the typed/spoken command text goes to an external AI service (never customer data). The routine learning
   stays on the phone.
+
+## 🎙️ Voice commands (Dec 6 2026)
+
+- Tapping the floating button opens STAR NET on the voice assistant, which listens once in Arabic and opens the page it names
+  («الزبائن»، «المخزن»، «المندوبين»، «التقارير»، «الإعدادات»…، «مزامنة الآن»، «أضف مصروف»، «أضف حساب»).
+- It only **opens pages and runs the sync / add-account**. It never posts money: no payment, no expense, no sale by voice.
+- A command it does not understand is shown back to him with examples; he can type the same command instead.
+- Missing microphone permission: the sheet opens STAR NET's settings page.
