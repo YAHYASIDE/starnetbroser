@@ -1,6 +1,14 @@
 package com.starnetbroser.localbrowser;
 
+import android.Manifest;
 import android.annotation.SuppressLint;
+import android.app.Activity;
+import android.content.pm.PackageManager;
+import android.os.Bundle;
+import android.speech.RecognitionListener;
+import android.speech.RecognizerIntent;
+import android.speech.SpeechRecognizer;
+import androidx.core.content.ContextCompat;
 import android.content.Context;
 import android.content.Intent;
 import android.net.Uri;
@@ -2775,6 +2783,118 @@ public class LocalBrowserPlugin extends Plugin {
     public void assistantStop(PluginCall call) {
         getContext().stopService(new Intent(getContext(), FloatingAssistantService.class));
         call.resolve();
+    }
+
+    /** 🎤 One spoken command in Arabic (the phone's own recognizer). Resolves { text } or { error }:
+     * unavailable | permission | no-speech | busy | failed. Never rejects. */
+    @PluginMethod
+    public void listenVoice(PluginCall call) {
+        Context context = getContext();
+        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
+            resolveVoice(call, null, "unavailable");
+            return;
+        }
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            resolveVoice(call, null, "permission");
+            return;
+        }
+        if (voiceCall != null) {
+            resolveVoice(call, null, "busy");
+            return;
+        }
+        Activity activity = getActivity();
+        if (activity == null) {
+            resolveVoice(call, null, "failed");
+            return;
+        }
+        voiceCall = call;
+        call.setKeepAlive(true);
+        activity.runOnUiThread(() -> startVoice(activity));
+    }
+
+    /** Opens STAR NET's own page in Android settings (to allow the microphone). */
+    @PluginMethod
+    public void openAppDetails(PluginCall call) {
+        Context context = getContext();
+        Intent details = new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.getPackageName()));
+        details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+        context.startActivity(details);
+        call.resolve();
+    }
+
+    /** The one voice request in progress (a second one is "busy"). */
+    private PluginCall voiceCall;
+    private SpeechRecognizer voiceRecognizer;
+
+    /** Runs on the UI thread: starts one recognition in Arabic, free speech. */
+    private void startVoice(Activity activity) {
+        try {
+            voiceRecognizer = SpeechRecognizer.createSpeechRecognizer(activity);
+            voiceRecognizer.setRecognitionListener(new RecognitionListener() {
+                @Override
+                public void onResults(Bundle results) {
+                    ArrayList<String> heard = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
+                    String text = heard == null || heard.isEmpty() ? null : heard.get(0);
+                    finishVoice(text, text == null ? "no-speech" : null);
+                }
+
+                @Override
+                public void onError(int error) {
+                    String code;
+                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) code = "no-speech";
+                    else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) code = "permission";
+                    else code = "failed";
+                    finishVoice(null, code);
+                }
+
+                @Override
+                public void onReadyForSpeech(Bundle params) {}
+
+                @Override
+                public void onBeginningOfSpeech() {}
+
+                @Override
+                public void onRmsChanged(float rmsdB) {}
+
+                @Override
+                public void onBufferReceived(byte[] buffer) {}
+
+                @Override
+                public void onEndOfSpeech() {}
+
+                @Override
+                public void onPartialResults(Bundle partialResults) {}
+
+                @Override
+                public void onEvent(int eventType, Bundle params) {}
+            });
+            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar");
+            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            voiceRecognizer.startListening(intent);
+        } catch (RuntimeException e) {
+            finishVoice(null, "failed");
+        }
+    }
+
+    /** Ends the one request: frees the recognizer and answers the waiting call. */
+    private void finishVoice(String text, String error) {
+        PluginCall call = voiceCall;
+        voiceCall = null;
+        SpeechRecognizer recognizer = voiceRecognizer;
+        voiceRecognizer = null;
+        if (recognizer != null) recognizer.destroy();
+        if (call == null) return;
+        resolveVoice(call, text, error);
+        getBridge().releaseCall(call);
+    }
+
+    private static void resolveVoice(PluginCall call, String text, String error) {
+        JSObject ret = new JSObject();
+        if (text != null) ret.put("text", text);
+        if (error != null) ret.put("error", error);
+        call.resolve(ret);
     }
 
     private boolean isMultiProfileSupported() {

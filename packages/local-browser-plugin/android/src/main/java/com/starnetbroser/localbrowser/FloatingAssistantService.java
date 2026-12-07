@@ -101,6 +101,8 @@ public class FloatingAssistantService extends Service {
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (open != null) {
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
+            // The app opens on the voice assistant, which starts listening (PhoneShortcutLayer reads it).
+            open.putExtra(PhoneShortcuts.EXTRA_ROUTE, "/?action=voice");
             startActivity(open);
         } else {
             Toast.makeText(this, "STAR NET غير موجود", Toast.LENGTH_SHORT).show();
