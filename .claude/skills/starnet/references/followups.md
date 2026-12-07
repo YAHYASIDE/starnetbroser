@@ -41,7 +41,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 - 🔁 Dec 7 2026: transfer an operation to another person, with «العملية فقط» or «العملية مع الجهاز» (his ask). Decided
   (business.md): moved with its original date, its payments move with it, the old rep keeps his share until the move.
-  Not built. Before any code: the conservation check (per currency, totals unchanged except the moved amount).
+  Not built. The conservation check is built and tested (lib/transferConservation.ts): a move must keep the totals per
+  currency. Still to do: the payments that move with a shipment (paymentAllocationStore), then the move itself.
   Statements already sent stay as they were (his answer, Dec 7).
 - 🧭 Dec 7 2026: one screen for all operation edits (his ask). Done so far: the read-only «تفاصيل العملية» facts for a
   shipment and a payment (USD value, Starlink's state and cost, profit, suggestions) - not yet checked on his phone.
