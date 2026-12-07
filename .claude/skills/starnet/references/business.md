@@ -4327,3 +4327,4 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Dec 7 2026, built: «تفاصيل العملية» of a device operation shows, read-only, the sale in USD at its locked rate, Starlink's
   cost and its state (paid / not yet / waived / dropped / old), the profit (computed, or expected while the D is unpaid),
   and one suggestion when something is missing (e.g. pay the D from «تسديد D لستارلينك»). It changes no number.
+- Dec 7 2026 (his answer): when an operation moves from one customer to another, **the statements already sent on Telegram stay as they were sent**. The new statements show the move. He did not choose to recalculate them.
