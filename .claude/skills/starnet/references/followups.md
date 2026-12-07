@@ -39,6 +39,14 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 ## 🛠️ لم يكتمل في التطبيق
 
+- 🔁 Dec 7 2026: transfer an operation to another person, with «العملية فقط» or «العملية مع الجهاز» (his ask). Decided
+  (business.md): moved with its original date, its payments move with it, the old rep keeps his share until the move.
+  Not built. Before any code: the conservation check (per currency, totals unchanged except the moved amount), and HIS
+  answer on statements already sent (keep them as they were, or recalculate?).
+- 🧭 Dec 7 2026: one screen for all operation edits (his ask). Done so far: the read-only «تفاصيل العملية» facts for a
+  shipment and a payment (USD value, Starlink's state and cost, profit, suggestions) - not yet checked on his phone.
+  Edit screens are still separate.
+- 🔍 The 44,000 gap in Sidi Bou Bakr's statement: NOT confirmed as open. Check it from his data before any transfer code.
 - 💬 WhatsApp: confirm on his phone that WhatsApp Business notifications are read and the «رد» works (native, only CI
   compiled it); later, if needed, the official Meta Cloud API (he chose notifications first).
 

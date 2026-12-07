@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-07-operation-details",
+    date: "2026-12-07",
+    title: "🔎 تفاصيل العملية",
+    steps: [
+      {
+        path: "/clients",
+        title: "🔎 تفاصيل العملية",
+        before: "«تفاصيل العملية» تعرض الرصيد قبل وبعد والتاريخ والمبلغ فقط.",
+        after: "شحنة Starlink تعرض أيضا سعر البيع بالدولار وحالة تكلفة Starlink وتكلفتها والربح (المحسوب أو المتوقع)، وتقترح الخطوة التالية إن كان هناك ما يُسدَّد. للقراءة فقط: لا يتغير أي رقم.",
+      },
+    ],
+  },
+  {
     id: "2026-11-23-profit-audit",
     date: "2026-11-23",
     title: "🔍 فحص حساب الربح",

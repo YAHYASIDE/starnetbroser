@@ -4324,3 +4324,6 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Open, not decided yet: whether a transfer needs the new rep's approval; what happens to statements already sent (Telegram); how the device option moves its operations; undo.
 - Known consequence to verify before the code: removing the shipment from the first customer changes his statement (and the payments that moved). The conservation check (total owed and rep profit per currency unchanged except the moved amount) must pass before the transfer is allowed.
 - The 44,000 gap in Sidi Bou Bakr's statement is NOT confirmed as open: the notes only describe an old event (an amount edited to 2,000 and a duplicate deleted → 44,000 owed). Check it from the data before any transfer code.
+- Dec 7 2026, built: «تفاصيل العملية» of a device operation shows, read-only, the sale in USD at its locked rate, Starlink's
+  cost and its state (paid / not yet / waived / dropped / old), the profit (computed, or expected while the D is unpaid),
+  and one suggestion when something is missing (e.g. pay the D from «تسديد D لستارلينك»). It changes no number.
