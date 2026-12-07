@@ -1,0 +1,211 @@
+{
+ "id": "ad-buy-restricted",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 25.0,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0b3a8a"
+  }
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [],
+  "currencies": [],
+  "claims": [
+   "نشتري الأجهزة المقيّدة",
+   "الإيميل المسجّل",
+   "رمز التحقق",
+   "STAR NET"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "hook"
+  },
+  {
+   "at": 6.3,
+   "role": "build",
+   "note": "conditions"
+  },
+  {
+   "at": 13.9,
+   "role": "calm",
+   "note": "why"
+  },
+  {
+   "at": 20,
+   "role": "close",
+   "note": "cta"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 22.2,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 19.6,
+      "params": {
+       "width": 1180,
+       "light": "#26d0ff"
+      },
+      "y": 640,
+      "z": 1
+     },
+     {
+      "motion": "wifi.waves",
+      "at": 0.2,
+      "dur": 19.4,
+      "params": {
+       "color": "#2fe38b",
+       "size": 520
+      },
+      "y": 470,
+      "z": 0
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 2.8,
+      "params": {
+       "text": "جهازك مقيّد؟ لا ترمِه",
+       "size": 120,
+       "accent": "مقيّد؟",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 3.1,
+      "dur": 3.0,
+      "params": {
+       "text": "نشتري أجهزة ستارلينك المقيّدة",
+       "size": 104,
+       "accent": "نشتري",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 6.3,
+      "dur": 5.2,
+      "params": {
+       "text": "بثلاثة شروط",
+       "size": 84,
+       "accent": "ثلاثة",
+       "accentColor": "#FFD54A"
+      },
+      "y": -520,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 6.6,
+      "dur": 6.8,
+      "params": {
+       "text": "1 · جهاز بحالة جيدة",
+       "size": 60,
+       "bar": "#088744"
+      },
+      "y": -330,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 9.0,
+      "dur": 4.4,
+      "params": {
+       "text": "2 · الإيميل المسجّل به",
+       "size": 60,
+       "bar": "#088744"
+      },
+      "y": -170,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 11.2,
+      "dur": 2.2,
+      "params": {
+       "text": "3 · رمز التحقق",
+       "size": 60,
+       "bar": "#088744"
+      },
+      "y": -10,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 13.9,
+      "dur": 2.6,
+      "params": {
+       "text": "لماذا الإيميل والرمز؟",
+       "size": 84,
+       "accent": "الإيميل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -420,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 15.0,
+      "dur": 4.6,
+      "params": {
+       "text": "حساب الجهاز مربوط بهما، بدونهما لا نستطيع شراءه",
+       "size": 72,
+       "accent": "مربوط",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 20.0,
+      "dur": 2.2,
+      "params": {
+       "text": "تواصل معنا الآن",
+       "size": 110,
+       "accent": "الآن",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 22.1,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 22.2,
+   "dur": 2.8,
+   "motion": "sig.close",
+   "params": {
+    "claims": "STAR NET",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
