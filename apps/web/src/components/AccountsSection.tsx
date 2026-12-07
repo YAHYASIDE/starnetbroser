@@ -29,6 +29,7 @@ import {
   LedgerByAccount,
   LedgerCurrency,
 } from "@/lib/ledgerStore";
+import { operationFacts, type OperationFacts } from "@/lib/operationDetails";
 import {
   buildPartyStatement,
   computePartyStoreTotals,
@@ -929,6 +930,12 @@ function PartyCard({
   const deviceNames = devices.map((d) => d.name.trim()).filter(Boolean);
 
   const detailRow = detailRowId ? statement.find((r) => r.id === detailRowId) : undefined;
+  /** 🔎 The read-only facts of a device operation (its USD value, Starlink's cost, profit, suggestions). */
+  const detailEntry =
+    detailRow && detailRow.accountId && (detailRow.type === "device-charge" || detailRow.type === "device-payment")
+      ? getAccountEntries(ledgerStore, detailRow.accountId).find((e) => e.id === detailRow.id)
+      : undefined;
+  const detailFacts: OperationFacts | undefined = detailEntry ? operationFacts(detailEntry) : undefined;
   function confirmDeleteAdjustment(adjustment: PartyAdjustment) {
     if (window.confirm(`حذف الرصيد ${formatAmount(adjustment.amount)} ${currencyLabel(adjustment.currencyCode)}؟`)) {
       onDeleteAdjustment(adjustment.id);
@@ -1321,6 +1328,7 @@ function PartyCard({
             <StatementRowDetail
               row={detailRow}
               kindLabel={statementKindLabel(detailRow, isClient)}
+              facts={detailFacts}
               isClient={isClient}
               onEdit={
                 detailRow.adjustment
@@ -2089,16 +2097,65 @@ function PartyForm({
 
 /** Full details of one statement line, with the balance before and after it. Only manual balance
  * entries are edited here - invoices belong to the store, device operations to the device ledger. */
+const STARLINK_STATE_LABEL: Record<string, string> = {
+  paid: "مُسدَّدة لستارلينك",
+  unpaid: "لم تُسدَّد لستارلينك (D)",
+  waived: "معفاة (الجهاز احترق)",
+  dropped: "محذوفة بلا ربح",
+  unknown: "غير مسجلة",
+};
+
+/** 🔎 One read-only block: the sale in USD, Starlink's cost and its state, the profit, and what to do next. */
+function OperationFactsBlock({ facts }: { facts: OperationFacts }) {
+  const usd = (v: number | undefined) => (v === undefined ? "غير محفوظ" : `${v < 0 ? "-" : ""}${formatAmount(Math.abs(v))} ${currencyLabel("USD")}`);
+  const rows: [string, string][] = [];
+  if (facts.kind === "payment") {
+    rows.push(["قيمة التسديد بالدولار", usd(facts.usd)]);
+  } else {
+    rows.push(["سعر البيع بالدولار", usd(facts.usd)]);
+    rows.push(["حالة تكلفة Starlink", STARLINK_STATE_LABEL[facts.starlink.state]]);
+    if (facts.starlink.amount !== undefined && facts.starlink.currency) {
+      rows.push(["تكلفة Starlink", `${formatAmount(facts.starlink.amount)} ${currencyLabel(facts.starlink.currency)}`]);
+    }
+    if (facts.profitUsd !== undefined) rows.push(["الربح", usd(facts.profitUsd)]);
+    else if (facts.expectedProfitUsd !== undefined) rows.push(["الربح المتوقع", usd(facts.expectedProfitUsd)]);
+    else rows.push(["الربح", "غير محسوب"]);
+  }
+  return (
+    <div className="operation-facts">
+      <dl className="statement-detail-list">
+        {rows.map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>
+              <bdi dir="ltr">{value}</bdi>
+            </dd>
+          </div>
+        ))}
+      </dl>
+      {facts.suggestions.length > 0 && (
+        <ul className="operation-suggestions">
+          {facts.suggestions.map((text) => (
+            <li key={text}>{text}</li>
+          ))}
+        </ul>
+      )}
+    </div>
+  );
+}
+
 function StatementRowDetail({
   row,
   kindLabel,
   isClient,
+  facts,
   onEdit,
   onDelete,
 }: {
   row: PartyStatementRow;
   kindLabel: string;
   isClient: boolean;
+  facts?: OperationFacts;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
@@ -2151,6 +2208,7 @@ function StatementRowDetail({
           </div>
         ))}
       </dl>
+      {facts && <OperationFactsBlock facts={facts} />}
       {!adj && (
         <p className="settings-hint">
           {row.type === "device-charge" || row.type === "device-payment"
