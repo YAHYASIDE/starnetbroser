@@ -19,6 +19,9 @@ export interface ClientMove {
   to?: string;
   /** ISO time of the move. */
   at: string;
+  /** Set on a transfer of ONE operation (shipment or payment, lib/transferOperation.ts): it is that operation's
+   * owner from `at`, whatever its date. Absent = a device's move (the older rule above). */
+  entryId?: string;
 }
 
 type Device = Pick<StarlinkAccountSummary, "id"> & { clientId?: string | null };
@@ -44,11 +47,14 @@ export function detectClientMoves(before: unknown, after: Device[], at: string):
 }
 
 /** Whose this operation is: the customer before the first move after it was recorded, else the device's own. */
-export function entryOwner(entry: { createdAt: string }, device: Device, moves: ClientMove[]): string | undefined {
+export function entryOwner(entry: { id?: string; createdAt: string }, device: Device, moves: ClientMove[]): string | undefined {
+  // A transfer of this one operation decides its owner: the latest one wins, whatever the device did.
+  const own = moves.filter((m) => m.entryId !== undefined && m.entryId === entry.id && m.accountId === device.id);
+  if (own.length) return own.reduce((latest, m) => (m.at >= latest.at ? m : latest)).to;
   let owner: string | undefined;
   let ownerAt = "";
   for (const m of moves) {
-    if (m.accountId !== device.id || m.at <= entry.createdAt) continue;
+    if (m.entryId !== undefined || m.accountId !== device.id || m.at <= entry.createdAt) continue;
     if (!ownerAt || m.at < ownerAt) {
       owner = m.from;
       ownerAt = m.at;
@@ -66,7 +72,9 @@ export function entriesOfClient<E extends { createdAt: string }>(entries: E[], d
 /** His devices now + the ones that were his before a move (their earlier operations are still his). */
 export function clientDevicesWithHistory<D extends Device>(accounts: D[], clientId: string, moves: ClientMove[]): D[] {
   const before = new Set(moves.filter((m) => m.from === clientId).map((m) => m.accountId));
-  return accounts.filter((a) => a.clientId === clientId || before.has(a.id));
+  // A device that gave him one operation (a transfer, lib/transferOperation.ts) is his for that operation too.
+  const received = new Set(moves.filter((m) => m.to === clientId).map((m) => m.accountId));
+  return accounts.filter((a) => a.clientId === clientId || before.has(a.id) || received.has(a.id));
 }
 
 // ---- storage ----
@@ -79,6 +87,15 @@ export function loadClientMoves(): ClientMove[] {
     return Array.isArray(parsed) ? (parsed as ClientMove[]) : [];
   } catch {
     return [];
+  }
+}
+
+/** Adds transfers of single operations (lib/transferOperation.ts). Never throws. */
+export function recordEntryMoves(moves: ClientMove[]): void {
+  try {
+    if (moves.length) window.localStorage.setItem(KEY, JSON.stringify([...loadClientMoves(), ...moves]));
+  } catch {
+    // storage full - the banner (StorageFullBanner) says so
   }
 }
 

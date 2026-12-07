@@ -57,6 +57,8 @@ import {
   savePartyAdjustments,
 } from "@/lib/partyBalanceStore";
 import { PartyDirectory, type NewClientInput } from "@/components/AccountsSection";
+import type { TransferArgs, TransferHandler } from "@/components/TransferOperationSheet";
+import { planTransfer, transferConservation, type TransferPlan } from "@/lib/transferOperation";
 import { buildNewDeviceHref } from "@/lib/deviceFromSale";
 import { ClientDeviceCard } from "@/components/ClientDeviceCard";
 import { hiddenRepIds, visibleClients } from "@/lib/repSeparation";
@@ -65,7 +67,7 @@ import { moveClientToOwner, ourDebtLedgerForClients } from "@/lib/repClients";
 import { notifyPaymentTelegram } from "@/lib/telegram";
 import { ClientDialog } from "@/components/ClientDialog";
 import { computeClientCombinedTotals } from "@/lib/clientAccount";
-import { clientDevicesWithHistory, loadClientMoves } from "@/lib/clientMoves";
+import { clientDevicesWithHistory, loadClientMoves, recordClientMoves, recordEntryMoves } from "@/lib/clientMoves";
 import {
   clearClientsProfitFresh,
   type ClientProfitResets,
@@ -162,6 +164,54 @@ export default function ClientsPage() {
   /** Removes the client record only: their devices are unlinked (kept, with every operation), and
    * invoices / balance entries stay as history. */
   // "زبون مَن؟": the whole customer moves to a rep (or back to us), his devices with him.
+  /** 🔀 Plans a transfer from what is stored now, and checks that the money per customer and currency is unchanged. */
+  function planTransferFor(args: TransferArgs): { plan: TransferPlan; problems: string[] } {
+    const moves = loadClientMoves();
+    const ledger = loadLedgerStore();
+    const allocations = loadAllocationStore();
+    const repOwned = (id: string) => Boolean(clientStore[id]?.repSegments?.at(-1)?.repId);
+    const plan = planTransfer({
+      ...args,
+      ledger,
+      allocations,
+      moves,
+      devices: accounts,
+      at: new Date().toISOString(),
+      repOwned: repOwned(args.fromClientId) || repOwned(args.toClientId),
+    });
+    if (!plan.ok) return { plan, problems: [] };
+    const nextDevices = plan.deviceClientId ? accounts.map((a) => (a.id === args.deviceId ? { ...a, clientId: plan.deviceClientId } : a)) : accounts;
+    const problems = transferConservation(
+      { ledger, devices: accounts, moves },
+      { ledger, devices: nextDevices, moves: [...moves, ...plan.moves] },
+      plan.movedEntryIds,
+    );
+    return { plan, problems };
+  }
+
+  function applyTransfer(args: TransferArgs) {
+    const { plan, problems } = planTransferFor(args);
+    if (!plan.ok || problems.length > 0) return;
+    recordEntryMoves(plan.moves);
+    if (plan.deviceClientId) {
+      const next = accounts.map((a) => (a.id === args.deviceId ? { ...a, clientId: plan.deviceClientId, representativeId: undefined } : a));
+      if (isDemoMode()) setAccounts(commitDemoAccounts(accounts, next, "client-move"));
+      else {
+        recordClientMoves(accounts, next);
+        setAccounts(next);
+      }
+    } else {
+      // A new array makes the statements read the moves again.
+      setAccounts([...accounts]);
+    }
+  }
+
+  const transferHandler: TransferHandler = {
+    clients: Object.values(clientStore).map((c) => ({ id: c.id, name: c.name })),
+    planFor: planTransferFor,
+    apply: applyTransfer,
+  };
+
   function handleMoveClientRep(clientId: string, repId: string | undefined, carry: boolean) {
     const client = clientStore[clientId];
     if (!client) return;
@@ -409,6 +459,7 @@ export default function ClientsPage() {
           invoices={invoices}
           accounts={accounts}
           ledgerStore={debtLedger}
+          transfer={transferHandler}
           fullLedgerStore={ledgerStore}
           adjustments={partyAdjustments}
           onAddAdjustment={handleAddAdjustment}

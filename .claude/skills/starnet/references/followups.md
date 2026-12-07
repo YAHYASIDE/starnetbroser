@@ -39,11 +39,11 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 ## 🛠️ لم يكتمل في التطبيق
 
-- 🔁 Dec 7 2026: transfer an operation to another person, with «العملية فقط» or «العملية مع الجهاز» (his ask). Decided
-  (business.md): moved with its original date, its payments move with it, the old rep keeps his share until the move.
-  Not built. The conservation check is built and tested (lib/transferConservation.ts): a move must keep the totals per
-  currency. Still to do: the payments that move with a shipment (paymentAllocationStore), then the move itself.
-  Statements already sent stay as they were (his answer, Dec 7).
+- 🔁 Dec 7 2026: transfer an operation to another customer (built, not checked on his phone). «العملية فقط» moves the
+  shipment and the payments that paid only it, dated as before; «العملية مع الجهاز» moves the device and its operations.
+  Blocked when a payment is shared with another shipment, or when a customer is a rep's. Test on demo data passed (two
+  customers, statements updated). Still to decide with him: the device option's rule for operations that were moved
+  before (kept as now), and whether a transfer needs an undo button.
 - 🧭 Dec 7 2026: one screen for all operation edits (his ask). Done so far: the read-only «تفاصيل العملية» facts for a
   shipment and a payment (USD value, Starlink's state and cost, profit, suggestions) - not yet checked on his phone.
   ⚠️ This work is on branch ccr-ba4e21d8-06a2wl, and CI builds the APK only from claude/app-control-wnkqnh. He chose NOT to
