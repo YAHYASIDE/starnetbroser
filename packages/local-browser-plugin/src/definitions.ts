@@ -8,6 +8,25 @@ export const STARLINK_ACCOUNT_HOME_URL = "https://starlink.com/account/home";
 /** «تفعيل Starlink» - where a brand-new account starts (🆕 «إنشاء حساب جديد»). */
 export const STARLINK_ACTIVATE_URL = "https://starlink.com/activate";
 
+/** 📝 A recipe step as the phone sends it: a tap (text / description / position), a wait, or saved text pasted or copied. */
+export interface RecipeNativeStep {
+  kind: string;
+  text?: string;
+  desc?: string;
+  x?: number | null;
+  y?: number | null;
+  ms?: number;
+  value?: string;
+}
+
+/** 📝 What the recipe service reports while it teaches or runs. */
+export interface RecipeEvent {
+  stage: "recording" | "recorded" | "started" | "step" | "approve" | "done" | "failed" | "stopped";
+  detail: string;
+  index: number;
+  total: number;
+}
+
 export interface OpenAccountBrowserOptions {
   /** Same id as StarlinkAccountSummary.id - the isolation key. */
   accountId: string;
@@ -541,6 +560,8 @@ export interface LocalBrowserPlugin {
   /** 📌 A home-screen shortcut opened the running app on this page (best effort - also call
    * takeShortcutRoute on open / resume). */
   addListener(eventName: "shortcutOpened", listenerFunc: (event: { route: string }) => void): Promise<PluginListenerHandle>;
+  /** 📝 A recipe's progress (see RecipeEvent). */
+  addListener(eventName: "recipeEvent", listenerFunc: (event: RecipeEvent) => void): Promise<PluginListenerHandle>;
 
   /** 📷 «البحث بصورة»: the text of a picture (data URL), read on the phone (ML Kit, offline). */
   readImageText(options: { dataUrl: string }): Promise<{ text: string }>;
@@ -600,6 +621,26 @@ export interface LocalBrowserPlugin {
   assistantStart(): Promise<{ started: boolean }>;
   /** 🎙️ Removes the floating button. */
   assistantStop(): Promise<void>;
+  /** 📝 Recipes: is the STAR NET accessibility service switched on, and connected right now. */
+  recipeServiceStatus(): Promise<{ enabled: boolean; connected: boolean }>;
+  /** 📝 Opens Android's accessibility list (to switch STAR NET on). */
+  openAccessibilitySettings(): Promise<void>;
+  /** 📝 The apps with a launcher icon (not STAR NET), by name. */
+  launchableApps(): Promise<{ apps: { package: string; label: string }[] }>;
+  /** 📝 Opens the app and records the taps made in it. */
+  recipeRecordStart(options: { package: string }): Promise<{ started: boolean }>;
+  /** 📝 Stops recording; resolves the recorded tap steps. */
+  recipeRecordStop(): Promise<{ steps: RecipeNativeStep[] }>;
+  /** 📝 The steps of a recording that was stopped from the floating button, once. */
+  recipeTakeRecording(): Promise<{ steps: RecipeNativeStep[] }>;
+  /** 📝 Runs a recipe: opens its app and does the steps one by one. `error`: busy | no-service | no-steps. */
+  recipeRun(options: { name: string; package: string; steps: RecipeNativeStep[] }): Promise<{ started: boolean; error?: string }>;
+  /** 📝 Approves the money tap a run is waiting at. */
+  recipeApprove(): Promise<void>;
+  /** 📝 Stops the run. */
+  recipeStop(): Promise<void>;
+  /** 📝 Where the run is now. */
+  recipeState(): Promise<{ state: "idle" | "running" | "waiting"; name: string; index: number; total: number; detail: string }>;
   /** 🎤 One spoken command in Arabic: `text` when heard; else `error` - unavailable | permission | no-speech | busy | failed. Never rejects. */
   listenVoice(): Promise<{ text?: string; error?: string }>;
   /** Opens STAR NET's Android settings page (to allow the microphone). */

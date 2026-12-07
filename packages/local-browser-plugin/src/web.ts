@@ -110,6 +110,40 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
 
   async openAppDetails(): Promise<void> {}
 
+  async recipeServiceStatus(): Promise<{ enabled: boolean; connected: boolean }> {
+    return { enabled: false, connected: false };
+  }
+
+  async openAccessibilitySettings(): Promise<void> {}
+
+  async launchableApps(): Promise<{ apps: { package: string; label: string }[] }> {
+    return { apps: [] };
+  }
+
+  async recipeRecordStart(_options: { package: string }): Promise<{ started: boolean }> {
+    return { started: false };
+  }
+
+  async recipeRecordStop(): Promise<{ steps: [] }> {
+    return { steps: [] };
+  }
+
+  async recipeTakeRecording(): Promise<{ steps: [] }> {
+    return { steps: [] };
+  }
+
+  async recipeRun(_options: { name: string; package: string; steps: [] }): Promise<{ started: boolean; error?: string }> {
+    return { started: false, error: "no-service" };
+  }
+
+  async recipeApprove(): Promise<void> {}
+
+  async recipeStop(): Promise<void> {}
+
+  async recipeState(): Promise<{ state: "idle" | "running" | "waiting"; name: string; index: number; total: number; detail: string }> {
+    return { state: "idle", name: "", index: 0, total: 0, detail: "" };
+  }
+
   async openOverlaySettings(): Promise<void> {
     return;
   }

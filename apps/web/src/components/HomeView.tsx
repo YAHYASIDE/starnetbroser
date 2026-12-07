@@ -65,6 +65,7 @@ import { autoInstallWaitingRepFiles } from "@/lib/repChangesApply";
 import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { doneDeviceReminder, listDeviceReminders, prefetchAppUpdate } from "@/lib/localBrowser";
 import { VoiceCommandSheet } from "@/components/VoiceCommandSheet";
+import { RecipesSheet } from "@/components/RecipesSheet";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
@@ -721,6 +722,8 @@ export function HomeView({
   const [showClientsOverview, setShowClientsOverview] = useKeptState("home.clientsOverview", false);
   // 🎙️ The voice assistant sheet (opened by the floating button or «voice» action).
   const [voiceOpen, setVoiceOpen] = useState(false);
+  // 📝 My recipes (teach, review, run).
+  const [recipesOpen, setRecipesOpen] = useState(false);
 
   function handleCreateClient(input: CreateClientInput): Client {
     const result = createClient(clientStore, input);
@@ -2516,6 +2519,7 @@ export function HomeView({
     if (action === "add-account") setDialog({ mode: "add" });
     else if (action === "sync") void handleSyncNow();
     else if (action === "voice") setVoiceOpen(true);
+    else if (action === "recipes") setRecipesOpen(true);
     else setShowClientsOverview(true);
   };
   useEffect(() => {
@@ -4238,6 +4242,7 @@ export function HomeView({
       )}
 
       {voiceOpen && <VoiceCommandSheet onClose={() => setVoiceOpen(false)} />}
+      {recipesOpen && <RecipesSheet onClose={() => setRecipesOpen(false)} />}
       {showClientsOverview && (
         <ClientsOverviewDialog
           clientStore={clientStore}

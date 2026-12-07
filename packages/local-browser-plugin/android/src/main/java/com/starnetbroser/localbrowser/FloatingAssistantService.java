@@ -98,11 +98,22 @@ public class FloatingAssistantService extends Service {
     }
 
     private void openApp() {
+        // While a recipe runs, the button stops it (no app switch).
+        if (AssistantAccessibilityService.isRunning()) {
+            AssistantAccessibilityService.stopRun();
+            return;
+        }
+        // While he teaches a recipe, the button ends the teaching and opens the recipe review.
+        String route = "/?action=voice";
+        if (AssistantAccessibilityService.isRecording()) {
+            AssistantAccessibilityService.stopRecording();
+            route = "/?action=recipes";
+        }
         Intent open = getPackageManager().getLaunchIntentForPackage(getPackageName());
         if (open != null) {
             open.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
-            // The app opens on the voice assistant, which starts listening (PhoneShortcutLayer reads it).
-            open.putExtra(PhoneShortcuts.EXTRA_ROUTE, "/?action=voice");
+            // The app opens on the voice assistant (which listens), or on the recipe review after teaching.
+            open.putExtra(PhoneShortcuts.EXTRA_ROUTE, route);
             startActivity(open);
         } else {
             Toast.makeText(this, "STAR NET غير موجود", Toast.LENGTH_SHORT).show();

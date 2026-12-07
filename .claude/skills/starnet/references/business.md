@@ -4302,3 +4302,14 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - It only **opens pages and runs the sync / add-account**. It never posts money: no payment, no expense, no sale by voice.
 - A command it does not understand is shown back to him with examples; he can type the same command instead.
 - Missing microphone permission: the sheet opens STAR NET's settings page.
+
+## 📝 Recipes (Dec 7 2026)
+
+- He teaches a recipe once: a name, the word he says («بيع»), and the app. The app opens and **only the taps he makes are
+  recorded**. The review lets him delete a step, add a wait (1 s), or add saved text to paste or to copy.
+- Running it: he says the word (or taps «جرّب»). It shows what it will do and runs. It acts **only inside that app**, and
+  stops if that app is not on the screen.
+- **Money is never by itself**: a tap whose text has دفع، تحويل، تأكيد، إرسال، موافق، شراء، سحب (or the English words) stops
+  the run and asks him first, every time. STAR NET comes to the front for that question.
+- He can stop a run any time: the floating button, or «⏹ إيقاف» on the panel at the top of every page.
+- QR codes and pictures are not part of recipes yet (they need a separate step).
