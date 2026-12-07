@@ -21201,3 +21201,52 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .operation-suggestions li {
   margin-bottom: 4px;
 }
+
+/* 🔀 تحويل العملية - the transfer sheet (components/TransferOperationSheet.tsx) */
+.transfer-sheet {
+  display: grid;
+  gap: 12px;
+  min-width: 0;
+}
+.transfer-field {
+  display: grid;
+  gap: 6px;
+  font-size: 14px;
+}
+.transfer-options {
+  border: 1px solid var(--line, #e4e1d8);
+  border-radius: 12px;
+  padding: 10px 12px;
+  margin: 0;
+  display: grid;
+  gap: 10px;
+}
+.transfer-options legend {
+  padding: 0 4px;
+  font-weight: 600;
+}
+.transfer-option {
+  display: flex;
+  gap: 10px;
+  align-items: flex-start;
+  cursor: pointer;
+}
+.transfer-option span {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.transfer-option small {
+  color: var(--muted, #6b6a64);
+  line-height: 1.5;
+}
+.transfer-blocked {
+  color: var(--warn, #9a3412);
+  font-size: 13px;
+  margin: 0;
+}
+.transfer-summary {
+  color: var(--ok, #166534);
+  font-size: 13px;
+  margin: 0;
+}

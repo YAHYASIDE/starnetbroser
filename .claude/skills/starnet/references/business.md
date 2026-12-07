@@ -4328,3 +4328,7 @@ is never pressed while a field is empty - it refills and saves on the next try (
   cost and its state (paid / not yet / waived / dropped / old), the profit (computed, or expected while the D is unpaid),
   and one suggestion when something is missing (e.g. pay the D from «تسديد D لستارلينك»). It changes no number.
 - Dec 7 2026 (his answer): when an operation moves from one customer to another, **the statements already sent on Telegram stay as they were sent**. The new statements show the move. He did not choose to recalculate them.
+- Dec 7 2026, built: the transfer. «العملية فقط»: the shipment moves with its ORIGINAL date and the payments that paid only it;
+  a payment shared with another shipment blocks the move (he must redistribute it first). «العملية مع الجهاز»: the device and
+  every operation of his now move. A customer of a representative is refused (locked rep shares). The money per customer and
+  currency is checked before each move (lib/transferOperation.ts). Statements already sent stay as sent.

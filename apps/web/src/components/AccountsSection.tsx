@@ -30,6 +30,7 @@ import {
   LedgerCurrency,
 } from "@/lib/ledgerStore";
 import { operationFacts, type OperationFacts } from "@/lib/operationDetails";
+import { TransferOperationSheet, type TransferHandler } from "@/components/TransferOperationSheet";
 import {
   buildPartyStatement,
   computePartyStoreTotals,
@@ -160,6 +161,8 @@ interface PartyDirectoryProps extends Props {
   onDeleteDeviceEntry?: (entryId: string) => boolean;
   /** ✎ Edits a device operation from a customer's statement, in the device's own operation dialog. */
   onEditDeviceEntry?: (entryId: string) => void;
+  /** 🔀 Moves one operation (or a device with its operations) to another customer. */
+  transfer?: TransferHandler;
   /** ✎ / 🗑 A store invoice from a customer's statement (lib/invoiceEdit.ts) - an error, or null once saved. */
   onEditInvoice?: (invoiceId: string, input: InvoiceEditInput) => string | null;
   onDeleteInvoice?: (invoiceId: string) => string | null;
@@ -194,6 +197,7 @@ export function PartyDirectory({
   renderDevice,
   onDeleteDeviceEntry,
   onEditDeviceEntry,
+  transfer,
   onEditInvoice,
   onDeleteInvoice,
   headerAction,
@@ -438,6 +442,7 @@ export function PartyDirectory({
         renderDevice={isClients ? renderDevice : undefined}
         onDeleteDeviceEntry={isClients ? onDeleteDeviceEntry : undefined}
         onEditDeviceEntry={isClients ? onEditDeviceEntry : undefined}
+        transfer={isClients ? transfer : undefined}
         onEditInvoice={onEditInvoice}
         onDeleteInvoice={onDeleteInvoice}
       />
@@ -790,6 +795,8 @@ interface PartyCardProps {
   renderDevice?: (device: StarlinkAccountSummary) => React.ReactNode;
   onDeleteDeviceEntry?: (entryId: string) => boolean;
   onEditDeviceEntry?: (entryId: string) => void;
+  /** 🔀 Moves one operation (or a device with its operations) to another customer. */
+  transfer?: TransferHandler;
   onEditInvoice?: PartyDirectoryProps["onEditInvoice"];
   onDeleteInvoice?: PartyDirectoryProps["onDeleteInvoice"];
   /** 🖥️ Opened beside the list on the Windows app: the statement shows at once. */
@@ -797,7 +804,7 @@ interface PartyCardProps {
 }
 
 type PartyPanel = "statement" | "devices" | null;
-type PartySheet = "balance" | "whatsapp" | "detail" | "edit" | "notes" | "export" | "invoice" | null;
+type PartySheet = "balance" | "whatsapp" | "detail" | "edit" | "notes" | "export" | "invoice" | "transfer" | null;
 
 const PROFIT_KEY = "starnet.statementShowProfit";
 
@@ -840,6 +847,7 @@ function PartyCard({
   renderDevice,
   onDeleteDeviceEntry,
   onEditDeviceEntry,
+  transfer,
   onEditInvoice,
   onDeleteInvoice,
   initialPanel,
@@ -1329,6 +1337,7 @@ function PartyCard({
               row={detailRow}
               kindLabel={statementKindLabel(detailRow, isClient)}
               facts={detailFacts}
+              onTransfer={transfer && detailRow.type === "device-charge" && detailRow.accountId ? () => setSheet("transfer") : undefined}
               isClient={isClient}
               onEdit={
                 detailRow.adjustment
@@ -1394,6 +1403,23 @@ function PartyCard({
               🗑 حذف العملية
             </button>
           )}
+        </PartySheet>
+      )}
+
+      {sheet === "transfer" && detailRow && detailRow.accountId && transfer && (
+        <PartySheet title={`تحويل العملية - ${party.name}`} onClose={() => setSheet(null)}>
+          <TransferOperationSheet
+            deviceId={detailRow.accountId}
+            entryId={detailRow.id}
+            fromClientId={party.id}
+            amountLabel={`${formatAmount(detailRow.amount)} ${currencyLabel(detailRow.currencyCode)}`}
+            transfer={transfer}
+            onDone={() => {
+              setSheet(null);
+              setDetailRowId(null);
+            }}
+            onCancel={() => setSheet("detail")}
+          />
         </PartySheet>
       )}
 
@@ -2149,6 +2175,7 @@ function StatementRowDetail({
   kindLabel,
   isClient,
   facts,
+  onTransfer,
   onEdit,
   onDelete,
 }: {
@@ -2156,6 +2183,7 @@ function StatementRowDetail({
   kindLabel: string;
   isClient: boolean;
   facts?: OperationFacts;
+  onTransfer?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
 }) {
@@ -2219,6 +2247,13 @@ function StatementRowDetail({
               ? "هذه فاتورة من المتجر - «تعديل» يفتحها: الكمية والسعر والخصم والمدفوع، أو حذفها."
               : "هذه فاتورة من المتجر - تُعدَّل أو تُرجَع من قسم الفواتير في المتجر."}
         </p>
+      )}
+      {onTransfer && (
+        <div className="statement-detail-actions">
+          <button type="button" className="dialog-secondary" onClick={onTransfer}>
+            🔀 تحويل العملية
+          </button>
+        </div>
       )}
       {(onEdit || onDelete) && (
         <div className="statement-detail-actions">
