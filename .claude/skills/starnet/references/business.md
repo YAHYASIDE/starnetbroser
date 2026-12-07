@@ -4313,3 +4313,14 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the run and asks him first, every time. STAR NET comes to the front for that question.
 - He can stop a run any time: the floating button, or «⏹ إيقاف» on the panel at the top of every page.
 - QR codes and pictures are not part of recipes yet (they need a separate step).
+
+## 🔁 Transfer an operation to another person (Dec 7 2026, his answers to the council questions)
+
+- His ask: transfer an operation to another person, with two clear options: **the operation only**, or **the operation together with the device**. Every operation edit screen becomes **one screen** with all details, clear, with suggestions.
+- His decisions so far:
+  1. **Move, not a link:** the operation is removed from the first customer and a **new operation is added to the new customer, dated with the original date**.
+  2. **Payments move with the shipment:** the payments recorded on it go with it to the new customer (he chose this over keeping them with the payer).
+  3. **Rep's locked share:** the old rep keeps his locked percentage and profit **until the transfer date**; the new rep takes his share from that day. (Recommended option, chosen.)
+- Open, not decided yet: whether a transfer needs the new rep's approval; what happens to statements already sent (Telegram); how the device option moves its operations; undo.
+- Known consequence to verify before the code: removing the shipment from the first customer changes his statement (and the payments that moved). The conservation check (total owed and rep profit per currency unchanged except the moved amount) must pass before the transfer is allowed.
+- The 44,000 gap in Sidi Bou Bakr's statement is NOT confirmed as open: the notes only describe an old event (an amount edited to 2,000 and a duplicate deleted → 44,000 owed). Check it from the data before any transfer code.
