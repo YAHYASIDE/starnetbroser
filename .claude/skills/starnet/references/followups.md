@@ -130,3 +130,8 @@ into the working session) and whenever a task closes - short, the open lines onl
   First install over the old versionCode-1 build is a normal upgrade. If an update still returns the old app: send the text Android shows after «تثبيت» (e.g. «App not installed», «conflicts»).
 - ☁️ Dec 2 2026 «النسخ إلى Google Drive يُغلق التطبيق، وآخر نسخة في درايف 17/11»: the Drive upload built the whole encrypted file in memory and sent it as ONE string through the web bridge (CapacitorHttp), several copies at once. Now: the file is written to the phone's cache in 512 KB pieces (Filesystem.writeFile + appendFile), the native side streams it to Drive (`DriveUploader`, resumable upload read from disk, `LocalBrowserPlugin.uploadDriveFile`), then the cache copy is deleted. Settings shows «📅 آخر نسخة نجحت في Drive» and alerts on a failed try or no success for 2 days; an automatic failure also sends a phone notification.
   NOT verified on a phone yet: the crash cause is a strong inference from the code and memory probes, not a reproduction.
+
+## 📥 قارن بكشف المندوب (Dec 8 2026)
+- Built and checked on a rep's real PDF (his numbers read right). He tries it on his phone with a rep's PDF; if a file is
+  read wrong (another rep's layout, a scanned image), he sends it. Charge pairing picks the closest amount on the same
+  day when no email matches - two same-day devices can be paired crosswise; the totals stay right.

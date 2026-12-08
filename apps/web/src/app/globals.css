@@ -21250,3 +21250,28 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   font-size: 13px;
   margin: 0;
 }
+
+/* 📥 «قارن بكشف المندوب» (RepStatementCompareSheet) */
+.rep-compare { display: flex; flex-direction: column; gap: 10px; }
+.rep-compare-file { position: relative; display: block; padding: 14px 12px; border: 2px dashed var(--brand); border-radius: var(--radius-md); background: var(--surface-alt); color: var(--brand); font-weight: 700; text-align: center; overflow-wrap: anywhere; cursor: pointer; }
+.rep-compare-file input { position: absolute; inset: 0; opacity: 0; width: 100%; cursor: pointer; }
+.rep-compare-summary { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--border); background: var(--surface); }
+.rep-compare-head, .rep-compare-row { display: grid; grid-template-columns: minmax(0, 1.1fr) minmax(0, 1fr) minmax(0, 1fr); gap: 6px; font-size: 0.86rem; align-items: center; }
+.rep-compare-head strong { color: var(--text-muted); font-size: 0.8rem; }
+.rep-compare-row span:first-child { color: var(--text-muted); }
+.rep-compare-gap { margin: 0; padding: 6px 10px; border-radius: var(--radius-sm); background: var(--red-bg); color: var(--red); font-weight: 700; font-size: 0.9rem; }
+.rep-compare-gap.is-ok { background: var(--green-bg); color: var(--green); }
+.rep-compare-only { display: flex; align-items: center; gap: 6px; font-size: 0.9rem; font-weight: 600; }
+.rep-compare-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.rep-compare-line { padding: 8px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-alt); display: flex; flex-direction: column; gap: 6px; }
+.rep-compare-line.is-diff { border-color: var(--red); }
+.rep-compare-meta { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 0.82rem; color: var(--text-muted); }
+.rep-compare-kind { padding: 1px 8px; border-radius: 999px; background: var(--green-bg); color: var(--green); font-weight: 700; }
+.rep-compare-kind.is-diff { background: var(--red-bg); color: var(--red); }
+.rep-compare-diff { margin-inline-start: auto; color: var(--red); font-weight: 800; }
+.rep-compare-sides { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px; }
+.rep-compare-side { display: flex; flex-direction: column; gap: 2px; min-width: 0; padding: 6px; border-radius: 8px; border: 0; background: var(--surface); color: var(--text); font: inherit; text-align: start; }
+.rep-compare-side small { color: var(--text-muted); font-size: 0.72rem; }
+.rep-compare-side span { font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; line-height: 1.5; }
+.rep-compare-side:disabled { opacity: 1; }
+.rep-compare-date { display: inline-block; white-space: nowrap; font-size: 0.78rem; }
