@@ -1,0 +1,287 @@
+{
+ "id": "ad-five-steps",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 38.1,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.stars",
+  "params": {
+   "c1": "#0b3a8a"
+  }
+ },
+ "bgColor": "#050b1c",
+ "approved": {
+  "prices": [],
+  "currencies": [],
+  "claims": [
+   "5 خطوات",
+   "10 ثوانٍ",
+   "التنبيهات",
+   "الكابل والمنافذ",
+   "STAR NET"
+  ],
+  "phrases": []
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "hook"
+  },
+  {
+   "at": 4.6,
+   "role": "build",
+   "note": "steps"
+  },
+  {
+   "at": 35.3,
+   "role": "close",
+   "note": "cta"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 35.3,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 35.300000000000004,
+      "params": {
+       "width": 1100,
+       "light": "#26d0ff"
+      },
+      "y": 720,
+      "z": 1
+     },
+     {
+      "motion": "wifi.waves",
+      "at": 0.2,
+      "dur": 35.1,
+      "params": {
+       "color": "#2fe38b",
+       "size": 480
+      },
+      "y": 560,
+      "z": 0
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 0.1,
+      "dur": 2.2,
+      "params": {
+       "text": "الإنترنت انقطع فجأة؟",
+       "size": 118,
+       "accent": "انقطع",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 1.2,
+      "dur": 3.3,
+      "params": {
+       "text": "5 خطوات",
+       "size": 230,
+       "accent": "5",
+       "accentColor": "#FFD54A"
+      },
+      "y": -30,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 2.2,
+      "dur": 2.3,
+      "params": {
+       "text": "1 · 2 · 3 · 4 · 5",
+       "size": 110,
+       "accent": "",
+       "accentColor": "#FFD54A"
+      },
+      "y": 300,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 4.6,
+      "dur": 4.4,
+      "params": {
+       "text": "1",
+       "size": 430,
+       "accent": "1",
+       "accentColor": "#FFD54A"
+      },
+      "y": -350,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 4.75,
+      "dur": 4.1000000000000005,
+      "params": {
+       "text": "افتح التطبيق وشاهد التنبيهات",
+       "size": 76,
+       "accent": "التنبيهات",
+       "accentColor": "#FFD54A"
+      },
+      "y": 20,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 9.0,
+      "dur": 8.5,
+      "params": {
+       "text": "2",
+       "size": 430,
+       "accent": "2",
+       "accentColor": "#FFD54A"
+      },
+      "y": -350,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 9.15,
+      "dur": 8.2,
+      "params": {
+       "text": "افصل الطاقة عن الطرفين وانتظر 10 ثوانٍ على الأقل",
+       "size": 76,
+       "accent": "10",
+       "accentColor": "#FFD54A"
+      },
+      "y": 20,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 17.5,
+      "dur": 4.2,
+      "params": {
+       "text": "3",
+       "size": 430,
+       "accent": "3",
+       "accentColor": "#FFD54A"
+      },
+      "y": -350,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 17.65,
+      "dur": 3.9000000000000004,
+      "params": {
+       "text": "جرّب مقبس كهرباء آخر",
+       "size": 76,
+       "accent": "مقبس",
+       "accentColor": "#FFD54A"
+      },
+      "y": 20,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 21.7,
+      "dur": 3.7,
+      "params": {
+       "text": "4",
+       "size": 430,
+       "accent": "4",
+       "accentColor": "#FFD54A"
+      },
+      "y": -350,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 21.849999999999998,
+      "dur": 3.4000000000000004,
+      "params": {
+       "text": "افحص الكابل والمنافذ",
+       "size": 76,
+       "accent": "الكابل",
+       "accentColor": "#FFD54A"
+      },
+      "y": 20,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 25.4,
+      "dur": 7.3,
+      "params": {
+       "text": "5",
+       "size": 430,
+       "accent": "5",
+       "accentColor": "#FFD54A"
+      },
+      "y": -350,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 25.549999999999997,
+      "dur": 7.0,
+      "params": {
+       "text": "تأكد أن السماء مكشوفة: بلا أشجار ولا مباني أمام الطبق",
+       "size": 76,
+       "accent": "مكشوفة",
+       "accentColor": "#FFD54A"
+      },
+      "y": 20,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 32.7,
+      "dur": 2.6,
+      "params": {
+       "text": "لم تحلّ المشكلة؟ تواصل معنا",
+       "size": 90,
+       "accent": "تواصل",
+       "accentColor": "#FFD54A"
+      },
+      "y": -100,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 25.700000000000003,
+      "dur": 9.6,
+      "params": {
+       "text": "المصدر: مركز مساعدة Starlink الرسمي",
+       "size": 40,
+       "bar": "#088744"
+      },
+      "y": 880,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 35.199999999999996,
+   "dur": 0.2,
+   "motion": "tr.flash"
+  },
+  {
+   "at": 35.3,
+   "dur": 2.8,
+   "motion": "sig.close",
+   "params": {
+    "claims": "STAR NET",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
