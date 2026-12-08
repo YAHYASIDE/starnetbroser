@@ -4,6 +4,7 @@ import { useKeptState } from "@/lib/dataReload";
 import { rowDeviceEmail, rowDeviceId, rowHasPhoto, rowProofPlan } from "@/lib/repRowExtras";
 import { loadOpLog, type OpLogStore } from "@/lib/repOpLog";
 import { RepProfitAuditSheet } from "@/components/RepProfitAuditSheet";
+import { RepStatementCompareSheet } from "@/components/RepStatementCompareSheet";
 import { accountEmail as deviceEmail } from "@/lib/dayActions";
 import { getProof, listProofIds } from "@/lib/paymentProofStore";
 import { downloadRepImage } from "@/lib/telegram";
@@ -773,6 +774,7 @@ type RepSheet =
   | { kind: "transfer" }
   | { kind: "doubles" }
   | { kind: "audit" }
+  | { kind: "compare" }
   | null;
 
 function RepCard({
@@ -1183,6 +1185,9 @@ function RepCard({
               🔍 فحص حساب الربح
             </button>
           )}
+          <button type="button" className="text-action rep-compare-open" data-tour="rep-statement-compare" onClick={() => setSheet({ kind: "compare" })}>
+            📥 قارن بكشف المندوب (PDF)
+          </button>
           <RepDuplicateOpsButton groups={opGroups} />
           {/* 🧾 His Oct 29 2026 design: only what's on him / his profit now, each with the last 24 hours as a
               small statement (before · movement · after); older periods folded below. */}
@@ -1596,6 +1601,21 @@ function RepCard({
               const error = onUpdateSettlement(sheet.settlement.id, input);
               if (!error) setSheet(null);
               return error;
+            }}
+          />
+        </PartySheet>
+      )}
+
+      {sheet?.kind === "compare" && (
+        <PartySheet title="📥 قارن بكشف المندوب" onClose={() => setSheet(null)}>
+          <RepStatementCompareSheet
+            allDays={allDays}
+            describe={describeRow}
+            email={rowExtras.email}
+            onOpen={readOnly ? undefined : (row) => {
+              setSheet(null);
+              const line = repStatementTable(nowStatement, nowNative, "debt", fx.convert).find((l) => l.row.id === row.id);
+              if (line) setRowSheet(line);
             }}
           />
         </PartySheet>

@@ -3898,6 +3898,17 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the backup), so the list must be read on the phone that received them.
 
 
+## 📥 «قارن بكشف المندوب» (Dec 8 2026)
+
+- His ask: «خانة يحمل فيها PDF الحساب الذي يرسله المندوب… يقارن مع حسابي مع إضافة التاريخ، المقارنة من إلى». A rep keeps
+  his own «كشف حساب» in another app (PDF: التاريخ، التفاصيل، عليه، له، الرصيد).
+- His choices: inside «📄 الكشف» (button «📥 قارن بكشف المندوب (PDF)»); payments («له») compared as each day's TOTAL
+  (he writes one line for what we split); every line side by side (✓ / اختلف المبلغ / عندنا فقط / عنده فقط / دفعات
+  اليوم / نفس الدفعة بيوم مختلف) with «الفروق فقط» as a filter; NOTHING saved (the file carries customers' passwords).
+- Compared: «ما عليه» only (not his profit), one currency at a time (سيفا first). His opening = his balance on the
+  last line before «من», and a first line that brings a whole balance at once is taken as his opening. Read only:
+  `lib/repStatementCompare.ts` (pdf.js `pdfjs-dist` reads the text in the phone).
+
 ## 🧹 «تفريغ المساحة» - his main phone full (Nov 23 2026)
 
 - His «عاجل جدًا: ذاكرة التطبيق ممتلئة - آخر تغيير لم يُحفظ… أضف زر تفريغ المساحة يحذف ما لا يلزم فقط. لا تحذف بيانات
