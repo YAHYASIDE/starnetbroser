@@ -4332,3 +4332,6 @@ is never pressed while a field is empty - it refills and saves on the next try (
   a payment shared with another shipment blocks the move (he must redistribute it first). «العملية مع الجهاز»: the device and
   every operation of his now move. A customer of a representative is refused (locked rep shares). The money per customer and
   currency is checked before each move (lib/transferOperation.ts). Statements already sent stay as sent.
+- Dec 8 2026 (his report: «كلما غيرت سعر عملة تتغير الأسعار السابقة»): a SETTLED profit is shown in أوقية only at the rate locked
+  when it was settled. Changing today's rate never moves it. A settled shipment with no locked rate is shown in USD and left out
+  of the أوقية totals. An expected (D unpaid) profit is still approximate at today's rate, as labelled.

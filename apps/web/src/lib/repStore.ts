@@ -802,14 +802,16 @@ export function computeExpectedRepSharesUsd(entries: LedgerEntry[]): number {
 }
 
 /** Same as computeRepSharesUsd / computeExpectedRepSharesUsd, but in MRU: each confirmed share at
- * its shipment's locked MRU rate (else today's), expected shares at today's rate. */
+ * its shipment's locked MRU rate (a shipment without one is left out), expected shares at today's rate. */
 export function computeRepSharesMru(entries: LedgerEntry[], currentMruRate: number): { confirmed: number; expected: number } {
   let confirmed = 0;
   let expected = 0;
   for (const entry of entries) {
     if (entry.kind !== "debit" || !entry.representativeId || entry.representativeCommissionPercent === undefined) continue;
     const share = deviceShare(computeShipmentProfit(entry), entry.representativeCommissionPercent, entry.representativeSharesLosses, entry).repShareUsd;
-    if (share) confirmed += share * (entry.profitCurrencyRates?.MRU ?? currentMruRate);
+    // A settled share counts in MRU only at its shipment's locked rate (never today's).
+    const lockedMru = entry.profitCurrencyRates?.MRU;
+    if (share && lockedMru !== undefined) confirmed += share * lockedMru;
     expected += (expectedDeviceShare(entry, entry.representativeCommissionPercent, entry.representativeSharesLosses) ?? 0) * currentMruRate;
   }
   return { confirmed, expected };

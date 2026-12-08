@@ -39,6 +39,9 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 ## 🛠️ لم يكتمل في التطبيق
 
+- 🔒 Dec 8 2026: old profit figures moved with the rate. Fixed for the statements, the totals and the rep shares. Still
+  approximate at today's rate: a CLOSED month's figures for shipments with no locked rate (lib/monthClosing.ts, flagged exact:false),
+  and the mixed totals marked «≈». Ask him whether those should show USD only too.
 - 🔁 Dec 7 2026: transfer an operation to another customer (built, not checked on his phone). «العملية فقط» moves the
   shipment and the payments that paid only it, dated as before; «العملية مع الجهاز» moves the device and its operations.
   Blocked when a payment is shared with another shipment, or when a customer is a rep's. Test on demo data passed (two
