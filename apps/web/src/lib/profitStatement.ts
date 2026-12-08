@@ -62,8 +62,9 @@ export function buildProfitRows(
       if (entry.kind !== "debit") continue;
       const p = computeExpectedShipmentProfit(entry);
       if (p.status !== status || p.profitUsd === undefined) continue;
+      // A settled profit is in MRU only at its own locked rate - never at today's (see profitMru.ts).
       const lockedMru = status === "confirmed" ? entry.profitCurrencyRates?.MRU : undefined;
-      const mruRate = lockedMru ?? currentMruRate;
+      const mruRate = status === "confirmed" ? lockedMru : currentMruRate;
       const toMru = (usd: number) => (mruRate !== undefined ? usd * mruRate : undefined);
       const cost = entry.starlinkCost;
       const percent = entry.representativeCommissionPercent;

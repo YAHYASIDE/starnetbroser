@@ -1416,7 +1416,7 @@ function ShipmentStatusRow({
       <span className="badge badge-green">مسدد لـ Starlink</span>
       <span className={`ledger-shipment-profit ${isProfit ? "profit-positive" : "profit-negative"}`}>
         {isProfit ? "ربح +" : "خسارة -"}
-        {formatProfitMru(profit.profitUsd!, mruRate, profit.profitMru)}
+        {formatProfitMru(profit.profitUsd!, profit.profitMru === undefined ? undefined : mruRate, profit.profitMru)}
       </span>
       <span className="ledger-profit-pending-hint" dir="ltr">
         {formatAmount(profit.profitUsd!)} USD

@@ -1,25 +1,29 @@
 /**
  * Profit is always SHOWN in أوقية (MRU), the business's own currency, even though it's computed
  * in USD underneath (Starlink costs come in several currencies). A settled shipment uses the MRU
- * rate locked at settlement (exact); anything else - an expected (D) profit, a sum already in USD -
- * uses today's registered MRU rate and is marked approximate.
+ * rate locked at settlement, and only that: a rate change never moves a past profit (his Dec 2026
+ * report: old prices moved each time he changed the rate). A settled shipment with no locked rate
+ * is shown in USD and counted separately. An expected (D) profit is a projection and uses today's
+ * registered MRU rate, marked approximate.
  */
 
 import { computeExpectedShipmentProfit } from "./accountingStore";
 import type { LedgerEntry } from "./ledgerStore";
 
 export interface MruProfitTotals {
-  /** Confirmed profit in MRU: locked rate per shipment where it exists, else today's rate. */
+  /** Confirmed profit in MRU, at each shipment's own locked rate. Shipments with no locked rate are left out. */
   confirmedMru: number;
   /** True when every confirmed shipment had its own locked MRU rate. */
   confirmedExact: boolean;
+  /** Confirmed shipments left out of confirmedMru because they have no locked MRU rate. */
+  confirmedUnpriced: number;
   expectedMru: number;
   expectedCount: number;
   confirmedCount: number;
 }
 
 export function sumProfitMru(entries: LedgerEntry[], currentMruRate: number): MruProfitTotals {
-  const totals: MruProfitTotals = { confirmedMru: 0, confirmedExact: true, expectedMru: 0, expectedCount: 0, confirmedCount: 0 };
+  const totals: MruProfitTotals = { confirmedMru: 0, confirmedExact: true, confirmedUnpriced: 0, expectedMru: 0, expectedCount: 0, confirmedCount: 0 };
   for (const entry of entries) {
     if (entry.kind !== "debit") continue;
     const p = computeExpectedShipmentProfit(entry);
@@ -28,7 +32,7 @@ export function sumProfitMru(entries: LedgerEntry[], currentMruRate: number): Mr
       if (p.profitMru !== undefined) totals.confirmedMru += p.profitMru;
       else {
         totals.confirmedExact = false;
-        totals.confirmedMru += (p.profitUsd ?? 0) * currentMruRate;
+        totals.confirmedUnpriced += 1;
       }
     } else if (p.status === "expected") {
       totals.expectedCount += 1;

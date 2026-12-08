@@ -13,14 +13,22 @@ describe("profit in MRU", () => {
   it("uses each settled shipment's locked rate, today's rate for expected (D) profit", () => {
     // profit = 107.5 - 80 = 27.5 USD
     const t = sumProfitMru([ship("a", "settled", 400), ship("b", "pending")], 410);
-    expect(t).toEqual({ confirmedMru: 11000, confirmedExact: true, expectedMru: 11275, expectedCount: 1, confirmedCount: 1 });
+    expect(t).toEqual({ confirmedMru: 11000, confirmedExact: true, confirmedUnpriced: 0, expectedMru: 11275, expectedCount: 1, confirmedCount: 1 });
   });
 
-  it("falls back to today's rate for a settled shipment with no locked MRU rate", () => {
+  it("a settled shipment with no locked MRU rate never takes today's rate - it is counted apart", () => {
     const t = sumProfitMru([ship("a", "settled")], 400);
-    expect(t.confirmedMru).toBe(11000);
+    expect(t.confirmedMru).toBe(0);
+    expect(t.confirmedUnpriced).toBe(1);
     expect(t.confirmedExact).toBe(false);
     expect(entryUsdToMru(10, ship("a", "settled", 390), 400)).toBe(3900);
+  });
+
+  it("changing today's MRU rate never moves a settled profit", () => {
+    const locked = [ship("a", "settled", 400)];
+    expect(sumProfitMru(locked, 400).confirmedMru).toBe(sumProfitMru(locked, 999).confirmedMru);
+    const unlocked = [ship("b", "settled")];
+    expect(sumProfitMru(unlocked, 400).confirmedMru).toBe(sumProfitMru(unlocked, 999).confirmedMru);
   });
 });
 
