@@ -39,6 +39,16 @@ export function buildWhatsAppLink(phone: string | undefined, message?: string): 
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
 
+/** His own WhatsApp (Mali, +223 74 64 61 58): a device with no registered customer, or none with a number, opens a chat with
+ * it carrying the device's email and «الزبون غير معروف لنضيفهم» (his Dec 9 2026 ask), so he can add the customer. */
+export const OWNER_UNKNOWN_CUSTOMER_PHONE = "22374646158";
+export const UNKNOWN_CUSTOMER_NOTE = "الزبون غير معروف لنضيفهم";
+
+export function buildUnknownCustomerLink(email?: string): string {
+  const text = [email?.trim(), UNKNOWN_CUSTOMER_NOTE].filter(Boolean).join("\n");
+  return `https://wa.me/${OWNER_UNKNOWN_CUSTOMER_PHONE}?text=${encodeURIComponent(text)}`;
+}
+
 /** The three canned messages the card's WhatsApp menu offers - kept together so their exact
  * wording is reviewable and testable in one place. */
 export function buildExpiryReminderMessage(email?: string): string {

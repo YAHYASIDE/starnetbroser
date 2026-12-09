@@ -45,6 +45,7 @@ import {
   buildBalanceReminderMessage,
   buildDeviceInfoMessage,
   buildExpiryReminderMessage,
+  buildUnknownCustomerLink,
   buildWhatsAppLink,
 } from "@/lib/whatsapp";
 import { DeviceFaultDialog } from "./DeviceFaultDialog";
@@ -565,7 +566,8 @@ export function AccountCard({
 
   function openWhatsApp(message?: string) {
     // The device's number, else the customer's saved one (the reminders page does the same): a saved customer opens straight in his chat.
-    const link = buildWhatsAppLink(account.phone || client?.phone, message) ?? `https://wa.me/${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+    // No customer or no number: his own WhatsApp gets the device's email and «الزبون غير معروف لنضيفهم».
+    const link = buildWhatsAppLink(account.phone || client?.phone, message) ?? buildUnknownCustomerLink(deviceEmail(account));
     window.open(link, "_blank", "noopener,noreferrer");
     setShowWhatsAppMenu(false);
   }

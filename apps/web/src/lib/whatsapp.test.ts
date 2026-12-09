@@ -12,6 +12,7 @@ import {
   buildExpiryReminderMessage,
   buildInvoiceMessage,
   buildStoreDebtReminderMessage,
+  buildUnknownCustomerLink,
   buildWhatsAppLink,
   normalizePhoneForWhatsApp,
   buildStoreStatementMessage,
@@ -519,5 +520,19 @@ describe("⚖️ the statement message with a net in his currency (his Oct 19 20
 
   it("the reminder with the net: nothing owed → the «no balance» message", () => {
     expect(buildStoreDebtReminderMessage("DEMO NAME", { MRU: 0 })).toContain("لا يوجد لديك أي رصيد مستحق");
+  });
+});
+
+describe("buildUnknownCustomerLink", () => {
+  it("opens his own chat with the device email and the note when there is no customer or number", () => {
+    const link = buildUnknownCustomerLink("fake.user240@outlook.com");
+    expect(link.startsWith("https://wa.me/22374646158?text=")).toBe(true);
+    const text = decodeURIComponent(link.split("?text=")[1] ?? "");
+    expect(text).toBe("fake.user240@outlook.com\nالزبون غير معروف لنضيفهم");
+  });
+
+  it("keeps only the note when the device has no email", () => {
+    const text = decodeURIComponent(buildUnknownCustomerLink("").split("?text=")[1] ?? "");
+    expect(text).toBe("الزبون غير معروف لنضيفهم");
   });
 });
