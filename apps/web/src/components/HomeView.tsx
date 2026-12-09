@@ -3299,8 +3299,25 @@ export function HomeView({
     </>
   );
 
+  /** 📋 «لصق»: the clipboard text becomes the search (his Dec 9 2026 ask). */
+  async function pasteIntoSearch() {
+    let text = "";
+    try {
+      text = (await navigator.clipboard.readText()).trim();
+    } catch {
+      pushToast("لم أستطع قراءة الحافظة - اضغط الخانة ثم «لصق» من لوحة المفاتيح");
+      return;
+    }
+    if (!text) {
+      pushToast("الحافظة فارغة - انسخ شيئًا أولًا");
+      return;
+    }
+    startSearch(text);
+    setSearchFocused(true);
+  }
+
   const noticesNode = (
-    <>
+    <div className="home-notices">
     {desktop && viewMode === "active" && <DesktopWelcome empty={accountsLoaded && accounts.length === 0} />}
 
     {updateAvailable && (
@@ -3532,7 +3549,7 @@ export function HomeView({
         <span className="backup-banner-go">احفظ ‹</span>
       </Link>
     )}
-    </>
+    </div>
   );
 
   // 🖥️ The Windows app: what its dashboard and devices table read (the same lists as the phone's).
@@ -3728,6 +3745,9 @@ export function HomeView({
         <button type="button" className="search-photo-btn" aria-label="بحث بصورة" title="بحث بصورة (KIT، إيميل، وصل)" onClick={() => photoInput.current?.click()}>
           📷
         </button>
+        <button type="button" className="search-paste-btn" data-tour="search-paste" aria-label="لصق في البحث" title="لصق من الحافظة" onMouseDown={(e) => e.preventDefault()} onClick={() => void pasteIntoSearch()}>
+          📋 لصق
+        </button>
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { void searchByPhoto(e.target.files?.[0]); e.target.value = ""; }} />
       </section>
 
@@ -3779,8 +3799,8 @@ export function HomeView({
         <section className="search-history" aria-label="عمليات البحث السابقة">
           <div className="search-history-head">
             <span>🕘 بحثت عن</span>
-            <button type="button" className="btn-link" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSearchHistory([]); saveSearchHistory([]); }}>
-              مسح الكل
+            <button type="button" className="search-history-clear" onMouseDown={(e) => e.preventDefault()} onClick={() => { setSearchHistory([]); saveSearchHistory([]); }}>
+              🗑️ مسح الكل
             </button>
           </div>
           <ul>

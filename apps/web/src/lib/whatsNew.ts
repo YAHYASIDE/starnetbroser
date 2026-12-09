@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-compact-home",
+    date: "2026-12-09",
+    title: "🔽 الأعلى أصغر والبحث فيه لصق",
+    steps: [
+      {
+        path: "/",
+        target: "search-paste",
+        title: "📋 لصق في البحث",
+        before: "كانت الأيقونات والإشعارات كبيرة، ولا يوجد لصق في البحث",
+        after: "الأيقونات فوق وإشعارات الصفحة الرئيسية أصغر. في خانة البحث زر 📋 لصق يضع ما في الحافظة في البحث مباشرة، وتظهر الاقتراحات بحجم أصغر فوق لوحة المفاتيح.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-unsent-statement",
     date: "2026-12-09",
     title: "📄 كشف غير مرسلة",
