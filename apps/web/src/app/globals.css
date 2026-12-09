@@ -20315,6 +20315,7 @@ html.has-rep-flags body { padding-top: calc(var(--safe-top) + 46px); }
 .device-link-check { display: flex; flex-direction: column; gap: 6px; margin: 8px 0; }
 .device-link-check-item { border: 1px solid var(--border); border-radius: var(--radius-md); padding: 8px 10px; background: var(--green-bg); }
 .device-link-check-item.device-link-check-diff { background: var(--surface-alt); border-color: #f59e0b; }
+.device-link-check-item.device-link-check-stale { background: var(--surface-alt); border-color: var(--border); }
 .device-link-check-item summary { cursor: pointer; font-weight: 700; font-size: 0.9rem; }
 .device-link-check-table { width: 100%; border-collapse: collapse; margin-top: 6px; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
 .device-link-check-table th, .device-link-check-table td { padding: 3px 4px; text-align: start; border-bottom: 1px solid var(--border); }
