@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-device-heartbeat",
+    date: "2026-12-09",
+    title: "🕒 مقارنة الأجهزة تُظهر آخر ظهور لكل جهاز",
+    steps: [
+      {
+        path: "/settings",
+        target: "device-link-check",
+        title: "🕒 آخر ظهور لكل جهاز",
+        before: "كانت المقارنة تعرض وقت آخر تغيير فقط، وقد يبدو الجهاز متأخرًا وهو يعمل",
+        after: "كل جهاز يرسل نبضة كل 10 دقائق، وتظهر «قبل كم دقيقة ظهر»، وإذا تأخر أكثر من ربع ساعة تظهر «أرقامه قديمة» بدل ⚠️",
+      },
+    ],
+  },
+  {
     id: "2026-12-08-locked-profit",
     date: "2026-12-08",
     title: "🔒 الربح المسدَّد لا يتغير مع سعر الأوقية",
