@@ -5,6 +5,8 @@ import { LowNetButton } from "@/components/LowNetButton";
 import { useKeptState } from "@/lib/dataReload";
 import { ensureStatementSent, loadStatementSent, STATEMENT_SENT_EVENT, unsentAccountIds, type StatementSentMarks } from "@/lib/statementSent";
 import { UnsentStatementRows } from "./UnsentStatementRows";
+import { readClipboardText } from "@/lib/clipboard";
+import { SafeModeBanner } from "./SafeMode";
 import { isRepDevice } from "@/lib/repSeparation";
 import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
@@ -3303,7 +3305,7 @@ export function HomeView({
   async function pasteIntoSearch() {
     let text = "";
     try {
-      text = (await navigator.clipboard.readText()).trim();
+      text = await readClipboardText();
     } catch {
       pushToast("لم أستطع قراءة الحافظة - اضغط الخانة ثم «لصق» من لوحة المفاتيح");
       return;
@@ -3318,6 +3320,7 @@ export function HomeView({
 
   const noticesNode = (
     <div className="home-notices">
+    <SafeModeBanner />
     {desktop && viewMode === "active" && <DesktopWelcome empty={accountsLoaded && accounts.length === 0} />}
 
     {updateAvailable && (

@@ -41,7 +41,7 @@ import { BigStorageGate } from "@/components/BigStorageGate";
 import { LongTaskWatch } from "@/components/LongTaskWatch";
 import { TapGuard } from "@/components/TapGuard";
 import { WhatsAppAppPicker } from "@/components/WhatsAppAppPicker";
-import { BackgroundPart, SafeModeBanner } from "@/components/SafeMode";
+import { BackgroundPart, SafeModeOutsideHome } from "@/components/SafeMode";
 import { SAFE_MODE_BOOT_SCRIPT } from "@/lib/safeMode";
 
 export const metadata: Metadata = {
@@ -92,7 +92,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <DeskSidebar />
             <DeskKeys />
             <WhatsNewTour />
-            <SafeModeBanner />
+            <SafeModeOutsideHome />
             <BackgroundPart part="link">
               <LiveSyncRunner />
               <DeviceLinkRunner />

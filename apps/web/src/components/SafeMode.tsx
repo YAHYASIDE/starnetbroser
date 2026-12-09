@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { usePathname } from "next/navigation";
 import { PartySheet } from "./AccountsSection";
 import {
   BACKGROUND_PARTS,
@@ -69,6 +70,13 @@ function PartsList() {
       })}
     </ul>
   );
+}
+
+/** 🛟 Outside the home page the safe-mode banner floats at the top (the home page shows it with its notices). */
+export function SafeModeOutsideHome() {
+  const pathname = usePathname();
+  if (pathname === "/") return null;
+  return <SafeModeBanner />;
 }
 
 /** 🛟 The safe mode's question (3 quick opens), its banner while on, and its sheet. */

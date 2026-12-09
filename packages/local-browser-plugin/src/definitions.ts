@@ -739,6 +739,8 @@ export interface LocalBrowserPlugin {
   saveIdentityPhoto(options: { kind: "passport" | "selfie"; dataUrl: string }): Promise<void>;
   deleteIdentityPhoto(options: { kind: "passport" | "selfie" }): Promise<void>;
   identityStatus(): Promise<{ passport: boolean; selfie: boolean }>;
+  /** 📋 The phone's clipboard text (the home search's «لصق»). Rejects when it can't be read. */
+  readClipboard(): Promise<{ text: string }>;
   /** 💬 Which of WhatsApp / WhatsApp Business are installed on this phone. */
   whatsappApps(): Promise<{ apps: { id: "personal" | "business"; installed: boolean }[] }>;
   /** 💬 His choice of WhatsApp ("personal" | "business" | "ask"), kept natively for the shares the phone makes by itself. */
