@@ -4,6 +4,7 @@ import { BACKUP_AFTER_OPEN_MS, safeModeOn } from "@/lib/safeMode";
 import { LowNetButton } from "@/components/LowNetButton";
 import { useKeptState } from "@/lib/dataReload";
 import { ensureStatementSent, loadStatementSent, STATEMENT_SENT_EVENT, unsentAccountIds, type StatementSentMarks } from "@/lib/statementSent";
+import { UnsentStatementRows } from "./UnsentStatementRows";
 import { isRepDevice } from "@/lib/repSeparation";
 import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
@@ -366,8 +367,8 @@ function matchesStatFilter(account: StarlinkAccountSummary, kind: StatFilterKind
     case "notRenewed":
       return !isFaulty(account) && stoppedTodayNotRenewed(account.rechargeDate || account.standbyDate);
     case "unsentStatement":
-      // needs the ledger and the marks: the list filter above does it (unsentStatementIds)
-      return false;
+      // needs the ledger and the marks: the list filter below does it (unsentStatementIds)
+      return true;
     case "canceled":
       return isCanceledDevice(account);
     case "notCanceled":
@@ -4051,10 +4052,13 @@ export function HomeView({
               initialExpiry={deskInit.exp}
             />
           ) : (
+          statFilter === "unsentStatement" ? (
+            <UnsentStatementRows accounts={visible} ledgerStore={ledgerStore} allocations={allAllocations} marks={statementMarks} />
+          ) : (
           <div className="account-grid">
             {visible.map((account) => renderCard(account))}
           </div>
-          )
+          ))
         )}
       </section>
       )}

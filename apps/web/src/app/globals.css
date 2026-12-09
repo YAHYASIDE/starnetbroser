@@ -21282,3 +21282,43 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .rep-compare-side span { font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; line-height: 1.5; }
 .rep-compare-side:disabled { opacity: 1; }
 .rep-compare-date { display: inline-block; white-space: nowrap; font-size: 0.78rem; }
+
+/* 📄 «كشف غير مرسلة» rows: a compact list, the buttons wrap at 360px. */
+.unsent-rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 8px;
+}
+.unsent-row {
+  display: grid;
+  gap: 6px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+}
+.unsent-row-info {
+  display: grid;
+  gap: 2px;
+  min-width: 0;
+}
+.unsent-row-info strong {
+  overflow-wrap: anywhere;
+}
+.unsent-row-meta {
+  color: var(--text-muted);
+  font-size: 12px;
+}
+.unsent-row-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.unsent-empty {
+  margin: 0;
+  padding: 12px;
+  color: var(--text-muted);
+  text-align: center;
+}

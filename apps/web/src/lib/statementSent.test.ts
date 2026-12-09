@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { parseStatementSent, seedStatementSent, unsentAccountIds } from "./statementSent";
+import { operationsSinceSent, parseStatementSent, seedStatementSent, unsentAccountIds } from "./statementSent";
 import type { LedgerByAccount } from "./ledgerStore";
 
 const entry = (createdAt: string) => ({ createdAt }) as unknown as LedgerByAccount[string][number];
@@ -34,5 +34,14 @@ describe("the unsent statements box (lib/statementSent.ts)", () => {
     expect(parseStatementSent("not json")).toEqual({});
     expect(parseStatementSent('["x"]')).toEqual({});
     expect(parseStatementSent('{"a":"2026-12-09T10:00:00Z","b":5,"c":"nope"}')).toEqual({ a: "2026-12-09T10:00:00Z" });
+  });
+});
+
+describe("operationsSinceSent", () => {
+  const entries = [{ createdAt: "2026-12-01T10:00:00.000Z" }, { createdAt: "2026-12-05T10:00:00.000Z" }, { createdAt: "2026-12-06T10:00:00.000Z" }];
+  it("counts all when never sent, and only the newer ones after a mark", () => {
+    expect(operationsSinceSent(entries, undefined)).toBe(3);
+    expect(operationsSinceSent(entries, "2026-12-05T10:00:00.000Z")).toBe(1);
+    expect(operationsSinceSent(entries, "2026-12-07T00:00:00.000Z")).toBe(0);
   });
 });
