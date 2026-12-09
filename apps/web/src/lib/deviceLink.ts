@@ -63,6 +63,10 @@ export interface LinkState {
   /** 🔢 How many records each counted store has here, and at each other member (from its head) - the copy's check. */
   counts?: Record<string, number>;
   theirCounts?: Record<string, { counts: Record<string, number>; at: string }>;
+  /** 👀 The last sequence number each other member's head showed (what they have sent so far). */
+  theirSeqs?: Record<string, number>;
+  /** 👀 When the others' heads were last read (a busy round reads them again only this often - Firebase reads cost). */
+  headsAt?: string;
   /** 💓 When this phone last wrote its head (its heartbeat: every HEARTBEAT_MS even when nothing changed). */
   headAt?: string;
 }
@@ -412,6 +416,8 @@ export function compareCounts(mine: Record<string, number>, theirs: Record<strin
 /** 💓 Each phone writes its head at least this often, so the others can tell it is alive and how fresh its counts are
  * (the head is free to write often enough: a few writes an hour per phone). */
 export const HEARTBEAT_MS = 10 * 60_000;
+/** 👀 While he is busy here, the others' heads are read at most this often (a busy round is every 8 s). */
+export const BUSY_HEADS_EVERY_MS = 30_000;
 /** A head older than this (two heartbeats and a margin) is not a live reading of that phone any more. */
 export const STALE_AFTER_MS = 25 * 60_000;
 
@@ -525,24 +531,35 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   const flat = flattenAll(snapshot, baseline);
   const confirmed = new Set(state.confirmed);
   const { ops: localOps, held } = diff(baseline, flat, at, confirmed);
-  if (opts.sendOnly && localOps.length === 0) return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
+  // 👀 Busy here and nothing to send: the others' heads are read at most every BUSY_HEADS_EVERY_MS - no Firebase call otherwise.
+  const headsAt = state.headsAt ? Date.parse(state.headsAt) : 0;
+  if (opts.sendOnly && localOps.length === 0 && now.getTime() - headsAt < BUSY_HEADS_EVERY_MS) {
+    return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
+  }
 
   // 0. The team (read again every few minutes; I add myself once).
   const team = await readTeam(s, config, fetchFn, now);
   if (!team.ok) return finish(fail(team.message));
-  const others = opts.sendOnly ? [] : team.members.filter((m) => m.id !== config.memberId);
+  // 👀 Even a send-only round (busy here) reads each member's head: its counts and its number, nothing else.
+  const others = team.members.filter((m) => m.id !== config.memberId);
 
   // 1. What every other member sent since last time.
   const cursors: Record<string, number> = { ...state.cursors };
   const remoteOps: (SyncOp & { by: string })[] = [];
   const theirCounts = { ...(state.theirCounts ?? {}) };
+  const theirSeqs: Record<string, number> = { ...(state.theirSeqs ?? {}) };
   let seqTotal = 0;
   let seqDone = 0;
   let behind = false;
   for (const member of others) {
     const head = await readDocument(config, headPath(config, member.id), fetchFn);
-    if (!head.ok) return finish(fail(head.message));
+    if (!head.ok) {
+      // busy here: a failed head read waits for the next round instead of stopping this one
+      if (opts.sendOnly) continue;
+      return finish(fail(head.message));
+    }
     const theirSeq = Number(head.value?.seq ?? 0);
+    theirSeqs[member.id] = theirSeq;
     if (head.value?.sti) {
       try {
         theirCounts[member.id] = { counts: JSON.parse(await openText({ iv: head.value.sti, data: head.value.std ?? "" }, config.key)) as Record<string, number>, at: head.value.at ?? "" };
@@ -550,6 +567,8 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
         // counts sealed with an older key - not compared
       }
     }
+    // busy here: the counts and the number are noted; the batches wait for a round when he is free
+    if (opts.sendOnly) continue;
     seqTotal += theirSeq;
     let cursor = cursors[member.id] ?? 0;
     // A member that started over (a new link) restarts its numbering.
@@ -772,13 +791,17 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
     progress: opts.sendOnly ? state.progress : { done: seqDone, total: seqTotal },
     counts: opts.sendOnly ? state.counts : counts,
     theirCounts,
+    theirSeqs,
+    headsAt: at,
     headAt,
   };
   saveLinkState(s, nextState);
   const applied = applyOps.length - merged.conflicts.filter((c) => c.kept === "local").length;
+  // 👀 what the others have sent that is not here yet (a busy round only notes it; the full round brings it)
+  const waitingNames = others.filter((m) => (theirSeqs[m.id] ?? 0) > (cursors[m.id] ?? 0)).map((m) => m.name);
   const result: RoundResult = {
     ok: !sendError,
-    message: sendError ?? (behind ? `⏳ يستلم البيانات ${seqTotal ? Math.floor((seqDone / seqTotal) * 100) : 0}%` : "✓ متزامن"),
+    message: sendError ?? (behind ? `⏳ يستلم البيانات ${seqTotal ? Math.floor((seqDone / seqTotal) * 100) : 0}%` : waitingNames.length ? `⏳ عند ${waitingNames.join("، ")} تغييرات تصل حين تفرغ من الشاشة` : "✓ متزامن"),
     sent: sentOps,
     applied: Math.max(0, applied),
     changedKeys: merged.changedKeys,

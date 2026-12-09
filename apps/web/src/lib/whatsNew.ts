@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-busy-sync",
+    date: "2026-12-09",
+    title: "👀 المزامنة وأنت تعمل على الشاشة",
+    steps: [
+      {
+        path: "/settings",
+        target: "device-link-check",
+        title: "⏳ تغييرات في الطريق",
+        before: "والجهاز الآخر أرسل تغييرات، كانت المقارنة تظهر ⚠️ يختلف حتى تتوقف عن الشاشة",
+        after: "تظهر «⏳ أرسل تغييرات لم تصل بعد - تُقارن حين تصل»، ولا تظهر ⚠️ إلا بعد أن تصل التغييرات فعلًا",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-device-heartbeat",
     date: "2026-12-09",
     title: "🕒 مقارنة الأجهزة تُظهر آخر ظهور لكل جهاز",

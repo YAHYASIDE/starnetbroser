@@ -496,15 +496,19 @@ function CopyCheck({ config, state, team }: { config: LinkConfig; state: LinkSta
         const age = headAge(theirs.at, nowMs);
         // 🕒 an old head is not a reading of now: no verdict, only the age and what to do
         const stale = Boolean(age?.stale);
+        // 👀 he has sent what is not here yet: the difference is on its way, not a mismatch
+        const pending = (state.theirSeqs?.[m.id] ?? 0) > (state.cursors?.[m.id] ?? 0);
         const summary = receiving
           ? `⏳ ينسخ… يُقارن مع «${m.name}» بعد اكتمال النسخ`
           : stale
             ? `⏸️ أرقام «${m.name}» قديمة - آخر ظهور ${age?.text}`
-            : diff.length === 0
-              ? `✅ مطابق لـ «${m.name}»`
-              : `⚠️ يختلف عن «${m.name}» في ${diff.length}`;
+            : pending
+              ? `⏳ «${m.name}» أرسل تغييرات لم تصل بعد - تُقارن حين تصل`
+              : diff.length === 0
+                ? `✅ مطابق لـ «${m.name}»`
+                : `⚠️ يختلف عن «${m.name}» في ${diff.length}`;
         return (
-          <details key={m.id} className={`device-link-check-item${stale ? " device-link-check-stale" : diff.length ? " device-link-check-diff" : ""}`}>
+          <details key={m.id} className={`device-link-check-item${stale ? " device-link-check-stale" : diff.length && !pending ? " device-link-check-diff" : ""}`}>
             <summary>{summary}</summary>
             {stale ? (
               <p className="settings-hint">
