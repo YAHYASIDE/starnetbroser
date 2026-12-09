@@ -94,3 +94,10 @@ export function markStatementSent(accountId: string, at: string = new Date().toI
     // no window (tests) - nothing to mark
   }
 }
+
+/** The operations of a device after its last sent statement (all of them when it was never sent). Pure. */
+export function operationsSinceSent(entries: { createdAt: string }[], sentAt: string | undefined): number {
+  if (!sentAt) return entries.length;
+  const sent = Date.parse(sentAt);
+  return entries.filter((e) => Date.parse(e.createdAt) > sent).length;
+}
