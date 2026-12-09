@@ -557,14 +557,13 @@ export function AccountCard({
     }
   }
 
-  // Only offered when a usable phone number was actually entered for this account - never a
-  // link to a broken wa.me URL.
-  const whatsappAvailable = buildWhatsAppLink(account.phone) !== null;
+  // 💬 Always on the card (his Dec 9 2026 «اجعله ظاهرًا من الأمام»): with a number it opens that chat; without one it
+  // opens WhatsApp on the message and he picks the chat (the business rule - references/business.md).
+  const whatsappAvailable = true;
   const [showWhatsAppMenu, setShowWhatsAppMenu] = useState(false);
 
   function openWhatsApp(message?: string) {
-    const link = buildWhatsAppLink(account.phone, message);
-    if (!link) return;
+    const link = buildWhatsAppLink(account.phone, message) ?? `https://wa.me/${message ? `?text=${encodeURIComponent(message)}` : ""}`;
     window.open(link, "_blank", "noopener,noreferrer");
     setShowWhatsAppMenu(false);
   }
