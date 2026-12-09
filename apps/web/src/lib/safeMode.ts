@@ -6,6 +6,8 @@
  * (`SAFE_MODE_BOOT_SCRIPT`, app/layout.tsx), so even a frozen start counts. Phone-only keys.
  */
 
+import { inLinkBg } from "./linkBackground";
+
 export const SAFE_MODE_KEY = "starnet.safeMode";
 export const BOOTS_KEY = "starnet.boots";
 /** The background parts he started again inside the safe mode. */
@@ -129,7 +131,9 @@ export const ALWAYS_ON_PARTS = ["telegram", "link"] as const;
 export const isAlwaysOn = (part: string) => (ALWAYS_ON_PARTS as readonly string[]).includes(part);
 
 /** Pure: does a part run, from the saved state. */
-export function partRunsIn(state: { safe: boolean; ask: boolean; allowed: string[]; off: string[] }, part: string): boolean {
+export function partRunsIn(state: { safe: boolean; ask: boolean; allowed: string[]; off: string[]; bg?: boolean }, part: string): boolean {
+  // 🔔 the background page (lib/linkBackground.ts) runs the team link and nothing else
+  if (state.bg) return part === "link";
   if (isAlwaysOn(part)) return true;
   if (state.ask) return false;
   if (state.safe) return state.allowed.includes(part);
@@ -138,7 +142,7 @@ export function partRunsIn(state: { safe: boolean; ask: boolean; allowed: string
 
 /** May this background part run now. */
 export function partRuns(part: string): boolean {
-  return partRunsIn({ safe: safeModeOn(), ask: safeAskPending(), allowed: allowedInSafeMode(), off: partsOff() }, part);
+  return partRunsIn({ safe: safeModeOn(), ask: safeAskPending(), allowed: allowedInSafeMode(), off: partsOff(), bg: inLinkBg() }, part);
 }
 
 /** His tap on one part: start / stop it - and it stays so until his next tap (in or outside the safe mode). */

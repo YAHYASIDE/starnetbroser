@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-link-background",
+    date: "2026-12-09",
+    title: "🔔 الفريق يعمل والتطبيق مغلق",
+    steps: [
+      {
+        path: "/settings",
+        target: "link-background",
+        title: "🔔 تزامن الأجهزة وأنت لا تفتح التطبيق",
+        before: "كانت تغييرات الأجهزة الأخرى تصل فقط حين تفتح التطبيق",
+        after: "شغّل «🔔 الفريق يعمل والتطبيق مغلق». يظهر إشعار ثابت «🔗 الفريق يُزامَن في الخلفية»، وتصل تغييرات الأجهزة الأخرى بتفاصيلها وأنت لا تفتح التطبيق. مغلق افتراضيًا.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-busy-sync",
     date: "2026-12-09",
     title: "👀 المزامنة وأنت تعمل على الشاشة",

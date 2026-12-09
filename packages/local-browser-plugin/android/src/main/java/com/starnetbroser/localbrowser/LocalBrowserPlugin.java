@@ -557,12 +557,14 @@ public class LocalBrowserPlugin extends Plugin {
     protected void handleOnResume() {
         super.handleOnResume();
         TelegramReplyService.appVisible = true;
+        LinkBackgroundService.appFront = true;
     }
 
     @Override
     protected void handleOnPause() {
         super.handleOnPause();
         TelegramReplyService.appVisible = false;
+        LinkBackgroundService.appFront = false;
     }
 
     /** Google Drive (drive.file) access token for the off-phone backup - see DriveAuthorizer.
@@ -1530,6 +1532,16 @@ public class LocalBrowserPlugin extends Plugin {
     }
 
     /** ⏰ «مزامنات مجدولة»: his choices from the settings; (re)schedules the morning and night runs. */
+    @PluginMethod
+    public void setLinkBackground(PluginCall call) {
+        boolean on = Boolean.TRUE.equals(call.getBoolean("on", false));
+        if (on) LinkBackgroundService.start(getContext());
+        else LinkBackgroundService.stop(getContext());
+        JSObject ret = new JSObject();
+        ret.put("running", on && LinkBackgroundService.isRunning());
+        call.resolve(ret);
+    }
+
     @PluginMethod
     public void setScheduledSyncs(PluginCall call) {
         ScheduledSyncStore.save(

@@ -9,6 +9,9 @@ import { MISSING_REASON_TEXT, sessionsNoteText, type MissingReason, type Session
 import { demoAccounts } from "@/lib/demoData";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { isDesktopApp } from "@/lib/desktop";
+import { isRunningInAndroidApp } from "@/lib/localBrowser";
+import { applyLinkBackground } from "@/lib/linkBackgroundNative";
+import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBackground";
 import {
   approvePendingDeletion,
   browserLinkStorage,
@@ -318,6 +321,7 @@ export function DeviceLinkSection() {
               <span className="toggle-switch-thumb" />
             </span>
           </label>
+          <LinkBackgroundToggle />
           <div className="live-sync-status">
             <span>{status}</span>
             <button type="button" className="text-action" onClick={() => window.dispatchEvent(new Event(DEVICE_LINK_NOW_EVENT))}>
@@ -464,6 +468,36 @@ function LinkProgress({ label, done, total }: { label: string; done: number; tot
         <span style={{ width: `${pct}%` }} />
       </div>
     </div>
+  );
+}
+
+/** 🔔 The team keeps running with the app closed (a small persistent notification) - lib/linkBackground.ts. */
+function LinkBackgroundToggle() {
+  const [on, setOn] = useState(false);
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    setOn(loadLinkBackgroundWanted());
+    setNative(isRunningInAndroidApp());
+  }, []);
+  if (!native) return null;
+  const change = (next: boolean) => {
+    saveLinkBackgroundWanted(next);
+    setOn(next);
+    void applyLinkBackground();
+  };
+  return (
+    <>
+      <label className="toggle-switch-row" data-tour="link-background">
+        <span>🔔 الفريق يعمل والتطبيق مغلق</span>
+        <span className={`toggle-switch${on ? " toggle-switch-on" : ""}`}>
+          <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
+          <span className="toggle-switch-thumb" />
+        </span>
+      </label>
+      <p className="settings-hint">
+        عند التشغيل يظهر إشعار ثابت «🔗 الفريق يُزامَن في الخلفية»، وتصل التغييرات من الأجهزة الأخرى وتظهر إشعاراتها وأنت لا تفتح التطبيق. بعد إعادة تشغيل الهاتف يعمل حين تفتح التطبيق مرة.
+      </p>
+    </>
   );
 }
 

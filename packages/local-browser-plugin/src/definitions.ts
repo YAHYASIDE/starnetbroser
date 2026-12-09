@@ -659,6 +659,8 @@ export interface LocalBrowserPlugin {
   setMailDomain(options: { domain: string }): Promise<{ domain: string }>;
   /** ⏰ Saves his scheduled-sync choices on the phone and (re)schedules them. No-op on web. */
   setScheduledSyncs(options: ScheduledSyncsOptions): Promise<void>;
+  /** 🔔 The team link keeps running with the app closed (LinkBackgroundService: a small permanent notification). */
+  setLinkBackground(options: { on: boolean }): Promise<{ running: boolean }>;
   /** 🔁 The visible chain stopped on a 429: these devices sync by themselves in the background once
    * the cooldown is over. `minutes` = when, 0 = not retried (off, or its 2 retries used). */
   scheduleSyncRetry(options: { accounts: { accountId: string; accountName: string }[]; label?: string; travelCheck?: boolean }): Promise<{ minutes: number }>;

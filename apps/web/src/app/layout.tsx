@@ -8,6 +8,7 @@ import { BottomNav } from "@/components/BottomNav";
 import { AppLockGate } from "@/components/AppLockGate";
 import { ActivationGate } from "@/components/ActivationGate";
 import { RepModeGate } from "@/components/RepModeGate";
+import { LinkBgSwitch } from "@/components/LinkBgSwitch";
 import { StorageFullBanner } from "@/components/StorageFullBanner";
 import { RepOpFlagsBanner } from "@/components/RepOpFlagsBanner";
 import { WhatsAppSuggestionsBadge } from "@/components/WhatsAppSuggestionsBadge";
@@ -80,6 +81,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <TapGuard />
         <BigStorageGate>
         {/* 🔐 nothing runs on a phone that wasn't activated with his code - not even the bridges below. */}
+        {/* 🔔 the background page (/linkbg) runs the team link only: no activation, lock or rep gate there (lib/linkBackground.ts) */}
+        <LinkBgSwitch linkOnly={<BackgroundPart part="link"><DeviceLinkRunner /></BackgroundPart>}>
         <ActivationGate>
         <AppLockGate>
           <RepModeGate>
@@ -135,6 +138,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <LatinDigitInputs />
         <WhatsAppAppPicker />
         </ActivationGate>
+        </LinkBgSwitch>
         </BigStorageGate>
       </body>
     </html>
