@@ -21322,3 +21322,74 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   color: var(--text-muted);
   text-align: center;
 }
+
+/* 🔽 Home top, Dec 9 2026 (his phone photo: «صغر تلك الايقونات الفوق جدا… والاشعارات اجعلها اصغر»): smaller top row,
+ * one-line notices, a compact search with 📋 لصق, the review badge and its sheet smaller. */
+.app-header-compact { gap: 6px; padding: 2px 0 4px; }
+.app-header-compact .header-more,
+.app-header-compact .header-bell,
+.app-header-compact .low-net-btn { padding: 2px 7px; font-size: 0.64rem; gap: 2px; }
+.app-header-compact svg { width: 12px; height: 12px; }
+.app-header-compact .header-bell-badge { min-width: 14px; line-height: 14px; font-size: 0.55rem; }
+.app-header-compact .brand-logo { width: 20px; height: 20px; font-size: 0.65rem; border-radius: 6px; }
+.app-header-compact .brand-mark { font-size: 0.72rem; }
+
+.home-notices { display: grid; gap: 3px; margin-bottom: 4px; }
+.home-notices .backup-banner,
+.home-notices .rep-send-banner,
+.home-notices .back-to-us-banner,
+.home-notices .update-banner {
+  margin: 0;
+  padding: 4px 8px;
+  gap: 6px;
+  border-radius: 10px;
+  min-height: 0;
+  font-size: 0.7rem;
+}
+.home-notices .backup-banner > span:first-child,
+.home-notices .rep-send-banner > span:first-child { font-size: 0.85rem; }
+.home-notices strong { font-size: 0.72rem; line-height: 1.3; }
+.home-notices small,
+.home-notices p { font-size: 0.66rem; line-height: 1.3; margin: 0; }
+.home-notices small { display: none; }
+.safe-mode-banner { padding: 3px 8px; font-size: 0.66rem; min-height: 0; }
+
+.op-flags-badge { padding: 4px 9px; font-size: 0.68rem; border-width: 1.5px; }
+.op-flags-list .op-flag-who { font-size: 0.7rem; }
+.op-flags-list .op-flag-text { max-height: 9em; overflow: auto; font-size: 0.7rem; }
+
+.search-panel .dashboard-search { height: 40px; min-height: 40px; padding-top: 0; padding-bottom: 0; font-size: 0.88rem; padding-left: 116px; }
+.search-photo-btn { width: 34px; height: 34px; font-size: 1rem; left: 6px; }
+.search-paste-btn {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 46px;
+  height: 34px;
+  padding: 0 8px;
+  border: 0;
+  border-radius: 10px;
+  background: var(--accent-bg);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.72rem;
+  font-weight: 700;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.search-suggest { max-height: 38vh; overflow-y: auto; }
+.search-suggest button { min-height: 36px; padding: 4px 8px; }
+.search-history-clear {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 3px 9px;
+  border: 1px solid var(--red);
+  border-radius: 999px;
+  background: var(--red-bg);
+  color: var(--red);
+  font: inherit;
+  font-size: 0.7rem;
+  font-weight: 700;
+  cursor: pointer;
+}
