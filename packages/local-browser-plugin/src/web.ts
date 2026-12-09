@@ -164,6 +164,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return;
   }
 
+  async setLinkBackground(_options: { on: boolean }): Promise<{ running: boolean }> {
+    return { running: false };
+  }
+
   async scheduleSyncRetry(_options: { accounts: { accountId: string; accountName: string }[]; label?: string; travelCheck?: boolean }): Promise<{ minutes: number }> {
     return { minutes: 0 };
   }

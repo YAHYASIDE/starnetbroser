@@ -4346,3 +4346,7 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Dec 8 2026 (his report: «كلما غيرت سعر عملة تتغير الأسعار السابقة»): a SETTLED profit is shown in أوقية only at the rate locked
   when it was settled. Changing today's rate never moves it. A settled shipment with no locked rate is shown in USD and left out
   of the أوقية totals. An expected (D unpaid) profit is still approximate at today's rate, as labelled.
+- Dec 9 2026 (his choice, asked as «أي جهاز عدّل أو سجّل زبونًا… يتزامن تلقائيًا دون فتح التطبيق»): the team link keeps running
+  with the app CLOSED, through a small permanent notification («🔗 الفريق يُزامَن في الخلفية») - his answer «خدمة تعمل دائمًا».
+  The other phones' notifications carry the DETAILS («YAHYA 2 سجّل زبونًا: فلان»), not just «تغيير جديد». Off by default; he turns it on
+  in Settings → 🔗 ربط الأجهزة («🔔 الفريق يعمل والتطبيق مغلق»). Built behind that switch; he tests it on YAHYA 2 first.

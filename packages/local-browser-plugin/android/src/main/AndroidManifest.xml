@@ -91,6 +91,16 @@
                 android:value="Answers the operator's own Telegram bots from business data kept only on this phone" />
         </service>
 
+        <!-- 🔔 LinkBackgroundService: the team link keeps running with the app closed (his Dec 9 2026 choice; off by default). -->
+        <service
+            android:name="com.starnetbroser.localbrowser.LinkBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Keeps the team's device link running with the app closed, when the operator turns it on" />
+        </service>
+
         <!-- 📥 «فتح بـ STAR NET» for a file from Telegram (the rep's 📋 copy of his devices): only
              keeps the file for the app to read; the app decides what it is (it must decrypt with
              the rep's own code). -->

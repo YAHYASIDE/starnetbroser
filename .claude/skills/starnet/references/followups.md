@@ -135,3 +135,14 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Built and checked on a rep's real PDF (his numbers read right). He tries it on his phone with a rep's PDF; if a file is
   read wrong (another rep's layout, a scanned image), he sends it. Charge pairing picks the closest amount on the same
   day when no email matches - two same-day devices can be paired crosswise; the totals stay right.
+
+## 🔔 الفريق يعمل والتطبيق مغلق (Dec 9 2026)
+- Built behind a switch (off by default): a foreground service (LinkBackgroundService) runs a hidden page of this app
+  (`/linkbg`) that keeps the team link running. Only one runner at a time: the app in front wins (lib/linkOwner.ts,
+  plus the native «app in front» flag). When the background page changes data, the app in front reloads once.
+- NOT verified on a phone yet, and CI only compiles the Java: check on YAHYA 2 that (1) the notification appears when
+  the switch is on, (2) a change on YAHYA 1 arrives with the app closed, (3) the battery and the phone's freezing do not get
+  worse. Open questions: whether the hidden WebView keeps its timers while detached (the page ignores visibility on purpose);
+  whether the app's data (IndexedDB, localStorage) is the same origin for the service's WebView (assumed: https://localhost).
+- After the reload guard: a reload from the background change counts as an app open for the safe mode (2 in 3 minutes = safe mode).
+

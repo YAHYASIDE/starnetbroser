@@ -13,6 +13,9 @@ import { exportAccountSessions, importAccountSessions } from "@/lib/localBrowser
 import { FAST_RECENT_MS, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
 import { loadRecentLog } from "@/lib/recentDevices";
 import { notifyPhone } from "@/lib/appEvents";
+import { claimLinkOwner } from "@/lib/linkOwner";
+import { APP_LOADED_AT, appIsFrontNative, bgWroteAfterLoad, inLinkBg, LINK_BG_WROTE_KEY } from "@/lib/linkBackground";
+import { applyLinkBackground } from "@/lib/linkBackgroundNative";
 import { activityNotification } from "@/lib/teamActivity";
 
 /** Asks for one round now (Settings' «🔄 مزامنة الآن»). */
@@ -49,6 +52,8 @@ let lastTouch = 0;
 /** He isn't in the middle of something: no open sheet / dialog, no field being typed in, no conversation open, and
  * he hasn't touched or typed for QUIET_MS. A round that brings changes rebuilds the page, so it waits for this. */
 function isIdle(): boolean {
+  // 🔔 the background page has no screen to disturb: it is always free
+  if (inLinkBg()) return true;
   if (document.visibilityState !== "visible") return false;
   if (Date.now() - lastTouch < QUIET_MS) return false;
   if (document.querySelector("[data-keep-view], .chat-conversation, .call-card, .img-editor")) return false;
@@ -64,9 +69,26 @@ function isIdle(): boolean {
  * (a screen holding the old list would otherwise write it back).
  */
 export function DeviceLinkRunner() {
+  // 👀 The app in front came back after the background page changed the data: its copy in memory is older, so it reads
+  // everything again (one reload - a page reload is the only way to re-read the stored data it holds).
+  useEffect(() => {
+    if (inLinkBg()) return;
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      try {
+        if (bgWroteAfterLoad(Number(window.localStorage.getItem(LINK_BG_WROTE_KEY)), APP_LOADED_AT)) window.location.reload();
+      } catch {
+        // storage unavailable - nothing to compare
+      }
+    };
+    document.addEventListener("visibilitychange", onVisible);
+    return () => document.removeEventListener("visibilitychange", onVisible);
+  }, []);
   useEffect(() => {
     // 👥 this phone's older «رمز العملات» becomes the team's (once, when the team has none yet)
     shareOldCurrencyCode();
+    // 🔔 the background service follows his choice (on = it keeps the team running with the app closed)
+    void applyLinkBackground();
     const touched = () => (lastTouch = Date.now());
     const touchEvents = ["pointerdown", "keydown", "input", "touchstart"] as const;
     for (const e of touchEvents) document.addEventListener(e, touched, { capture: true, passive: true });
@@ -81,13 +103,18 @@ export function DeviceLinkRunner() {
     /** 📵 a full phone: no automatic round before this time (was a retry every 8 s that slowed the phone). */
     let pausedUntil = 0;
     const tick = async (force = false) => {
-      if (document.visibilityState !== "visible") return;
+      // 🔔 the background page (no screen) runs whenever the app in front does not hold the link (lib/linkOwner.ts)
+      const bg = inLinkBg();
+      if (!bg && document.visibilityState !== "visible") return;
+      // 🔔 the app is in front (its own screen holds the link): the background page stays idle
+      if (bg && appIsFrontNative()) return;
       if (running) {
         again = true;
         return;
       }
       const storage = browserLinkStorage();
       if (!loadLinkConfig(storage)?.enabled) return;
+      if (!claimLinkOwner(bg ? "bg" : "app", Date.now())) return;
       // 📶 weak internet (his button): a round a minute, unless he asked for one
       if (!force && lowNetOn() && Date.now() - lastRound < LOW_NET_LINK_EVERY_MS) return;
       if (!force && Date.now() < pausedUntil) return;
@@ -112,6 +139,14 @@ export function DeviceLinkRunner() {
         // once: a screen holding the old data could write it back over the team's change (what was open comes back -
         // useKeptState; the round itself only starts once he paused).
         if (result.changedKeys.length > 0) requestDataReload();
+        // 👀 the background page changed the data: the app in front must read it again (its copy is older) - it reloads once
+        if (bg && result.changedKeys.length > 0) {
+          try {
+            window.localStorage.setItem(LINK_BG_WROTE_KEY, String(Date.now()));
+          } catch {
+            // the next change writes it again
+          }
+        }
       } finally {
         running = false;
         if (again) {

@@ -4,6 +4,7 @@ import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { homeSearchHref } from "./homeActions";
 import { drainAppEvents } from "./eventLog";
 import { isRunningInAndroidApp } from "./localBrowser";
+import { hasLinkBgBridge } from "./linkBackground";
 import { sendTelegramText } from "./telegram";
 
 /** Where a tap on an event's notification lands. */
@@ -22,7 +23,17 @@ export function deviceRoute(deviceName: string): string {
 /** 🔔 The event in the phone's notification bar (first line = title); tapping it opens `route`.
  * Best effort - nothing happens outside the Android app or with notifications off. */
 export async function notifyPhone(text: string, route: string = HOME_ROUTE): Promise<void> {
-  if (!isRunningInAndroidApp() || !text.trim()) return;
+  if (!text.trim()) return;
+  // 🔔 the background page (lib/linkBackground.ts) posts through the native bridge - no Capacitor there
+  if (hasLinkBgBridge()) {
+    try {
+      (window as unknown as { StarnetLinkBg: { postAppEvent: (t: string, r: string) => boolean } }).StarnetLinkBg.postAppEvent(text, route);
+    } catch {
+      // the event itself still happened
+    }
+    return;
+  }
+  if (!isRunningInAndroidApp()) return;
   try {
     await LocalBrowser.postAppEvent({ text, route });
     // 🔔 Into the app's own list at once (the native side kept a copy - lib/eventLog.ts).
