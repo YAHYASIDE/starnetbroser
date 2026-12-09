@@ -629,6 +629,21 @@ export function AccountCard({
     onPermanentDelete(account);
   }
 
+  // ⏰ A device that ends tonight gets a one-tap reminder with the offer (the same text as the menu's first item).
+  const endsTonight = remainingDays === 1;
+  const tonightButton = whatsappAvailable && endsTonight && (
+    <button
+      type="button"
+      className="whatsapp-btn tonight-wa-btn"
+      data-tour="tonight-wa"
+      title="تذكير: ينتهي الليلة - واتساب مع العرض"
+      aria-label="تذكير: ينتهي الليلة - واتساب مع العرض"
+      onClick={() => openWhatsApp(buildExpiryReminderMessage(account.name))}
+    >
+      ⏰
+    </button>
+  );
+
   const whatsAppButton = whatsappAvailable && (
     <div className="whatsapp-menu-wrapper">
       <button
@@ -1248,6 +1263,7 @@ export function AccountCard({
       {/* One row: فتح الحساب · دفعة · 🔄 تحديث · ⋯ - the mailbox and «تجديد» are in ⋯. */}
       <div className="account-card-main-actions account-card-one-row">
         {whatsAppButton}
+        {tonightButton}
         <button
           className="card-action card-action-primary"
           type="button"

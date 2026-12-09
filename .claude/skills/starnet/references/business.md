@@ -4350,3 +4350,8 @@ is never pressed while a field is empty - it refills and saves on the next try (
   with the app CLOSED, through a small permanent notification («🔗 الفريق يُزامَن في الخلفية») - his answer «خدمة تعمل دائمًا».
   The other phones' notifications carry the DETAILS («YAHYA 2 سجّل زبونًا: فلان»), not just «تغيير جديد». Off by default; he turns it on
   in Settings → 🔗 ربط الأجهزة («🔔 الفريق يعمل والتطبيق مغلق»). Built behind that switch; he tests it on YAHYA 2 first.
+- Dec 9 2026 (his offer text for the expiry reminder, `buildExpiryReminderMessage`): «إذا كنت مهتمًا بتفعيل جهازك الليلة، اختر إحدى
+  الخدمات: 500G، 100G، تجوال غير محدود، خدمة SIS ضعيف، خدمة واتساب - أو إذا كان عندك مبلغ معين، أرسله لنا وسنرسل لك الخدمة المتوفرة له».
+  The same text serves the card's menu, the reminders page, the day sheet and the daily plan. A ⏰ button shows on a card only when the
+  device ends tonight (renewal date tomorrow). Greeting and layout are my choice (he gave the offer only) - he may change them.
+

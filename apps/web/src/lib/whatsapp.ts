@@ -42,7 +42,19 @@ export function buildWhatsAppLink(phone: string | undefined, message?: string): 
 /** The three canned messages the card's WhatsApp menu offers - kept together so their exact
  * wording is reviewable and testable in one place. */
 export function buildExpiryReminderMessage(accountName: string): string {
-  return `مرحبًا ${accountName}، نود تذكيرك بأن اشتراك Starlink الخاص بك سينتهي الليلة. يرجى التجديد لتفادي انقطاع الخدمة.\n\n- STAR NET`;
+  // 🎁 His offer wording (Dec 9 2026): a reminder that the device ends tonight, and the services he can switch it to.
+  return (
+    `السلام عليكم ورحمة الله ${accountName}،\n\n` +
+    `نذكّركم بأن اشتراك Starlink الخاص بكم ينتهي الليلة.\n\n` +
+    `إذا كنت مهتمًا بتفعيل جهازك الليلة، اختر إحدى الخدمات التي تريدها:\n` +
+    `• 500G\n` +
+    `• 100G\n` +
+    `• تجوال غير محدود\n` +
+    `• خدمة SIS ضعيف\n` +
+    `• خدمة واتساب\n\n` +
+    `أو إذا كان عندك مبلغ معين، أرسله لنا وسنرسل لك الخدمة المتوفرة له.\n\n` +
+    `⭐ STAR NET`
+  );
 }
 
 /** The operator's own wording for every "you owe us" WhatsApp reminder (device ledger and client
