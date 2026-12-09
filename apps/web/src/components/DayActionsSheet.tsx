@@ -8,6 +8,7 @@ import type { RepresentativeStore } from "@/lib/repStore";
 import { isRepsBotConnected, loadRepChats, sendRepText } from "@/lib/telegram";
 import { needsTravelRegistration } from "@/lib/travelRegistration";
 import { buildExpiryReminderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { deviceEmail } from "@/lib/mailboxes";
 
 type View = "menu" | "reps" | "remind" | "summary" | "pickSync" | "pickTravel";
 
@@ -155,7 +156,7 @@ export function DayActionsSheet({
         {view === "remind" && (
           <div className="day-sheet-rows">
             {dayAccounts.map((account) => {
-              const wa = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(account.name));
+              const wa = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
               return (
                 <div key={account.id} className="day-sheet-row">
                   <span>{account.name}</span>

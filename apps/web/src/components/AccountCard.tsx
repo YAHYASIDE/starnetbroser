@@ -35,7 +35,7 @@ import { CurrencyStore, getCurrency, toUsd } from "@/lib/currencyStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { PaymentAllocation } from "@/lib/paymentAllocationStore";
 import { Client } from "@/lib/clientStore";
-import { isGmail } from "@/lib/mailboxes";
+import { deviceEmail, isGmail } from "@/lib/mailboxes";
 import { markDeviceTouched } from "@/lib/recentDevices";
 import { isDesktopApp } from "@/lib/desktop";
 import { isRunningInAndroidApp, mailExtrasFor, mailLoginFor, openAccountCreation, openCancelSubscription, openIsolatedAccountBrowser, isBackgroundSyncEnabled, openAutoSync, openIsolatedMailbox, startBackgroundSync, starlinkLoginFor } from "@/lib/localBrowser";
@@ -638,7 +638,7 @@ export function AccountCard({
       data-tour="tonight-wa"
       title="تذكير: ينتهي الليلة - واتساب مع العرض"
       aria-label="تذكير: ينتهي الليلة - واتساب مع العرض"
-      onClick={() => openWhatsApp(buildExpiryReminderMessage(account.name))}
+      onClick={() => openWhatsApp(buildExpiryReminderMessage(deviceEmail(account)))}
     >
       ⏰
     </button>
@@ -661,7 +661,7 @@ export function AccountCard({
         <>
           <div className="whatsapp-menu-backdrop" onClick={() => setShowWhatsAppMenu(false)} />
           <div className="whatsapp-menu" role="menu">
-            <button type="button" role="menuitem" onClick={() => openWhatsApp(buildExpiryReminderMessage(account.name))}>
+            <button type="button" role="menuitem" onClick={() => openWhatsApp(buildExpiryReminderMessage(deviceEmail(account)))}>
               تذكير بانتهاء الشحن الليلة
             </button>
             <button type="button" role="menuitem" onClick={() => openWhatsApp()}>

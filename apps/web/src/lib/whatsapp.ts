@@ -41,11 +41,15 @@ export function buildWhatsAppLink(phone: string | undefined, message?: string): 
 
 /** The three canned messages the card's WhatsApp menu offers - kept together so their exact
  * wording is reviewable and testable in one place. */
-export function buildExpiryReminderMessage(accountName: string): string {
+export function buildExpiryReminderMessage(email?: string): string {
   // 🎁 His offer wording (Dec 9 2026): a reminder that the device ends tonight, and the services he can switch it to.
+  // His Dec 9 2026 ask: the full email of the device is in it, and the customer's name is not (no greeting by name).
+  const address = email?.trim();
   return (
-    `السلام عليكم ورحمة الله ${accountName}،\n\n` +
-    `نذكّركم بأن اشتراك Starlink الخاص بكم ينتهي الليلة.\n\n` +
+    `السلام عليكم ورحمة الله،\n\n` +
+    `نذكّركم بأن اشتراك Starlink الخاص بكم ينتهي الليلة.\n` +
+    (address ? `📧 البريد: ${address}\n` : "") +
+    `\n` +
     `إذا كنت مهتمًا بتفعيل جهازك الليلة، اختر إحدى الخدمات التي تريدها:\n` +
     `• 500G\n` +
     `• 100G\n` +

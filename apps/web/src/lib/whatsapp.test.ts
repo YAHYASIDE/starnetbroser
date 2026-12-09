@@ -115,9 +115,10 @@ describe("buildWhatsAppLink", () => {
 });
 
 describe("reminder message builders", () => {
-  it("mentions the account name and 'tonight' in the expiry reminder", () => {
-    const message = buildExpiryReminderMessage("مقهى النخيل");
-    expect(message).toContain("مقهى النخيل");
+  it("mentions 'tonight' and the full email, never the customer's name, in the expiry reminder", () => {
+    const message = buildExpiryReminderMessage("fake.user240@outlook.com");
+    expect(message).toContain("fake.user240@outlook.com");
+    expect(message).not.toContain("مقهى النخيل");
     expect(message).toContain("الليلة");
     // the offer: the services he can switch to, and the amount option
     for (const service of ["500G", "100G", "تجوال غير محدود", "SIS ضعيف", "خدمة واتساب"]) expect(message).toContain(service);
