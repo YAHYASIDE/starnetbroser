@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityNotification } from "./teamActivity";
-import { chunkOps, compareCounts, isLinkedKey, loadPendingDeletions, joinAsLaptop, joinParts, splitOp, joinAsMember, linkCode, loadActivityLog, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins, loadTeam, newPhoneLink, readLinkCode, runLinkRound, startAsPhone, type LinkStorage } from "./deviceLink";
+import { chunkOps, compareCounts, headAge, HEARTBEAT_MS, isLinkedKey, loadPendingDeletions, joinAsLaptop, joinParts, splitOp, joinAsMember, linkCode, loadActivityLog, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins, loadTeam, newPhoneLink, readLinkCode, runLinkRound, startAsPhone, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 
 /** Firestore + anonymous sign-in, in memory - only what firestoreRest.ts calls. */
@@ -366,6 +366,36 @@ describe("the phone ↔ laptop link", () => {
     const later = await runLinkRound(phone, firebase);
     expect(later.ok).toBe(true);
     expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c2).toEqual({ id: "c2", name: "جديد" });
+  });
+
+  it("💓 a phone with nothing new still writes its head every ten minutes, so the others see it is alive", async () => {
+    const { firebase, phone } = await phoneAndLaptop({ starnet_clients_v1: ledger({ c1: { id: "c1", name: "زبون" } }) });
+    // the setup's own rounds wrote the first head: time runs on from there
+    const t0 = new Date();
+    const first = loadLinkState(phone).headAt;
+    expect(first).toBeTruthy();
+    // two minutes later, nothing changed: no head write
+    await runLinkRound(phone, firebase, new Date(t0.getTime() + 2 * 60_000));
+    expect(loadLinkState(phone).headAt).toBe(first);
+    // after a heartbeat, the head is written again with the new time
+    const t1 = new Date(t0.getTime() + HEARTBEAT_MS + 1000);
+    await runLinkRound(phone, firebase, t1);
+    expect(loadLinkState(phone).headAt).toBe(t1.toISOString());
+  });
+
+  it("🕒 the age of a member's last head: now, minutes, hours - and stale after 25 minutes", () => {
+    const now = Date.parse("2026-12-09T10:30:00Z");
+    expect(headAge("2026-12-09T10:30:20Z", now)).toMatchObject({ minutes: 0, stale: false, text: "الآن" });
+    expect(headAge("2026-12-09T10:29:00Z", now)).toMatchObject({ minutes: 1, text: "قبل دقيقة" });
+    expect(headAge("2026-12-09T10:28:00Z", now)).toMatchObject({ minutes: 2, text: "قبل دقيقتين" });
+    expect(headAge("2026-12-09T10:20:00Z", now)).toMatchObject({ minutes: 10, text: "قبل 10 دقائق" });
+    expect(headAge("2026-12-09T10:05:00Z", now)).toMatchObject({ minutes: 25, text: "قبل 25 دقيقة", stale: false });
+    expect(headAge("2026-12-09T10:04:00Z", now)).toMatchObject({ minutes: 26, stale: true });
+    expect(headAge("2026-12-09T09:30:00Z", now)).toMatchObject({ minutes: 60, text: "قبل ساعة", stale: true });
+    expect(headAge("2026-12-09T08:30:00Z", now)).toMatchObject({ text: "قبل ساعتين" });
+    expect(headAge("2026-12-09T06:30:00Z", now)).toMatchObject({ text: "قبل 4 ساعات" });
+    expect(headAge("", now)).toBeNull();
+    expect(headAge(undefined, now)).toBeNull();
   });
 
   it("🔗 a change sent while busy reaches the others even when nothing else moves (his Nov 20 2026 report)", async () => {

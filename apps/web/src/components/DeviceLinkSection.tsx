@@ -14,6 +14,7 @@ import {
   browserLinkStorage,
   clearConflicts,
   compareCounts,
+  headAge,
   isMainMember,
   loadPendingDeletions,
   MAIN_MEMBER,
@@ -468,13 +469,20 @@ function LinkProgress({ label, done, total }: { label: string; done: number; tot
 
 /** ✅ / ⚠️ This phone's counts against YAHYA's (on YAHYA: each member's against his). */
 function CopyCheck({ config, state, team }: { config: LinkConfig; state: LinkState | null; team: TeamMember[] }) {
+  // 🕒 the ages move on their own: the list is drawn again every half minute
+  const [, setNow] = useState(0);
+  useEffect(() => {
+    const t = window.setInterval(() => setNow((n) => n + 1), 30_000);
+    return () => window.clearInterval(t);
+  }, []);
   if (!state?.counts || team.length < 2) return null;
   const mine = state.counts;
   const others = isMainMember(config.memberId) ? team.filter((m) => m.id !== config.memberId) : team.filter((m) => m.id === MAIN_MEMBER);
   if (others.length === 0) return null;
   const receiving = Boolean(state.progress && state.progress.done < state.progress.total);
+  const nowMs = Date.now();
   return (
-    <div className="device-link-check">
+    <div className="device-link-check" data-tour="device-link-check">
       {others.map((m) => {
         const theirs = state.theirCounts?.[m.id];
         if (!theirs) {
@@ -485,11 +493,24 @@ function CopyCheck({ config, state, team }: { config: LinkConfig; state: LinkSta
           );
         }
         const diff = compareCounts(mine, theirs.counts);
+        const age = headAge(theirs.at, nowMs);
+        // 🕒 an old head is not a reading of now: no verdict, only the age and what to do
+        const stale = Boolean(age?.stale);
+        const summary = receiving
+          ? `⏳ ينسخ… يُقارن مع «${m.name}» بعد اكتمال النسخ`
+          : stale
+            ? `⏸️ أرقام «${m.name}» قديمة - آخر ظهور ${age?.text}`
+            : diff.length === 0
+              ? `✅ مطابق لـ «${m.name}»`
+              : `⚠️ يختلف عن «${m.name}» في ${diff.length}`;
         return (
-          <details key={m.id} className={`device-link-check-item${diff.length ? " device-link-check-diff" : ""}`}>
-            <summary>
-              {receiving ? `⏳ ينسخ… يُقارن مع «${m.name}» بعد اكتمال النسخ` : diff.length === 0 ? `✅ مطابق لـ «${m.name}»` : `⚠️ يختلف عن «${m.name}» في ${diff.length}`}
-            </summary>
+          <details key={m.id} className={`device-link-check-item${stale ? " device-link-check-stale" : diff.length ? " device-link-check-diff" : ""}`}>
+            <summary>{summary}</summary>
+            {stale ? (
+              <p className="settings-hint">
+                لم يُرسل «{m.name}» نبضته منذ أكثر من ربع ساعة. افتح تطبيقه (وأبقه في المقدمة) حتى يصل حالياً - أو تأكد أن تطبيقه محدَّث.
+              </p>
+            ) : null}
             <table className="device-link-check-table">
               <thead>
                 <tr>
@@ -517,7 +538,9 @@ function CopyCheck({ config, state, team }: { config: LinkConfig; state: LinkSta
                 })}
               </tbody>
             </table>
-            <p className="settings-hint">أرقام «{m.name}» عند آخر مزامنة له: <bdi dir="ltr">{theirs.at ? new Date(theirs.at).toLocaleString("en-GB") : "-"}</bdi> - فرق صغير لحظة التسجيل طبيعي ويختفي خلال ثوانٍ.</p>
+            <p className="settings-hint">
+              آخر ظهور لـ«{m.name}»: <b>{age?.text ?? "-"}</b> (<bdi dir="ltr">{theirs.at ? new Date(theirs.at).toLocaleTimeString("en-GB") : "-"}</bdi>). فرق صغير لحظة التسجيل طبيعي ويختفي خلال ثوانٍ.
+            </p>
           </details>
         );
       })}
