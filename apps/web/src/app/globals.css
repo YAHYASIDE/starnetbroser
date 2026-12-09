@@ -21393,3 +21393,13 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   font-weight: 700;
   cursor: pointer;
 }
+
+/* 🔽 Top row, Dec 9 2026 (his «الايقونات الفوق كبير نازالت»): the header's text and icons are in fixed pixels and do not
+ * follow the phone's large text setting (Android enlarges WebView text), so the row stays small on every phone. */
+.app-header-compact { -webkit-text-size-adjust: none; text-size-adjust: none; }
+.app-header-compact .header-more,
+.app-header-compact .header-bell,
+.app-header-compact .low-net-btn { height: 22px; min-height: 0; padding: 0 6px; font-size: 10px; line-height: 1; }
+.app-header-compact .brand-mark { font-size: 11px; line-height: 1; }
+.app-header-compact .brand-logo { width: 18px; height: 18px; font-size: 10px; border-radius: 5px; }
+.app-header-compact svg { width: 11px; height: 11px; }
