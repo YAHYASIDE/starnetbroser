@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-card-chat",
+    date: "2026-12-09",
+    title: "💬 الواتساب يفتح محادثة الزبون",
+    steps: [
+      {
+        path: "/",
+        target: "whatsapp",
+        title: "💬 زر واتساب على البطاقة",
+        before: "كان الزر يفتح واتساب بلا محادثة إن لم يكن رقم الزبون مكتوبًا في الجهاز نفسه",
+        after: "إن لم يكن للجهاز رقم، يُستعمل رقم الزبون المحفوظ، فتُفتح المحادثة مباشرة.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-reminder-email",
     date: "2026-12-09",
     title: "📧 رسالة الانتهاء بالبريد الكامل",
