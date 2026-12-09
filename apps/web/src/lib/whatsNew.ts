@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-unknown-customer",
+    date: "2026-12-09",
+    title: "❔ زبون غير معروف",
+    steps: [
+      {
+        path: "/",
+        title: "❔ الجهاز بلا زبون أو بلا رقم",
+        before: "كان زر واتساب يفتح واتساب فارغًا",
+        after: "إن لم يكن للجهاز زبون مسجّل أو رقم، يفتح واتساب الخاص بك (مالي) ويرسل له بريد الجهاز وتحته «الزبون غير معروف لنضيفهم».",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-card-chat",
     date: "2026-12-09",
     title: "💬 الواتساب يفتح محادثة الزبون",
