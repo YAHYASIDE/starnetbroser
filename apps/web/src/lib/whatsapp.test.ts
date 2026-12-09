@@ -124,8 +124,10 @@ describe("reminder message builders", () => {
     expect(message).not.toContain("مقهى النخيل");
     expect(message).toContain("الليلة");
     // the offer: the services he can switch to, and the amount option
-    for (const service of ["500G", "100G", "تجوال غير محدود", "SIS ضعيف", "خدمة واتساب"]) expect(message).toContain(service);
+    for (const service of ["500G", "100G", "50G", "تجوال غير محدود", "SIS ضعيف", "خدمة واتساب"]) expect(message).toContain(service);
     expect(message).toContain("أرسله لنا");
+    // his marketing line, under the signature (Dec 9 2026)
+    expect(message.trimEnd().endsWith("ممكن نفعّلك جهازك الآن وتدفع بعدين")).toBe(true);
   });
 
   it("mentions the account name, the ledger balance/currency and the payment numbers in the balance reminder", () => {

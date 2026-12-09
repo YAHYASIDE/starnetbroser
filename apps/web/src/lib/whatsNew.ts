@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-pay-later",
+    date: "2026-12-09",
+    title: "💡 رسالة الانتهاء: 50G وتفعيل الآن",
+    steps: [
+      {
+        path: "/",
+        title: "💡 عرض الانتهاء",
+        before: "كانت الخدمات 500G و100G وتجوال وSIS وواتساب",
+        after: "أُضيف 50G، وتحت الرسالة: «ممكن نفعّلك جهازك الآن وتدفع بعدين».",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-team-sessions-all",
     date: "2026-12-09",
     title: "📥 جلسات الفريق من كل الهواتف",

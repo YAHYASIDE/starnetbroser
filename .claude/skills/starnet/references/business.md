@@ -4381,3 +4381,5 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Dec 9 2026 (his test: the same customer's chat opened with a plain statement text, but the reminder with the device's email
   showed «تعذّر فتح رابط الدردشة هذا»): a card's WhatsApp text that carries the device's email goes through
   api.whatsapp.com/send; other texts keep wa.me (chatUrl, whatsapp.ts). He insists the email stays in the message.
+- Dec 9 2026 (his ask: «تحت الرسالة عبارة تسويقية: ممكن نفعلك جهازك الآن وتدفع بعدين» + «أضف 50 G»): the expiry reminder lists
+  50G after 100G, and ends with «💡 ممكن نفعّلك جهازك الآن وتدفع بعدين» under the signature. The «أرسله لنا» line stays.
