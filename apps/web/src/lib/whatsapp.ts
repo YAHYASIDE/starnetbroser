@@ -49,6 +49,22 @@ export function buildUnknownCustomerLink(email?: string): string {
   return `https://wa.me/${OWNER_UNKNOWN_CUSTOMER_PHONE}?text=${encodeURIComponent(text)}`;
 }
 
+/** A device card's WhatsApp link (his Dec 9 2026 report: a registered customer with a number opened WhatsApp with no chat).
+ * The REGISTERED customer's number comes first - the same one the card's name, the edit sheet and the messages use - then
+ * the number typed on the device itself; with neither, his own chat via buildUnknownCustomerLink. */
+export function buildCardWhatsAppLink(input: {
+  customerPhone?: string;
+  devicePhone?: string;
+  message?: string;
+  email?: string;
+}): string {
+  return (
+    buildWhatsAppLink(input.customerPhone, input.message) ??
+    buildWhatsAppLink(input.devicePhone, input.message) ??
+    buildUnknownCustomerLink(input.email)
+  );
+}
+
 /** The three canned messages the card's WhatsApp menu offers - kept together so their exact
  * wording is reviewable and testable in one place. */
 export function buildExpiryReminderMessage(email?: string): string {

@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-customer-first",
+    date: "2026-12-09",
+    title: "💬 محادثة الزبون المسجّل أولًا",
+    steps: [
+      {
+        path: "/",
+        title: "💬 زر واتساب يفتح محادثة الزبون",
+        before: "كان الزر يأخذ رقم الجهاز أولًا، فيفتح واتساب بلا محادثة إن كان فيه رقم غير صحيح",
+        after: "يأخذ رقم الزبون المسجّل أولًا (كما يظهر اسمه على البطاقة)، ثم رقم الجهاز.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-unknown-customer",
     date: "2026-12-09",
     title: "❔ زبون غير معروف",
