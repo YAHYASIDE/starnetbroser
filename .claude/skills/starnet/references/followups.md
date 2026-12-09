@@ -154,3 +154,8 @@ into the working session) and whenever a task closes - short, the open lines onl
   one mark (the device then shows as unsent again - a safe direction, but still to verify on two phones).
 - Open: the statement accuracy audit - needs one concrete wrong statement from him (customer, the sent image, the correct figure,
   the phone that sent it).
+6. 🔐 (Dec 9 2026, his «أخاف أن أفقد الجلسات» + «تأكد من قواعد أمانها»): the sessions live at `starnet/{space}/sessions/*` and
+   `sessionIndex/*`. CLOUD_RULES (cloudDb.ts) lets ANY signed-in phone of the app read and write them (`/{col}/{document=**}`);
+   the cookies are sealed with the team key, so nobody reads them, but any signed-in phone could overwrite or delete them. Ask
+   him: restrict these two to team members (`isMember()`) and re-publish the rules in Firebase, or keep as is. Check first which
+   rules are actually published on his project.

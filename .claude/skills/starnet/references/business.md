@@ -4373,3 +4373,8 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Dec 9 2026 (his ask: «عندما لا يكون لزبون مسجل أو ليس له رقم تظهر واتسابي مالي 74 64 61 58 تلقائيًا وترسل له البريد وتحتها
   الزبون غير معروف لنضيفهم»): a card's WhatsApp button with no customer or no number opens HIS Mali WhatsApp (+223 74 64 61 58)
   with the device's email, then «الزبون غير معروف لنضيفهم». He adds the customer from there.
+- Dec 9 2026 («اجعل هذا الخيار يبحث عن كل الهواتف ومزامنة جلساتها»; «أخاف أن أفقد الجلسات»): «📥 خذ جلسات الفريق» searches EVERY
+  phone's offer for each device, newest first, and takes the first one that is alive (a dead newest copy no longer hides a working
+  one). A device signed out here takes any live team session. A device signed in here is replaced only by a newer live offer, and
+  an empty session is never written. Pure rule: candidatesToTake (teamSessions.ts). The safety of the stored sessions is an open
+  question in followups.md.

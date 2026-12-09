@@ -379,8 +379,9 @@ export function DeviceLinkSection() {
               <button
                 type="button"
                 className="text-action"
+                data-tour="team-sessions-take"
                 onClick={() => {
-                  if (!window.confirm("أخذ أحدث جلسات Starlink من الفريق لكل الأجهزة؟ تُستبدل الجلسات الموجودة هنا بالأحدث.")) return;
+                  if (!window.confirm("يبحث في كل هواتف الفريق عن جلسة لكل جهاز، ويأخذ الجلسة الحيّة إن كانت هنا بلا دخول. الجهاز المسجّل هنا لا يُستبدل إلا بجلسة أحدث وحيّة من الفريق، ولا تُكتب جلسة فارغة أبدًا. متابعة؟")) return;
                   setSessionsNote("⏳ يأخذ الجلسات…");
                   window.dispatchEvent(new Event(TEAM_SESSIONS_NOW_EVENT));
                 }}

@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-team-sessions-all",
+    date: "2026-12-09",
+    title: "📥 جلسات الفريق من كل الهواتف",
+    steps: [
+      {
+        path: "/settings",
+        target: "team-sessions-take",
+        title: "📥 خذ جلسات الفريق",
+        before: "كان يأخذ جلسة واحدة لكل جهاز، فإن كانت الأحدث ميتة تبقى الجهاز بلا دخول",
+        after: "يبحث في كل هواتف الفريق، فإن كانت الأحدث ميتة يأخذ الجلسة الحيّة من هاتف آخر. لا تُكتب جلسة فارغة أبدًا، والجهاز المسجّل هنا لا يُستبدل إلا بجلسة أحدث وحيّة.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-customer-first",
     date: "2026-12-09",
     title: "💬 محادثة الزبون المسجّل أولًا",

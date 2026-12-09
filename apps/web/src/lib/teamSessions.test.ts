@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./firestoreRest";
 import type { LinkConfig, TeamMember } from "./deviceLink";
-import { cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
+import { candidatesToTake, cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionCandidates, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
 
 // Fake data only - no real cookie.
 const IN = (v: string) => ({ "https://starlink.com": `_ga=x; Starlink.Com.Access.V1=chunks-2; Starlink.Com.Access.V1C1=${v}` });
@@ -232,3 +232,49 @@ describe("🔐 Starlink sessions in the team (his Oct 31 2026 choice)", () => {
   });
 });
 
+
+describe("📥 «خذ جلسات الفريق» searches every phone (fix after his Dec 9 2026 report)", () => {
+  it("lists every offer of a device, newest first", () => {
+    expect(
+      sessionCandidates([
+        { member: "m1", index: { d1: 5, d2: 9 } },
+        { member: "m2", index: { d1: 7 } },
+      ]),
+    ).toEqual({
+      d1: [
+        { member: "m2", at: 7 },
+        { member: "m1", at: 5 },
+      ],
+      d2: [{ member: "m1", at: 9 }],
+    });
+  });
+
+  it("a device signed out here tries every offer when asked with «📥»; the automatic round keeps the rule of newer only", () => {
+    const cands = { d1: [{ member: "m1", at: 20 }, { member: "m2", at: 10 }] };
+    const out = { d1: OUT };
+    expect(candidatesToTake(cands, { d1: 20 }, out, {}, true).d1?.map((c) => c.member)).toEqual(["m1", "m2"]);
+    expect(candidatesToTake(cands, { d1: 20 }, out, {}, false)).toEqual({});
+  });
+
+  it("a session signed in here is replaced only by an offer newer than what was sent here", () => {
+    const cands = { d1: [{ member: "m1", at: 20 }, { member: "m2", at: 10 }] };
+    const mine = { d1: IN("mine") };
+    expect(candidatesToTake(cands, {}, mine, { d1: { h: "x", at: 15 } }, true).d1?.map((c) => c.member)).toEqual(["m1"]);
+    expect(candidatesToTake(cands, {}, mine, { d1: { h: "x", at: 30 } }, true)).toEqual({});
+  });
+
+  it("an offer that can't be read falls back to the next phone's working session", async () => {
+    const fb = fakeFirebase();
+    // «المسؤول 2»'s newest copy cannot be read from this phone; the team's other phone (m2) holds a working one
+    const noM1 = (async (url: string, init?: RequestInit) =>
+      url.includes("/sessions/m1__") ? new Response("{}", { status: 404 }) : fb(url, init)) as FetchFn;
+    const m1 = member("m1", { d1: IN("old") });
+    const m2 = member("m2", { d1: IN("2") });
+    expect(await runSessionRound(m1.deps(fb, 2000))).toMatchObject({ ok: true, sent: 1 });
+    expect(await runSessionRound(m2.deps(fb, 1000))).toMatchObject({ ok: true, sent: 1 });
+    const phone = member("phone", { d1: OUT });
+    const deps = { ...phone.deps(noM1, 3000), team: [...team, { id: "m2", name: "m2", at: "" }] };
+    expect(await runSessionRound(deps, true)).toMatchObject({ ok: true, taken: 1, missing: [{ id: "d2", reason: "none" }] });
+    expect(phone.jar.d1).toEqual(IN("2"));
+  });
+});
