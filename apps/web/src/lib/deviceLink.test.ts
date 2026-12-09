@@ -416,6 +416,25 @@ describe("the phone ↔ laptop link", () => {
     expect(JSON.parse(laptop.data.get("starnet_clients_v1")!).c1.name).toBe("زبون 2");
   });
 
+  it("👀 a busy round notes what the other phone sent, and applies it only when he is free", async () => {
+    const { firebase, phone, laptop } = await phoneAndLaptop({ starnet_clients_v1: ledger({ c1: { id: "c1", name: "زبون" } }) });
+    await runLinkRound(phone, firebase);
+    laptop.write("starnet_clients_v1", ledger({ c1: { id: "c1", name: "زبون" }, c2: { id: "c2", name: "جديد" } }));
+    await runLinkRound(laptop, firebase);
+    // he is busy (send-only), a minute later: the head is read and the number noted, nothing is applied here
+    const later = new Date(Date.now() + 60_000);
+    const busy = await runLinkRound(phone, firebase, later, { sendOnly: true });
+    expect(busy.changedKeys).toEqual([]);
+    expect(busy.message).toContain("تصل");
+    expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c2).toBeUndefined();
+    const st = loadLinkState(phone);
+    expect(Object.values(st.theirSeqs ?? {})[0]).toBeGreaterThan(Object.values(st.cursors ?? {})[0] ?? 0);
+    // free again: the full round brings it
+    const full = await runLinkRound(phone, firebase, new Date(later.getTime() + 60_000));
+    expect(full.changedKeys).toEqual(["starnet_clients_v1"]);
+    expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c2).toBeDefined();
+  });
+
   it("🛡️ an old build can't move or unpin a pinned rate - it is refused and corrected (his Nov 21 2026 report)", async () => {
     const T1 = "2026-11-19T10:00:00.000Z";
     const eur = { code: "EUR", name: "يورو", symbol: "€", rateFromUsd: 0.86, updatedAt: T1, enabled: true, pinnedAt: T1 };
