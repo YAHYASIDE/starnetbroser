@@ -4378,3 +4378,6 @@ is never pressed while a field is empty - it refills and saves on the next try (
   one). A device signed out here takes any live team session. A device signed in here is replaced only by a newer live offer, and
   an empty session is never written. Pure rule: candidatesToTake (teamSessions.ts). The safety of the stored sessions is an open
   question in followups.md.
+- Dec 9 2026 (his test: the same customer's chat opened with a plain statement text, but the reminder with the device's email
+  showed «تعذّر فتح رابط الدردشة هذا»): a card's WhatsApp text that carries the device's email goes through
+  api.whatsapp.com/send; other texts keep wa.me (chatUrl, whatsapp.ts). He insists the email stays in the message.

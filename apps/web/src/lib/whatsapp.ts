@@ -44,9 +44,17 @@ export function buildWhatsAppLink(phone: string | undefined, message?: string): 
 export const OWNER_UNKNOWN_CUSTOMER_PHONE = "22374646158";
 export const UNKNOWN_CUSTOMER_NOTE = "الزبون غير معروف لنضيفهم";
 
+/** The chat link. A text with an email address goes through api.whatsapp.com: his Dec 9 2026 test - the same chat opened with
+ * a plain text, but a wa.me link whose text carried the device's email showed «تعذّر فتح رابط الدردشة هذا». */
+export function chatUrl(number: string, text?: string): string {
+  const query = text ? `text=${encodeURIComponent(text)}` : "";
+  if (text && text.includes("@")) return `https://api.whatsapp.com/send?phone=${number}${query ? `&${query}` : ""}`;
+  return `https://wa.me/${number}${query ? `?${query}` : ""}`;
+}
+
 export function buildUnknownCustomerLink(email?: string): string {
   const text = [email?.trim(), UNKNOWN_CUSTOMER_NOTE].filter(Boolean).join("\n");
-  return `https://wa.me/${OWNER_UNKNOWN_CUSTOMER_PHONE}?text=${encodeURIComponent(text)}`;
+  return chatUrl(OWNER_UNKNOWN_CUSTOMER_PHONE, text);
 }
 
 /** A device card's WhatsApp link (his Dec 9 2026 report: a registered customer with a number opened WhatsApp with no chat).
@@ -58,11 +66,8 @@ export function buildCardWhatsAppLink(input: {
   message?: string;
   email?: string;
 }): string {
-  return (
-    buildWhatsAppLink(input.customerPhone, input.message) ??
-    buildWhatsAppLink(input.devicePhone, input.message) ??
-    buildUnknownCustomerLink(input.email)
-  );
+  const number = normalizePhoneForWhatsApp(input.customerPhone) ?? normalizePhoneForWhatsApp(input.devicePhone);
+  return number ? chatUrl(number, input.message) : buildUnknownCustomerLink(input.email);
 }
 
 /** The three canned messages the card's WhatsApp menu offers - kept together so their exact
