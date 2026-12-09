@@ -31,12 +31,25 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-unsent-statement",
+    date: "2026-12-09",
+    title: "📄 كشف غير مرسلة",
+    steps: [
+      {
+        path: "/",
+        target: "unsent-statement",
+        title: "📄 خانة «كشف غير مرسلة»",
+        after: "فوق «تحتاج تجديد» تظهر الأجهزة التي فيها عملية جديدة بعد آخر كشف أُرسل لزبونها. اضغط الخانة لتراها، ثم أرسل الكشف من بطاقة الجهاز (زر واتساب ← كشف الحساب). يُحسب الإرسال مشتركًا بين أجهزة الفريق.",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-tonight-offer",
     date: "2026-12-09",
     title: "⏰ تذكير «ينتهي الليلة» مع العرض",
     steps: [
       {
-        path: "/devices",
+        path: "/",
         target: "tonight-wa",
         title: "⏰ زر تذكير الليلة",
         before: "كان زر الواتساب يرسل تذكيرًا عامًا بالتجديد",

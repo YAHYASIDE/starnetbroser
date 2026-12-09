@@ -146,3 +146,11 @@ into the working session) and whenever a task closes - short, the open lines onl
   whether the app's data (IndexedDB, localStorage) is the same origin for the service's WebView (assumed: https://localhost).
 - After the reload guard: a reload from the background change counts as an app open for the safe mode (2 in 3 minutes = safe mode).
 
+
+## 📄 كشف غير مرسلة (Dec 9 2026)
+- Built: the box and its filter, the shared marks (`starnet_statement_sent_v1`, via the team link), the mark on the card's
+  statement item. NOT yet: a WhatsApp and an image button directly on each box row (today the row opens the device card, where
+  the statement item is inside a menu), and the marks are whole-key values, so two phones marking at the same moment can lose
+  one mark (the device then shows as unsent again - a safe direction, but still to verify on two phones).
+- Open: the statement accuracy audit - needs one concrete wrong statement from him (customer, the sent image, the correct figure,
+  the phone that sent it).
