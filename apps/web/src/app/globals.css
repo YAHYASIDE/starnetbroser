@@ -9798,6 +9798,12 @@ button.settings-fold-row {
   height: 28px;
 }
 
+/* ⏰ «ينتهي الليلة»: the same green button with the reminder (his offer text) */
+.account-card .tonight-wa-btn {
+  font-size: 13px;
+  line-height: 1;
+}
+
 .account-card .account-card-expanded-grid {
   gap: 4px;
 }

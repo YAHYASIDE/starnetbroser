@@ -119,6 +119,9 @@ describe("reminder message builders", () => {
     const message = buildExpiryReminderMessage("مقهى النخيل");
     expect(message).toContain("مقهى النخيل");
     expect(message).toContain("الليلة");
+    // the offer: the services he can switch to, and the amount option
+    for (const service of ["500G", "100G", "تجوال غير محدود", "SIS ضعيف", "خدمة واتساب"]) expect(message).toContain(service);
+    expect(message).toContain("أرسله لنا");
   });
 
   it("mentions the account name, the ledger balance/currency and the payment numbers in the balance reminder", () => {

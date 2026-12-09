@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-09-tonight-offer",
+    date: "2026-12-09",
+    title: "⏰ تذكير «ينتهي الليلة» مع العرض",
+    steps: [
+      {
+        path: "/devices",
+        target: "tonight-wa",
+        title: "⏰ زر تذكير الليلة",
+        before: "كان زر الواتساب يرسل تذكيرًا عامًا بالتجديد",
+        after: "على كل جهاز ينتهي الليلة يظهر ⏰ بجانب واتساب: يرسل تذكيرًا مع العرض (500G، 100G، تجوال غير محدود، SIS ضعيف، واتساب، أو أرسل مبلغك)",
+      },
+    ],
+  },
+  {
     id: "2026-12-09-link-background",
     date: "2026-12-09",
     title: "🔔 الفريق يعمل والتطبيق مغلق",
