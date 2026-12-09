@@ -564,7 +564,8 @@ export function AccountCard({
   const [showWhatsAppMenu, setShowWhatsAppMenu] = useState(false);
 
   function openWhatsApp(message?: string) {
-    const link = buildWhatsAppLink(account.phone, message) ?? `https://wa.me/${message ? `?text=${encodeURIComponent(message)}` : ""}`;
+    // The device's number, else the customer's saved one (the reminders page does the same): a saved customer opens straight in his chat.
+    const link = buildWhatsAppLink(account.phone || client?.phone, message) ?? `https://wa.me/${message ? `?text=${encodeURIComponent(message)}` : ""}`;
     window.open(link, "_blank", "noopener,noreferrer");
     setShowWhatsAppMenu(false);
   }

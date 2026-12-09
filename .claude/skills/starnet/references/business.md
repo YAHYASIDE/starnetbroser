@@ -4366,3 +4366,6 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - Dec 9 2026 (phone «المسؤول 2», WhatsApp Business installed, «الواتساب الثاني يفتح الطبيعي أولًا»): a remembered
   choice opened the normal WhatsApp with no question, and the choice was hidden. The «تذكّر» box is now OFF by default, so
   he picks the WhatsApp each time unless he ticks it. To ask every time: الإعدادات ← قسم واتساب ← «اسألني كل مرة».
+- Dec 9 2026 (his report «الرسالة عندما أضغطها على الواتساب لا تذهب إلى الزبون حتى لو رقمه مسجل»): a card's WhatsApp
+  button uses the device's number, else the CUSTOMER's saved number (as the reminders page does). Before, it used only the
+  device's number and opened WhatsApp with no chat when the number was on the customer.
