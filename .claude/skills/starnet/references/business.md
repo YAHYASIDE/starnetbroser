@@ -4359,3 +4359,10 @@ is never pressed while a field is empty - it refills and saves on the next try (
   marks are shared across phones through the team link): the box «📄 كشف غير مرسلة» lists the devices with an operation after their
   customer's last statement went out. A device with no mark counts as unsent. The first use on a phone marks every device that has
   operations today as sent, so the box does not start with the whole history. Sending a statement from a device card marks it.
+- Dec 9 2026 (his ask on رسالة «ينتهي الليلة» و«رسالة التذكير»: «أضف فيه الإيميل الكامل بدون ذكر الاسم فقط الإيميل»): the
+  expiry reminder has NO customer name (greeting without a name) and carries the device's full email as «📧 البريد: …»
+  (the email line is left out only when the device has none). Same text for the card, the reminders page, the day sheet and
+  the daily plan.
+- Dec 9 2026 (phone «المسؤول 2», WhatsApp Business installed, «الواتساب الثاني يفتح الطبيعي أولًا»): a remembered
+  choice opened the normal WhatsApp with no question, and the choice was hidden. The «تذكّر» box is now OFF by default, so
+  he picks the WhatsApp each time unless he ticks it. To ask every time: الإعدادات ← قسم واتساب ← «اسألني كل مرة».

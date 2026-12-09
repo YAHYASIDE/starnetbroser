@@ -35,6 +35,7 @@ import { bucketPromises, loadPromises, type PaymentPromise } from "@/lib/payment
 import { DebtAgingSection } from "@/components/DebtAgingSection";
 import { computeDebtAging } from "@/lib/debtAging";
 import { buildBalanceReminderMessage, buildExpiryReminderMessage, buildStoreDebtReminderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { deviceEmail } from "@/lib/mailboxes";
 
 function currencyLabel(code: string): string {
   return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
@@ -132,7 +133,7 @@ export default function RemindersPage() {
     isHiddenRepDevice(account, hiddenReps) ? repContact(account, repStore)?.phone : account.phone || (account.clientId ? clientStore[account.clientId]?.phone : undefined);
 
   const renewalTargets = renewalReminders.flatMap(({ account }) => {
-    const link = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(account.name));
+    const link = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
     return link ? [{ id: account.id, name: account.name, link }] : [];
   });
   const deviceDebtTargets = deviceDebtReminders.flatMap(({ account }) => {
@@ -262,7 +263,7 @@ export default function RemindersPage() {
           <BulkWhatsAppSender targets={renewalTargets} label="إرسال تذكير التجديد للكل" />
           <ul className="ledger-entry-list">
             {renewalReminders.map(({ account, daysRemaining }) => {
-              const waLink = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(account.name));
+              const waLink = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
               const label = daysRemainingLabel(account.rechargeDate || account.standbyDate || "");
               return (
                 <li key={account.id} className="ledger-entry-row">

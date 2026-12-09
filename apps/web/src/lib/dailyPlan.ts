@@ -13,6 +13,7 @@ import type { DuePin } from "./deviceNotes";
 import type { PaymentPromise } from "./paymentPromises";
 import { parseRenewalDate } from "./renewalForecast";
 import { buildExpiryReminderMessage, buildStoreDebtReminderMessage } from "./whatsapp";
+import { deviceEmail } from "./mailboxes";
 import { buildWinBackMessage, listLapsedDevices } from "./winBack";
 import { buildPromiseReminder } from "./paymentPromises";
 
@@ -103,7 +104,7 @@ export function buildDailyPlan(input: DailyPlanInput): PlanTask[] {
       title: `${days <= 0 ? "⛔" : "📅"} ${account.name}`,
       detail: `${client ? `${client.name} · ` : ""}${days <= 0 ? (days === 0 ? "انتهى اليوم" : `انتهى منذ ${-days} يوم`) : days === 1 ? "ينتهي اليوم" : "ينتهي غداً"}`,
       phone: account.phone || client?.phone,
-      message: buildExpiryReminderMessage(client?.name ?? account.name),
+      message: buildExpiryReminderMessage(deviceEmail(account)),
       search: account.name,
       accountId: account.id,
       priority: days <= 0 ? 1 : days === 1 ? 2 : 4,

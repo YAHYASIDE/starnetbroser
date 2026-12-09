@@ -25,7 +25,7 @@ const original = typeof window !== "undefined" ? window.open.bind(window) : null
  */
 export function WhatsAppAppPicker() {
   const [pending, setPending] = useState<{ url?: string; apps: WhatsAppAppId[]; resolve?: (app: WhatsAppAppId | null) => void } | null>(null);
-  const [remember, setRemember] = useState(true);
+  const [remember, setRemember] = useState(false);
 
   useEffect(() => {
     const system = (url: string) => {
@@ -99,7 +99,7 @@ export function WhatsAppAppPicker() {
         ))}
       </div>
       <label className="toggle-switch-row">
-        <span>تذكّر اختياري (تغييره من الإعدادات)</span>
+        <span>تذكّر هذا الاختيار (تغييره من الإعدادات)</span>
         <input type="checkbox" checked={remember} onChange={(e) => setRemember(e.target.checked)} />
       </label>
     </PartySheet>
