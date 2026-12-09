@@ -4367,8 +4367,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
   choice opened the normal WhatsApp with no question, and the choice was hidden. The «تذكّر» box is now OFF by default, so
   he picks the WhatsApp each time unless he ticks it. To ask every time: الإعدادات ← قسم واتساب ← «اسألني كل مرة».
 - Dec 9 2026 (his report «الرسالة عندما أضغطها على الواتساب لا تذهب إلى الزبون حتى لو رقمه مسجل»): a card's WhatsApp
-  button uses the device's number, else the CUSTOMER's saved number (as the reminders page does). Before, it used only the
-  device's number and opened WhatsApp with no chat when the number was on the customer.
+  button opens the REGISTERED customer's number first (the one its name and edit sheet show), then the number typed on the
+  device, then his own chat. Before, the device's number came first, so a registered customer with a number opened WhatsApp
+  with no chat. Pure rule: buildCardWhatsAppLink (whatsapp.ts).
 - Dec 9 2026 (his ask: «عندما لا يكون لزبون مسجل أو ليس له رقم تظهر واتسابي مالي 74 64 61 58 تلقائيًا وترسل له البريد وتحتها
   الزبون غير معروف لنضيفهم»): a card's WhatsApp button with no customer or no number opens HIS Mali WhatsApp (+223 74 64 61 58)
   with the device's email, then «الزبون غير معروف لنضيفهم». He adds the customer from there.

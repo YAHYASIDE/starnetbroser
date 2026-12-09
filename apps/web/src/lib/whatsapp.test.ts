@@ -12,6 +12,7 @@ import {
   buildExpiryReminderMessage,
   buildInvoiceMessage,
   buildStoreDebtReminderMessage,
+  buildCardWhatsAppLink,
   buildUnknownCustomerLink,
   buildWhatsAppLink,
   normalizePhoneForWhatsApp,
@@ -534,5 +535,25 @@ describe("buildUnknownCustomerLink", () => {
   it("keeps only the note when the device has no email", () => {
     const text = decodeURIComponent(buildUnknownCustomerLink("").split("?text=")[1] ?? "");
     expect(text).toBe("الزبون غير معروف لنضيفهم");
+  });
+});
+
+describe("buildCardWhatsAppLink", () => {
+  it("opens the registered customer's chat even when the device has another number typed on it", () => {
+    const link = buildCardWhatsAppLink({ customerPhone: "22226711163", devicePhone: "22200000000", message: "hi" });
+    expect(link).toBe(`https://wa.me/22226711163?text=${encodeURIComponent("hi")}`);
+  });
+
+  it("uses the device's own number when the device has no registered customer number", () => {
+    expect(buildCardWhatsAppLink({ devicePhone: "+222 2222 6711" })).toBe("https://wa.me/22222226711");
+  });
+
+  it("falls back to the device number when the customer's number is not usable", () => {
+    expect(buildCardWhatsAppLink({ customerPhone: "12", devicePhone: "22226711163" })).toBe("https://wa.me/22226711163");
+  });
+
+  it("opens his own chat with the email and the note when neither number exists", () => {
+    const link = buildCardWhatsAppLink({ email: "fake.user240@outlook.com" });
+    expect(link).toBe(buildUnknownCustomerLink("fake.user240@outlook.com"));
   });
 });
