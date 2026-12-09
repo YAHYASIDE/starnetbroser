@@ -4355,3 +4355,7 @@ is never pressed while a field is empty - it refills and saves on the next try (
   The same text serves the card's menu, the reminders page, the day sheet and the daily plan. A ⏰ button shows on a card only when the
   device ends tonight (renewal date tomorrow). Greeting and layout are my choice (he gave the offer only) - he may change them.
 
+- Dec 9 2026 (his ask: «خانة كشف غير مرسلة فوق تحتاج تجديد… كل جهاز فيه عملية بعد آخر كشف أُرسل لزبونه»; answered «نعم» to: the sent
+  marks are shared across phones through the team link): the box «📄 كشف غير مرسلة» lists the devices with an operation after their
+  customer's last statement went out. A device with no mark counts as unsent. The first use on a phone marks every device that has
+  operations today as sent, so the box does not start with the whole history. Sending a statement from a device card marks it.

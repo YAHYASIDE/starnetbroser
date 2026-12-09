@@ -3,6 +3,7 @@
 import { BACKUP_AFTER_OPEN_MS, safeModeOn } from "@/lib/safeMode";
 import { LowNetButton } from "@/components/LowNetButton";
 import { useKeptState } from "@/lib/dataReload";
+import { ensureStatementSent, loadStatementSent, STATEMENT_SENT_EVENT, unsentAccountIds, type StatementSentMarks } from "@/lib/statementSent";
 import { isRepDevice } from "@/lib/repSeparation";
 import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
@@ -274,7 +275,7 @@ type DialogState = {
  * useful. `total` never appears as a value: tapping "كل الحسابات" is just `showAll`, not a real
  * per-account filter. */
 type StatFilterKind =
-  | "online" | "expiringSoon" | "expired" | "suspended" | "faulty" | "repair" | "fromRep" | "noClient" | "travel" | "travelDone" | "pinned" | "recent" | "notRenewed"
+  | "online" | "expiringSoon" | "expired" | "suspended" | "faulty" | "repair" | "fromRep" | "noClient" | "travel" | "travelDone" | "pinned" | "recent" | "notRenewed" | "unsentStatement"
   // 🔵 his Oct 17 2026 circles (lib/deviceRings.ts); "rep" = one rep's devices (repRingId).
   | "notCanceled" | "canceled" | "renewed" | "sis" | "rom" | "g100" | "duplicate" | "rep" | "toSis" | "toStop"
   // 🌍 his Oct 21 2026 ask: outside the home country, day by day (lib/outsideHome.ts).
@@ -296,6 +297,7 @@ const STAT_FILTER_TITLES: Record<StatFilterKind, string> = {
   travel: "🛂 الأجهزة التي تحتاج توثيق",
   travelDone: "✅ الأجهزة التي تم توثيقها",
   pinned: "📌 الأجهزة المثبتة",
+  unsentStatement: "📄 كشف غير مرسلة",
   recent: "🕘 آخر الأجهزة (الأحدث أولًا)",
   notRenewed: "⏰ لم تُجدَّد منذ بداية اليوم",
   notCanceled: "✅ الأجهزة غير الملغاة",
@@ -363,6 +365,9 @@ function matchesStatFilter(account: StarlinkAccountSummary, kind: StatFilterKind
       return isPendingActivation(account);
     case "notRenewed":
       return !isFaulty(account) && stoppedTodayNotRenewed(account.rechargeDate || account.standbyDate);
+    case "unsentStatement":
+      // needs the ledger and the marks: the list filter above does it (unsentStatementIds)
+      return false;
     case "canceled":
       return isCanceledDevice(account);
     case "notCanceled":
@@ -649,7 +654,15 @@ export function HomeView({
   // Purely local customer bookkeeping (see ledgerStore.ts) - starts empty (matches server render,
   // which never has localStorage) and loads after mount, to avoid a hydration mismatch.
   const [ledgerStore, setLedgerStore] = useState<LedgerByAccount>({});
+  // 📄 which devices got an operation after their last statement went out (lib/statementSent.ts)
+  const [statementMarks, setStatementMarks] = useState<StatementSentMarks>({});
   useEffect(() => setLedgerStore(loadLedgerStore()), []);
+  useEffect(() => {
+    const read = () => setStatementMarks(loadStatementSent());
+    setStatementMarks(ensureStatementSent(loadLedgerStore(), new Date().toISOString()));
+    window.addEventListener(STATEMENT_SENT_EVENT, read);
+    return () => window.removeEventListener(STATEMENT_SENT_EVENT, read);
+  }, []);
   // Payment photos whose payment was deleted anywhere (statements, device removal) - read from
   // storage itself, never from the not-yet-loaded state.
   useEffect(() => {
@@ -2655,6 +2668,10 @@ export function HomeView({
     () => lastAddedByOthers(activeAccounts, teamLog, (id) => getRepresentative(representativeStore, id)?.name ?? "مندوب"),
     [activeAccounts, teamLog, representativeStore],
   );
+  const unsentStatementIds = useMemo(
+    () => unsentAccountIds(ledgerStore, statementMarks, activeAccounts.map((a) => a.id)),
+    [ledgerStore, statementMarks, activeAccounts],
+  );
   const tileCounts = useMemo(() => {
     const live = new Set(activeAccounts.map((a) => a.id));
     return {
@@ -2687,6 +2704,7 @@ export function HomeView({
       if (statFilter === "recent" && !query.trim()) list = recentDevices(list, ledgerStore, recentLog);
       if (statFilter === "travelDone" && travelGroup !== "all") list = list.filter((a) => matchesTravelGroup(travelStateOf(a, ledgerStore, allAllocations, travelInRepLedger), travelGroup));
       if (statFilter === "renewed") list = list.filter((a) => renewedToday.has(a.id));
+      if (statFilter === "unsentStatement") list = list.filter((a) => unsentStatementIds.has(a.id));
       if (statFilter === "duplicate") list = list.filter((a) => deviceTwinMap.has(a.id));
       if (statFilter === "rep") list = list.filter((a) => a.representativeId === repRingId);
       list = narrowByTile(list, statFilter);
@@ -2711,7 +2729,7 @@ export function HomeView({
       return { list: found(true), fuzzy: true };
     }
     return { list, fuzzy: false };
-  }, [activeAccounts, clientFocus, selectedDay, statFilter, faultFilter, noClientGroup, travelGroup, ledgerStore, allAllocations, query, clientStore, representativeStore, deviceNotes, recentLog, renewedToday, deviceTwinMap, repRingId, travelInRepLedger, flagged, lastAdded]);
+  }, [activeAccounts, clientFocus, selectedDay, statFilter, faultFilter, noClientGroup, travelGroup, ledgerStore, allAllocations, query, clientStore, representativeStore, deviceNotes, recentLog, renewedToday, deviceTwinMap, repRingId, travelInRepLedger, flagged, lastAdded, unsentStatementIds]);
 
   // 🗄️ / 🗑️ what the search finds outside the list (archived or in the trash) - shown under it with «أعده»
   const hiddenMatches = useMemo(
@@ -3002,6 +3020,7 @@ export function HomeView({
     <section className="home-tiles" aria-label="المستعجل والجديد">
       {(
         [
+          { kind: "unsentStatement", icon: "📄", label: "كشف غير مرسلة", value: unsentStatementIds.size },
           { kind: "urgent", icon: "🔴", label: "مستعجل", value: tileCounts.urgent },
           { kind: "notUrgent", icon: "🟡", label: "غير مستعجل", value: tileCounts.notUrgent },
           { kind: "lastAdded", icon: "🆕", label: "آخر المضافة", value: lastAdded.length },
@@ -3011,6 +3030,7 @@ export function HomeView({
           key={t.kind}
           type="button"
           className={`home-tile home-tile-${t.kind}${statFilter === t.kind ? " is-active" : ""}`}
+          data-tour={t.kind === "unsentStatement" ? "unsent-statement" : undefined}
           aria-pressed={statFilter === t.kind}
           onClick={() => {
             toggleStatFilter(t.kind);

@@ -19,6 +19,7 @@ import { ServiceBubbles } from "./ServiceBubbles";
 import { countryFlag, countryFromIso2 } from "@/lib/countryCurrencies";
 import { connectionDot, connectionMessage } from "@/lib/deviceConnection";
 import { daysRemainingLabel, daysRemainingNumber, formatRelativeTime, renewalDateLabel } from "@/lib/date";
+import { markStatementSent } from "@/lib/statementSent";
 import { emailsMismatch } from "@/lib/emailMatch";
 import { LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS, LedgerEntry } from "@/lib/ledgerStore";
 import { starlinkCostUsd, summarizeDeviceProfit } from "@/lib/accountingStore";
@@ -676,7 +677,10 @@ export function AccountCard({
             <button
               type="button"
               role="menuitem"
-              onClick={() => openWhatsApp(buildAccountStatementMessage(account.name, ledgerEntries, allocations))}
+              onClick={() => {
+                markStatementSent(account.id);
+                openWhatsApp(buildAccountStatementMessage(account.name, ledgerEntries, allocations));
+              }}
             >
               كشف الحساب بالتفاصيل
             </button>
