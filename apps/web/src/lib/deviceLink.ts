@@ -63,6 +63,8 @@ export interface LinkState {
   /** 🔢 How many records each counted store has here, and at each other member (from its head) - the copy's check. */
   counts?: Record<string, number>;
   theirCounts?: Record<string, { counts: Record<string, number>; at: string }>;
+  /** 💓 When this phone last wrote its head (its heartbeat: every HEARTBEAT_MS even when nothing changed). */
+  headAt?: string;
 }
 
 /** ⭐ The main member: the phone that made the link (YAHYA) - his Nov 6 2026 choice. */
@@ -407,6 +409,28 @@ export function compareCounts(mine: Record<string, number>, theirs: Record<strin
   return COUNTED_STORES.filter(({ k }) => (mine[k] ?? 0) !== (theirs[k] ?? 0)).map(({ k, label }) => ({ k, label, mine: mine[k] ?? 0, theirs: theirs[k] ?? 0 }));
 }
 
+/** 💓 Each phone writes its head at least this often, so the others can tell it is alive and how fresh its counts are
+ * (the head is free to write often enough: a few writes an hour per phone). */
+export const HEARTBEAT_MS = 10 * 60_000;
+/** A head older than this (two heartbeats and a margin) is not a live reading of that phone any more. */
+export const STALE_AFTER_MS = 25 * 60_000;
+
+/** 🕒 How old a member's last head is, in Arabic. Pure. `null` when there is no time to read. */
+export function headAge(at: string | undefined, now: number): { minutes: number; stale: boolean; text: string } | null {
+  const t = at ? Date.parse(at) : NaN;
+  if (!Number.isFinite(t)) return null;
+  const minutes = Math.max(0, Math.floor((now - t) / 60_000));
+  const stale = now - t > STALE_AFTER_MS;
+  if (minutes < 1) return { minutes, stale, text: "الآن" };
+  if (minutes < 60) {
+    const text = minutes === 1 ? "قبل دقيقة" : minutes === 2 ? "قبل دقيقتين" : minutes <= 10 ? `قبل ${minutes} دقائق` : `قبل ${minutes} دقيقة`;
+    return { minutes, stale, text };
+  }
+  const hours = Math.floor(minutes / 60);
+  const text = hours === 1 ? "قبل ساعة" : hours === 2 ? "قبل ساعتين" : `قبل ${hours} ساعات`;
+  return { minutes, stale, text };
+}
+
 export interface RoundResult {
   ok: boolean;
   message: string;
@@ -696,10 +720,15 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   const countsMoved = JSON.stringify(counts) !== JSON.stringify(state.counts ?? {});
   const unannounced = seq !== (state.headSeq ?? -1);
   let headSeq = state.headSeq;
-  if (unannounced || (!opts.sendOnly && (cursorsMoved || countsMoved || !state.lastAt))) {
+  let headAt = state.headAt;
+  const heartbeatDue = !state.headAt || now.getTime() - Date.parse(state.headAt) >= HEARTBEAT_MS;
+  if (unannounced || (!opts.sendOnly && (cursorsMoved || countsMoved || !state.lastAt || heartbeatDue))) {
     const sealedCounts = await sealText(JSON.stringify(counts), config.key);
     const headWritten = await writeDocument(config, headPath(config, config.memberId), { seq: String(seq), ack: JSON.stringify(cursors), at, sti: sealedCounts.iv, std: sealedCounts.data }, fetchFn);
-    if (headWritten.ok) headSeq = seq;
+    if (headWritten.ok) {
+      headSeq = seq;
+      headAt = at;
+    }
     else if (!sendError) sendError = headWritten.message;
   }
 
@@ -743,6 +772,7 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
     progress: opts.sendOnly ? state.progress : { done: seqDone, total: seqTotal },
     counts: opts.sendOnly ? state.counts : counts,
     theirCounts,
+    headAt,
   };
   saveLinkState(s, nextState);
   const applied = applyOps.length - merged.conflicts.filter((c) => c.kept === "local").length;
