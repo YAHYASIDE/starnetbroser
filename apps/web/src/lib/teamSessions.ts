@@ -88,6 +88,44 @@ export function newestSessions(indexes: { member: string; index: Record<string, 
   return out;
 }
 
+/** Every member's offer of each device, newest first - so a newest one that can't be read falls back to the next phone's. */
+export function sessionCandidates(indexes: { member: string; index: Record<string, number> }[]): Record<string, { member: string; at: number }[]> {
+  const out: Record<string, { member: string; at: number }[]> = {};
+  for (const { member, index } of indexes) {
+    for (const [id, at] of Object.entries(index)) {
+      if (!out[id]) out[id] = [];
+      out[id]!.push({ member, at });
+    }
+  }
+  for (const list of Object.values(out)) list.sort((a, b) => b.at - a.at);
+  return out;
+}
+
+/**
+ * The offers to try for each device, newest first: the ones newer than what I took and (signed in here) than what I sent.
+ * «📥 خذ جلسات الفريق» (force) on a device signed out here tries EVERY offer of the team - a dead copy on one phone never
+ * hides a working one on another (his Nov 2026 «ابحث في كل الهواتف»). A device signed in here is kept unless an offer is newer.
+ */
+export function candidatesToTake(
+  candidates: Record<string, { member: string; at: number }[]>,
+  taken: TakenSessions,
+  local: SessionsByAccount,
+  sent: SentSessions,
+  force: boolean,
+): Record<string, { member: string; at: number }[]> {
+  const out: Record<string, { member: string; at: number }[]> = {};
+  for (const [id, list] of Object.entries(candidates)) {
+    const signedIn = isSignedInSession(local[id]);
+    const kept = list.filter((c) => {
+      if (!signedIn && force) return true;
+      if (!signedIn) return c.at > (taken[id] ?? 0);
+      return c.at > (taken[id] ?? 0) && c.at > (sent[id]?.at ?? 0);
+    });
+    if (kept.length > 0) out[id] = kept;
+  }
+  return out;
+}
+
 /**
  * What to take: the newest of each device - newer than what I took and than what I sent. Since his Nov 9 2026 report
  * («يخرجه مرات ويخرجني مرات», on any device) a phone that still holds a session takes a newer one too: when one phone
@@ -229,8 +267,10 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       }
     }
     const wanted = new Set(d.accountIds);
-    const newest = newestSessions(indexes);
-    const take = sessionsToTake(newest, taken, local, sent, force).filter((t) => wanted.has(t.id));
+    const candidates = sessionCandidates(indexes);
+    const take = Object.entries(candidatesToTake(candidates, taken, local, sent, force))
+      .filter(([id]) => wanted.has(id))
+      .map(([id, list]) => ({ id, list }));
     const incoming: SessionsByAccount = {};
     let empty = 0;
     const why: Record<string, MissingReason> = {};
@@ -241,22 +281,32 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       await Promise.all(
         take.slice(i, i + 6).map(async (t) => {
           try {
-            const doc = await readDocument(config, sessionPath(config, t.member, t.id), fetchFn);
-            if (!doc.ok || !doc.value?.iv) {
-              why[t.id] = "failed";
+            // the newest offer first; one that is unreadable or empty falls back to the next phone's
+            let found: { cookies: Record<string, string>; at: number } | null = null;
+            let sawEmpty = false;
+            for (const c of t.list) {
+              try {
+                const doc = await readDocument(config, sessionPath(config, c.member, t.id), fetchFn);
+                if (!doc.ok || !doc.value?.iv) continue;
+                const cookies = JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, string>;
+                // an empty session another phone sent (an older build) is never put in - it would sign this one out
+                if (!isSignedInSession(cookies)) {
+                  sawEmpty = true;
+                  continue;
+                }
+                found = { cookies, at: c.at };
+                break;
+              } catch {
+                // unreadable from this phone - the next offer
+              }
+            }
+            if (!found) {
+              if (sawEmpty) empty += 1;
+              why[t.id] = sawEmpty ? "empty" : "failed";
               return;
             }
-            const cookies = JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, string>;
-            // an empty session another phone sent (an older build) is never put in - it would sign this one out
-            if (!isSignedInSession(cookies)) {
-              empty += 1;
-              why[t.id] = "empty";
-              return;
-            }
-            incoming[t.id] = cookies;
-            taken[t.id] = t.at;
-          } catch {
-            why[t.id] = "failed";
+            incoming[t.id] = found.cookies;
+            taken[t.id] = found.at;
           } finally {
             done += 1;
             d.onProgress?.(done, take.length);
@@ -280,14 +330,14 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
     const signedIn = d.accountIds.filter((id) => isSignedInSession(now_[id])).length;
     const missing = d.accountIds
       .filter((id) => !isSignedInSession(now_[id]))
-      .map((id) => ({ id, reason: why[id] ?? (newest[id] ? "stale" : "none") }) as { id: string; reason: MissingReason });
+      .map((id) => ({ id, reason: why[id] ?? (candidates[id] ? "stale" : "none") }) as { id: string; reason: MissingReason });
     return {
       ok: true,
       sent: out.length,
       taken: imported,
       message: "✓",
       here: { signedIn, signedOut: d.accountIds.length - signedIn },
-      offered: Object.keys(newest).filter((id) => wanted.has(id)).length,
+      offered: Object.keys(candidates).filter((id) => wanted.has(id)).length,
       empty,
       missing,
     };
