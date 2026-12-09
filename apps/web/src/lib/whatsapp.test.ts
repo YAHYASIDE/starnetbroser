@@ -13,6 +13,7 @@ import {
   buildInvoiceMessage,
   buildStoreDebtReminderMessage,
   buildCardWhatsAppLink,
+  chatUrl,
   buildUnknownCustomerLink,
   buildWhatsAppLink,
   normalizePhoneForWhatsApp,
@@ -527,13 +528,13 @@ describe("⚖️ the statement message with a net in his currency (his Oct 19 20
 describe("buildUnknownCustomerLink", () => {
   it("opens his own chat with the device email and the note when there is no customer or number", () => {
     const link = buildUnknownCustomerLink("fake.user240@outlook.com");
-    expect(link.startsWith("https://wa.me/22374646158?text=")).toBe(true);
-    const text = decodeURIComponent(link.split("?text=")[1] ?? "");
+    expect(link.startsWith("https://api.whatsapp.com/send?phone=22374646158&text=")).toBe(true);
+    const text = decodeURIComponent(link.split("&text=")[1] ?? "");
     expect(text).toBe("fake.user240@outlook.com\nالزبون غير معروف لنضيفهم");
   });
 
   it("keeps only the note when the device has no email", () => {
-    const text = decodeURIComponent(buildUnknownCustomerLink("").split("?text=")[1] ?? "");
+    const text = decodeURIComponent(buildUnknownCustomerLink("").split("text=")[1] ?? "");
     expect(text).toBe("الزبون غير معروف لنضيفهم");
   });
 });
@@ -555,5 +556,13 @@ describe("buildCardWhatsAppLink", () => {
   it("opens his own chat with the email and the note when neither number exists", () => {
     const link = buildCardWhatsAppLink({ email: "fake.user240@outlook.com" });
     expect(link).toBe(buildUnknownCustomerLink("fake.user240@outlook.com"));
+  });
+});
+
+describe("chatUrl", () => {
+  it("a text with an email goes through api.whatsapp.com; other texts keep wa.me", () => {
+    expect(chatUrl("22226711163", "x@y.com")).toBe("https://api.whatsapp.com/send?phone=22226711163&text=x%40y.com");
+    expect(chatUrl("22226711163", "مرحبا")).toBe(`https://wa.me/22226711163?text=${encodeURIComponent("مرحبا")}`);
+    expect(chatUrl("22226711163")).toBe("https://wa.me/22226711163");
   });
 });
