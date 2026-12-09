@@ -250,6 +250,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     // nothing to keep off the Android app
   }
 
+  async readClipboard(): Promise<{ text: string }> {
+    return { text: "" };
+  }
+
   async whatsappApps(): Promise<{ apps: { id: "personal" | "business"; installed: boolean }[] }> {
     return { apps: [] };
   }

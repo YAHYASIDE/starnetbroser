@@ -296,6 +296,24 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 📋 The phone's clipboard text (the home search's «لصق»): the WebView does not let the page read it itself. */
+    @PluginMethod
+    public void readClipboard(PluginCall call) {
+        JSObject ret = new JSObject();
+        try {
+            android.content.ClipboardManager clipboard = (android.content.ClipboardManager) getContext().getSystemService(Context.CLIPBOARD_SERVICE);
+            String text = "";
+            if (clipboard != null && clipboard.hasPrimaryClip() && clipboard.getPrimaryClip() != null && clipboard.getPrimaryClip().getItemCount() > 0) {
+                CharSequence item = clipboard.getPrimaryClip().getItemAt(0).coerceToText(getContext());
+                if (item != null) text = item.toString();
+            }
+            ret.put("text", text);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("تعذّر قراءة الحافظة");
+        }
+    }
+
     /** 💬 Which of WhatsApp / WhatsApp Business are installed (WhatsAppLink): [{id: "personal" | "business", installed}]. */
     @PluginMethod
     public void whatsappApps(PluginCall call) {

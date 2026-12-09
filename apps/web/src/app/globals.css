@@ -21403,3 +21403,13 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .app-header-compact .brand-mark { font-size: 11px; line-height: 1; }
 .app-header-compact .brand-logo { width: 18px; height: 18px; font-size: 10px; border-radius: 5px; }
 .app-header-compact svg { width: 11px; height: 11px; }
+
+/* 🔽 Dec 9 2026 (his «الايقونات صغرها جدا… وزر وضع الامن اجعله مع الاشعارات الفوق»): the top row at a readable size; the
+ * safe-mode banner sits in the home notices (static, full width) instead of floating over the header. */
+.app-header-compact .header-more,
+.app-header-compact .header-bell,
+.app-header-compact .low-net-btn { height: 26px; padding: 0 8px; font-size: 12px; }
+.app-header-compact .brand-mark { font-size: 13px; }
+.app-header-compact .brand-logo { width: 22px; height: 22px; font-size: 12px; }
+.app-header-compact svg { width: 13px; height: 13px; }
+.home-notices .safe-mode-banner { position: static; inset: auto; width: 100%; box-sizing: border-box; margin: 0; border-radius: 10px; }
