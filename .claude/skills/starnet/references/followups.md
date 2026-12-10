@@ -159,3 +159,10 @@ into the working session) and whenever a task closes - short, the open lines onl
    the cookies are sealed with the team key, so nobody reads them, but any signed-in phone could overwrite or delete them. Ask
    him: restrict these two to team members (`isMember()`) and re-publish the rules in Firebase, or keep as is. Check first which
    rules are actually published on his project.
+
+## 💱 سيفا بالأوقية في البطاقة (Dec 10 2026)
+- The card's أوقية total counts only SIFA operations recorded with a rate. Still open: the statement, the customers' WhatsApp
+  messages and the reports keep per-currency totals - ask him whether they should show the same أوقية figure.
+- Editing an existing SIFA operation: check that the edit keeps `sifaMruPer1000` (not verified yet).
+- The old SIFA amount sits in its own small block under the أوقية block, not beside it on the same line - check on a phone.
+- Checked with Playwright at 360px (Dec 10 2026): the أوقية block adds the rated SIFA, the unrated SIFA stays small. Not yet on a phone.

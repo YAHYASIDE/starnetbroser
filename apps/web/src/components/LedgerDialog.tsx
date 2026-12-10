@@ -41,6 +41,7 @@ import { computeDeviceAccountingSummary, computeExpectedShipmentProfit, computeS
 import { openDsNow } from "@/lib/renewals";
 import { currentCardBalanceUsd } from "@/lib/starlinkDebt";
 import { Currency, CurrencyStore, getCurrency, toUsd, UpsertCurrencyInput } from "@/lib/currencyStore";
+import { parseSifaMruRate } from "@/lib/sifaMru";
 import { COUNTRY_CURRENCIES, CountryCurrencyOption, countryFlag, COUNTRY_BY_ISO2 } from "@/lib/countryCurrencies";
 import { starlinkCostDefaults } from "@/lib/starlinkCostDefaults";
 import { formatAmount } from "@/lib/formatAmount";
@@ -237,6 +238,8 @@ export function LedgerDialog({
     const known = initialCurrency === "USD" ? 1 : getCurrency(currencyStore, initialCurrency)?.rateFromUsd;
     return known !== undefined ? String(known) : "";
   });
+  // 💱 «سعر 1000 سيفا بالأوقية» (optional, Dec 2026): locked on this SIFA entry, so the card counts it in أوقية (sifaMru.ts).
+  const [sifaMruInput, setSifaMruInput] = useState("");
 
   // Starlink's own cost for this shipment, captured right here instead of a later separate step
   // (see StarlinkCost) - defaults to whatever currency this device last used, same convenience as
@@ -442,6 +445,11 @@ export function LedgerDialog({
       setFormError("أدخل سعر صرف صحيح أكبر من صفر لهذه العملة");
       return;
     }
+    const sifaMru = currency === "SIFA" ? parseSifaMruRate(sifaMruInput) : { ok: true as const, value: undefined };
+    if (!sifaMru.ok) {
+      setFormError(sifaMru.message);
+      return;
+    }
 
     let starlinkCostInput: StarlinkCost | undefined;
     let profitCurrencyRates: { MRU?: number; SIFA?: number } | undefined;
@@ -531,9 +539,11 @@ export function LedgerDialog({
         delete entry.starlinkCost;
       }
       if (mode === "travel") entry.purpose = "travel";
+      if (sifaMru.ok && sifaMru.value !== undefined) entry.sifaMruPer1000 = sifaMru.value;
 
       setAmount("");
       setNote("");
+      setSifaMruInput("");
       setEmail(accountEmail ?? "");
       setMarkD(false);
       setRepShare(true);
@@ -734,6 +744,19 @@ export function LedgerDialog({
                 dir="ltr"
                 value={rateInput}
                 onChange={(e) => setRateInput(e.target.value)}
+              />
+            </label>
+          )}
+          {currency === "SIFA" && effectiveTarget === "device" && (
+            <label className="form-field" data-tour="ledger-sifa-mru">
+              <span>سعر 1000 سيفا بالأوقية (اختياري - يُحفظ مع هذه العملية)</span>
+              <input
+                className="search-input"
+                type="text" inputMode="decimal"
+                dir="ltr"
+                placeholder="مثال: 3600"
+                value={sifaMruInput}
+                onChange={(e) => setSifaMruInput(e.target.value)}
               />
             </label>
           )}

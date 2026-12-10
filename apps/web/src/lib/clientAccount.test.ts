@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { buildClientCombinedStatement, computeClientCombinedTotals } from "./clientAccount";
+import { buildClientCombinedStatement, computeClientCardTotals, computeClientCombinedTotals } from "./clientAccount";
 import { Invoice } from "./invoiceStore";
 import { LedgerEntry } from "./ledgerStore";
 
@@ -52,6 +52,35 @@ describe("computeClientCombinedTotals", () => {
     expect(buildClientCombinedStatement([], [], "c1", both, ledgerStore).filter((r) => r.accountId === "d2")).toEqual([]);
     const restored = [...devices, { id: "d2", name: "مكرر", deletedAt: null }];
     expect(computeClientCombinedTotals([], [], "c1", restored, ledgerStore).MRU?.remaining).toBe(45500);
+  });
+});
+
+describe("computeClientCardTotals (سيفا بسعرها المحفوظ)", () => {
+  it("counts a SIFA entry with its own locked rate in أوقية, and leaves an unrated one in سيفا", () => {
+    const ledgerStore = {
+      d1: [
+        entry({ id: "m", amount: 10000, currency: "MRU" }),
+        entry({ id: "s1", amount: 10000, currency: "SIFA", sifaMruPer1000: 3600 }),
+        entry({ id: "s0", amount: 500, currency: "SIFA" }),
+        entry({ id: "p1", kind: "credit", amount: 2000, currency: "SIFA", sifaMruPer1000: 3600 }),
+      ],
+    };
+    const totals = computeClientCardTotals([], [], "c1", devices, ledgerStore);
+    // 10,000 أوقية + 10,000 سيفا × 3.6 = 46,000 أوقية (charge); a 2,000 سيفا payment = 7,200 أوقية
+    expect(totals.MRU).toEqual({ total: 46000, paid: 7200, returned: 0, adjusted: 0, remaining: 38800 });
+    expect(totals.SIFA).toEqual({ total: 500, paid: 0, returned: 0, adjusted: 0, remaining: 500 });
+  });
+
+  it("matches the old per-currency totals when no SIFA entry has a rate - nothing changes for old records", () => {
+    const ledgerStore = { d1: [entry({ id: "s", amount: 10000, currency: "SIFA" }), entry({ id: "p", kind: "credit", amount: 300, currency: "SIFA" })] };
+    expect(computeClientCardTotals([], [], "c1", devices, ledgerStore)).toEqual(computeClientCombinedTotals([], [], "c1", devices, ledgerStore));
+    expect(computeClientCardTotals([], [], "c1", devices, ledgerStore).SIFA?.remaining).toBe(9700);
+  });
+
+  it("keeps the statement and the other totals per currency - only the card converts", () => {
+    const ledgerStore = { d1: [entry({ id: "s", amount: 10000, currency: "SIFA", sifaMruPer1000: 3600 })] };
+    expect(computeClientCombinedTotals([], [], "c1", devices, ledgerStore).SIFA?.total).toBe(10000);
+    expect(computeClientCombinedTotals([], [], "c1", devices, ledgerStore).MRU).toBeUndefined();
   });
 });
 

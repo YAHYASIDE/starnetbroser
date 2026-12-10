@@ -3928,6 +3928,13 @@ button.overview-card:active {
   font-weight: 800;
 }
 
+/* 💱 A non-أوقية currency on the card (سيفا التي لم تُحوَّل): small and muted beside the أوقية figure. */
+.party-stats-currency.party-stats-currency-native {
+  color: var(--text-muted);
+  font-size: 0.6rem;
+  font-weight: 600;
+}
+
 /* 3D tiles: a light top bevel, a darker bottom edge and a soft drop shadow over each tile's own
    tint - numbers stay small and tabular so every tile lines up whatever the amount. */
 .party-stat {

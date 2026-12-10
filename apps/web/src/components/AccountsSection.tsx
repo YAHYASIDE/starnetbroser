@@ -67,7 +67,7 @@ import {
 import { combinePhoneNumber, PHONE_COUNTRY_CODES, splitPhoneNumber } from "@/lib/phoneCountryCodes";
 import { formatAmount } from "@/lib/formatAmount";
 import { partyHue, partyInitials } from "@/lib/partyColor";
-import { buildClientCombinedStatement, computeClientCombinedTotals } from "@/lib/clientAccount";
+import { buildClientCombinedStatement, computeClientCardTotals } from "@/lib/clientAccount";
 import { clientDevicesWithHistory, loadClientMoves, type ClientMove } from "@/lib/clientMoves";
 import { buildStoreDebtReminderMessage, buildStoreStatementMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 import { PartyAdjustment, partyAdjustmentCashKind, PartyAdjustmentDirection, PartyKind, RecordPartyAdjustmentInput } from "@/lib/partyBalanceStore";
@@ -263,7 +263,7 @@ export function PartyDirectory({
       parties.map((party) => {
         // A client's totals include every operation on their linked devices, not just the store.
         const totals = isClients
-          ? computeClientCombinedTotals(invoices, adjustments, party.id, clientDevicesWithHistory(accounts, party.id, clientMoves), ledgerStore, clientMoves)
+          ? computeClientCardTotals(invoices, adjustments, party.id, clientDevicesWithHistory(accounts, party.id, clientMoves), ledgerStore, clientMoves)
           : computePartyStoreTotals(invoices, kind, party.id, adjustments);
         // ⚖️ «عليهم دين» follows the net in his currency when he has 2+ currencies.
         const standing = partyStanding(Object.fromEntries(Object.entries(totals).map(([c, t]) => [c, t.remaining])), netFor(party, totals));
@@ -864,7 +864,8 @@ function PartyCard({
     if (isClient) setNoteCount(clientNoteCount(party.id));
   }, [isClient, party.id]);
   const partyKind: PartyKind = isClient ? "client" : "supplier";
-  const currencies = Object.keys(totals);
+  // 💱 أوقية first: it is the card's main figure; any other currency (سيفا التي لم تُحوَّل) comes after, smaller.
+  const currencies = Object.keys(totals).sort((a, b) => (a === "MRU" ? -1 : 0) - (b === "MRU" ? -1 : 0));
   const remainingByCurrency = Object.fromEntries(Object.entries(totals).map(([c, t]) => [c, t.remaining]));
   // ⚖️ 2+ currencies: the net in his currency decides (32,000 سيفا عليه ↔ 118,400 أوقية له = متعادل).
   const standing = partyStanding(remainingByCurrency, net ?? null);
@@ -1018,7 +1019,7 @@ function PartyCard({
           const t = totals[c];
           return (
             <div key={c} className="party-stats">
-              <span className="party-stats-currency">{currencyLabel(c)}</span>
+              <span className={c === "MRU" ? "party-stats-currency" : "party-stats-currency party-stats-currency-native"}>{currencyLabel(c)}</span>
               <div className="party-stat">
                 <span>{isClient ? "المبيعات" : "المشتريات"}</span>
                 <strong dir="ltr">{formatAmount(t.total)}</strong>
