@@ -19,6 +19,7 @@ import {
 import { PartyAdjustment } from "./partyBalanceStore";
 import { entriesOfClient, type ClientMove } from "./clientMoves";
 import { deletedAmount, deletedDay, deletedText, type DeletedOp } from "./deletedOps";
+import { isUsableSifaRate, sifaToMru } from "./sifaMru";
 
 type DeviceRef = Pick<StarlinkAccountSummary, "id" | "name"> & { deletedAt?: string | null; clientId?: string | null };
 
@@ -43,16 +44,46 @@ export function computeClientCombinedTotals(
   /** 🔀 The devices' moves between customers - pass clientDevicesWithHistory's devices with them. */
   moves: ClientMove[] = [],
 ): Record<string, PartyStoreTotals> {
+  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, false);
+}
+
+/** The customer's card totals (his Dec 2026 request): the same as computeClientCombinedTotals, except that
+ * a SIFA entry recorded with its own «سعر 1000 سيفا بالأوقية» counts in أوقية at that locked rate (sifaMru.ts).
+ * Entries without a rate stay in سيفا exactly as before. Used by the card only - the statements and the
+ * customers' messages keep their per-currency totals. */
+export function computeClientCardTotals(
+  invoices: InvoiceList,
+  adjustments: PartyAdjustment[],
+  clientId: string,
+  devices: DeviceRef[],
+  ledgerStore: LedgerByAccount,
+  moves: ClientMove[] = [],
+): Record<string, PartyStoreTotals> {
+  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, true);
+}
+
+function sumClientTotals(
+  invoices: InvoiceList,
+  adjustments: PartyAdjustment[],
+  clientId: string,
+  devices: DeviceRef[],
+  ledgerStore: LedgerByAccount,
+  moves: ClientMove[],
+  sifaInMru: boolean,
+): Record<string, PartyStoreTotals> {
   const result = computePartyStoreTotals(invoices, "sale", clientId, adjustments);
   for (const device of live(devices)) {
     for (const entry of clientEntries(ledgerStore, device, clientId, moves)) {
-      const totals = (result[entry.currency] ??= { total: 0, paid: 0, returned: 0, adjusted: 0, remaining: 0 });
+      const rated = sifaInMru && entry.currency === "SIFA" && isUsableSifaRate(entry.sifaMruPer1000);
+      const currency = rated ? "MRU" : entry.currency;
+      const amount = rated ? sifaToMru(entry.amount, entry.sifaMruPer1000!) : entry.amount;
+      const totals = (result[currency] ??= { total: 0, paid: 0, returned: 0, adjusted: 0, remaining: 0 });
       if (entry.kind === "debit") {
-        totals.total += entry.amount;
-        totals.remaining += entry.amount;
+        totals.total += amount;
+        totals.remaining += amount;
       } else {
-        totals.paid += entry.amount;
-        totals.remaining -= entry.amount;
+        totals.paid += amount;
+        totals.remaining -= amount;
       }
     }
   }

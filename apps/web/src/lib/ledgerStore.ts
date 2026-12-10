@@ -169,6 +169,10 @@ export interface LedgerEntry {
   /** 🛂 «توثيق» (lib/ledgerModes.ts): a travel registration sold like a charge, its cost optional (like
    * Starlink's: settled or D) and its profit counted - never a renewal. */
   purpose?: "travel";
+  /** 💱 Only on a SIFA entry recorded with «سعر 1000 سيفا بالأوقية» (Dec 2026): how many أوقية 1000 سيفا
+   * were worth when this entry was made - locked, never recomputed. The customer's card counts this
+   * entry in أوقية at that rate (lib/sifaMru.ts). Absent on every older entry: it stays in سيفا as it was. */
+  sifaMruPer1000?: number;
 }
 
 /** 🛂 The travel-registration debt (LedgerEntry.travelFeeFor) - not a Starlink renewal. */

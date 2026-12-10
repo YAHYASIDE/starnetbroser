@@ -4383,3 +4383,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
   api.whatsapp.com/send; other texts keep wa.me (chatUrl, whatsapp.ts). He insists the email stays in the message.
 - Dec 9 2026 (his ask: «تحت الرسالة عبارة تسويقية: ممكن نفعلك جهازك الآن وتدفع بعدين» + «أضف 50 G»): the expiry reminder lists
   50G after 100G, and ends with «💡 ممكن نفعّلك جهازك الآن وتدفع بعدين» under the signature. The «أرسله لنا» line stays.
+- Dec 10 2026 (his ask: «اجعل العملات تُحسب مع: 10000 سيف بسعر 3600 + 10000 أوقية = 13600 أوقية»; «1000 سيفا = 3600 أوقية»;
+  «كل سجل يحتفظ بسعره»; «العمليات السابقة لا تغيّر فيها شيء»): a customer's card shows ONE أوقية figure (the default currency)
+  that counts each new SIFA operation at the rate typed on THAT operation («سعر 1000 سيفا بالأوقية», optional, saved on it as
+  `sifaMruPer1000`, never recomputed). Older SIFA operations (no rate) are left exactly as they were: they stay in سيفا, shown small
+  beside the أوقية figure. The statements, the customers' messages and the reports keep per-currency totals (computeClientCombinedTotals);
+  only the card uses computeClientCardTotals (clientAccount.ts) and sifaToMru (sifaMru.ts).
