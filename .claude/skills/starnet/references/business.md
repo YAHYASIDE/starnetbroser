@@ -4389,3 +4389,6 @@ is never pressed while a field is empty - it refills and saves on the next try (
   `sifaMruPer1000`, never recomputed). Older SIFA operations (no rate) are left exactly as they were: they stay in سيفا, shown small
   beside the أوقية figure. The statements, the customers' messages and the reports keep per-currency totals (computeClientCombinedTotals);
   only the card uses computeClientCardTotals (clientAccount.ts) and sifaToMru (sifaMru.ts).
+- **Dec 11 2026 - دمج المكرّر:** when a device is registered twice, the «⚠️ مكرّر · دمج» chip opens both devices side by side,
+  with «ابقِ هذا» under each. He chooses the one to keep; the other goes to the trash and its operations move to the kept one,
+  and the kept one loses the mark. (Before, the chip merged the card he tapped, which confused him.)

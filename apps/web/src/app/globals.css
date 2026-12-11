@@ -21420,3 +21420,23 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .app-header-compact .brand-logo { width: 22px; height: 22px; font-size: 12px; }
 .app-header-compact svg { width: 13px; height: 13px; }
 .home-notices .safe-mode-banner { position: static; inset: auto; width: 100%; box-sizing: border-box; margin: 0; border-radius: 10px; }
+
+/* 🔗 «⚠️ مكرّر · دمج» sheet: the two registrations, one under the other, each with «ابقِ هذا» (his Dec 11 2026 ask). */
+.dup-merge-card {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+}
+.dup-merge-name {
+  font-size: 1rem;
+  overflow-wrap: anywhere;
+}
+.dup-merge-line {
+  color: var(--text-muted);
+  font-size: 0.85rem;
+  overflow-wrap: anywhere;
+}
