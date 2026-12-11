@@ -67,6 +67,7 @@ import { isTravelPending, isTravelVerified, needsTravelRegistration, setTravelPr
 import { TravelPriceSheet } from "./TravelPriceSheet";
 import { describeDishAlerts } from "@/lib/dishAlerts";
 import { CopySessionSheet } from "./CopySessionSheet";
+import { DuplicateMergeSheet } from "./DuplicateMergeSheet";
 import { PasteSessionSheet } from "./PasteSessionSheet";
 import { RenewalLockSheet } from "./RenewalLockSheet";
 import { RenewalConfirmDialog } from "./RenewalConfirmDialog";
@@ -590,6 +591,8 @@ export function AccountCard({
   // 🚩 the rep's «تحذير للمسؤول» (his app) · the operator's red line for an open warning (repFlags.ts)
   const repApp = isRepWorkspace();
   const [flagSheet, setFlagSheet] = useState(false);
+  // 🔗 «⚠️ مكرّر · دمج» opens both registrations, to choose which one stays.
+  const [mergeSheet, setMergeSheet] = useState(false);
   const openFlags = useDeviceRepFlags(account.id, !repApp);
   const gestures = useCardGestures((gesture) => {
     if (gesture === "menu") {
@@ -1032,16 +1035,9 @@ export function AccountCard({
             <button
               type="button"
               className="duplicate-chip"
+              data-tour="duplicate-merge-chip"
               title="نفس الجهاز مسجّل مرتين"
-              onClick={() => {
-                const same = (twin.expectedEmail ?? "").trim().toLowerCase() && (twin.expectedEmail ?? "").trim().toLowerCase() === (account.expectedEmail ?? "").trim().toLowerCase();
-                if (
-                  window.confirm(
-                    `⚠️ هذا الجهاز مكرّر مع «${twin.name}» (${same ? "نفس الإيميل" : "نفس رقم KIT"}).\n\nدمج «${account.name}» في «${twin.name}»؟\n• تنتقل شحناته ودفعاته وديونه السابقة إلى «${twin.name}»\n• وما ينقص «${twin.name}» (الزبون، المندوب، الهاتف، الكلمات…) يؤخذ منه\n• ثم يُنقل «${account.name}» إلى سلة المحذوفات\n\nلتبقي هذا بدل الآخر: اضغط «مكرّر» على البطاقة الأخرى.`,
-                  )
-                )
-                  onMergeInto(account, twin);
-              }}
+              onClick={() => setMergeSheet(true)}
             >
               ⚠️ مكرّر · دمج
             </button>
@@ -1731,6 +1727,17 @@ export function AccountCard({
       />
     )}
     {flagSheet && <RepFlagSheet deviceId={account.id} deviceName={account.name} {...(account.expectedEmail?.trim() ? { email: account.expectedEmail.trim() } : {})} onClose={() => setFlagSheet(false)} />}
+    {mergeSheet && twin && onMergeInto && (
+      <DuplicateMergeSheet
+        account={account}
+        twin={twin}
+        onClose={() => setMergeSheet(false)}
+        onKeep={(keep, drop) => {
+          setMergeSheet(false);
+          onMergeInto(drop, keep);
+        }}
+      />
+    )}
     </>
   );
 }
