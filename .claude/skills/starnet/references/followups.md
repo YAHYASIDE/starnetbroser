@@ -166,3 +166,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Editing an existing SIFA operation: check that the edit keeps `sifaMruPer1000` (not verified yet).
 - The old SIFA amount sits in its own small block under the أوقية block, not beside it on the same line - check on a phone.
 - Checked with Playwright at 360px (Dec 10 2026): the أوقية block adds the rated SIFA, the unrated SIFA stays small. Not yet on a phone.
+
+## ⚡ مزامنة فورية بين الهواتف (Dec 12 2026)
+- Plan (not built yet): a live listener on each phone while open; an FCM push wakes a closed app; the sender is a Firebase Cloud Function (needs the paid Blaze plan - he accepts it).
+- Needs from him before building: enable Blaze on his Firebase project; approve deploying the Functions to his project.
+- Open bug to check after it's built: an admin's D removal (`starlinkCost` settled on the entry) must reach every phone.
