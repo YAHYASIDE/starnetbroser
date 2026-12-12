@@ -74,6 +74,16 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
 4. Every other phone joins Cloudflare fresh from that copy (a clean start, not merged with its old local data);
    anything YOUBE recorded after his backup is checked with «قارن» before he joins.
 
+### 📍 Status Dec 12 2026 evening
+- ✅ Instant save (2f1b400) + screen waits for the save (6e60991) are now on claude/app-control-wnkqnh.
+- ✅ Chat 2 (932a161): «➕ أضف كل ما ينقصني» from another phone's backup + team deletions logged in المحذوفات.
+- ✅ Chat 1 (bc03e0e / 619f5b3): Cloudflare sync built (Settings → النسخ → «☁️ مزامنة Cloudflare»): first upload from
+  YAHYA 1 only, server closed to others until counts match, others join with a join code (clean copy), rollback to
+  Firebase, usage counter. Not deployed yet - needs his CF_SYNC_API_TOKEN secret + the «Team sync» workflow run.
+- ⚠️ Gaps to give chat 1 (usage limit until 16:00): the encryption key is NOT in the encrypted backup (only in the
+  join code / phone settings) - must be added; Starlink sessions, team chat and the reps' workspace still on
+  Firebase; no wake-up push while the app is closed.
+
 ### 📌 Other open items for him
 - ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
