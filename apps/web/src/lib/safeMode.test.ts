@@ -8,16 +8,19 @@ function phone(initial: Record<string, string> = {}) {
 }
 
 describe("🛟 الوضع الآمن (his Nov 18 / 25 / 26 2026)", () => {
-  it("2 opens in a row within 3 minutes enter it; slower opens never do", () => {
+  it("3 failed opens within 3 minutes enter it (his Nov 18 rule); 2 do not, and slower opens never do", () => {
     let b = nextBoots([], 1000);
-    expect(b.safe).toBe(false);
     b = nextBoots(b.boots, 30_000);
+    expect(b.safe).toBe(false);
+    b = nextBoots(b.boots, 60_000);
     expect(b.safe).toBe(true);
-    expect(nextBoots([0], BOOTS_WINDOW_MS + 61_000).safe).toBe(false);
+    expect(nextBoots([0, 1000], BOOTS_WINDOW_MS + 61_000).safe).toBe(false);
   });
 
-  it("his Nov 26 «أدخلني تلقائيًا»: the second unfinished open turns it on and says why, nothing the user started stays running", () => {
+  it("his Nov 26 «أدخلني تلقائيًا»: the third unfinished open turns it on and says why, nothing the user started stays running", () => {
     const p = phone({ "starnet.safeAllowed": '["link"]' });
+    p.open();
+    expect(p.store.get("starnet.safeMode")).toBeUndefined();
     p.open();
     expect(p.store.get("starnet.safeMode")).toBeUndefined();
     p.open();
