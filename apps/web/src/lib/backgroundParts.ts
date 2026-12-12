@@ -99,3 +99,30 @@ export const BACKGROUND_PARTS: { id: string; label: string }[] = [
   { id: "receipts", label: "🧾 قارئ الإيصالات" },
   { id: "browser", label: "🌐 أعمال متصفحات الأجهزة" },
 ];
+
+/**
+ * ⏱️ Each background runner starts on its own, a few seconds after the one before (his Dec 12 2026 «التطبيق يعلّق جدًا»:
+ * the parts of one group - e.g. the link's four runners - all started in the same second, and all background work came
+ * back at once). The team link first, then the rest in this order; the gap is never under RUNNER_GAP_MS.
+ */
+export const RUNNER_START_MS = {
+  deviceLink: 2000,
+  liveSync: 6000,
+  teamSyncLine: 9500,
+  portal: 13000,
+  telegram: 18000,
+  whatsapp: 23000,
+  waCloud: 28000,
+  chat: 33000,
+  call: 37000,
+  repCopy: 42000,
+  repStatement: 47000,
+  repFlag: 52000,
+  receipts: 57000,
+  browser: 62000,
+} as const;
+
+export type RunnerName = keyof typeof RUNNER_START_MS;
+
+/** The least gap between two runners' starts. */
+export const RUNNER_GAP_MS = 3000;

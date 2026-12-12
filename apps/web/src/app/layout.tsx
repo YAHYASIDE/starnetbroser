@@ -79,7 +79,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BigStorageGate>
         {/* 🔐 nothing runs on a phone that wasn't activated with his code - not even the bridges below. */}
         {/* 🔔 the background page (/linkbg) runs the team link only: no activation, lock or rep gate there (lib/linkBackground.ts) */}
-        <LinkBgSwitch linkOnly={<BackgroundPart part="link"><DeviceLinkRunner /></BackgroundPart>}>
+        <LinkBgSwitch linkOnly={<BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>}>
         <ActivationGate>
         <AppLockGate>
           <RepModeGate>
@@ -89,44 +89,37 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <DeskSidebar />
             <DeskKeys />
             <WhatsNewTour />
-            <BackgroundPart part="link">
-              <LiveSyncRunner />
-              <DeviceLinkRunner />
-              <TeamSyncLine />
-              <PortalRunner />
-            </BackgroundPart>
-            <BackgroundPart part="reps">
-              <RepCopyAutoRunner />
-              <RepAutoStatementRunner />
-            </BackgroundPart>
-            <BackgroundPart part="whatsapp">
-              <WhatsAppRunner />
-              <WaCloudRunner />
-            </BackgroundPart>
+            {/* ⏱️ each runner starts on its own, a few seconds after the one before (lib/backgroundParts.ts RUNNER_START_MS) */}
+            <BackgroundPart part="link" runner="liveSync"><LiveSyncRunner /></BackgroundPart>
+            <BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>
+            <BackgroundPart part="link" runner="teamSyncLine"><TeamSyncLine /></BackgroundPart>
+            <BackgroundPart part="link" runner="portal"><PortalRunner /></BackgroundPart>
+            <BackgroundPart part="reps" runner="repCopy"><RepCopyAutoRunner /></BackgroundPart>
+            <BackgroundPart part="reps" runner="repStatement"><RepAutoStatementRunner /></BackgroundPart>
+            <BackgroundPart part="whatsapp" runner="whatsapp"><WhatsAppRunner /></BackgroundPart>
+            <BackgroundPart part="whatsapp" runner="waCloud"><WaCloudRunner /></BackgroundPart>
             <RepOpFlagsBanner />
             <WhatsAppSuggestionsBadge />
             <PortalRequestsBadge />
             <RepFlagsBanner />
-            <BackgroundPart part="reps">
+            <BackgroundPart part="reps" runner="repFlag">
               <RepFlagRunner />
             </BackgroundPart>
             <LinkGuardListener />
           </RepModeGate>
         </AppLockGate>
-        <BackgroundPart part="telegram">
+        <BackgroundPart part="telegram" runner="telegram">
           <TelegramBridge />
         </BackgroundPart>
         <DesktopFocusFix />
-        <BackgroundPart part="receipts">
+        <BackgroundPart part="receipts" runner="receipts">
           <ReceiptReaderRunner />
         </BackgroundPart>
-        <BackgroundPart part="browser">
+        <BackgroundPart part="browser" runner="browser">
           <BrowserActionsRunner />
         </BackgroundPart>
-        <BackgroundPart part="chat">
-          <ChatRunner />
-          <CallManager />
-        </BackgroundPart>
+        <BackgroundPart part="chat" runner="chat"><ChatRunner /></BackgroundPart>
+        <BackgroundPart part="chat" runner="call"><CallManager /></BackgroundPart>
         <PhoneShortcutLayer />
         <RecipeRunPanel />
         <StorageFullBanner />

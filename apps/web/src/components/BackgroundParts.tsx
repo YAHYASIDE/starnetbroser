@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
-import { BACKGROUND_PARTS, isAlwaysOn, PARTS_EVENT, partRuns, setPartRunning } from "@/lib/backgroundParts";
+import { BACKGROUND_PARTS, isAlwaysOn, PARTS_EVENT, partRuns, RUNNER_START_MS, setPartRunning, type RunnerName } from "@/lib/backgroundParts";
 
 function usePartsTick(): number {
   const [n, setN] = useState(0);
@@ -21,13 +21,15 @@ function usePartsTick(): number {
 export const START_AFTER_MS: Record<string, number> = { link: 2000, whatsapp: 8000, reps: 14000, chat: 20000, telegram: 26000, receipts: 32000, browser: 38000 };
 
 /** A background job that runs unless HE stopped it (lib/backgroundParts.ts); the team link and the bots always run. */
-export function BackgroundPart({ part, children }: { part: string; children: ReactNode }) {
+export function BackgroundPart({ part, runner, children }: { part: string; runner?: RunnerName; children: ReactNode }) {
   usePartsTick();
   const [ready, setReady] = useState(false);
+  // a runner has its own start time (lib/backgroundParts.ts RUNNER_START_MS); without one the part's time applies
+  const after = runner ? RUNNER_START_MS[runner] : (START_AFTER_MS[part] ?? 0);
   useEffect(() => {
-    const t = window.setTimeout(() => setReady(true), START_AFTER_MS[part] ?? 0);
+    const t = window.setTimeout(() => setReady(true), after);
     return () => window.clearTimeout(t);
-  }, [part]);
+  }, [after]);
   if (!ready || !partRuns(part)) return null;
   return <>{children}</>;
 }

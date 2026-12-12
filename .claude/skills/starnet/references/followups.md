@@ -198,3 +198,6 @@ into the working session) and whenever a task closes - short, the open lines onl
 ## 🛟 الوضع الآمن أُلغي (Dec 12 2026)
 - Removed for good (his decision): `lib/safeMode.ts`, `components/SafeMode.tsx`, the boot script in `layout.tsx`, the banner and the settings button. `lib/backgroundParts.ts` keeps only HIS manual ▶️ / ⏸️ per part (Settings ← الأمان ← «🧩 أعمال الخلفية»), with the team link + bots always on. `retireSafeMode()` runs at the first open after the update and clears `starnet.safeMode / safeAllowed / safeAsk / safeAuto / boots`, so a stuck phone runs everything again. Lines 23, 106, 127 above mention the safe mode as history only.
 - Ask him if he also wants the manual ▶️ / ⏸️ list removed (it stays for now: it is his own stop, not the safe mode). The 🩺 «فحص التعليق» stays.
+
+## ⚡ الجولة الخفيفة (Dec 12 2026)
+- Built: Cloudflare round looks only at stores written since the last round (`lib/linkDirty.ts`), cached baseline/stamps, yields to the UI, runners staggered (`RUNNER_START_MS`). NOT tried on a real phone: ask him whether the hang is gone. If a single huge store (thousands of records in ONE key, e.g. the customers' ledger) still stutters on an edit, next step = split cutting/diff into slices (`requestIdleCallback`) or move it to a Web Worker. The old Firebase link round (`runLinkRound`) is unchanged (still a full scan each round).
