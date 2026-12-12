@@ -40,6 +40,34 @@ export interface SyncConflict {
   /** The version that lost (null = it was a deletion). */
   lost: string | null;
   at: string;
+  /** ⏪ The other phone's version was OLDER than the one here (a late or replayed copy) - refused (see `stamps`). */
+  stale?: true;
+}
+
+/**
+ * ⏪ When each record here last changed (his Dec 12 2026 «نسخة قادمة من هاتف آخر أقدم من السجل عندي لا تُطبَّق»): per
+ * store key, record id → seconds since 1970 of the newest version this phone holds (its own change, or the other
+ * phone's change it applied). A deleted record keeps its time, so an old copy can't bring it back. Records never
+ * touched since the update have no time - their copies apply as before.
+ */
+export type Stamps = Record<string, Record<string, number>>;
+
+export const STAMPS_LIMIT = 30000;
+
+export function stampOf(at: string): number {
+  const ms = Date.parse(at);
+  return Number.isFinite(ms) ? Math.floor(ms / 1000) : 0;
+}
+
+/** Keeps the newest `limit` times (the oldest go first - they protect the least). */
+export function trimStamps(stamps: Stamps, limit = STAMPS_LIMIT): Stamps {
+  const all: [string, string, number][] = [];
+  for (const [k, rs] of Object.entries(stamps)) for (const [r, t] of Object.entries(rs)) all.push([k, r, t]);
+  if (all.length <= limit) return stamps;
+  all.sort((a, b) => b[2] - a[2]);
+  const out: Stamps = {};
+  for (const [k, r, t] of all.slice(0, limit)) (out[k] ??= {})[r] = t;
+  return out;
 }
 
 const SEP = "\u001f";
@@ -246,6 +274,10 @@ export interface MergeResult {
   changedKeys: string[];
   /** 🛡️ Changes from another phone refused by `rules.guard` (their record goes out again, corrected). */
   refused: SyncOp[];
+  /** ⏪ Other phones' changes older than the version here - not applied (also in `conflicts`, `stale`). */
+  stale: SyncOp[];
+  /** ⏪ `rules.stamps` moved on by this round (what was sent from here and what was applied from there). */
+  stamps: Stamps;
 }
 
 /** The other side's changes onto this side. Same record changed on both → the later wins. */
@@ -263,6 +295,9 @@ export interface MergeRules {
    * record as it stands here goes out again, at `now`, so the other phones are corrected. */
   guard?: (op: SyncOp, before: string | undefined) => "reject" | null;
   now?: string;
+  /** ⏪ When each record here last changed: another phone's change older than that is refused (a paid D excepted -
+   * `prefer`), whichever phone is the main one. Without it, nothing is refused for its age. */
+  stamps?: Stamps;
 }
 
 export const LEDGER_KEY = "starnet_customer_ledger_v1";
@@ -316,6 +351,17 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
   const changed = new Set<string>();
   const refused: SyncOp[] = [];
   const resend = new Map<string, SyncOp>();
+  const stale: SyncOp[] = [];
+  const staleAt = new Map<string, number>();
+  const stamps: Stamps = { ...(rules.stamps ?? {}) };
+  const touched = new Set<string>();
+  const stamp = (k: string, r: string, t: number) => {
+    if (!touched.has(k)) {
+      touched.add(k);
+      stamps[k] = { ...(stamps[k] ?? {}) };
+    }
+    if (t > (stamps[k]![r] ?? 0)) stamps[k]![r] = t;
+  };
   for (const op of remoteOps) {
     const id = `${op.k}\u0000${op.r}`;
     const here = data[op.k]?.records[op.r];
@@ -323,6 +369,23 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
       refused.push(op);
       if (here !== undefined && !local.has(id)) resend.set(id, { k: op.k, s: data[op.k]!.shape, r: op.r, v: here, at: rules.now ?? op.at });
       continue;
+    }
+    // ⏪ older than the version here (a late copy, or the whole history sent again): the version here stays
+    const known = rules.stamps ? stamps[op.k]?.[op.r] : undefined;
+    const t = stampOf(op.at);
+    if (known !== undefined && t < known && (here ?? null) !== op.v) {
+      const mineNow: SyncOp = { k: op.k, s: op.s, r: op.r, v: here ?? null, at: new Date(known * 1000).toISOString() };
+      if (rules.prefer?.(mineNow, op) !== "theirs") {
+        stale.push(op);
+        // one line per record: the newest refused copy
+        const at = staleAt.get(id);
+        if (at === undefined || t >= at) {
+          if (at !== undefined) conflicts.splice(conflicts.findIndex((c) => c.stale && `${c.k}\u0000${c.r}` === id), 1);
+          staleAt.set(id, t);
+          conflicts.push({ k: op.k, r: op.r, kept: "local", lost: op.v, at: op.at, stale: true });
+        }
+        continue;
+      }
     }
     const mine = local.get(id);
     if (mine && !dropped.has(id)) {
@@ -340,6 +403,7 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
       dropped.add(id);
     }
     const seen = data[op.k];
+    stamp(op.k, op.r, t);
     if (op.v === null) {
       if (!seen || !(op.r in seen.records)) continue;
       delete writable(op.k, op.s).records[op.r];
@@ -349,7 +413,9 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
     }
     changed.add(op.k);
   }
-  return { data, outgoing: [...localOps.filter((op) => !dropped.has(`${op.k}\u0000${op.r}`)), ...resend.values()], conflicts, changedKeys: [...changed], refused };
+  const outgoing = [...localOps.filter((op) => !dropped.has(`${op.k}\u0000${op.r}`)), ...resend.values()];
+  for (const op of outgoing) stamp(op.k, op.r, stampOf(op.at));
+  return { data, outgoing, conflicts, changedKeys: [...changed], refused, stale, stamps };
 }
 
 /** The baseline after a round: everything as it now stands, except deletions still held. */

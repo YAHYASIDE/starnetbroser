@@ -11,7 +11,7 @@
  */
 
 import { timedFetch } from "./lowNet";
-import { baselineOf, diff, flattenAll, flattenKey, merge, nextBaseline, preferPaidD, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type SyncConflict, type SyncOp } from "./deviceSync";
+import { baselineOf, diff, flattenAll, flattenKey, merge, nextBaseline, preferPaidD, stampOf, trimStamps, unflattenKey, type Baseline, type Stamps, type FlatData, type HeldDeletion, type SyncConflict, type SyncOp } from "./deviceSync";
 import { isLinkKey, newLinkKey, openText, sealText } from "./deviceSyncCrypto";
 import { batchGetDocuments, readDocument, writeDocument, type FetchFn } from "./firestoreRest";
 import { isQuotaError } from "./storageGuard";
@@ -116,6 +116,8 @@ const LOG = "starnet.deviceLinkLog";
 const PENDING = "starnet.deviceLinkPendingDeletes";
 const CLOUD = "starnet.deviceLinkCloud";
 const CLOUD_OUTBOX = "starnet.deviceLinkCloudOutbox";
+/** ⏪ When each record here last changed (deviceSync `Stamps`) - an older copy from another phone is refused. */
+const STAMPS = "starnet.deviceLinkStamps";
 const LOG_SIZE = 3000;
 /** The team list is read again this often (Firebase's free reads are counted per day) - a member who just joined
  * is seen within a minute (his Nov 5 2026 «ليس بالسرعة المطلوبة»). */
@@ -207,6 +209,20 @@ export function loadConflicts(s: LinkStorage): StoredConflict[] {
   return parse<StoredConflict[]>(s.getSetting(CONFLICTS), []);
 }
 
+/** ⏪ When each record here last changed. The first time (a phone just updated): what the other members changed
+ * («سجّله …» marks) is dated from those marks; the rest has no date yet and is dated by its next change. */
+export function loadStamps(s: LinkStorage): Stamps {
+  const raw = s.getSetting(STAMPS);
+  if (raw !== null) return parse<Stamps>(raw, {});
+  const out: Stamps = {};
+  for (const [id, o] of Object.entries(loadOrigins(s))) {
+    const cut = id.indexOf("|");
+    const t = stampOf(o.at);
+    if (cut > 0 && t > 0) (out[id.slice(0, cut)] ??= {})[id.slice(cut + 1)] = t;
+  }
+  return out;
+}
+
 export function clearConflicts(s: LinkStorage): void {
   s.setSetting(CONFLICTS, null);
 }
@@ -258,7 +274,7 @@ export function rejectPendingDeletion(s: LinkStorage, id: string): void {
 /** Forget everything the link knew (unlink, or before a new pairing). */
 export function resetLink(s: LinkStorage): void {
   // (the ☁️ Firebase state too: a new link is a new team space - the old cursor / outbox mean nothing there)
-  for (const key of [CONFIG, STATE, BASE, CONFLICTS, TEAM, ORIGINS, LOG, PENDING, CLOUD, CLOUD_OUTBOX]) s.setSetting(key, null);
+  for (const key of [CONFIG, STATE, BASE, CONFLICTS, TEAM, ORIGINS, LOG, PENDING, CLOUD, CLOUD_OUTBOX, STAMPS]) s.setSetting(key, null);
 }
 
 /** The phone makes the link (his Firebase + a new space + a new key). */
@@ -673,14 +689,17 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   }
   // 💳 a paid D wins over an unpaid copy of it, on every phone (preferPaidD)
   // 🛡️ a pinned rate is never moved / unpinned by another phone without «رمز العملات» (guardPinnedOp)
-  const shared = { prefer: preferPaidD, guard: guardPinnedOp, now: at };
+  // ⏪ another phone's copy older than the version here is refused (his Dec 12 2026 - a replayed history brought back
+  // deleted devices and emptied paid / filled D): it shows in «⚖️ تعارضات» instead
+  const stamps = loadStamps(s);
+  const shared = { prefer: preferPaidD, guard: guardPinnedOp, now: at, stamps };
   const merged = merge(flat, localOps, applyOps, main ? { localWins: true, ...shared } : { remoteWins: (op) => isMainMember((op as SyncOp & { by?: string }).by ?? ""), ...shared });
   if (merged.refused.length) addRefusedChanges(merged.refused.map((op) => refusedChange(op, nameOf((op as SyncOp & { by?: string }).by ?? ""))));
   // A change he made while this round ran is never written over: the key is re-read and theirs re-applied.
   for (const k of merged.changedKeys) {
     const fresh = s.read(k);
     if (fresh !== (snapshot[k] ?? null)) {
-      const again = merge({ [k]: flattenKey(fresh ?? "null", merged.data[k]?.shape) }, [], applyOps.filter((op) => op.k === k), { guard: guardPinnedOp, now: at });
+      const again = merge({ [k]: flattenKey(fresh ?? "null", merged.data[k]?.shape) }, [], applyOps.filter((op) => op.k === k && !merged.stale.includes(op)), { guard: guardPinnedOp, now: at });
       merged.data[k] = again.data[k] ?? merged.data[k]!;
     }
     s.write(k, unflattenKey(merged.data[k]!));
@@ -764,12 +783,13 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
     }
     s.setSetting(BASE, JSON.stringify(base));
   }
+  if (merged.stamps !== stamps && (localOps.length > 0 || applyOps.length > 0 || s.getSetting(STAMPS) === null)) s.setSetting(STAMPS, JSON.stringify(trimStamps(merged.stamps)));
   if (merged.conflicts.length > 0) {
     const all = [...merged.conflicts.map((c) => ({ ...c, seenAt: at })), ...loadConflicts(s)].slice(0, 200);
     s.setSetting(CONFLICTS, JSON.stringify(all));
   }
   // 👥 Who did what: marks on what they added / changed, and the log (a lost change of theirs is not theirs here).
-  const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused].map((c) => `${c.k}|${c.r}|${c.at}`));
+  const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused, ...merged.stale].map((c) => `${c.k}|${c.r}|${c.at}`));
   const incoming: TeamActivity[] = [];
   for (const op of applyOps) {
     if (lost.has(`${op.k}|${op.r}|${op.at}`)) continue;
@@ -796,7 +816,7 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
     headAt,
   };
   saveLinkState(s, nextState);
-  const applied = applyOps.length - merged.conflicts.filter((c) => c.kept === "local").length;
+  const applied = applyOps.length - merged.conflicts.filter((c) => c.kept === "local" && !c.stale).length - merged.stale.length;
   // 👀 what the others have sent that is not here yet (a busy round only notes it; the full round brings it)
   const waitingNames = others.filter((m) => (theirSeqs[m.id] ?? 0) > (cursors[m.id] ?? 0)).map((m) => m.name);
   const result: RoundResult = {
