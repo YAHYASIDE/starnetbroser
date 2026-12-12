@@ -3,6 +3,7 @@
 import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
+import { cfOn, runCfRound } from "@/lib/cfSync";
 
 import { useEffect } from "react";
 import { browserLinkStorage, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, runLinkRound } from "@/lib/deviceLink";
@@ -113,7 +114,9 @@ export function DeviceLinkRunner() {
         return;
       }
       const storage = browserLinkStorage();
-      if (!loadLinkConfig(storage)?.enabled) return;
+      // ☁️ the team's sync on Cloudflare (lib/cfSync.ts) replaces the Firebase link on a phone that joined it
+      const onCf = cfOn(storage);
+      if (!onCf && !loadLinkConfig(storage)?.enabled) return;
       if (!claimLinkOwner(bg ? "bg" : "app", Date.now())) return;
       // 📶 weak internet (his button): a round a minute, unless he asked for one
       if (!force && lowNetOn() && Date.now() - lastRound < LOW_NET_LINK_EVERY_MS) return;
@@ -123,7 +126,7 @@ export function DeviceLinkRunner() {
       running = true;
       lastRound = Date.now();
       try {
-        const result = await runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full });
+        const result = onCf ? await runCfRound(storage, timedFetch, new Date(), { sendOnly: !full }) : await runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full });
         pausedUntil = result.storageFull ? Date.now() + STORAGE_FULL_PAUSE_MS : 0;
         if (result.storageFull) window.dispatchEvent(new CustomEvent(DEVICE_LINK_EVENT, { detail: result }));
         if (!full) return;

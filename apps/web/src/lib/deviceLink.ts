@@ -11,7 +11,7 @@
  */
 
 import { timedFetch } from "./lowNet";
-import { baselineOf, diff, flattenAll, flattenKey, merge, nextBaseline, preferPaidD, stampOf, trimStamps, unflattenKey, type Baseline, type Stamps, type FlatData, type HeldDeletion, type SyncConflict, type SyncOp } from "./deviceSync";
+import { baselineOf, diff, flattenAll, flattenKey, merge, nextBaseline, preferPaidD, stampOf, trimStamps, unflattenKey, type Baseline, type Stamps, type FlatData, type HeldDeletion, type MergeResult, type SyncConflict, type SyncOp } from "./deviceSync";
 import { isLinkKey, newLinkKey, openText, sealText } from "./deviceSyncCrypto";
 import { batchGetDocuments, readDocument, writeDocument, type FetchFn } from "./firestoreRest";
 import { isQuotaError } from "./storageGuard";
@@ -1091,4 +1091,47 @@ export function linkPending(s: LinkStorage): LinkPending {
     .filter((m) => m.id !== config?.memberId)
     .map((m) => ({ id: m.id, name: m.name, batches: Math.max(0, (state.theirSeqs?.[m.id] ?? 0) - (state.cursors?.[m.id] ?? 0)) }));
   return { outgoing, cloudOutbox: parse<SyncOp[]>(s.getSetting(CLOUD_OUTBOX), []).length, incoming, ...(state.headsAt ? { headsAt: state.headsAt } : {}) };
+}
+
+// ---- ☁️ Cloudflare rounds (lib/cfSync.ts) leave the same notes as a Firebase round ----
+
+/** The stores whose mass deletion he confirmed (a Cloudflare round sends them, then forgets). */
+export function confirmedKeys(s: LinkStorage): Set<string> {
+  return new Set(loadLinkState(s).confirmed);
+}
+
+/** A clean join starts the record times again from the copy it took. */
+export function replaceStamps(s: LinkStorage, stamps: Stamps): void {
+  s.setSetting(STAMPS, JSON.stringify(trimStamps(stamps)));
+}
+
+/**
+ * What a Cloudflare round leaves behind, exactly as the Firebase round does (so «⚖️ تعارضات», «سجّله …», the team log and
+ * the status line read the same): the record times, the conflicts, who did what, the held deletions and the last result.
+ * Returns what the other members did this round (the notification).
+ */
+export function recordCfRound(
+  s: LinkStorage,
+  r: { at: string; flat: FlatData; merged: MergeResult; localCount: number; applyOps: (SyncOp & { by: string })[]; stamps: Stamps; held: HeldDeletion[]; nameOf: (id: string) => string; ok: boolean; message: string },
+): TeamActivity[] {
+  const { merged, at } = r;
+  if (merged.stamps !== r.stamps && (r.localCount > 0 || r.applyOps.length > 0 || s.getSetting(STAMPS) === null)) s.setSetting(STAMPS, JSON.stringify(trimStamps(merged.stamps)));
+  if (merged.conflicts.length > 0) {
+    const all = [...merged.conflicts.map((c) => ({ ...c, seenAt: at })), ...loadConflicts(s)].slice(0, 200);
+    s.setSetting(CONFLICTS, JSON.stringify(all));
+  }
+  const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused, ...merged.stale].map((c) => `${c.k}|${c.r}|${c.at}`));
+  const incoming: TeamActivity[] = [];
+  for (const op of r.applyOps) {
+    if (lost.has(`${op.k}|${op.r}|${op.at}`)) continue;
+    const a = describeOp(op, r.flat[op.k]?.records[op.r], r.nameOf(op.by));
+    if (a) incoming.push(a);
+  }
+  if (incoming.length > 0) {
+    s.setSetting(ORIGINS, JSON.stringify(nextOrigins(loadOrigins(s), incoming)));
+    s.setSetting(LOG, JSON.stringify([...[...incoming].reverse(), ...loadActivityLog(s)].slice(0, LOG_SIZE)));
+  }
+  const st = loadLinkState(s);
+  saveLinkState(s, { ...st, confirmed: st.confirmed.filter((k) => r.held.some((h) => h.k === k)), held: r.held, lastAt: at, lastOk: r.ok, lastMessage: r.message });
+  return incoming;
 }

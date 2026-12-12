@@ -16,6 +16,7 @@ import { GmailCodesSection } from "@/components/GmailCodesSection";
 import { CardGmailSection } from "@/components/CardGmailSection";
 import { BiometricUnlockToggle } from "@/components/BiometricUnlockToggle";
 import { openSettingsFold, SettingsFold } from "@/components/SettingsFold";
+import { CfSyncSection } from "@/components/CfSyncSection";
 import { WhatsNewSection } from "@/components/WhatsNewSection";
 import { LiveSyncSection } from "@/components/LiveSyncSection";
 import { DeviceLinkSection } from "@/components/DeviceLinkSection";
@@ -506,6 +507,7 @@ export default function SettingsPage() {
 
         {group === "backup" && (
           <>
+            <SettingsFold id="cf-sync"><CfSyncSection /></SettingsFold>
             <SettingsFold id="device-link"><DeviceLinkSection /></SettingsFold>
             <SettingsFold id="call-server"><CallServerSection /></SettingsFold>
             <SettingsFold id="backup-full"><BackupSection /></SettingsFold>
