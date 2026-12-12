@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baselineOf, detectShape, diff, flattenAll, flattenKey, merge, nextBaseline, unflattenKey, type SyncOp } from "./deviceSync";
+import { baselineOf, detectShape, diff, flattenAll, flattenKey, merge, nextBaseline, LEDGER_KEY, preferPaidD, stampOf, trimStamps, unflattenKey, type SyncOp } from "./deviceSync";
 
 const T1 = "2026-10-24T10:00:00.000Z";
 const T2 = "2026-10-24T10:00:30.000Z";
@@ -129,5 +129,85 @@ describe("⚡ rounds don't redo unchanged stores (his Nov 10 2026 «بطء شد�
     expect(Object.keys(hashesOf(m.data.starnet_x_v1!))).toEqual(["1", "2"]);
     // nothing changed since the baseline → nothing to send
     expect(diff(baselineOf(c), flattenAll({ starnet_x_v1: JSON.stringify([{ id: "1", n: 2 }]), starnet_y_v1: "{}" }), "t").ops).toEqual([]);
+  });
+});
+
+describe("⏪ an older copy from another phone is not applied (his Dec 12 2026)", () => {
+  const E = "d1\u001fe1";
+  const mk = (v: unknown, key = "ledger") => flattenAll({ [key]: JSON.stringify({ d1: v === undefined ? [] : [v] }) });
+  const op = (v: unknown, at: string, r = E): SyncOp => ({ k: "ledger", s: "map2", r, v: v === null ? null : JSON.stringify(v), at });
+  const A = "2026-12-10T10:00:00.000Z";
+  const B = "2026-12-11T10:00:00.000Z";
+  const C = "2026-12-12T10:00:00.000Z";
+
+  it("refuses a copy older than the version here and lists it as a conflict", () => {
+    const stamps = { ledger: { [E]: stampOf(C) } };
+    const r = merge(mk({ id: "e1", amount: 9 }), [], [op({ id: "e1", amount: 1 }, B)], { stamps });
+    expect(JSON.parse(r.data.ledger!.records[E]!).amount).toBe(9);
+    expect(r.changedKeys).toEqual([]);
+    expect(r.stale).toHaveLength(1);
+    expect(r.conflicts).toEqual([{ k: "ledger", r: E, kept: "local", lost: JSON.stringify({ id: "e1", amount: 1 }), at: B, stale: true }]);
+  });
+
+  it("applies a newer copy, and moves the time on", () => {
+    const stamps = { ledger: { [E]: stampOf(A) } };
+    const r = merge(mk({ id: "e1", amount: 1 }), [], [op({ id: "e1", amount: 2 }, C)], { stamps });
+    expect(JSON.parse(r.data.ledger!.records[E]!).amount).toBe(2);
+    expect(r.stale).toEqual([]);
+    expect(r.stamps.ledger![E]).toBe(stampOf(C));
+  });
+
+  it("an old deletion does not remove a record changed after it; an old copy does not bring back a deleted one", () => {
+    const keep = merge(mk({ id: "e1", amount: 9 }), [], [op(null, A)], { stamps: { ledger: { [E]: stampOf(C) } } });
+    expect(keep.data.ledger!.records[E]).toBeDefined();
+    expect(keep.stale).toHaveLength(1);
+    // here it was deleted at C: the copy from B must not bring it back
+    const gone = merge(mk(undefined), [], [op({ id: "e1", amount: 1 }, B)], { stamps: { ledger: { [E]: stampOf(C) } } });
+    expect(gone.data.ledger!.records[E]).toBeUndefined();
+    expect(gone.stale).toHaveLength(1);
+  });
+
+  it("the whole history replayed: only the newest refused copy of a record is listed", () => {
+    const r = merge(mk({ id: "e1", amount: 9 }), [], [op({ id: "e1", amount: 1 }, A), op({ id: "e1", amount: 2 }, B)], { stamps: { ledger: { [E]: stampOf(C) } } });
+    expect(r.stale).toHaveLength(2);
+    expect(r.conflicts).toHaveLength(1);
+    expect(r.conflicts[0]!.at).toBe(B);
+  });
+
+  it("a local change in the same round still decides by the old rules (the stamps only know earlier rounds)", () => {
+    const stamps = { ledger: { [E]: stampOf(A) } };
+    const r = merge(mk({ id: "e1", amount: 5 }), [op({ id: "e1", amount: 5 }, B)], [op({ id: "e1", amount: 6 }, C)], { stamps });
+    expect(JSON.parse(r.data.ledger!.records[E]!).amount).toBe(6);
+    expect(r.stale).toEqual([]);
+  });
+
+  it("this phone's own sent changes are stamped, so an older copy of them is refused next round", () => {
+    const first = merge(mk({ id: "e1", amount: 5 }), [op({ id: "e1", amount: 5 }, C)], [], { stamps: {} });
+    expect(first.stamps.ledger![E]).toBe(stampOf(C));
+    const next = merge(mk({ id: "e1", amount: 5 }), [], [op({ id: "e1", amount: 1 }, B)], { stamps: first.stamps });
+    expect(next.stale).toHaveLength(1);
+  });
+
+  it("a record with no known time applies as before; no stamps at all = old behaviour", () => {
+    expect(merge(mk({ id: "e1", amount: 1 }), [], [op({ id: "e1", amount: 2 }, A)], { stamps: {} }).stale).toEqual([]);
+    expect(merge(mk({ id: "e1", amount: 1 }), [], [op({ id: "e1", amount: 2 }, A)]).stale).toEqual([]);
+  });
+
+  it("a paid D still wins over a newer unpaid version here", () => {
+    const paid = { id: "e1", starlinkCost: { status: "settled", settledAt: B } };
+    const unpaid = { id: "e1", starlinkCost: { status: "pending" } };
+    const K = LEDGER_KEY;
+    const here = mk(unpaid, K);
+    const r = merge(here, [], [{ k: K, s: "map2", r: E, v: JSON.stringify(paid), at: B }], { stamps: { [K]: { [E]: stampOf(C) } }, prefer: preferPaidD });
+    expect(r.stale).toEqual([]);
+    expect(JSON.parse(r.data[K]!.records[E]!).starlinkCost.status).toBe("settled");
+    // ...but an old unpaid copy never undoes a paid one here
+    const back = merge(mk(paid, K), [], [{ k: K, s: "map2", r: E, v: JSON.stringify(unpaid), at: B }], { stamps: { [K]: { [E]: stampOf(C) } }, prefer: preferPaidD });
+    expect(JSON.parse(back.data[K]!.records[E]!).starlinkCost.status).toBe("settled");
+  });
+
+  it("trimStamps keeps the newest", () => {
+    const t = trimStamps({ k: { a: 1, b: 3, c: 2 } }, 2);
+    expect(t).toEqual({ k: { b: 3, c: 2 } });
   });
 });

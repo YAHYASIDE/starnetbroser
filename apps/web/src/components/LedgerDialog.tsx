@@ -42,6 +42,7 @@ import { openDsNow } from "@/lib/renewals";
 import { currentCardBalanceUsd } from "@/lib/starlinkDebt";
 import { Currency, CurrencyStore, getCurrency, toUsd, UpsertCurrencyInput } from "@/lib/currencyStore";
 import { parseSifaMruRate } from "@/lib/sifaMru";
+import { moneyWritesConfirmed } from "@/lib/bigStorage";
 import { COUNTRY_CURRENCIES, CountryCurrencyOption, countryFlag, COUNTRY_BY_ISO2 } from "@/lib/countryCurrencies";
 import { starlinkCostDefaults } from "@/lib/starlinkCostDefaults";
 import { formatAmount } from "@/lib/formatAmount";
@@ -217,6 +218,9 @@ export function LedgerDialog({
   const [francPay, setFrancPay] = useState(false);
   const [date, setDate] = useState(todayDateInputValue());
   const [formError, setFormError] = useState<string | null>(null);
+  // 💰 The screen closes only once the money records are written (his Dec 12 2026 «تأكيد الكتابة قبل إغلاق الشاشة»).
+  const [closing, setClosing] = useState(false);
+  const [closeError, setCloseError] = useState<string | null>(null);
 
   // Only relevant while kind === "debit" - a shipment charge, never a plain payment.
   const [markD, setMarkD] = useState(true);
@@ -425,6 +429,19 @@ export function LedgerDialog({
   const previewProfitMru = previewProfitUsd !== undefined && mruRateKnown !== undefined ? previewProfitUsd * mruRateKnown : undefined;
   const previewProfitSifa = previewProfitUsd !== undefined && sifaRateKnown !== undefined ? previewProfitUsd * sifaRateKnown : undefined;
 
+  async function closeConfirmed() {
+    if (closing) return;
+    setClosing(true);
+    setCloseError(null);
+    const ok = await moneyWritesConfirmed();
+    setClosing(false);
+    if (!ok) {
+      setCloseError("⚠️ لم يُؤكَّد حفظ العملية بعد. انتظر قليلًا ثم اضغط «تم» مرة أخرى، ولا تغلق التطبيق.");
+      return;
+    }
+    onClose();
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const parsedAmount = Number(amount);
@@ -609,7 +626,7 @@ export function LedgerDialog({
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
+      if (event.target === event.currentTarget) void closeConfirmed();
     }}>
       <section className="account-dialog ledger-dialog" role="dialog" aria-modal="true" aria-labelledby="ledger-dialog-title">
         <header className="dialog-header">
@@ -617,7 +634,7 @@ export function LedgerDialog({
             <h2 id="ledger-dialog-title">حساب الزبون - {accountName}</h2>
             <p>سجل محلي لما يدين به الزبون لك أو له من رصيد - منفصل عن الرصيد المستحق لـ Starlink</p>
           </div>
-          <button className="dialog-close" type="button" onClick={onClose} aria-label="إغلاق">×</button>
+          <button className="dialog-close" type="button" onClick={() => void closeConfirmed()} aria-label="إغلاق">×</button>
         </header>
 
         <HelpHint
@@ -1168,7 +1185,8 @@ export function LedgerDialog({
         </ul>
 
         <div className="dialog-actions form-wide">
-          <button className="dialog-primary dialog-done" type="button" onClick={onClose}>تم</button>
+          {closeError && <div className="account-card-alert ledger-form-error" role="alert">{closeError}</div>}
+          <button className="dialog-primary dialog-done" type="button" disabled={closing} onClick={() => void closeConfirmed()}>{closing ? "⏳ يحفظ…" : "تم"}</button>
         </div>
       </section>
 

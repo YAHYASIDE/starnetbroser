@@ -424,11 +424,11 @@ export function DeviceLinkSection() {
           {conflicts.length > 0 && (
             <details className="device-link-conflicts">
               <summary>⚖️ تعارضات ({conflicts.length}) - نفس الشيء عُدّل في جهازين</summary>
-              <p className="settings-hint">بقي التعديل الأحدث. هذه القائمة للمراجعة: إن كان القديم هو الصحيح فعدّله من مكانه.</p>
+              <p className="settings-hint">بقي التعديل الأحدث. «نسخة أقدم لم تُطبَّق» = وصلت نسخة قديمة من هاتف آخر (إعادة إرسال) فلم تكتب فوق الأحدث عندك. هذه القائمة للمراجعة: إن كان القديم هو الصحيح فعدّله من مكانه.</p>
               <ul>
                 {conflicts.slice(0, 50).map((c, i) => (
                   <li key={i}>
-                    «{storeName(c.k)}» · <bdi dir="ltr">{c.r.split("\u001f").pop()?.slice(-8)}</bdi> · بقي تعديل {c.kept === "local" ? "هذا الجهاز" : "عضو آخر"} ·{" "}
+                    «{storeName(c.k)}» · <bdi dir="ltr">{c.r.split("\u001f").pop()?.slice(-8)}</bdi> · {c.stale ? "نسخة أقدم من هاتف آخر لم تُطبَّق" : `بقي تعديل ${c.kept === "local" ? "هذا الجهاز" : "عضو آخر"}`} ·{" "}
                     <bdi dir="ltr">{new Date(c.seenAt).toLocaleString("en-GB")}</bdi>
                   </li>
                 ))}

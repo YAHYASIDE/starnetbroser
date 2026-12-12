@@ -315,6 +315,15 @@ export class BigStore {
     return false;
   }
 
+  /** 💰 Waits (up to `timeoutMs`) until every money record is confirmed by IndexedDB. False = still waiting / the write
+   * failed - the screen stays open and says so instead of closing on an unsaved operation. */
+  async confirmFinancial(timeoutMs = 4000): Promise<boolean> {
+    if (!this.hasPendingFinancial()) return true;
+    const timeout = new Promise<void>((resolve) => setTimeout(resolve, timeoutMs));
+    await Promise.race([this.flush(), timeout]);
+    return !this.hasPendingFinancial();
+  }
+
   /** 0 while a money record waits, the gather delay otherwise. */
   private nextDelay(): number {
     return this.hasPendingFinancial() ? 0 : this.delayMs;
@@ -424,6 +433,12 @@ export function bigStore(): BigStore | null {
 }
 
 /** For measuring how full the phone's localStorage itself is. */
+/** 💰 True when every money record is safely written (always true when the big storage is not in use: localStorage is
+ * written at once). Used before a money screen closes. */
+export async function moneyWritesConfirmed(): Promise<boolean> {
+  return installed ? installed.confirmFinancial() : true;
+}
+
 export function nativeStorageView(): Pick<Storage, "length" | "key" | "getItem"> {
   return installed ? installed.nativeView() : window.localStorage;
 }
