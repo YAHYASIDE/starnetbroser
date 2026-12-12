@@ -65,6 +65,15 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   CF_SYNC_API_TOKEN + CLOUDFLARE_ACCOUNT_ID). Rule from here: the key stays on the team's phones only, never on
   Cloudflare or GitHub.
 
+### 🧭 His decision Dec 12 2026 - the order from here
+«كل النسخ المهمة عندي في هاتفي YAHYA 1 و YOUBE. نزيل الربط بينهم، نكمل خطوات Cloudflare، ثم نربط الفريق ونرسل لهم نسخ».
+1. Team link OFF on every phone (YAHYA 1, YOUBE, laptop, others) until Cloudflare is ready. Each phone keeps
+   working locally; daily backup on YAHYA 1 and YOUBE.
+2. Merge YOUBE into YAHYA 1 from YOUBE's backup («🧾 قارن» + «➕ أضف كل ما ينقصني», chat 2) → YAHYA 1 = the full copy.
+3. Chat 1 builds Cloudflare (Workers + D1); its first upload comes from YAHYA 1 only (after the merge).
+4. Every other phone joins Cloudflare fresh from that copy (a clean start, not merged with its old local data);
+   anything YOUBE recorded after his backup is checked with «قارن» before he joins.
+
 ### 📌 Other open items for him
 - ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
