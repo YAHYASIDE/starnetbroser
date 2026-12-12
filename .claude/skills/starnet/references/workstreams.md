@@ -39,7 +39,17 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   Cloudflare Workers + D1 (free: 5M reads, 100k writes per day) - order sent to chat 1.
 - ✅ Restored the 24 «اختفى» from backup 2026-12-12 13:44 (incl. 14,000 inteldin457, 13,500 idrisamed8901,
   12,000 cash الحسين); after the fix build the compare shows 0 «اختفى».
-- ⏳ 163 «تغيّر» lines vs that backup - not touched; list to be reviewed by chat 2 line by line.
+- ✅ 163 «تغيّر» reviewed by chat 2 (Dec 12): ~120 keep (YOUBE's real D payments 26/11-11/12, bills filled,
+  his own edits, 3 deliberate deletions); ~22 restore (≈15 D back to «ينتظر الفاتورة» over a filled one, 6 deleted
+  devices came back, +213…05 5,000 D paid 12-10 back to unpaid) - he restores them with the link OFF; ~25 to check
+  with YOUBE: balance 42,000 → 420,000 أوقية (12-10, likely an extra zero - most dangerous), moulekatkat 25,000 → 1,
+  Ahmad 3 4,000 → 1,800, ahmedstarlink095 78,000 → 123,000, «ة» 45,000 → 41,000, «1» 41,200 → 42,200, ll.salim.ll
+  أوقية → سيفا, two customers renamed over (عمار جراله → عزيز s.s, ابراهبم صحراوي وخيرت → احمد سالم), devices whose
+  customer / rep changed, محمد يوسف came back.
+- ❓ YOUBE bulk-marked ~12 D «paid 2026-12-11» at 12-12 09:20 (incl. inteldin457, idrisamed8901) while Starlink
+  still asks - ask YOUBE; if not paid: «↩️ أرجع D» on each card.
+- ⏳ Chat 2 fix approved: an incoming copy OLDER than the record here is not applied - kept in «التعارضات» instead
+  (in the shared merge logic, so the Cloudflare move keeps it).
 - ⏳ Team link OFF on his phone until: fix build on EVERY phone (YOUBE first), the 163 reviewed, then «تشغيل الربط»
   → «🔄 مزامنة الآن» → «📤📥 ما في الطريق» → compare again.
 - ⏳ YOUBE's phone and his diverged: merge the missing both ways («➕ أضف كل ما ينقصني», asked of chat 2).
