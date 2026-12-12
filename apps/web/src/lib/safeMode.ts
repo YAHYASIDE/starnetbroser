@@ -18,8 +18,9 @@ export const SAFE_ASK_KEY = "starnet.safeAsk";
 export const PARTS_OFF_KEY = "starnet.partsOff";
 export const SAFE_MODE_EVENT = "starnet:safe-mode";
 
-export const BOOTS_TO_SAFE = 2;
+export const BOOTS_TO_SAFE = 3;
 export const BOOTS_WINDOW_MS = 3 * 60_000;
+/** 3 quick failed opens in 3 minutes = the safe mode (his Nov 18 2026 rule; it was 2 by mistake). */
 /** An open that stays up this long is a good one: the counter of unfinished opens is cleared (markBootOk). */
 export const BOOT_OK_AFTER_MS = 20_000;
 /** Set with the automatic entry, so the banner can say why (cleared when he ends the safe mode). */

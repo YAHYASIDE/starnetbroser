@@ -255,6 +255,34 @@ describe("keys the pre-app scripts use", () => {
   });
 });
 
+describe("💰 money saves go at once (his Dec 12 2026 «كل عملية مالية تُحفظ فورًا»)", () => {
+  it("a money record reaches IndexedDB at once, not after the 300 ms gather", async () => {
+    const native = phone();
+    const backend = new MemBackend();
+    const store = new BigStore(backend, native, limits);
+    await store.init();
+    store.set("starnet_cash_entries_v1", "[7]");
+    expect(store.hasPendingFinancial()).toBe(true);
+    await new Promise((r) => setTimeout(r, 20));
+    expect(backend.data.get("starnet_cash_entries_v1")).toBe("[7]");
+    await store.flush();
+    expect(store.hasPendingFinancial()).toBe(false);
+    expect(native.get(DIRTY_KEY)).toBeNull();
+  });
+
+  it("an ordinary save still waits for the gather", async () => {
+    const native = phone();
+    const backend = new MemBackend();
+    const store = new BigStore(backend, native, limits);
+    await store.init();
+    store.set("starnet.someSetting", "x");
+    await new Promise((r) => setTimeout(r, 20));
+    expect(backend.data.get("starnet.someSetting")).toBeUndefined();
+    await store.flush();
+    expect(backend.data.get("starnet.someSetting")).toBe("x");
+  });
+});
+
 describe("⚡ saves gathered (his Nov 25 2026 «يدخل ويخرج تلقائيًا»)", () => {
   it("many saves of a big store = one IndexedDB write with the last value", async () => {
     const native = phone();

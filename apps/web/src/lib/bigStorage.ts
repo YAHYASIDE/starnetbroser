@@ -17,6 +17,8 @@
  * Pure core (BigStore) over injected backends - tested in bigStorage.test.ts.
  */
 
+import { isFinancialKey } from "./financialKeys";
+
 export const MANAGED_PREFIX = "starnet";
 export const DIRTY_KEY = "starnet.bigDirty";
 export const INFO_KEY = "starnet.bigStorage";
@@ -301,19 +303,34 @@ export class BigStore {
     this.writeJournal();
     this.queued.set(key, value);
     this.queuedOps.set(key, op);
-    if (!this.timer) this.schedule();
+    // 💰 A money record goes to IndexedDB at once (no 300 ms gather): a freeze or a kill in that gap lost it.
+    if (isFinancialKey(key)) this.schedule(0);
+    else if (!this.timer) this.schedule();
   }
 
-  private schedule(): void {
+  /** Any money record waiting for IndexedDB (or being written now). */
+  hasPendingFinancial(): boolean {
+    if (this.running) return true;
+    for (const k of this.queued.keys()) if (isFinancialKey(k)) return true;
+    return false;
+  }
+
+  /** 0 while a money record waits, the gather delay otherwise. */
+  private nextDelay(): number {
+    return this.hasPendingFinancial() ? 0 : this.delayMs;
+  }
+
+  private schedule(delay = this.delayMs): void {
+    if (this.timer) clearTimeout(this.timer);
     this.timer = setTimeout(() => {
       this.timer = null;
       if (this.running) {
         // one write at a time: the next waits for this one
-        void this.running.then(() => this.queued.size && this.schedule());
+        void this.running.then(() => this.queued.size && this.schedule(this.nextDelay()));
         return;
       }
       if (this.queued.size) void this.writeQueued();
-    }, this.delayMs);
+    }, delay);
   }
 }
 
@@ -500,6 +517,8 @@ export async function startBigStorage(): Promise<StartResult> {
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void store.flush();
   });
+  // 💰 the page can be closed without a visibility change: push the pending saves on pagehide too
+  window.addEventListener("pagehide", () => void store.flush());
   return result;
 }
 
