@@ -3,7 +3,7 @@
 import { useMemo, useState } from "react";
 import { readEncryptedBackupFile } from "@/lib/accountBackup";
 import { getAutoBackupPassword } from "@/lib/autoBackup";
-import { COMPARE_STORES, compareWithBackup, restoreRecord, type CompareRow, type CompareStore } from "@/lib/backupCompare";
+import { addMissing, COMPARE_STORES, compareWithBackup, restoreRecord, type CompareRow, type CompareStore } from "@/lib/backupCompare";
 import { deletedNow } from "@/lib/deletedOpsStore";
 import { browserLinkStorage, loadActivityLog, loadOrigins } from "@/lib/deviceLink";
 
@@ -67,6 +67,28 @@ export function BackupCompareSection() {
     }
   }
 
+  function addAll() {
+    if (!result) return;
+    const missing = result.rows.filter((r) => r.kind === "gone" && !restored.has(`${r.store}|${r.rid}`));
+    const cur: Record<string, string | null> = {};
+    for (const def of COMPARE_STORES) cur[def.key] = window.localStorage.getItem(def.key);
+    const plan = addMissing(cur, missing);
+    if (!plan.added) return setMessage(plan.skippedDeleted ? `لا شيء يُضاف (${plan.skippedDeleted} محذوف عندك عمدًا)` : "✓ لا ينقصك شيء من هذه النسخة");
+    const parts = COMPARE_STORES.filter((d) => plan.writes[d.key]).map((d) => `${d.label}: ${missing.filter((r) => r.store === d.id && !r.deletedHere).length}`);
+    if (!window.confirm(`تُضاف ${plan.added} سجلًا غير موجود عندك:\n${parts.join("\n")}\n${plan.skippedDeleted ? `(${plan.skippedDeleted} محذوف عندك عمدًا - لا يُضاف)\n` : ""}لا يُحذف ولا يُستبدل شيء. ما اختلف في الطرفين يبقى في القائمة لتختار. متابعة؟`)) return;
+    try {
+      for (const [key, text] of Object.entries(plan.writes)) window.localStorage.setItem(key, text);
+      setRestored((prev) => {
+        const next = new Set(prev);
+        for (const r of missing) if (!r.deletedHere) next.add(`${r.store}|${r.rid}`);
+        return next;
+      });
+      setMessage(`✓ أُضيف ${plan.added} سجلًا${plan.failed ? ` (تعذّر ${plan.failed})` : ""}. أعد فتح الصفحة لتراها. اعمل نسخة احتياطية الآن.`);
+    } catch {
+      setMessage("تعذّرت الكتابة (الهاتف ممتلئ؟) - لم يتغير شيء");
+    }
+  }
+
   const counts = useMemo(() => {
     const c: Partial<Record<CompareStore, number>> = {};
     for (const r of result?.rows ?? []) c[r.store] = (c[r.store] ?? 0) + 1;
@@ -76,7 +98,7 @@ export function BackupCompareSection() {
 
   return (
     <div className="auth-form backup-compare">
-      <p className="settings-hint">اختر نسخة قديمة (مثل 9 أو 10 ديسمبر): يظهر كل ما كان فيها واختفى الآن أو تغيّر مبلغه أو حالته، ومن غيّره ومتى إن كان معروفًا. للقراءة فقط - لا تُستعاد النسخة ولا يُمسح شيء. «↩️ أرجعه» يرجع سطرًا واحدًا بعد موافقتك.</p>
+      <p className="settings-hint">اختر نسخة قديمة (مثل 9 أو 10 ديسمبر): يظهر كل ما كان فيها واختفى الآن أو تغيّر مبلغه أو حالته، ومن غيّره ومتى إن كان معروفًا. للقراءة فقط - لا تُستعاد النسخة ولا يُمسح شيء. «↩️ أرجعه» يرجع سطرًا واحدًا بعد موافقتك. إن كان الملف نسخة هاتف آخر (YOUBE) فـ«➕ أضف كل ما ينقصني» يضيف ما ليس عندك فقط، وسطر «تغيّر» + «↩️ أرجعه» يأخذ نسخة الملف مكان ما عندك.</p>
       <label className="backup-file-pick">
         <input type="file" onChange={(e) => setFile(e.target.files?.[0] ?? null)} />
         <span className="backup-file-button">📂 اختر ملف النسخة</span>
@@ -101,6 +123,9 @@ export function BackupCompareSection() {
                   <button key={d.id} type="button" className={`rep-period-chip${store === d.id ? " rep-period-chip-active" : ""}`} onClick={() => setStore(d.id)}>{d.label} {counts[d.id]}</button>
                 ))}
               </div>
+              {result.rows.some((r) => r.kind === "gone" && !r.deletedHere && !restored.has(`${r.store}|${r.rid}`)) && (
+                <button type="button" className="btn-icon" onClick={addAll}>➕ أضف كل ما ينقصني ({result.rows.filter((r) => r.kind === "gone" && !r.deletedHere && !restored.has(`${r.store}|${r.rid}`)).length})</button>
+              )}
               <label className="rep-compare-only">
                 <input type="checkbox" checked={onlyGone} onChange={(e) => setOnlyGone(e.target.checked)} /> ما اختفى فقط
               </label>
