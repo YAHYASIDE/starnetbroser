@@ -1,0 +1,696 @@
+/**
+ * ☁️ The team sync on Cloudflare (his Dec 12 2026 decision: Workers + D1, free, instead of Firebase; the server is
+ * packages/sync-cloud). The phone seals every record BEFORE it leaves (AES-256-GCM, lib/deviceSyncCrypto.ts); the
+ * server sees an opaque id (a keyed hash of the store + record id), the time, the sender and the ciphertext. His rule:
+ * the encryption key stays on the team's phones only (in the join code and, later, the encrypted backups) - never on
+ * Cloudflare, never in GitHub.
+ *
+ * His order of the move:
+ *  1. the team link is OFF on every phone until Cloudflare is ready;
+ *  2. the FIRST upload comes from YAHYA 1 only (after YOUBE was merged into it): `cfSeed` - sent in chunks (resumable,
+ *     every acknowledged chunk is remembered), then «sealed» with a count the server checks against its own;
+ *  3. every other phone JOINS FRESH (`cfJoin`): it takes a clean copy from Cloudflare and replaces its old local data
+ *     (an automatic copy of the old data is kept on the phone first), instead of merging it;
+ *  4. from then on `runCfRound` (every few seconds while the app is open): what changed here goes up, what others
+ *     changed comes down, with the same rules as the old link (a paid D wins, a pinned rate is guarded, and a version
+ *     older than the one here is NOT applied - it is logged in «⚖️ تعارضات»).
+ * Everything the phone decides is pure and tested (cfSync.test.ts runs the real Worker over sqlite).
+ */
+
+import { baselineOf, diff, flattenAll, flattenKey, hashesOf, merge, nextBaseline, preferPaidD, stampOf, unflattenKey, type Baseline, type Shape, type Stamps, type SyncOp } from "./deviceSync";
+import { openText, sealText } from "./deviceSyncCrypto";
+import { bytesToBase64 } from "./base64";
+import { confirmedKeys, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
+import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
+import { isQuotaError } from "./storageGuard";
+import { timedFetch } from "./lowNet";
+import type { FetchFn } from "./firestoreRest";
+
+// ---- limits (the same numbers as the Worker) ----
+
+export const OPS_PER_PUSH = 100;
+/** Characters of sealed data in one push (the Worker refuses over 1.6 M of body). */
+export const PUSH_CHARS = 1_000_000;
+/** One sealed record bigger than this can't be stored (D1's row limit) - kept on this phone, said in the screen. */
+export const MAX_SEALED_CHARS = 1_200_000;
+export const PAGES_PER_ROUND = 20;
+/** The daily counter is asked for at most this often by a round. */
+export const USAGE_EVERY_MS = 15 * 60_000;
+/** The counter warns from this share of a free limit. */
+export const WARN_SHARE = 0.7;
+export const CODE_PREFIX = "STARNET-CF-";
+
+const CONFIG = "starnet.cfSync";
+const STATE = "starnet.cfState";
+const BASE = "starnet.cfBase";
+/** A copy of this phone's data as it was before a clean join (phone-only: never in a backup, never synced). */
+export const PRE_JOIN = "starnet.cfPreJoin";
+
+// ---- config and state (phone-only) ----
+
+export interface CfConfig {
+  /** The Worker's address (https://….workers.dev). */
+  url: string;
+  /** What this phone sends as its secret: the owner's (YAHYA 1) or the team's (members). */
+  secret: string;
+  role: "owner" | "member";
+  /** The team's encryption key (64 hex) - on the phones only. */
+  key: string;
+  /** Owner only: the team's secret, to build the join code. */
+  memberSecret?: string;
+  memberId: string;
+  name: string;
+  /** The server's epoch this phone joined (a reset starts a new one). */
+  epoch: number;
+  /** Owner: the first upload is sealed. Member: the clean copy was taken. Rounds run only when true. */
+  ready: boolean;
+  enabled: boolean;
+}
+
+export interface CfUsage {
+  day: string;
+  reads: number;
+  writes: number;
+  requests: number;
+  readLimit: number;
+  writeLimit: number;
+}
+
+export interface CfState {
+  /** The last server number applied (own writes included). */
+  cursor: number;
+  lastAt?: string;
+  lastOk?: boolean;
+  lastMessage?: string;
+  /** Rows read since the last push that carried the count to the server's daily counter. */
+  readsPending: number;
+  usage?: CfUsage;
+  usageAt?: string;
+  /** Records too big to store (kept here only): `store|record`. */
+  tooBig?: string[];
+}
+
+function parse<T>(text: string | null, fallback: T): T {
+  try {
+    return text ? (JSON.parse(text) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+export function loadCfConfig(s: LinkStorage): CfConfig | null {
+  const c = parse<Partial<CfConfig> | null>(s.getSetting(CONFIG), null);
+  if (!c || typeof c.url !== "string" || typeof c.secret !== "string" || typeof c.key !== "string" || typeof c.memberId !== "string") return null;
+  return { role: "member", name: "", epoch: 1, ready: false, enabled: false, ...c } as CfConfig;
+}
+
+export function saveCfConfig(s: LinkStorage, c: CfConfig | null): void {
+  s.setSetting(CONFIG, c ? JSON.stringify(c) : null);
+}
+
+export function loadCfState(s: LinkStorage): CfState {
+  return { cursor: 0, readsPending: 0, ...parse<Partial<CfState>>(s.getSetting(STATE), {}) };
+}
+
+function saveCfState(s: LinkStorage, st: CfState): void {
+  s.setSetting(STATE, JSON.stringify(st));
+}
+
+/** Is the Cloudflare link the one running on this phone? */
+export function cfOn(s: LinkStorage): boolean {
+  const c = loadCfConfig(s);
+  return !!c && c.enabled && c.ready;
+}
+
+// ---- the join code ----
+
+function toB64Url(text: string): string {
+  return bytesToBase64(new TextEncoder().encode(text)).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+}
+
+function fromB64Url(text: string): string {
+  const b = text.replace(/-/g, "+").replace(/_/g, "/");
+  const bin = atob(b + "=".repeat((4 - (b.length % 4)) % 4));
+  return new TextDecoder().decode(Uint8Array.from(bin, (c) => c.charCodeAt(0)));
+}
+
+const isHex = (v: unknown, n: number): v is string => typeof v === "string" && new RegExp(`^[0-9a-f]{${n}}$`).test(v);
+
+/** The code a new phone types: the Worker's address, the team's secret and the encryption key. */
+export function cfJoinCode(c: Pick<CfConfig, "url" | "key"> & { memberSecret: string }): string {
+  return CODE_PREFIX + toB64Url(JSON.stringify({ u: c.url, s: c.memberSecret, k: c.key }));
+}
+
+export function readCfJoinCode(code: string): { ok: true; url: string; secret: string; key: string } | { ok: false; message: string } {
+  const text = code.trim();
+  if (!text.startsWith(CODE_PREFIX)) return { ok: false, message: "هذا ليس رمز ربط Cloudflare (يبدأ بـ STARNET-CF-)" };
+  try {
+    const j = JSON.parse(fromB64Url(text.slice(CODE_PREFIX.length))) as { u?: unknown; s?: unknown; k?: unknown };
+    if (typeof j.u !== "string" || !/^https:\/\/[a-z0-9.-]+$/i.test(j.u)) return { ok: false, message: "عنوان الخادم في الرمز غير صالح" };
+    if (!isHex(j.s, 64) || !isHex(j.k, 64)) return { ok: false, message: "الرمز ناقص أو تالف - انسخه كاملًا" };
+    return { ok: true, url: j.u, secret: j.s, key: j.k };
+  } catch {
+    return { ok: false, message: "الرمز ناقص أو تالف - انسخه كاملًا" };
+  }
+}
+
+/** A Worker address as typed (with or without https://, with a trailing slash...) → https://host. */
+export function cleanWorkerUrl(input: string): string | null {
+  let t = input.trim().replace(/\/+$/, "");
+  if (!t) return null;
+  if (!/^https?:\/\//i.test(t)) t = `https://${t}`;
+  t = t.replace(/^http:\/\//i, "https://");
+  return /^https:\/\/[a-z0-9.-]+$/i.test(t) ? t : null;
+}
+
+const randomHex = (bytes: number) => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, "0")).join("");
+
+export async function sha256Hex(text: string): Promise<string> {
+  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
+  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+// ---- sealing ----
+
+function hexBytes(hex: string): Uint8Array {
+  const out = new Uint8Array(hex.length / 2);
+  for (let i = 0; i < out.length; i++) out[i] = parseInt(hex.slice(i * 2, i * 2 + 2), 16);
+  return out;
+}
+
+const hmacKeys = new Map<string, Promise<CryptoKey>>();
+
+/** A record's id on the server: a keyed hash of its store and record id (the server can't read or guess them). */
+export async function recordIdOf(k: string, r: string, keyHex: string): Promise<string> {
+  let key = hmacKeys.get(keyHex);
+  if (!key) {
+    key = crypto.subtle.importKey("raw", hexBytes(keyHex) as BufferSource, { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+    hmacKeys.set(keyHex, key);
+  }
+  const mac = new Uint8Array(await crypto.subtle.sign("HMAC", await key, new TextEncoder().encode(`starnet-cf-id\u001f${k}\u001f${r}`)));
+  return Array.from(mac, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+export interface SealedOp {
+  id: string;
+  at: string;
+  d: boolean;
+  iv: string;
+  data: string;
+}
+
+/** One change → what the server stores (the store, shape, record id, JSON and the sender's name are inside the seal). */
+export async function sealOp(op: SyncOp, keyHex: string, senderName: string): Promise<SealedOp> {
+  const sealed = await sealText(JSON.stringify({ k: op.k, s: op.s, r: op.r, v: op.v, n: senderName }), keyHex);
+  return { id: await recordIdOf(op.k, op.r, keyHex), at: op.at, d: op.v === null, iv: sealed.iv, data: sealed.data };
+}
+
+export interface ServerRow {
+  id: string;
+  seq: number;
+  at: string;
+  by: string;
+  d: boolean;
+  iv: string;
+  data: string;
+}
+
+export type OpenOp = SyncOp & { by: string; name: string; seq: number };
+
+/** A server row → the change. Throws on a wrong key or tampered data. */
+export async function openRow(row: ServerRow, keyHex: string): Promise<OpenOp> {
+  const j = JSON.parse(await openText({ iv: row.iv, data: row.data }, keyHex)) as { k: string; s: Shape; r: string; v: string | null; n?: string };
+  return { k: j.k, s: j.s, r: j.r, v: row.d ? null : j.v, at: row.at, by: row.by, name: j.n || "عضو", seq: row.seq };
+}
+
+/** Sealed changes cut into pushes (≤ OPS_PER_PUSH changes, ≤ PUSH_CHARS characters); a too-big one is set aside. */
+export function chunkSealed(ops: SealedOp[], maxOps = OPS_PER_PUSH, maxChars = PUSH_CHARS): { chunks: SealedOp[][]; tooBig: SealedOp[] } {
+  const chunks: SealedOp[][] = [];
+  const tooBig: SealedOp[] = [];
+  let cur: SealedOp[] = [];
+  let chars = 0;
+  for (const op of ops) {
+    const size = op.data.length + 200;
+    if (op.data.length > MAX_SEALED_CHARS) {
+      tooBig.push(op);
+      continue;
+    }
+    if (cur.length >= maxOps || (cur.length > 0 && chars + size > maxChars)) {
+      chunks.push(cur);
+      cur = [];
+      chars = 0;
+    }
+    cur.push(op);
+    chars += size;
+  }
+  if (cur.length) chunks.push(cur);
+  return { chunks, tooBig };
+}
+
+// ---- the server ----
+
+export type CfResult<T> = { ok: true; value: T } | { ok: false; message: string; code: string; status: number; data?: Record<string, unknown> };
+
+const WORDS: Record<string, string> = {
+  unauthorized: "رمز الفريق مرفوض - انسخ رمز الربط من هاتف YAHYA 1 من جديد",
+  not_open: "الرفع الأول لم يكتمل بعد - انتظر حتى يختمه هاتف YAHYA 1",
+  no_space: "فريق Cloudflare لم يُنشأ بعد",
+  too_big: "الطلب أكبر من المسموح",
+  server_error: "تعذّر على الخادم الرد - يعاد وحده",
+};
+
+/** One call to the Worker. Never throws: a network problem is a result with code "network". */
+export async function cfCall<T = Record<string, unknown>>(
+  cfg: Pick<CfConfig, "url" | "secret">,
+  method: "GET" | "POST",
+  path: string,
+  fetchFn: FetchFn,
+  opts: { body?: unknown; query?: Record<string, string | number> } = {},
+): Promise<CfResult<T>> {
+  const qs = opts.query ? "?" + new URLSearchParams(Object.entries(opts.query).map(([k, v]) => [k, String(v)])).toString() : "";
+  let status = 0;
+  let json: Record<string, unknown> = {};
+  try {
+    const res = await fetchFn(`${cfg.url}${path}${qs}`, {
+      method,
+      headers: { Authorization: `Bearer ${cfg.secret}`, ...(opts.body !== undefined ? { "Content-Type": "application/json" } : {}) },
+      ...(opts.body !== undefined ? { body: JSON.stringify(opts.body) } : {}),
+    });
+    status = res.status;
+    json = (await res.json()) as Record<string, unknown>;
+  } catch {
+    return { ok: false, code: "network", status, message: status ? "ردّ الخادم بشيء غير مفهوم" : "لا اتصال بخادم Cloudflare" };
+  }
+  if (status === 200 && json.ok !== false) return { ok: true, value: json as T };
+  const code = String(json.code ?? "error");
+  return { ok: false, code, status, message: WORDS[code] ?? String(json.message ?? `رفض الخادم (${status})`), data: json };
+}
+
+interface Pulled {
+  ops: OpenOp[];
+  /** Highest server number read (the cursor). */
+  cursor: number;
+  rows: number;
+  more: boolean;
+  epoch: number;
+}
+
+/** Pages of changes after `after`, opened. A wrong key stops everything (nothing is applied half-way). */
+async function pull(cfg: CfConfig, after: number, fetchFn: FetchFn, maxPages = PAGES_PER_ROUND): Promise<CfResult<Pulled>> {
+  const ops: OpenOp[] = [];
+  let cursor = after;
+  let rows = 0;
+  let epoch = cfg.epoch;
+  for (let page = 0; page < maxPages; page++) {
+    const got = await cfCall<{ rows: ServerRow[]; maxSeq: number; more: boolean; epoch: number }>(cfg, "GET", "/v1/pull", fetchFn, { query: { after: cursor, limit: 500 } });
+    if (!got.ok) return got;
+    epoch = got.value.epoch;
+    if (epoch !== cfg.epoch) return { ok: true, value: { ops: [], cursor: after, rows, more: false, epoch } };
+    for (const row of got.value.rows) {
+      try {
+        ops.push(await openRow(row, cfg.key));
+      } catch {
+        return { ok: false, code: "wrong_key", status: 200, message: "تعذّر فك تشفير بيانات الفريق - مفتاح التشفير في هذا الهاتف غير مفتاح الفريق (انضم برمز جديد)" };
+      }
+    }
+    rows += got.value.rows.length;
+    cursor = got.value.maxSeq;
+    if (!got.value.more) return { ok: true, value: { ops, cursor, rows, more: false, epoch } };
+  }
+  return { ok: true, value: { ops, cursor, rows, more: true, epoch } };
+}
+
+// ---- 🆕 create the team on Cloudflare (YAHYA 1 only) ----
+
+export async function cfCreate(s: LinkStorage, rawUrl: string, name: string, fetchFn: FetchFn = timedFetch): Promise<{ ok: true; code: string } | { ok: false; message: string }> {
+  const url = cleanWorkerUrl(rawUrl);
+  if (!url) return { ok: false, message: "عنوان الخادم غير صحيح (مثل https://starnet-sync.اسمك.workers.dev)" };
+  const ownerSecret = randomHex(32);
+  const memberSecret = randomHex(32);
+  const made = await cfCall(
+    { url, secret: "" },
+    "POST",
+    "/v1/space",
+    fetchFn,
+    { body: { ownerHash: await sha256Hex(ownerSecret), memberHash: await sha256Hex(memberSecret) } },
+  );
+  if (!made.ok) return { ok: false, message: made.code === "exists" ? "فريق Cloudflare موجود من قبل على هذا الخادم - لا يُنشأ مرة ثانية. إن أردت البدء من جديد استعمل «♻️ ابدأ من جديد» من الهاتف الذي أنشأه." : made.message };
+  const cfg: CfConfig = { url, secret: ownerSecret, memberSecret, role: "owner", key: randomHex(32), memberId: "m" + randomHex(6), name: name.trim() || "YAHYA 1", epoch: 1, ready: false, enabled: false };
+  saveCfConfig(s, cfg);
+  saveCfState(s, { cursor: 0, readsPending: 0 });
+  s.setSetting(BASE, null);
+  return { ok: true, code: cfJoinCode({ url, key: cfg.key, memberSecret }) };
+}
+
+/** The code to give another phone (owner only; the owner's own secret never leaves this phone). */
+export function cfShareCode(s: LinkStorage): string | null {
+  const c = loadCfConfig(s);
+  if (!c || c.role !== "owner" || !c.memberSecret) return null;
+  return cfJoinCode({ url: c.url, key: c.key, memberSecret: c.memberSecret });
+}
+
+// ---- 🌱 the first upload (YAHYA 1 only) ----
+
+export interface SeedResult {
+  ok: boolean;
+  message: string;
+  sent: number;
+  /** Records of this phone / counted by the server (the comparison). */
+  local?: number;
+  server?: number;
+  done?: boolean;
+}
+
+/**
+ * Sends every record of this phone, chunk after chunk (each acknowledged chunk is remembered, so a stop - the daily
+ * limit, no network, the app closed - resumes where it was), then seals the upload with the number of records sent; the
+ * server counts its own: equal → open to the team, different → nothing opens and both numbers are said.
+ */
+export async function cfSeed(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date(), onProgress?: (done: number, total: number) => void): Promise<SeedResult> {
+  const cfg = loadCfConfig(s);
+  if (!cfg || cfg.role !== "owner") return { ok: false, message: "الرفع الأول من هاتف YAHYA 1 فقط (الذي أنشأ الفريق)", sent: 0 };
+  if (cfg.ready) return { ok: false, message: "الرفع الأول تم وخُتم من قبل", sent: 0 };
+  const at = now.toISOString();
+  const baseline = parse<Baseline>(s.getSetting(BASE), {});
+  const flat = flattenAll(s.readAll(), baseline);
+  const { ops } = diff(baseline, flat, at, new Set());
+  const total = Object.values(flat).reduce((n, f) => n + Object.keys(f.records).length, 0);
+  let sent = 0;
+  const sealed: { op: SyncOp; wire: SealedOp }[] = [];
+  for (const op of ops) sealed.push({ op, wire: await sealOp(op, cfg.key, cfg.name) });
+  const { chunks, tooBig } = chunkSealed(sealed.map((x) => x.wire));
+  const byId = new Map(sealed.map((x) => [x.wire.id, x.op]));
+  const base: Baseline = { ...baseline };
+  const copied = new Set<string>();
+  const state = loadCfState(s);
+  for (const chunk of chunks) {
+    const r = await cfCall<{ applied: boolean[] }>(cfg, "POST", "/v1/push", fetchFn, { body: { ops: chunk, by: cfg.memberId, reads: 0 } });
+    if (!r.ok) {
+      s.setSetting(BASE, JSON.stringify(base));
+      return { ok: false, message: `${r.message} - ما رُفع محفوظ، اضغط «⬆️ ارفع» ثانية لإكمال الباقي`, sent, local: total, done: false };
+    }
+    for (const w of chunk) {
+      const op = byId.get(w.id)!;
+      if (!copied.has(op.k)) {
+        copied.add(op.k);
+        base[op.k] = { shape: op.s, hashes: { ...(base[op.k]?.hashes ?? {}) } };
+      }
+      const entry = base[op.k]!;
+      if (op.v === null) delete entry.hashes[op.r];
+      else entry.hashes[op.r] = hashesOf(flat[op.k]!)[op.r]!;
+    }
+    sent += chunk.length;
+    s.setSetting(BASE, JSON.stringify(base));
+    onProgress?.(sent, ops.length);
+  }
+  if (tooBig.length > 0) {
+    saveCfState(s, { ...state, tooBig: tooBig.map((w) => byId.get(w.id)).filter((o): o is SyncOp => !!o).map((o) => `${o.k}|${o.r}`) });
+    return { ok: false, message: `⚠️ ${tooBig.length} سجل أكبر من أن يُخزَّن (يبقى في هذا الهاتف فقط) - لم يُختم الرفع. أرسل لي الأمر.`, sent, local: total, done: false };
+  }
+  // the comparison: every record this phone holds must now be on the server
+  const sealedNow = await cfCall<{ epoch: number; count: number }>(cfg, "POST", "/v1/seal", fetchFn, { body: { count: total } });
+  if (!sealedNow.ok) {
+    if (sealedNow.code === "count_differs") {
+      const d = sealedNow.data ?? {};
+      return { ok: false, message: `⚠️ العدد لا يطابق: في هذا الهاتف ${total} سجل وعند الخادم ${String(d.server)}. لم يُفتح الفريق - لا تنضم هواتف قبل التطابق.`, sent, local: total, server: Number(d.server), done: false };
+    }
+    return { ok: false, message: sealedNow.message, sent, local: total, done: false };
+  }
+  const info = await cfCall<{ maxSeq: number }>(cfg, "GET", "/v1/info", fetchFn);
+  saveCfConfig(s, { ...cfg, ready: true, enabled: true, epoch: sealedNow.value.epoch });
+  saveCfState(s, { cursor: info.ok ? info.value.maxSeq : 0, readsPending: 0, lastAt: at, lastOk: true, lastMessage: "☁️ تم الرفع الأول وتطابق العدد" });
+  // the link of the old way stays off while this one runs (his order: only one at a time)
+  const old = loadLinkConfig(s);
+  if (old?.enabled) saveLinkConfig(s, { ...old, enabled: false });
+  return { ok: true, message: `✅ رُفع ${total} سجل وعدّها الخادم ${sealedNow.value.count} - تطابق. الفريق مفتوح لبقية الهواتف.`, sent, local: total, server: sealedNow.value.count, done: true };
+}
+
+// ---- 📥 a clean join (every phone but YAHYA 1) ----
+
+export interface JoinResult {
+  ok: boolean;
+  message: string;
+  records?: number;
+}
+
+/**
+ * Takes the team's copy from Cloudflare and REPLACES this phone's business data with it (his order: a clean start, not a
+ * merge of the old local data). Safe in this order: read everything → decrypt → compare the count with the server's →
+ * keep a copy of the old data on the phone → only then write. Any failure before the write leaves the phone as it was.
+ */
+export async function cfJoin(s: LinkStorage, code: string, name: string, fetchFn: FetchFn = timedFetch, now: Date = new Date()): Promise<JoinResult> {
+  const parsed = readCfJoinCode(code);
+  if (!parsed.ok) return { ok: false, message: parsed.message };
+  const cfg: CfConfig = { url: parsed.url, secret: parsed.secret, role: "member", key: parsed.key, memberId: "m" + randomHex(6), name: name.trim() || "عضو", epoch: 1, ready: false, enabled: false };
+  const info = await cfCall<{ state: string; epoch: number; maxSeq: number; live: number }>(cfg, "GET", "/v1/info", fetchFn, { query: { count: 1 } });
+  if (!info.ok) return { ok: false, message: info.message };
+  if (info.value.state !== "open") return { ok: false, message: "الفريق غير مفتوح بعد - هاتف YAHYA 1 لم يختم الرفع الأول" };
+  const epoch = info.value.epoch;
+  const joined: CfConfig = { ...cfg, epoch };
+  const got = await pull(joined, 0, fetchFn, 400);
+  if (!got.ok) return { ok: false, message: got.message };
+  if (got.value.more) return { ok: false, message: "البيانات أكبر من أن تُنزَّل دفعة واحدة - أعد المحاولة" };
+  // newest version of each record wins (the server keeps one row per record, in order); a deletion removes it
+  const stores: Record<string, { shape: Shape; records: Record<string, string>; order: string[] }> = {};
+  const stamps: Stamps = {};
+  let live = 0;
+  for (const op of got.value.ops) {
+    const st = (stores[op.k] ??= { shape: op.s, records: {}, order: [] });
+    if (op.v === null) {
+      delete st.records[op.r];
+    } else {
+      if (!(op.r in st.records)) st.order.push(op.r);
+      st.records[op.r] = op.v;
+    }
+    (stamps[op.k] ??= {})[op.r] = stampOf(op.at);
+  }
+  for (const st of Object.values(stores)) live += Object.keys(st.records).length;
+  if (live !== info.value.live) return { ok: false, message: `⚠️ العدد لا يطابق: نزل ${live} سجل والخادم يقول ${info.value.live}. لم يُغيَّر شيء في هذا الهاتف - أعد المحاولة.` };
+  // the old data is kept first (a failed write here leaves the phone untouched)
+  const before = s.readAll();
+  if (Object.keys(before).length > 0) s.setSetting(PRE_JOIN, JSON.stringify({ at: now.toISOString(), data: before }));
+  for (const k of Object.keys(before)) if (!(k in stores) || Object.keys(stores[k]!.records).length === 0) s.write(k, null);
+  for (const [k, st] of Object.entries(stores)) {
+    if (Object.keys(st.records).length === 0) continue;
+    s.write(k, unflattenKey({ shape: st.shape, records: st.records, order: st.order }));
+  }
+  const flat = flattenAll(s.readAll(), {});
+  s.setSetting(BASE, JSON.stringify(baselineOf(flat)));
+  replaceStamps(s, stamps);
+  saveCfConfig(s, { ...joined, ready: true, enabled: true });
+  saveCfState(s, { cursor: got.value.cursor, readsPending: 0, lastAt: now.toISOString(), lastOk: true, lastMessage: `☁️ انضم بنسخة نظيفة (${live} سجل)` });
+  const old = loadLinkConfig(s);
+  if (old?.enabled) saveLinkConfig(s, { ...old, enabled: false });
+  return { ok: true, message: `✅ انضم هذا الهاتف: أُخذت نسخة نظيفة من Cloudflare (${live} سجل) وتطابق العدد. نسخة بياناته القديمة محفوظة في الهاتف.`, records: live };
+}
+
+/** ↩️ Back to the old Firebase link: this one stops (its settings stay), the old link is switched on if it exists. */
+export function cfBackToFirebase(s: LinkStorage): { ok: boolean; message: string } {
+  const c = loadCfConfig(s);
+  if (c) saveCfConfig(s, { ...c, enabled: false });
+  const old = loadLinkConfig(s);
+  if (!old) return { ok: true, message: "أُوقف ربط Cloudflare. لا يوجد ربط Firebase قديم على هذا الهاتف - اربطه من «🔗 ربط الأجهزة»." };
+  saveLinkConfig(s, { ...old, enabled: true });
+  return { ok: true, message: "رجع الربط القديم (Firebase) وأُوقف ربط Cloudflare. بياناتك لم تُحذف." };
+}
+
+/** ▶️ Switch the Cloudflare link on again (and the old one off). */
+export function cfResume(s: LinkStorage): { ok: boolean; message: string } {
+  const c = loadCfConfig(s);
+  if (!c || !c.ready) return { ok: false, message: "هذا الهاتف لم ينضم إلى Cloudflare بعد" };
+  saveCfConfig(s, { ...c, enabled: true });
+  const old = loadLinkConfig(s);
+  if (old?.enabled) saveLinkConfig(s, { ...old, enabled: false });
+  return { ok: true, message: "ربط Cloudflare شغّال، والربط القديم متوقف." };
+}
+
+/** ♻️ Owner only: empties Cloudflare (typed confirmation in the screen) and starts the first upload again. */
+export async function cfReset(s: LinkStorage, fetchFn: FetchFn = timedFetch): Promise<{ ok: boolean; message: string }> {
+  const cfg = loadCfConfig(s);
+  if (!cfg || cfg.role !== "owner") return { ok: false, message: "من هاتف YAHYA 1 فقط" };
+  const r = await cfCall<{ epoch: number }>(cfg, "POST", "/v1/reset", fetchFn, { body: { confirm: "WIPE" } });
+  if (!r.ok) return { ok: false, message: r.message };
+  saveCfConfig(s, { ...cfg, ready: false, enabled: false, epoch: r.value.epoch });
+  saveCfState(s, { cursor: 0, readsPending: 0 });
+  s.setSetting(BASE, null);
+  return { ok: true, message: "أُفرغ Cloudflare. ارفع من جديد، وكل الهواتف الأخرى تنضم من جديد." };
+}
+
+// ---- 📊 the daily counter ----
+
+export async function cfUsage(s: LinkStorage, fetchFn: FetchFn = timedFetch): Promise<CfResult<CfUsage>> {
+  const cfg = loadCfConfig(s);
+  if (!cfg) return { ok: false, code: "none", status: 0, message: "لا ربط Cloudflare على هذا الهاتف" };
+  const r = await cfCall<CfUsage & { ok: true }>(cfg, "GET", "/v1/usage", fetchFn);
+  if (!r.ok) return r;
+  const usage: CfUsage = { day: r.value.day, reads: r.value.reads, writes: r.value.writes, requests: r.value.requests, readLimit: r.value.readLimit, writeLimit: r.value.writeLimit };
+  saveCfState(s, { ...loadCfState(s), usage, usageAt: new Date().toISOString() });
+  return { ok: true, value: usage };
+}
+
+/** The share of a free daily limit used (the larger of reads / writes) and a line in his words. */
+export function usageLine(u: CfUsage): { share: number; text: string; level: "ok" | "warn" | "full" } {
+  const rs = u.reads / u.readLimit;
+  const ws = u.writes / u.writeLimit;
+  const share = Math.max(rs, ws);
+  const pct = (x: number) => `${Math.min(100, Math.round(x * 1000) / 10)}%`;
+  const text = `الكتابة ${u.writes.toLocaleString("en")} من ${u.writeLimit.toLocaleString("en")} (${pct(ws)}) · القراءة ${u.reads.toLocaleString("en")} من ${u.readLimit.toLocaleString("en")} (${pct(rs)}) · طلبات ${u.requests.toLocaleString("en")}`;
+  return { share, text, level: share >= 1 ? "full" : share >= WARN_SHARE ? "warn" : "ok" };
+}
+
+// ---- 🔄 one round ----
+
+const ROUND_FAIL = (message: string): RoundResult => ({ ok: false, message, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held: [], incoming: [] });
+
+/** One round of the Cloudflare link. Never throws. `sendOnly`: he is busy - only what changed here goes up. */
+export async function runCfRound(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date(), opts: { sendOnly?: boolean } = {}): Promise<RoundResult> {
+  try {
+    return await cfRound(s, fetchFn, now, opts);
+  } catch (err) {
+    const full = isQuotaError(err);
+    const message = full ? STORAGE_FULL_MESSAGE : "تعذّرت المزامنة هذه المرة - تُعاد وحدها";
+    try {
+      saveCfState(s, { ...loadCfState(s), lastAt: now.toISOString(), lastOk: false, lastMessage: message });
+    } catch {
+      // not even the state could be written
+    }
+    return { ...ROUND_FAIL(message), storageFull: full };
+  }
+}
+
+async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { sendOnly?: boolean }): Promise<RoundResult> {
+  const cfg = loadCfConfig(s);
+  if (!cfg || !cfg.enabled || !cfg.ready) return ROUND_FAIL("ربط Cloudflare غير مفعّل");
+  const at = now.toISOString();
+  const state = loadCfState(s);
+  const baseline = parse<Baseline>(s.getSetting(BASE), {});
+  const snapshot = s.readAll();
+  const flat = flattenAll(snapshot, baseline);
+  const { ops: localOps, held } = diff(baseline, flat, at, confirmedKeys(s));
+  const done = (r: RoundResult, st: Partial<CfState> = {}): RoundResult => {
+    saveCfState(s, { ...loadCfState(s), ...st, lastAt: at, lastOk: r.ok, lastMessage: r.message });
+    return r;
+  };
+
+  // 1. what the others changed (not while he is busy: his screens are never written under him)
+  let remote: OpenOp[] = [];
+  let cursor = state.cursor;
+  let rowsRead = 0;
+  let behind = false;
+  if (!opts.sendOnly) {
+    const got = await pull(cfg, state.cursor, fetchFn);
+    // the team was emptied and is being uploaded again (a reset): this phone's copy belongs to the old one
+    if (!got.ok && got.code === "not_open") return done(ROUND_FAIL("أُعيدت تهيئة فريق Cloudflare - انضم من جديد بالرمز الجديد (الإعدادات ← ربط Cloudflare)"));
+    if (!got.ok) return done(ROUND_FAIL(got.message));
+    if (got.value.epoch !== cfg.epoch) return done(ROUND_FAIL("أُعيدت تهيئة فريق Cloudflare - انضم من جديد بالرمز الجديد (الإعدادات ← ربط Cloudflare)"));
+    cursor = got.value.cursor;
+    rowsRead = got.value.rows + 1;
+    behind = got.value.more;
+    remote = got.value.ops.filter((o) => o.by !== cfg.memberId);
+  } else if (localOps.length === 0) {
+    return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
+  }
+  remote.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
+  const names = new Map(remote.map((o) => [o.by, o.name]));
+  const nameOf = (id: string) => names.get(id) ?? "عضو";
+
+  // 2. theirs onto ours - the same rules as the old link: a paid D wins, a pinned rate is guarded, and a version older
+  // than the one here is not applied (it is logged in «⚖️ تعارضات»)
+  const stamps = loadStamps(s);
+  const merged = merge(flat, localOps, remote, { prefer: preferPaidD, guard: guardPinnedOp, now: at, stamps });
+  if (merged.refused.length) addRefusedChanges(merged.refused.map((op) => refusedChange(op, nameOf((op as OpenOp).by ?? ""))));
+  // a change made here while this round ran is never written over: the key is re-read and theirs re-applied
+  for (const k of merged.changedKeys) {
+    const fresh = s.read(k);
+    if (fresh !== (snapshot[k] ?? null)) {
+      const again = merge({ [k]: flattenKey(fresh ?? "null", merged.data[k]?.shape) }, [], remote.filter((op) => op.k === k && !merged.stale.includes(op)), { guard: guardPinnedOp, now: at });
+      merged.data[k] = again.data[k] ?? merged.data[k]!;
+    }
+    s.write(k, unflattenKey(merged.data[k]!));
+  }
+
+  // 3. ours to the server: sealed, in chunks; what fails waits (it is still different from the baseline)
+  let sent = 0;
+  let sendError: string | null = null;
+  const unsent: SyncOp[] = [];
+  const tooBig: string[] = [];
+  if (merged.outgoing.length > 0) {
+    const sealed: { op: SyncOp; wire: SealedOp }[] = [];
+    for (const op of merged.outgoing) sealed.push({ op, wire: await sealOp(op, cfg.key, cfg.name) });
+    const byId = new Map(sealed.map((x) => [x.wire.id, x.op]));
+    const { chunks, tooBig: big } = chunkSealed(sealed.map((x) => x.wire));
+    for (const w of big) {
+      const op = byId.get(w.id)!;
+      tooBig.push(`${op.k}|${op.r}`);
+    }
+    let reads = state.readsPending + rowsRead;
+    for (const chunk of chunks) {
+      if (sendError) {
+        unsent.push(...chunk.map((w) => byId.get(w.id)!));
+        continue;
+      }
+      const r = await cfCall<{ applied: boolean[] }>(cfg, "POST", "/v1/push", fetchFn, { body: { ops: chunk, by: cfg.memberId, reads } });
+      if (!r.ok) {
+        sendError = r.message;
+        unsent.push(...chunk.map((w) => byId.get(w.id)!));
+        continue;
+      }
+      reads = 0;
+      rowsRead = 0;
+      state.readsPending = 0;
+      sent += chunk.length;
+      // the server holds a NEWER version of these (a clock behind, a phone that was off): ours is not kept - the newer one
+      // comes down at the next read, and the line is in «⚖️ تعارضات»
+      r.value.applied.forEach((ok, i) => {
+        const op = byId.get(chunk[i]!.id)!;
+        if (!ok) merged.conflicts.push({ k: op.k, r: op.r, kept: "remote", lost: op.v, at: op.at });
+      });
+    }
+    state.readsPending = reads;
+  } else {
+    state.readsPending += rowsRead;
+  }
+
+  // 4. remember what is agreed: everything as it stands, except what is still to send or still held
+  if (localOps.length > 0 || merged.changedKeys.length > 0 || held.length > 0 || s.getSetting(BASE) === null) {
+    const base = nextBaseline(merged.data, baseline, held);
+    for (const op of [...unsent, ...tooBig.map((id) => ({ k: id.split("|")[0]!, r: id.slice(id.indexOf("|") + 1) }))]) {
+      const prev = baseline[op.k]?.hashes[op.r];
+      const entry = base[op.k];
+      if (!entry) continue;
+      if (prev === undefined) delete entry.hashes[op.r];
+      else entry.hashes[op.r] = prev;
+    }
+    s.setSetting(BASE, JSON.stringify(base));
+  }
+
+  // 5. a daily counter reading now and then (the warning before the free limit)
+  let usage = state.usage;
+  let usageAt = state.usageAt;
+  if (!opts.sendOnly && (!usageAt || now.getTime() - Date.parse(usageAt) >= USAGE_EVERY_MS)) {
+    const u = await cfCall<CfUsage & { ok: true }>(cfg, "GET", "/v1/usage", fetchFn);
+    if (u.ok) {
+      usage = { day: u.value.day, reads: u.value.reads, writes: u.value.writes, requests: u.value.requests, readLimit: u.value.readLimit, writeLimit: u.value.writeLimit };
+      usageAt = at;
+    }
+  }
+  const level = usage ? usageLine(usage).level : "ok";
+
+  const applied = remote.length - merged.conflicts.filter((c) => c.kept === "local").length - merged.stale.length;
+  const message =
+    sendError ?? (behind ? "⏳ يستلم البيانات…" : tooBig.length ? `⚠️ ${tooBig.length} سجل أكبر من أن يُخزَّن (يبقى في هذا الهاتف)` : level === "full" ? "⛔ بلغ الحد المجاني اليومي في Cloudflare - يتوقف حتى منتصف الليل (UTC)" : level === "warn" ? "⚠️ اقترب من الحد المجاني اليومي في Cloudflare" : "✓ متزامن (Cloudflare)");
+  const incoming = recordCfRound(s, { at, flat, merged, localCount: localOps.length, applyOps: remote, stamps, held, nameOf, ok: !sendError, message });
+  const result: RoundResult = {
+    ok: !sendError,
+    message,
+    sent,
+    applied: Math.max(0, applied),
+    changedKeys: merged.changedKeys,
+    conflicts: merged.conflicts.length,
+    held,
+    incoming,
+    refused: merged.refused.length,
+  };
+  saveCfState(s, { ...state, cursor, lastAt: at, lastOk: result.ok, lastMessage: message, ...(usage ? { usage, usageAt } : {}), ...(tooBig.length ? { tooBig: [...new Set([...(state.tooBig ?? []), ...tooBig])].slice(-50) } : {}) });
+  return result;
+}
