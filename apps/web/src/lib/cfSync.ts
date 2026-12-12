@@ -17,7 +17,7 @@
  * Everything the phone decides is pure and tested (cfSync.test.ts runs the real Worker over sqlite).
  */
 
-import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, merge, nextBaseline, preferPaidD, stampOf, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
+import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, merge, nextBaseline, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
 import { openText, sealText } from "./deviceSyncCrypto";
 import { bytesToBase64 } from "./base64";
 import { confirmedKeys, isLinkedKey, LINK_STAMPS_KEY, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
@@ -606,6 +606,41 @@ function saveBaseline(s: LinkStorage, base: Baseline): void {
 /** Lets the screen paint between the heavy steps of a round (a macrotask, not a microtask). */
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
 
+/** A slice of work this long, then the screen gets a turn (his Dec 12 2026: the full scan at open froze YAHYA 1's screen). */
+export const SLICE_MS = 12;
+
+/**
+ * ⚡ The full scan (at the start of the app, «مزامنة الآن», every 5 minutes) store by store: each store is cut into
+ * records and compared on its own, and after every SLICE_MS of work the screen gets a turn - never one long block
+ * over all the data. Same result as cutting and comparing everything at once (`diff` looks at each store alone).
+ */
+export async function scanSliced(
+  snapshot: Record<string, string>,
+  baseline: Baseline,
+  at: string,
+  confirmed: ReadonlySet<string>,
+  now: () => number = () => performance.now(),
+  pause: () => Promise<void> = yieldToUi,
+): Promise<{ flat: FlatData; ops: SyncOp[]; held: HeldDeletion[] }> {
+  const flat: FlatData = {};
+  const ops: SyncOp[] = [];
+  const held: HeldDeletion[] = [];
+  let sliceStart = now();
+  for (const k of new Set([...Object.keys(snapshot), ...Object.keys(baseline)])) {
+    const raw = snapshot[k];
+    if (raw !== undefined) Object.assign(flat, flattenSome({ [k]: raw }, baseline));
+    const one = diff(baseline[k] ? { [k]: baseline[k]! } : {}, flat[k] ? { [k]: flat[k]! } : {}, at, confirmed);
+    ops.push(...one.ops);
+    held.push(...one.held);
+    if (now() - sliceStart >= SLICE_MS) {
+      await pause();
+      sliceStart = now();
+    }
+  }
+  pruneFlatCache(Object.keys(snapshot));
+  return { flat, ops, held };
+}
+
 /** The baseline after a round that looked at `keys` only: those stores as they now stand, the others untouched. */
 function nextBaselineFor(data: FlatData, previous: Baseline, held: HeldDeletion[], keys: Iterable<string>): Baseline {
   const out: Baseline = { ...previous };
@@ -638,7 +673,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   let held: HeldDeletion[] = [];
   if (scope === null) {
     Object.assign(snapshot, s.readAll());
-    flat = flattenAll(snapshot, baseline);
+    ({ flat, ops: localOps, held } = await scanSliced(snapshot, baseline, at, confirmedKeys(s)));
   } else {
     for (const k of scope) {
       const v = s.read(k);
@@ -646,8 +681,8 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     }
     flat = flattenSome(snapshot, baseline);
   }
-  if (scope === null || scope.size > 0) {
-    const scoped = scope === null ? baseline : Object.fromEntries([...scope].filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
+  if (scope !== null && scope.size > 0) {
+    const scoped = Object.fromEntries([...scope].filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
     ({ ops: localOps, held } = diff(scoped, flat, at, confirmedKeys(s)));
   }
   const done = (r: RoundResult, st: Partial<CfState> = {}): RoundResult => {
@@ -674,7 +709,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
   }
   // 😴 nothing written here, nothing new from the server: the round never touches the data (only the cursor is kept)
-  if (localOps.length === 0 && held.length === 0 && remote.length === 0 && !behind && (scope === null ? false : true)) {
+  if (localOps.length === 0 && held.length === 0 && remote.length === 0 && !behind) {
     const quiet: RoundResult = { ok: true, message: state.lastOk === false || !state.lastMessage ? "✓ متزامن (Cloudflare)" : state.lastMessage, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
     if (state.lastOk === false || !state.lastMessage) {
       saveCfState(s, { ...state, cursor, readsPending: state.readsPending + rowsRead, lastAt: at, lastOk: true, lastMessage: quiet.message });

@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { useEffect } from "react";
 import { isRepWorkspace } from "@/lib/repMode";
 import { loadCloudConfig, pullCloudEvents, pushCloudPack } from "@/lib/waCloud";
@@ -25,8 +26,8 @@ export function WaCloudRunner() {
       await pullCloudEvents();
       await pushCloudPack();
     };
-    const first = window.setTimeout(() => void tick(), 5000);
-    const timer = window.setInterval(() => void tick(), PULL_EVERY_MS);
+    const first = window.setTimeout(() => void tracked("واتساب Cloud", tick), 5000);
+    const timer = window.setInterval(() => void tracked("واتساب Cloud", tick), PULL_EVERY_MS);
     const changed = () => on() && void pushCloudPack(true);
     for (const ev of [TRAINING_EVENT, MENUS_EVENT, DESK_EVENT]) window.addEventListener(ev, changed);
     const onAgent = () => on() && void pushCloudPack();

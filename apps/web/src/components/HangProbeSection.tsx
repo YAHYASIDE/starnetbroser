@@ -1,7 +1,9 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { LONG_TASKS_KEY, parseLongTasks, worstTasks } from "@/lib/longTasks";
+import { biggestStores, LONG_TASKS_KEY, parseLongTasks, workLine, worstTasks, type StoreSize } from "@/lib/longTasks";
+import { isLinkedKey } from "@/lib/deviceLink";
+import { formatChars } from "@/lib/storageGuard";
 
 interface Exit {
   at: number;
@@ -22,8 +24,20 @@ export function HangProbeSection() {
   const [exits, setExits] = useState<Exit[]>([]);
   const [tasks, setTasks] = useState(() => worstTasks([]));
   const [note, setNote] = useState("");
+  const [stores, setStores] = useState<StoreSize[]>([]);
 
   const load = () => {
+    try {
+      const ls = window.localStorage;
+      const sizes: { key: string; chars: number }[] = [];
+      for (let i = 0; i < ls.length; i++) {
+        const key = ls.key(i);
+        if (key && key.startsWith("starnet")) sizes.push({ key, chars: key.length + (ls.getItem(key)?.length ?? 0) });
+      }
+      setStores(biggestStores(sizes, isLinkedKey));
+    } catch {
+      setStores([]);
+    }
     setTasks(worstTasks(parseLongTasks(window.localStorage.getItem(LONG_TASKS_KEY))));
     void import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined);
   };
@@ -34,7 +48,9 @@ export function HangProbeSection() {
       "== exits ==",
       ...exits.map((e) => `${when(e.at)} ${e.reason} ${e.text}${e.stack ? `\n${e.stack}` : ""}`),
       "== long tasks (ms) ==",
-      ...tasks.map((t) => `${when(t.task.at)} ${t.task.ms} ${t.task.page}`),
+      ...tasks.map((t) => `${when(t.task.at)} ${t.task.ms} ${t.task.page} | ${workLine(t.task)}`),
+      "== biggest stores (chars; shared = in the team link) ==",
+      ...stores.map((x) => `${x.key} ${x.chars} ${x.shared ? "shared" : "this phone only"}`),
     ].join("\n");
 
   const copy = async () => {
@@ -73,10 +89,20 @@ export function HangProbeSection() {
           {tasks.map((t) => (
             <li key={t.task.at}>
               <strong dir="ltr">{(t.task.ms / 1000).toFixed(1)}s</strong> <small dir="ltr">{when(t.task.at)} · {t.task.page}</small>
+              <br />
+              <small>🔧 كان يجري: {workLine(t.task)}</small>
             </li>
           ))}
         </ul>
       )}
+      <h4 className="portal-list-title">📦 أكبر المخازن في هذا الهاتف</h4>
+      <ul className="portal-log">
+        {stores.map((x) => (
+          <li key={x.key}>
+            <strong dir="ltr">{formatChars(x.chars)}</strong> <small dir="ltr">{x.key}</small> <small>{x.shared ? "(مشترك مع الفريق)" : "(في هذا الهاتف فقط)"}</small>
+          </li>
+        ))}
+      </ul>
       <div className="wa-suggest-actions">
         <button type="button" className="dialog-primary" onClick={() => void copy()}>
           📋 انسخ التقرير

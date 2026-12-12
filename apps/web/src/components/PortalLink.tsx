@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { useEffect, useState } from "react";
 import { PartySheet } from "./AccountsSection";
 import { PAY_METHODS, loadPayWays, savePayWays, type PayWays } from "@/lib/paymentRefs";
@@ -105,8 +106,8 @@ export function PortalRunner() {
         busy = false;
       }
     };
-    const first = window.setTimeout(() => void tick(), FIRST_MS);
-    const every = window.setInterval(() => void tick(), 10_000);
+    const first = window.setTimeout(() => void tracked("رابط العميل", tick), FIRST_MS);
+    const every = window.setInterval(() => void tracked("رابط العميل", tick), 10_000);
     return () => {
       stopped = true;
       window.clearTimeout(first);

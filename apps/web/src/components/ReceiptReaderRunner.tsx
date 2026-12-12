@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { useEffect } from "react";
 import { isRunningInAndroidApp, readImageText } from "@/lib/localBrowser";
 import { putProof } from "@/lib/paymentProofStore";
@@ -54,8 +55,8 @@ export function ReceiptReaderRunner() {
         running = false;
       }
     };
-    const first = window.setTimeout(() => void run(), 4000);
-    const timer = window.setInterval(() => void run(), EVERY_MS);
+    const first = window.setTimeout(() => void tracked("قراءة الإيصالات", run), 4000);
+    const timer = window.setInterval(() => void tracked("قراءة الإيصالات", run), EVERY_MS);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);

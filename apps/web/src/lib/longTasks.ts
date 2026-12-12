@@ -13,6 +13,16 @@ export interface LongTask {
   ms: number;
   /** the screen (path) it happened on */
   page: string;
+  /** 🩺 the work that was running at that moment (lib/workSpans.ts names) - his Dec 12 2026 «أي عمل كان يجري وقت كل تجمّد» */
+  work?: string[];
+  /** 🩺 what the browser says ran (long-animation-frame: «TimerHandler:setInterval ‹file›»), when it knows */
+  scripts?: string[];
+}
+
+/** «🔗 ربط Cloudflare، 🤖 …» or the honest «لا عمل مُسمّى» (the freeze came from something not tracked). */
+export function workLine(t: LongTask): string {
+  const names = t.work && t.work.length ? t.work.join("، ") : "لا عمل مُسمّى";
+  return t.scripts && t.scripts.length ? `${names} | ${t.scripts.join("، ")}` : names;
 }
 
 export function addLongTask(list: LongTask[], task: LongTask): LongTask[] {
@@ -33,4 +43,20 @@ export function parseLongTasks(raw: string | null): LongTask[] {
   } catch {
     return [];
   }
+}
+
+export interface StoreSize {
+  key: string;
+  chars: number;
+  /** travels in the team link (false = lives on this phone only: the log, conflicts, old copies...) */
+  shared: boolean;
+}
+
+/** The biggest stores, largest first - a freeze that only one phone has is often one of the phone-only ones. Names and sizes only. */
+export function biggestStores(sizes: { key: string; chars: number }[], isShared: (key: string) => boolean, n = 10): StoreSize[] {
+  return [...sizes]
+    .filter((x) => x.key.startsWith("starnet"))
+    .sort((a, b) => b.chars - a.chars || a.key.localeCompare(b.key))
+    .slice(0, n)
+    .map((x) => ({ key: x.key, chars: x.chars, shared: isShared(x.key) }));
 }

@@ -3,7 +3,8 @@ import { handle } from "../../../../packages/sync-cloud/src/core";
 import { testDb } from "../../../../packages/sync-cloud/src/testDb";
 import { isLinkedKey, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
-import { cfCreate, cfJoin, cfSeed, runCfRound, saveCfConfig } from "./cfSync";
+import { cfCreate, cfJoin, cfSeed, runCfRound, saveCfConfig, scanSliced, SLICE_MS } from "./cfSync";
+import { baselineOf, diff, flattenAll } from "./deviceSync";
 import { FULL_SCAN_EVERY_MS, forgetDirty, markAllDirty, markDirty, putBack, resetDirty, takeDirty } from "./linkDirty";
 import { RUNNER_GAP_MS, RUNNER_START_MS } from "./backgroundParts";
 
@@ -271,5 +272,46 @@ describe("⏱️ the background runners start one after the other", () => {
     expect(new Set(times).size).toBe(times.length);
     for (let i = 1; i < times.length; i++) expect(times[i]! - times[i - 1]!).toBeGreaterThanOrEqual(RUNNER_GAP_MS);
     expect(RUNNER_START_MS.deviceLink).toBe(times[0]);
+  });
+});
+
+describe("🍰 the full scan, store by store", () => {
+  const stores = () => {
+    const out: Record<string, string> = {};
+    for (let i = 0; i < 12; i++) out[`starnet_store${i}_v1`] = JSON.stringify(Array.from({ length: 30 }, (_, j) => ({ id: `r${i}-${j}`, v: j })));
+    return out;
+  };
+
+  it("gives the screen a turn after every SLICE_MS of work, and finds exactly what a single pass finds", async () => {
+    const data = stores();
+    const baseline = baselineOf(flattenAll(data));
+    // one store changed, one removed, one new
+    const next = { ...data };
+    next.starnet_store3_v1 = JSON.stringify([...JSON.parse(data.starnet_store3_v1!), { id: "new", v: 1 }]);
+    delete next.starnet_store5_v1;
+    next.starnet_storeNew_v1 = JSON.stringify([{ id: "n1" }]);
+    let t = 0;
+    let pauses = 0;
+    const sliced = await scanSliced(next, baseline, "2026-12-12T09:00:00.000Z", new Set(), () => (t += SLICE_MS / 2), async () => void (pauses += 1));
+    const whole = diff(baseline, flattenAll(next, baseline), "2026-12-12T09:00:00.000Z", new Set());
+    const key = (o: { k: string; r: string }) => `${o.k}|${o.r}`;
+    expect(sliced.ops.map(key).sort()).toEqual(whole.ops.map(key).sort());
+    expect(sliced.held).toEqual(whole.held);
+    expect(Object.keys(sliced.flat).sort()).toEqual(Object.keys(next).sort());
+    // 14 stores looked at, the clock moves half a slice per reading: the screen gets a turn many times, not once at the end
+    expect(pauses).toBeGreaterThanOrEqual(4);
+    // a fast phone (the clock never moves): no pause at all
+    let none = 0;
+    await scanSliced(next, baseline, "2026-12-12T09:00:00.000Z", new Set(), () => 0, async () => void (none += 1));
+    expect(none).toBe(0);
+  });
+
+  it("a mass deletion in one store is still held, not sent", async () => {
+    const data = stores();
+    const baseline = baselineOf(flattenAll(data));
+    const next = { ...data, starnet_store1_v1: JSON.stringify([{ id: "r1-0", v: 0 }]) };
+    const r = await scanSliced(next, baseline, "2026-12-12T09:00:00.000Z", new Set(), () => 0, async () => undefined);
+    expect(r.held.map((h) => h.k)).toEqual(["starnet_store1_v1"]);
+    expect(r.ops.some((o) => o.k === "starnet_store1_v1" && o.v === null)).toBe(false);
   });
 });

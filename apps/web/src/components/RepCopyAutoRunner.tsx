@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { lowNetOn } from "@/lib/lowNet";
 import { loadCurrencyStore } from "@/lib/currencyStore";
 import { useEffect } from "react";
@@ -77,8 +78,8 @@ export function RepCopyAutoRunner() {
         busy = false;
       }
     };
-    const first = window.setTimeout(() => void tick(), 8000);
-    const timer = window.setInterval(() => void tick(), EVERY_MS);
+    const first = window.setTimeout(() => void tracked("نسخة المندوبين", tick), 8000);
+    const timer = window.setInterval(() => void tracked("نسخة المندوبين", tick), EVERY_MS);
     return () => {
       window.clearTimeout(first);
       window.clearInterval(timer);

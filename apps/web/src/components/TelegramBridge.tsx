@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { useEffect } from "react";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import {
@@ -85,8 +86,8 @@ export function TelegramBridge() {
       if (document.visibilityState === "hidden" && anyBot() && isTelegramInstant()) void refreshTelegramReplies();
     };
     document.addEventListener("visibilitychange", onVisibility);
-    const first = window.setTimeout(() => void tick(), 2000);
-    const every = window.setInterval(() => void tick(), INBOX_EVERY_MS);
+    const first = window.setTimeout(() => void tracked("بوت تيليجرام", tick), 2000);
+    const every = window.setInterval(() => void tracked("بوت تيليجرام", tick), INBOX_EVERY_MS);
     return () => {
       document.removeEventListener("visibilitychange", onVisibility);
       window.clearTimeout(first);
