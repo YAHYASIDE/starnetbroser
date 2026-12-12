@@ -1,12 +1,11 @@
 "use client";
 
-import { BACKUP_AFTER_OPEN_MS, safeModeOn } from "@/lib/safeMode";
+import { BACKUP_AFTER_OPEN_MS } from "@/lib/backgroundParts";
 import { LowNetButton } from "@/components/LowNetButton";
 import { useKeptState } from "@/lib/dataReload";
 import { ensureStatementSent, loadStatementSent, STATEMENT_SENT_EVENT, unsentAccountIds, type StatementSentMarks } from "@/lib/statementSent";
 import { UnsentStatementRows } from "./UnsentStatementRows";
 import { readClipboardText } from "@/lib/clipboard";
-import { SafeModeBanner } from "./SafeMode";
 import { isRepDevice } from "@/lib/repSeparation";
 import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
@@ -1986,10 +1985,9 @@ export function HomeView({
     // Only after the real account list is loaded (same gate the sync drain waits on), so a backup
     // never captures the placeholder list shown before loading finishes.
     // 🧊 Never at the moment the app opens (his Nov 18 2026 report: the main phone froze on its home screen and Android
-    // closed it - the whole backup was built right then): 2 minutes later, and not in the safe mode.
+    // closed it - the whole backup was built right then): 2 minutes later.
     void accountsReadyGateRef.current.whenReady().then(() => {
       window.setTimeout(async () => {
-        if (safeModeOn()) return;
         const outcome = await runAutoBackup(accountsRef.current);
         if (outcome.status === "saved") setLastBackupAt(new Date().toISOString());
         if (outcome.status === "failed") pushToast(`تعذر النسخ الاحتياطي التلقائي: ${outcome.message}`);
@@ -2008,7 +2006,7 @@ export function HomeView({
     let busy = false;
     const tick = () => {
       // Only once the real list is loaded (after the first run above), never the placeholder list.
-      if (busy || !driveReadyRef.current || safeModeOn()) return;
+      if (busy || !driveReadyRef.current) return;
       busy = true;
       void runDriveBackup(accountsRef.current).finally(() => {
         busy = false;
@@ -3320,7 +3318,6 @@ export function HomeView({
 
   const noticesNode = (
     <div className="home-notices">
-    <SafeModeBanner />
     {desktop && viewMode === "active" && <DesktopWelcome empty={accountsLoaded && accounts.length === 0} />}
 
     {updateAvailable && (

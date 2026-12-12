@@ -2,7 +2,7 @@
 
 import { useEffect, useState, type ReactNode } from "react";
 import { startBigStorage, type StartResult } from "@/lib/bigStorage";
-import { BOOT_OK_AFTER_MS, markBootOk } from "@/lib/safeMode";
+import { retireSafeMode } from "@/lib/backgroundParts";
 
 /**
  * 🗄️ Nothing of the app reads its data before the big storage (lib/bigStorage.ts) is loaded into memory - the first
@@ -12,11 +12,10 @@ import { BOOT_OK_AFTER_MS, markBootOk } from "@/lib/safeMode";
 export function BigStorageGate({ children }: { children: ReactNode }) {
   const [state, setState] = useState<StartResult | null>(null);
   const [slow, setSlow] = useState(false);
-  // an open that stays up 20 seconds is a good one - even on the lock screen (lib/safeMode.ts: two bad opens in a row
-  // enter the safe mode by themselves)
+  // 🛟 the safe mode was removed (his Dec 12 2026 decision): a phone an older version left in it, or with its open
+  // counter, is cleared at the first open - every background part runs again
   useEffect(() => {
-    const t = window.setTimeout(markBootOk, BOOT_OK_AFTER_MS);
-    return () => window.clearTimeout(t);
+    retireSafeMode();
   }, []);
   useEffect(() => {
     let alive = true;

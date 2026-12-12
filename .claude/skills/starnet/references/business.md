@@ -4450,3 +4450,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
   stays for «↩️ أرجعه»); records present on both but different stay as lines to choose one by one (↩️ = the file's
   version). Only the compared stores (devices, customers, device ops, reps, rep ops, cash, invoices, balances).
   Also: a deletion received from another phone now writes a line in «المحذوفات» (ledger / rep ops / balances).
+
+## 🛟 إلغاء «الوضع الآمن» نهائيًا (قراره 12 ديسمبر 2026)
+- **قراره:** «ألغِ الوضع الآمن نهائيًا». هذا يلغي قراره السابق (18 نوفمبر: 3 فتحات فاشلة في 3 دقائق) وقرار «اسأل قبل الدخول» (25 نوفمبر).
+- **لا يدخل وحده أبدًا:** حُذف عدّاد الفتحات (`starnet.boots`) والسكربت الأول في الصفحة (`SAFE_MODE_BOOT_SCRIPT`) والسؤال «هل أشغّل الوضع الآمن؟». لا شريط أصفر في الرئيسية ولا في أي صفحة، ولا زر للوضع الآمن في الإعدادات.
+- **عند تثبيت التحديث:** أول فتحة تنظّف ما تركه (`retireSafeMode`: `starnet.safeMode / safeAllowed / safeAsk / safeAuto / boots`)، فكل هاتف كان عالقًا فيه يخرج وتعود أعمال الخلفية (الربط، Cloudflare، النسخ الاحتياطي التلقائي والدرايف، البوتات، المندوبون).
+- **ما بقي:** «🧩 أعمال الخلفية» (الإعدادات ← الأمان): إيقاف/تشغيل كل عمل **بيده** ويبقى كما تركه (ملف `lib/backgroundParts.ts`). **ربط الفريق (فيه مزامنة Cloudflare) والبوتات يعملان دائمًا ولا يمكن إيقافهما** - لا شيء في التطبيق يوقفهما. النسخ الاحتياطي التلقائي لا ينتظر شيئًا سوى دقيقتين بعد الفتح (لا يُبنى لحظة الفتح). «🩺 فحص التعليق» باقٍ.
