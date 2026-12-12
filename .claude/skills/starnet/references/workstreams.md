@@ -84,6 +84,19 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   join code / phone settings) - must be added; Starlink sessions, team chat and the reps' workspace still on
   Firebase; no wake-up push while the app is closed.
 
+### 📍 Status Dec 12 2026 night
+- ✅ Cloudflare deployed (572ee57: the workflow needed Node 22): worker `starnet-sync` + D1 `starnet-sync-db` on his
+  account (next to his old `sadagha-wa`, untouched). Secrets CF_SYNC_API_TOKEN (Account policy: his account + D1
+  Edit, no Zone policy) + CLOUDFLARE_ACCOUNT_ID in GitHub.
+- ✅ YAHYA 1 uploaded: 5,749 records, server count 5,749 - match; 17 % of the daily writes.
+- ✅ «المسؤول 2» joined, works; he finds it a bit slower than before (the other phone takes changes only after 15 s
+  untouched + 8 s rounds, and only while the app is open - the «no wake push» gap).
+- ✅ d606200 (chat 1): safe mode removed for good (his decision tonight); built + published.
+- ⏳ To chat 1: put «↩️ الرجوع إلى Firebase» + «♻️ ابدأ من جديد» in a folded «⚙️ متقدّم» (his decision tonight).
+- ⛔ Don't press «✕ فك الربط» (Firebase) yet: it clears link state Cloudflare also uses, and sessions / chat / reps'
+  workspace still need Firebase. Unlink only after those move.
+- Next: YOUBE joins (backup first, «🧾 قارن» after: expect 0 اختفى); other phones and reps wait for the gaps above.
+
 ### 📌 Other open items for him
 - ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
