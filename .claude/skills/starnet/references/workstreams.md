@@ -56,8 +56,14 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
 - ⏳ Rep الحسين vs his statement: 19 differences (10 «عنده فقط» ≈103,500 from Dec 10-12 - recheck after the restore;
   price gaps 500 / abdallahi 1,800 vs 4,000 / hamadich 12,000 vs 9,000+4,500 / akmedmousse «مجانًا» - his call with
   the rep).
-- ⏳ «🛟 وضع آمن» banner shows though he did not turn it on (the app may enter it by itself after closing
-  suddenly) - asked of chat 1.
+- ✅ Chat 1 (2f1b400): financial stores write at once (no 300 ms gather) + flush on hide; combined with f3598ffc.
+  Not done: the screen does not wait for the write's confirmation before closing.
+- ✅ Safe mode back to his rule: 3 failed opens in 3 minutes (the code had 2).
+- ⏳ App closes: «🩺 فحص التعليق» showed 8 closes at 14:26 with reason0 - he installed the update at ~14:26, so
+  likely the installer, not a fault. He sets STAR NET battery «غير مقيّد», turns off auto memory cleaning, resends.
+- ⏳ Cloudflare: chat 1 waits for his OK on its plan + its question on where the encryption key is kept (secrets
+  CF_SYNC_API_TOKEN + CLOUDFLARE_ACCOUNT_ID). Rule from here: the key stays on the team's phones only, never on
+  Cloudflare or GitHub.
 
 ### 📌 Other open items for him
 - ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
