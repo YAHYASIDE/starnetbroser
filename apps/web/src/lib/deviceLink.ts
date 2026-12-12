@@ -1009,3 +1009,66 @@ export function browserLinkStorage(): LinkStorage {
     setSetting: (key, value) => (value === null ? ls.removeItem(key) : ls.setItem(key, value)),
   };
 }
+
+export interface PendingOut {
+  k: string;
+  r: string;
+  kind: "add" | "edit" | "del";
+  label: string;
+  /** The record's own date (an operation's day), when it has one. */
+  date?: string;
+  /** The device an operation belongs to. */
+  device?: string;
+}
+
+export interface LinkPending {
+  /** 📤 Changes made here that the team has not received yet (no round sent them: failed send, 429, safe mode…). */
+  outgoing: PendingOut[];
+  /** ☁️ Changes waiting in the Firebase database's outbox. */
+  cloudOutbox: number;
+  /** 📥 Per member: batches he announced that are not applied here yet. */
+  incoming: { id: string; name: string; batches: number }[];
+  /** When the others' numbers were last read (the 📥 part is as of then). */
+  headsAt?: string;
+}
+
+/**
+ * 📤📥 «ما في الطريق» (his Dec 12 2026: ten of a rep's operations of Dec 10-12, the 429 days, missing here - «هل هي على
+ * هواتف الفريق ولم تصل؟»). Read only, no network: what this phone changed and has not sent yet (its records against the
+ * last agreed copy), and what the others announced that is not applied here. Opened on each phone.
+ */
+export function linkPending(s: LinkStorage): LinkPending {
+  const state = loadLinkState(s);
+  const baseline = parse<Baseline>(s.getSetting(BASE), {});
+  const flat = flattenAll(s.readAll(), baseline);
+  const { ops } = diff(baseline, flat, new Date().toISOString(), new Set(state.confirmed));
+  const devices = flat["starnet_demo_accounts_v1"]?.records ?? {};
+  const deviceName = (id: string) => {
+    try {
+      return String((JSON.parse(devices[id] ?? "{}") as { name?: string }).name || id);
+    } catch {
+      return id;
+    }
+  };
+  const outgoing: PendingOut[] = [];
+  for (const op of ops) {
+    const before = baseline[op.k]?.hashes[op.r] !== undefined ? "" : undefined;
+    const a = describeOp(op, before, "");
+    if (!a) continue;
+    let date: string | undefined;
+    try {
+      const rec = JSON.parse(op.v ?? "null") as { date?: unknown } | null;
+      if (typeof rec?.date === "string") date = rec.date;
+    } catch {
+      // not JSON
+    }
+    const device = op.k === "starnet_customer_ledger_v1" ? deviceName(op.r.split("\u001f")[0]!) : undefined;
+    outgoing.push({ k: op.k, r: op.r, kind: a.kind, label: a.label, ...(date ? { date } : {}), ...(device ? { device } : {}) });
+  }
+  outgoing.sort((x, y) => ((y.date ?? "") < (x.date ?? "") ? -1 : (y.date ?? "") > (x.date ?? "") ? 1 : 0));
+  const config = loadLinkConfig(s);
+  const incoming = loadTeam(s)
+    .filter((m) => m.id !== config?.memberId)
+    .map((m) => ({ id: m.id, name: m.name, batches: Math.max(0, (state.theirSeqs?.[m.id] ?? 0) - (state.cursors?.[m.id] ?? 0)) }));
+  return { outgoing, cloudOutbox: parse<SyncOp[]>(s.getSetting(CLOUD_OUTBOX), []).length, incoming, ...(state.headsAt ? { headsAt: state.headsAt } : {}) };
+}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityNotification } from "./teamActivity";
-import { chunkOps, compareCounts, headAge, HEARTBEAT_MS, isLinkedKey, loadPendingDeletions, joinAsLaptop, joinParts, splitOp, joinAsMember, linkCode, loadActivityLog, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins, loadTeam, newPhoneLink, readLinkCode, runLinkRound, startAsPhone, type LinkStorage } from "./deviceLink";
+import { chunkOps, compareCounts, headAge, HEARTBEAT_MS, isLinkedKey, loadPendingDeletions, joinAsLaptop, joinParts, splitOp, joinAsMember, linkCode, linkPending, loadActivityLog, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins, loadTeam, newPhoneLink, readLinkCode, runLinkRound, startAsPhone, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 
 /** Firestore + anonymous sign-in, in memory - only what firestoreRest.ts calls. */
@@ -499,3 +499,24 @@ describe("the phone ↔ laptop link", () => {
   });
 });
 
+
+
+describe("linkPending (ما في الطريق)", () => {
+  it("lists what this phone has not sent and what the others announced", async () => {
+    const firebase = fakeFirebase();
+    const phone = memory({ starnet_customer_ledger_v1: ledger({ d1: [{ id: "e1", kind: "debit", amount: 100, currency: "SIFA", date: "2026-12-09" }] }) });
+    const started = newPhoneLink(API, "demo-project");
+    if (!started.ok) throw new Error(started.message);
+    startAsPhone(phone, started.config);
+    expect(linkPending(phone).outgoing).toHaveLength(1); // never sent yet
+    await runLinkRound(phone, firebase);
+    expect(linkPending(phone).outgoing).toEqual([]);
+    // two operations recorded while no round ran (safe mode / 429)
+    phone.write("starnet_customer_ledger_v1", ledger({ d1: [{ id: "e1", kind: "debit", amount: 100, currency: "SIFA", date: "2026-12-09" }, { id: "e2", kind: "debit", amount: 13500, currency: "SIFA", date: "2026-12-11" }], d2: [{ id: "e3", kind: "credit", amount: 12000, currency: "SIFA", date: "2026-12-10" }] }));
+    phone.setSetting("starnet.deviceLinkState", JSON.stringify({ ...loadLinkState(phone), theirSeqs: { m1: 7 }, cursors: { m1: 4 } }));
+    phone.setSetting("starnet.deviceLinkTeam", JSON.stringify({ members: [{ id: "phone", name: "YAHYA", at: "" }, { id: "m1", name: "Member B", at: "" }] }));
+    const p = linkPending(phone);
+    expect(p.outgoing.map((o) => [o.date, o.kind, o.device])).toEqual([["2026-12-11", "add", "d1"], ["2026-12-10", "add", "d2"]]);
+    expect(p.incoming).toEqual([{ id: "m1", name: "Member B", batches: 3 }]);
+  });
+});

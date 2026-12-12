@@ -66,7 +66,7 @@ export type SettingsItemId =
   | "reminders"
   | "scheduled-syncs" | "auto-sync" | "background-sync" | "sessions" | "renewal-lock" | "customer-messages" | "whatsapp-app"
   | "telegram" | "rep-bots" | "claude" | "whatsapp" | "customer-link" | "identity" | "hang-probe" | "live-sync" | "activation-costs" | "instant-replies"
-  | "device-link" | "call-server" | "backup-full" | "backup-daily" | "drive"
+  | "device-link" | "call-server" | "backup-full" | "backup-compare" | "backup-daily" | "drive"
   | "lock" | "update" | "rep-mode" | "safe-mode" | "storage" | "server";
 
 export interface SettingsItem {
@@ -114,6 +114,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: "device-link", group: "backup", icon: "🔗", title: "ربط الأجهزة (الفريق)", summary: "هاتفك واللابتوب والمسؤول 2: البيانات نفسها تلقائيًا (Firebase)", keywords: ["لابتوب", "ويندوز", "كمبيوتر", "ربط", "مزامنة", "فايربيس", "firebase", "هاتف", "laptop", "مسؤول", "فريق", "المسؤول 2"] },
   { id: "call-server", group: "backup", icon: "📞", title: "خادم المكالمات", summary: "لتكون مكالمات الدردشة ثابتة على بيانات الهاتف (metered.ca مجانًا)", keywords: ["مكالمة", "مكالمات", "اتصال", "صوت", "turn", "metered", "خادم", "منقطع", "تقطيع"] },
   { id: "backup-full", group: "backup", icon: "🔒", title: "نسخة احتياطية كاملة محمية", summary: "تصدير واستيراد بكلمة سر", keywords: ["نسخة", "احتياطي", "استيراد", "تصدير", "استرجاع", "backup"] },
+  { id: "backup-compare", group: "backup", icon: "🧾", title: "قارن بنسخة احتياطية", summary: "ما اختفى أو تغيّر منذ نسخة قديمة - وأرجع سطرًا واحدًا", keywords: ["قارن", "مقارنة", "نسخة", "اختفى", "حذف", "تغير", "أرجع", "استرجاع", "مزامنة", "429"] },
   { id: "backup-daily", group: "backup", icon: "🗓️", title: "نسخ احتياطي تلقائي يومي", summary: "نسخة كل يوم في ملفات الهاتف", keywords: ["يومي", "تلقائي", "نسخة"] },
   { id: "drive", group: "backup", icon: "☁️", title: "نسخة في Google Drive", summary: "رفع تلقائي إلى درايف", keywords: ["درايف", "drive", "جوجل", "google"] },
   { id: "lock", group: "security", icon: "🔒", title: "قفل التطبيق", summary: "رمز وبصمة عند فتح التطبيق", keywords: ["قفل", "رمز", "بصمة", "pin", "امان", "أمان"] },
