@@ -8,6 +8,7 @@
  *    does this posting, this module only defines the shape and the pure balance math.
  */
 
+import { rememberBase, writeMerged } from "./storeMerge";
 import type { LedgerEntry } from "./ledgerStore";
 import { partyAdjustmentCashKind, type PartyAdjustment } from "./partyBalanceStore";
 import type { RepSettlement } from "./repStore";
@@ -59,7 +60,7 @@ export function loadCashEntries(): CashEntryList {
     const raw = window.localStorage.getItem(CASH_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as CashEntryList) : [];
+    return Array.isArray(parsed) ? rememberBase(parsed as CashEntryList, raw) : [];
   } catch {
     return [];
   }
@@ -67,7 +68,8 @@ export function loadCashEntries(): CashEntryList {
 
 export function saveCashEntries(entries: CashEntryList): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(CASH_KEY, JSON.stringify(entries));
+  // 🛡️ never writes over cash entries that arrived after this copy was loaded (storeMerge.ts)
+  writeMerged(CASH_KEY, entries);
 }
 
 // ---- Pure logic below - independent of localStorage, so this is what is actually unit-tested. ----

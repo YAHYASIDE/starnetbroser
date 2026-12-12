@@ -1,4 +1,5 @@
-import { noteChanges, storedBefore } from "./changeLogStore";
+import { rememberBase, writeMerged } from "./storeMerge";
+import { noteChanges } from "./changeLogStore";
 import { ledgerDeletions, noteDeletions } from "./deletedOps";
 /**
  * A separate, purely local bookkeeping ledger: what a CUSTOMER owes the operator, or has paid in
@@ -233,7 +234,8 @@ export function loadLedgerStore(): LedgerByAccount {
     if (!raw) return {};
     const parsed: unknown = JSON.parse(raw);
     if (typeof parsed !== "object" || parsed === null || Array.isArray(parsed)) return {};
-    return parsed as LedgerByAccount;
+    // 🛡️ remembered with the text it came from: a save from this copy applies only its own changes (storeMerge.ts)
+    return rememberBase(parsed as LedgerByAccount, raw);
   } catch {
     return {};
   }
@@ -241,12 +243,12 @@ export function loadLedgerStore(): LedgerByAccount {
 
 export function saveLedgerStore(store: LedgerByAccount): void {
   if (typeof window === "undefined") return;
-  const before = storedBefore(STORAGE_KEY);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
+  // 🛡️ never writes over operations that arrived after this copy was loaded (his Dec 12 2026: 24 vanished)
+  const { stored, before } = writeMerged(STORAGE_KEY, store);
   // 🔔 a deleted / edited operation is a notice (his Oct 14 2026 ask)
-  noteChanges("ledger", before, store);
+  noteChanges("ledger", before, stored);
   // 🗑️ a deleted payment / charge stays in its statements (lib/deletedOps.ts)
-  noteDeletions(ledgerDeletions(before, store, new Date().toISOString()));
+  noteDeletions(ledgerDeletions(before, stored, new Date().toISOString()));
 }
 
 // ---- Pure logic below - independent of localStorage, so this is what is actually unit-tested. ----
