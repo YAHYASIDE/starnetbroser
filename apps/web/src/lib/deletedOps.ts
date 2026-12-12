@@ -63,6 +63,43 @@ export function adjustmentDeletions(before: unknown, after: PartyAdjustment[], a
   return out.length > BULK_LIMIT ? [] : out;
 }
 
+/**
+ * 🗑️ A deletion that arrived from another team phone (his Dec 12 2026 «تسجيل حذف الفريق في المحذوفات»): the link used to
+ * write it raw, so it left no line here. `ops` are the applied removals (store key, record id, when), `before` gives
+ * the record's JSON as it stood here. Posted-with-another records and ones already in the log are left out.
+ */
+export function teamDeletions(ops: { k: string; r: string; at: string }[], before: (k: string, r: string) => string | undefined, log: DeletedOp[] = []): DeletedOp[] {
+  const have = new Set(log.map((d) => `${d.store}|${d.record.id}`));
+  const out: DeletedOp[] = [];
+  for (const op of ops) {
+    const raw = before(op.k, op.r);
+    if (raw === undefined) continue;
+    let record: (Rec & { id: string }) | null = null;
+    try {
+      record = JSON.parse(raw) as Rec & { id: string };
+    } catch {
+      continue;
+    }
+    if (!record || typeof record !== "object" || typeof record.id !== "string" || postedWithOther(record)) continue;
+    const id = `del-${record.id}-${op.at}`;
+    if (op.k === "starnet_customer_ledger_v1") {
+      const accountId = op.r.split("\u001f")[0] ?? "";
+      if (!accountId || have.has(`ledger|${record.id}`)) continue;
+      have.add(`ledger|${record.id}`);
+      out.push({ id, at: op.at, store: "ledger", accountId, record: record as unknown as LedgerEntry });
+    } else if (op.k === "starnet_rep_settlements_v1") {
+      if (have.has(`settlement|${record.id}`)) continue;
+      have.add(`settlement|${record.id}`);
+      out.push({ id, at: op.at, store: "settlement", record: record as unknown as RepSettlement });
+    } else if (op.k === "starnet_party_adjustments_v1") {
+      if (have.has(`adjustment|${record.id}`)) continue;
+      have.add(`adjustment|${record.id}`);
+      out.push({ id, at: op.at, store: "adjustment", record: record as unknown as PartyAdjustment });
+    }
+  }
+  return out;
+}
+
 /** New deletions first; the oldest beyond MAX_DELETED dropped. */
 export function withDeletions(log: DeletedOp[], added: DeletedOp[]): DeletedOp[] {
   if (added.length === 0) return log;
