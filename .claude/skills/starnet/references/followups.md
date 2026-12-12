@@ -159,3 +159,8 @@ into the working session) and whenever a task closes - short, the open lines onl
    the cookies are sealed with the team key, so nobody reads them, but any signed-in phone could overwrite or delete them. Ask
    him: restrict these two to team members (`isMember()`) and re-publish the rules in Firebase, or keep as is. Check first which
    rules are actually published on his project.
+
+## 🔎 Two vanished charges on a rep's customer's devices (Dec 12 2026)
+- Waiting for him: «⋯ ← 🔎 سجل الجهاز» on BOTH devices, on the main phone AND on the team phone shown in «🔗 سجّله»,
+  copied here. Then: say who/when, restore the missing operations only after his OK, and decide the prevention (log
+  team deletions on every phone in «🗑️ المحذوفات», and/or hold another phone's deletion of money again).
