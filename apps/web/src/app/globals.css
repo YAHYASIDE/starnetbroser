@@ -21424,3 +21424,4 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .backup-compare-row strong { font-size: 0.9rem; }
 .backup-compare-change { font-size: 0.82rem; color: var(--text-muted); }
 .backup-compare-who { color: var(--text-muted); }
+.device-link-way-list { margin: 4px 0 8px; padding-inline-start: 18px; font-size: 0.82rem; line-height: 1.7; overflow-wrap: anywhere; }

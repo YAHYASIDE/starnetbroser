@@ -29,6 +29,8 @@ import {
   loadActivityLog,
   loadConflicts,
   loadTeam,
+  linkPending,
+  type LinkPending,
   loadLinkConfig,
   loadLinkState,
   newPhoneLink,
@@ -334,6 +336,7 @@ export function DeviceLinkSection() {
           )}
 
           <CopyCheck config={config} state={state} team={team} />
+          <OnTheWay />
 
           {pending.length > 0 && (
             <div className="device-link-pending" role="alert">
@@ -499,6 +502,55 @@ function LinkBackgroundToggle() {
         عند التشغيل يظهر إشعار ثابت «🔗 الفريق يُزامَن في الخلفية»، وتصل التغييرات من الأجهزة الأخرى وتظهر إشعاراتها وأنت لا تفتح التطبيق. بعد إعادة تشغيل الهاتف يعمل حين تفتح التطبيق مرة.
       </p>
     </>
+  );
+}
+
+/** 📤📥 «ما في الطريق» (his Dec 12 2026): what this phone has not sent yet, and what the others sent that is not here -
+ * read only, no network (lib/deviceLink.ts#linkPending). Opened on each phone of the team. */
+function OnTheWay() {
+  const [result, setResult] = useState<LinkPending | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const safe = typeof window !== "undefined" && window.localStorage.getItem("starnet.safeMode") === "1";
+  function check() {
+    try {
+      setResult(linkPending(browserLinkStorage()));
+      setError(null);
+    } catch (e) {
+      setError(e instanceof Error ? e.message : String(e));
+    }
+  }
+  const kindWord = { add: "جديد", edit: "تعديل", del: "حذف" } as const;
+  return (
+    <details className="device-link-check-item" data-tour="device-link-on-the-way" onToggle={(e) => (e.currentTarget.open && !result ? check() : undefined)}>
+      <summary>📤📥 ما في الطريق (لم يُرسل / لم يصل)</summary>
+      {safe && <p className="account-card-alert">🛟 الوضع الآمن مفعّل: المزامنة متوقفة على هذا الهاتف - لا يُرسل ولا يستلم حتى تنهيه.</p>}
+      {error && <p className="account-card-alert">{error}</p>}
+      {result && (
+        <>
+          <p className="settings-hint"><b>📥 أرسلوه ولم يصل هنا</b> (حسب آخر قراءة: <bdi dir="ltr">{result.headsAt ? new Date(result.headsAt).toLocaleString("en-GB") : "لم تتم بعد"}</bdi>):</p>
+          <ul className="device-link-way-list">
+            {result.incoming.length === 0 && <li>لا أعضاء آخرين بعد.</li>}
+            {result.incoming.map((m) => (
+              <li key={m.id}>{m.batches > 0 ? `⏳ ${m.name}: ${m.batches === 1 ? "دفعة واحدة" : `${m.batches} دفعات`} لم تصل بعد` : `✓ ${m.name}: وصل كل ما أعلنه`}</li>
+            ))}
+          </ul>
+          <p className="settings-hint"><b>📤 تغيّر هنا ولم يُرسل بعد ({result.outgoing.length}):</b>{result.cloudOutbox > 0 ? ` · ☁️ ${result.cloudOutbox} بانتظار Firebase` : ""}</p>
+          {result.outgoing.length === 0 ? (
+            <p className="settings-hint">✓ لا شيء - كل ما على هذا الهاتف وصل للفريق.</p>
+          ) : (
+            <ul className="device-link-way-list">
+              {result.outgoing.slice(0, 300).map((o) => (
+                <li key={`${o.k}|${o.r}`}>
+                  {o.date && <bdi dir="ltr">{o.date}</bdi>} {kindWord[o.kind]} · {o.device ? `${o.device} · ` : ""}{o.label}
+                </li>
+              ))}
+            </ul>
+          )}
+          <p className="settings-hint">لا يرسل ولا يغيّر شيئًا. افتحه على كل هاتف في الفريق - ما يظهر في «📤» يُرسل في أول «🔄 مزامنة الآن» ناجحة.</p>
+          <button type="button" className="text-action" onClick={check}>🔄 افحص من جديد</button>
+        </>
+      )}
+    </details>
   );
 }
 
