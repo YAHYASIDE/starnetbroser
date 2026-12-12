@@ -85,10 +85,10 @@ describe("the phone ↔ laptop link", () => {
     // the same customer renamed on both: the phone (YAHYA, the main one) wins even though the laptop's is later -
     // his Nov 6 2026 choice; the laptop's is kept in its «تعارضات»
     phone.write("starnet_clients_v1", ledger({ c1: { id: "c1", name: "من الهاتف" } }));
-    await runLinkRound(phone, firebase, new Date("2026-10-24T10:00:00Z"));
+    await runLinkRound(phone, firebase, new Date("2099-10-24T10:00:00Z"));
     laptop.write("starnet_clients_v1", ledger({ c1: { id: "c1", name: "من اللابتوب" } }));
-    await runLinkRound(laptop, firebase, new Date("2026-10-24T10:05:00Z"));
-    await runLinkRound(phone, firebase, new Date("2026-10-24T10:06:00Z"));
+    await runLinkRound(laptop, firebase, new Date("2099-10-24T10:05:00Z"));
+    await runLinkRound(phone, firebase, new Date("2099-10-24T10:06:00Z"));
     expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c1.name).toBe("من الهاتف");
     expect(JSON.parse(laptop.data.get("starnet_clients_v1")!).c1.name).toBe("من الهاتف");
     expect(loadConflicts(laptop)).toHaveLength(1);
@@ -97,9 +97,9 @@ describe("the phone ↔ laptop link", () => {
     // the other way: both in one round each, the phone's later - still the phone's
     laptop.write("starnet_clients_v1", ledger({ c1: { id: "c1", name: "لابتوب 2" } }));
     phone.write("starnet_clients_v1", ledger({ c1: { id: "c1", name: "هاتف 2" } }));
-    await runLinkRound(laptop, firebase, new Date("2026-10-24T11:00:00Z"));
-    await runLinkRound(phone, firebase, new Date("2026-10-24T11:01:00Z"));
-    await runLinkRound(laptop, firebase, new Date("2026-10-24T11:02:00Z"));
+    await runLinkRound(laptop, firebase, new Date("2099-10-24T11:00:00Z"));
+    await runLinkRound(phone, firebase, new Date("2099-10-24T11:01:00Z"));
+    await runLinkRound(laptop, firebase, new Date("2099-10-24T11:02:00Z"));
     expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c1.name).toBe("هاتف 2");
     expect(JSON.parse(laptop.data.get("starnet_clients_v1")!).c1.name).toBe("هاتف 2");
   });
@@ -518,5 +518,33 @@ describe("linkPending (ما في الطريق)", () => {
     const p = linkPending(phone);
     expect(p.outgoing.map((o) => [o.date, o.kind, o.device])).toEqual([["2026-12-11", "add", "d1"], ["2026-12-10", "add", "d2"]]);
     expect(p.incoming).toEqual([{ id: "m1", name: "Member B", batches: 3 }]);
+  });
+
+  it("⏪ the other phone's history sent again never writes an old version over a newer one", async () => {
+    const firebase = fakeFirebase();
+    const phone = memory({ starnet_clients_v1: ledger({ c1: { id: "c1", name: "قديم" } }) });
+    const laptop = memory();
+    const made = newPhoneLink(API, "my-project-123");
+    if (!made.ok) throw new Error(made.message);
+    startAsPhone(phone, made.config);
+    const read = readLinkCode(linkCode(made.config));
+    if (!read.ok) throw new Error(read.message);
+    joinAsLaptop(laptop, read.config);
+    const t = (m: number) => new Date(Date.UTC(2099, 0, 1, 10, m));
+    await runLinkRound(phone, firebase, t(0));
+    await runLinkRound(laptop, firebase, t(1));
+    expect(JSON.parse(laptop.data.get("starnet_clients_v1")!).c1.name).toBe("قديم");
+    // the laptop edits it later
+    laptop.write("starnet_clients_v1", ledger({ c1: { id: "c1", name: "جديد" } }));
+    await runLinkRound(laptop, firebase, t(5));
+    // its cursor on the phone is lost (a reset): the phone's whole history comes again
+    laptop.setSetting("starnet.deviceLinkState", JSON.stringify({ ...loadLinkState(laptop), cursors: {} }));
+    const round = await runLinkRound(laptop, firebase, t(9));
+    expect(JSON.parse(laptop.data.get("starnet_clients_v1")!).c1.name).toBe("جديد");
+    expect(round.ok).toBe(true);
+    expect(loadConflicts(laptop).some((c) => (c as { stale?: boolean }).stale)).toBe(true);
+    // and the phone gets the newer one
+    await runLinkRound(phone, firebase, t(10));
+    expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c1.name).toBe("جديد");
   });
 });

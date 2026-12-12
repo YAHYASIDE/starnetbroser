@@ -148,7 +148,7 @@ export function buildDeviceTrace(input: TraceInput): string {
   for (const c of conflicts) {
     const lost = c.k === LEDGER ? parseEntry(c.lost) : null;
     const what = c.lost === null ? "حذف" : lost ? entryLine(lost, names) : "نسخة الجهاز";
-    out.push(`• ${when(c.at)} بقيت نسخة ${c.kept === "local" ? "هذا الهاتف" : "الهاتف الآخر"} · الخاسرة: ${what}`);
+    out.push(`• ${when(c.at)} ${c.stale ? "لم تُطبَّق نسخة أقدم من هاتف آخر" : `بقيت نسخة ${c.kept === "local" ? "هذا الهاتف" : "الهاتف الآخر"}`} · ${c.stale ? "النسخة المرفوضة" : "الخاسرة"}: ${what}`);
   }
 
   // 6. customer moves of the device or its operations
