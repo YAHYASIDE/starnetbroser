@@ -104,6 +104,18 @@ export function BackupCompareSection() {
               <label className="rep-compare-only">
                 <input type="checkbox" checked={onlyGone} onChange={(e) => setOnlyGone(e.target.checked)} /> ما اختفى فقط
               </label>
+              <button
+                type="button"
+                className="dialog-secondary"
+                onClick={() => {
+                  const text = rows
+                    .map((r) => `${r.kind === "gone" ? "اختفى" : "تغيّر"} · ${COMPARE_STORES.find((d) => d.id === r.store)!.label} · ${r.date ?? ""} · ${r.owner ? `${r.owner} · ` : ""}${r.label}${r.changes.map((c) => ` | ${c.field}: ${c.was} ← ${c.now}`).join("")}${r.who ? ` | 👤 ${r.who}` : ""}`)
+                    .join("\n");
+                  void navigator.clipboard?.writeText(`🧾 مقارنة بنسخة ${result.exportedAt} - ${rows.length} سطر\n${text}`).then(() => setMessage("✓ نُسخت القائمة - الصقها وأرسلها"), () => setMessage("تعذّر النسخ"));
+                }}
+              >
+                📋 انسخ القائمة ({rows.length})
+              </button>
               <ul className="backup-compare-list">
                 {rows.slice(0, shown).map((r) => {
                   const done = restored.has(`${r.store}|${r.rid}`);

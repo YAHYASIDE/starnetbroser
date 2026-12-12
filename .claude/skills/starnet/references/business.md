@@ -4407,3 +4407,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
   Built «📤📥 ما في الطريق» in the team link section (`linkPending`): per phone, what changed here and was never sent
   (a failed send keeps it - it goes on the next good round), and the batches each member announced not applied here.
   Facts: safe mode stops the link both ways; a 429 never drops an operation (unsent ones stay and are sent again).
+- Dec 12 2026 (13:53): a backup of 13:44 held 24 records that were gone 10 minutes later («من غيّره غير معروف»: no team
+  log, no deleted-list entry). CAUSE FOUND in the code: the ledger, the cash, rep operations and balances were saved
+  WHOLE from a screen's in-memory copy (devices / customers already merged since Oct 2026) - an older copy wrote over
+  everything that arrived after it was loaded, and > 20 records at once is not logged (BULK_LIMIT). FIX: `writeMerged`
+  (storeMerge.ts) - each save applies only that screen's changes onto the latest stored text (its base is found by the
+  copy, its lists or its records); unknown base → nothing stored is removed. He turned the team link off meanwhile.

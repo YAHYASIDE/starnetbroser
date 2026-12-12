@@ -170,3 +170,5 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Dec 12 2026: 10 missing rep operations (Dec 10-12): he ends safe mode, «🔄 مزامنة الآن», then opens «📤📥 ما في الطريق»
   on his phone and on every team phone (YOUBE…) and compares again with the rep's PDF. Only what is on NO phone gets
   added by hand, with his OK.
+- Dec 12 2026: after the 🛡️ save fix: he updates ALL team phones, then restores the 24 «اختفى» (one by one), sends the
+  «📋 انسخ القائمة» of the 160 «تغيّر» for explanation before touching them, then turns the link back on.

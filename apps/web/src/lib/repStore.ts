@@ -9,6 +9,7 @@
  * mutating a running total directly, so every settlement stays a reviewable, deletable record.
  */
 
+import { rememberBase, writeMerged } from "./storeMerge";
 import { Invoice, invoiceRepCommission } from "./invoiceStore";
 import { deletedDay, noteDeletions, settlementDeletions, type DeletedOp } from "./deletedOps";
 import { LedgerByAccount, LedgerCurrency, LedgerEntry } from "./ledgerStore";
@@ -313,7 +314,7 @@ export function loadRepSettlements(): RepSettlementList {
     const raw = window.localStorage.getItem(SETTLEMENTS_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? (parsed as RepSettlementList) : [];
+    return Array.isArray(parsed) ? rememberBase(parsed as RepSettlementList, raw) : [];
   } catch {
     return [];
   }
@@ -321,10 +322,10 @@ export function loadRepSettlements(): RepSettlementList {
 
 export function saveRepSettlements(settlements: RepSettlementList): void {
   if (typeof window === "undefined") return;
-  const before = loadRepSettlements();
-  window.localStorage.setItem(SETTLEMENTS_KEY, JSON.stringify(settlements));
+  // 🛡️ never writes over rep operations that arrived after this copy was loaded (storeMerge.ts)
+  const { stored, before } = writeMerged(SETTLEMENTS_KEY, settlements);
   // 🗑️ a deleted rep operation stays in his statement (lib/deletedOps.ts)
-  noteDeletions(settlementDeletions(before, settlements, new Date().toISOString()));
+  noteDeletions(settlementDeletions(before, stored, new Date().toISOString()));
 }
 
 export interface RecordRepSettlementInput {
