@@ -20,7 +20,7 @@
 import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, merge, nextBaseline, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
 import { openText, sealText } from "./deviceSyncCrypto";
 import { bytesToBase64 } from "./base64";
-import { confirmedKeys, isLinkedKey, LINK_STAMPS_KEY, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
+import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMPS_KEY, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
 import { isQuotaError } from "./storageGuard";
 import { timedFetch } from "./lowNet";
@@ -43,6 +43,8 @@ export const CODE_PREFIX = "STARNET-CF-";
 const CONFIG = "starnet.cfSync";
 const STATE = "starnet.cfState";
 const BASE = "starnet.cfBase";
+/** Cloudflare's agreed copy (the screens' «ما في الطريق» reads it while this link runs). */
+export const CF_BASE_KEY = BASE;
 /** A copy of this phone's data as it was before a clean join (phone-only: never in a backup, never synced). */
 export const PRE_JOIN = "starnet.cfPreJoin";
 
@@ -422,6 +424,7 @@ export async function cfSeed(s: LinkStorage, fetchFn: FetchFn = timedFetch, now:
   // the link of the old way stays off while this one runs (his order: only one at a time)
   const old = loadLinkConfig(s);
   if (old?.enabled) saveLinkConfig(s, { ...old, enabled: false });
+  dropFirebaseBase(s);
   return { ok: true, message: `✅ رُفع ${total} سجل وعدّها الخادم ${sealedNow.value.count} - تطابق. الفريق مفتوح لبقية الهواتف.`, sent, local: total, server: sealedNow.value.count, done: true };
 }
 
@@ -481,6 +484,7 @@ export async function cfJoin(s: LinkStorage, code: string, name: string, fetchFn
   saveCfState(s, { cursor: got.value.cursor, readsPending: 0, lastAt: now.toISOString(), lastOk: true, lastMessage: `☁️ انضم بنسخة نظيفة (${live} سجل)` });
   const old = loadLinkConfig(s);
   if (old?.enabled) saveLinkConfig(s, { ...old, enabled: false });
+  dropFirebaseBase(s);
   return { ok: true, message: `✅ انضم هذا الهاتف: أُخذت نسخة نظيفة من Cloudflare (${live} سجل) وتطابق العدد. نسخة بياناته القديمة محفوظة في الهاتف.`, records: live };
 }
 
@@ -490,6 +494,9 @@ export function cfBackToFirebase(s: LinkStorage): { ok: boolean; message: string
   if (c) saveCfConfig(s, { ...c, enabled: false });
   const old = loadLinkConfig(s);
   if (!old) return { ok: true, message: "أُوقف ربط Cloudflare. لا يوجد ربط Firebase قديم على هذا الهاتف - اربطه من «🔗 ربط الأجهزة»." };
+  // the Firebase copy of «ما اتُّفق عليه» was removed while Cloudflare ran: it is rebuilt from Cloudflare's agreed copy (the
+  // same record hashes), else from what is here now - so going back sends only what changes AFTER this moment
+  if (s.getSetting(LINK_BASE_KEY) === null) s.setSetting(LINK_BASE_KEY, s.getSetting(BASE) ?? JSON.stringify(baselineOf(flattenAll(s.readAll()))));
   saveLinkConfig(s, { ...old, enabled: true });
   return { ok: true, message: "رجع الربط القديم (Firebase) وأُوقف ربط Cloudflare. بياناتك لم تُحذف." };
 }
@@ -501,6 +508,7 @@ export function cfResume(s: LinkStorage): { ok: boolean; message: string } {
   saveCfConfig(s, { ...c, enabled: true });
   const old = loadLinkConfig(s);
   if (old?.enabled) saveLinkConfig(s, { ...old, enabled: false });
+  dropFirebaseBase(s);
   return { ok: true, message: "ربط Cloudflare شغّال، والربط القديم متوقف." };
 }
 

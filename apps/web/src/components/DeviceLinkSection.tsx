@@ -1,6 +1,7 @@
 "use client";
 
 import { requestDataReload } from "@/lib/dataReload";
+import { CF_BASE_KEY, cfOn } from "@/lib/cfSync";
 
 import { useEffect, useState } from "react";
 import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT, TEAM_SESSIONS_EVENT, TEAM_SESSIONS_NOW_EVENT, TEAM_SESSIONS_PROGRESS_EVENT } from "@/components/DeviceLinkRunner";
@@ -512,7 +513,7 @@ function OnTheWay() {
   const [error, setError] = useState<string | null>(null);
   function check() {
     try {
-      setResult(linkPending(browserLinkStorage()));
+      setResult(linkPending(browserLinkStorage(), cfOn(browserLinkStorage()) ? CF_BASE_KEY : undefined));
       setError(null);
     } catch (e) {
       setError(e instanceof Error ? e.message : String(e));
