@@ -220,6 +220,27 @@ export function flattenAll(storage: Record<string, string>, baseline: Baseline =
   return out;
 }
 
+/**
+ * ⚡ Only these stores cut into records (his Dec 12 2026 «التطبيق يعلّق»: a round cut and hashed ALL the data on every
+ * change). Like `flattenAll`, a store unchanged since the last call keeps its (read-only) records object, but the stores
+ * not named here are left alone - their cache is NOT dropped.
+ */
+export function flattenSome(storage: Record<string, string>, baseline: Baseline = {}): FlatData {
+  const out: FlatData = {};
+  for (const [key, raw] of Object.entries(storage)) {
+    const prefer = baseline[key]?.shape;
+    const hit = FLAT_CACHE.get(key);
+    if (hit && hit.raw === raw && hit.prefer === prefer) {
+      out[key] = hit.flat;
+      continue;
+    }
+    const flat = flattenKey(raw, prefer);
+    FLAT_CACHE.set(key, { raw, prefer, flat });
+    out[key] = flat;
+  }
+  return out;
+}
+
 export function baselineOf(data: FlatData): Baseline {
   const out: Baseline = {};
   for (const [key, flat] of Object.entries(data)) out[key] = { shape: flat.shape, hashes: { ...hashesOf(flat) } };

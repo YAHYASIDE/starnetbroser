@@ -17,10 +17,10 @@
  * Everything the phone decides is pure and tested (cfSync.test.ts runs the real Worker over sqlite).
  */
 
-import { baselineOf, diff, flattenAll, flattenKey, hashesOf, merge, nextBaseline, preferPaidD, stampOf, unflattenKey, type Baseline, type Shape, type Stamps, type SyncOp } from "./deviceSync";
+import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, merge, nextBaseline, preferPaidD, stampOf, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
 import { openText, sealText } from "./deviceSyncCrypto";
 import { bytesToBase64 } from "./base64";
-import { confirmedKeys, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
+import { confirmedKeys, isLinkedKey, LINK_STAMPS_KEY, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
 import { isQuotaError } from "./storageGuard";
 import { timedFetch } from "./lowNet";
@@ -542,8 +542,21 @@ export function usageLine(u: CfUsage): { share: number; text: string; level: "ok
 
 const ROUND_FAIL = (message: string): RoundResult => ({ ok: false, message, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held: [], incoming: [] });
 
-/** One round of the Cloudflare link. Never throws. `sendOnly`: he is busy - only what changed here goes up. */
-export async function runCfRound(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date(), opts: { sendOnly?: boolean } = {}): Promise<RoundResult> {
+/** What a round may be asked (all optional - nothing given = the whole thing, as the tests and «🔄 مزامنة الآن» do). */
+export interface CfRoundOptions {
+  /** He is busy: only what changed here goes up. */
+  sendOnly?: boolean;
+  /**
+   * ⚡ The stores written here since the last round (lib/linkDirty.ts): only these are read, cut into records and
+   * compared. Absent = every store (a full scan). Empty + nothing new from the server = the round never touches the data.
+   */
+  keys?: string[];
+  /** The round wrote this store itself (it is agreed, not a local change) - the runner stops counting it as written. */
+  onWrote?: (key: string) => void;
+}
+
+/** One round of the Cloudflare link. Never throws. */
+export async function runCfRound(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date(), opts: CfRoundOptions = {}): Promise<RoundResult> {
   try {
     return await cfRound(s, fetchFn, now, opts);
   } catch (err) {
@@ -558,15 +571,85 @@ export async function runCfRound(s: LinkStorage, fetchFn: FetchFn = timedFetch, 
   }
 }
 
-async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { sendOnly?: boolean }): Promise<RoundResult> {
+// ⚡ The parsed baseline and record times stay in memory between rounds (re-parsed only when their text changed): a round
+// used to parse ~350 KB of JSON every 8 seconds just to find out nothing happened.
+const parsedBase: { raw: string | null; value: Baseline } = { raw: null, value: {} };
+const parsedStamps: { raw: string | null; value: Stamps } = { raw: null, value: {} };
+
+function cachedBaseline(s: LinkStorage): Baseline {
+  const raw = s.getSetting(BASE);
+  if (raw === null) return {};
+  if (parsedBase.raw !== raw) {
+    parsedBase.raw = raw;
+    parsedBase.value = parse<Baseline>(raw, {});
+  }
+  return parsedBase.value;
+}
+
+function cachedStamps(s: LinkStorage): Stamps {
+  const raw = s.getSetting(LINK_STAMPS_KEY);
+  if (raw === null) return loadStamps(s);
+  if (parsedStamps.raw !== raw) {
+    parsedStamps.raw = raw;
+    parsedStamps.value = parse<Stamps>(raw, {});
+  }
+  return parsedStamps.value;
+}
+
+function saveBaseline(s: LinkStorage, base: Baseline): void {
+  const raw = JSON.stringify(base);
+  s.setSetting(BASE, raw);
+  parsedBase.raw = raw;
+  parsedBase.value = base;
+}
+
+/** Lets the screen paint between the heavy steps of a round (a macrotask, not a microtask). */
+const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));
+
+/** The baseline after a round that looked at `keys` only: those stores as they now stand, the others untouched. */
+function nextBaselineFor(data: FlatData, previous: Baseline, held: HeldDeletion[], keys: Iterable<string>): Baseline {
+  const out: Baseline = { ...previous };
+  const looked = [...keys];
+  const sub = baselineOf(Object.fromEntries(looked.filter((k) => data[k]).map((k) => [k, data[k]!])));
+  for (const k of looked) {
+    if (sub[k]) out[k] = sub[k]!;
+    else delete out[k];
+  }
+  for (const { k } of held) {
+    const base = previous[k];
+    if (!base) continue;
+    const entry = out[k] ?? (out[k] = { shape: base.shape, hashes: {} });
+    for (const [r, h] of Object.entries(base.hashes)) if (!(r in entry.hashes)) entry.hashes[r] = h;
+  }
+  return out;
+}
+
+async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoundOptions): Promise<RoundResult> {
   const cfg = loadCfConfig(s);
   if (!cfg || !cfg.enabled || !cfg.ready) return ROUND_FAIL("ربط Cloudflare غير مفعّل");
   const at = now.toISOString();
   const state = loadCfState(s);
-  const baseline = parse<Baseline>(s.getSetting(BASE), {});
-  const snapshot = s.readAll();
-  const flat = flattenAll(snapshot, baseline);
-  const { ops: localOps, held } = diff(baseline, flat, at, confirmedKeys(s));
+  const baseline = cachedBaseline(s);
+  // ⚡ which stores to look at: all of them (a full scan), or only the ones written here since the last round
+  const scope = opts.keys === undefined ? null : new Set(opts.keys.filter(isLinkedKey));
+  const snapshot: Record<string, string> = {};
+  let flat: FlatData;
+  let localOps: SyncOp[] = [];
+  let held: HeldDeletion[] = [];
+  if (scope === null) {
+    Object.assign(snapshot, s.readAll());
+    flat = flattenAll(snapshot, baseline);
+  } else {
+    for (const k of scope) {
+      const v = s.read(k);
+      if (v !== null) snapshot[k] = v;
+    }
+    flat = flattenSome(snapshot, baseline);
+  }
+  if (scope === null || scope.size > 0) {
+    const scoped = scope === null ? baseline : Object.fromEntries([...scope].filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
+    ({ ops: localOps, held } = diff(scoped, flat, at, confirmedKeys(s)));
+  }
   const done = (r: RoundResult, st: Partial<CfState> = {}): RoundResult => {
     saveCfState(s, { ...loadCfState(s), ...st, lastAt: at, lastOk: r.ok, lastMessage: r.message });
     return r;
@@ -590,13 +673,38 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { send
   } else if (localOps.length === 0) {
     return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
   }
+  // 😴 nothing written here, nothing new from the server: the round never touches the data (only the cursor is kept)
+  if (localOps.length === 0 && held.length === 0 && remote.length === 0 && !behind && (scope === null ? false : true)) {
+    const quiet: RoundResult = { ok: true, message: state.lastOk === false || !state.lastMessage ? "✓ متزامن (Cloudflare)" : state.lastMessage, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
+    if (state.lastOk === false || !state.lastMessage) {
+      saveCfState(s, { ...state, cursor, readsPending: state.readsPending + rowsRead, lastAt: at, lastOk: true, lastMessage: quiet.message });
+    } else {
+      // the small state is written only when something in it moved (the reads counter, the cursor) - nothing else
+      saveCfState(s, { ...state, cursor, readsPending: state.readsPending + rowsRead, lastAt: at });
+    }
+    return quiet;
+  }
   remote.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0));
   const names = new Map(remote.map((o) => [o.by, o.name]));
   const nameOf = (id: string) => names.get(id) ?? "عضو";
 
+  // a change from the server may land in a store that was not looked at: it is read too (the merge needs it as it is)
+  if (scope !== null) {
+    const extra: Record<string, string> = {};
+    for (const op of remote) {
+      if (!(op.k in flat) && !(op.k in extra)) {
+        const v = s.read(op.k);
+        if (v !== null) extra[op.k] = v;
+      }
+    }
+    Object.assign(flat, flattenSome(extra, baseline));
+    Object.assign(snapshot, extra);
+  }
+  if (localOps.length > 0 || remote.length > 0) await yieldToUi();
+
   // 2. theirs onto ours - the same rules as the old link: a paid D wins, a pinned rate is guarded, and a version older
   // than the one here is not applied (it is logged in «⚖️ تعارضات»)
-  const stamps = loadStamps(s);
+  const stamps = cachedStamps(s);
   const merged = merge(flat, localOps, remote, { prefer: preferPaidD, guard: guardPinnedOp, now: at, stamps });
   if (merged.refused.length) addRefusedChanges(merged.refused.map((op) => refusedChange(op, nameOf((op as OpenOp).by ?? ""))));
   // a change made here while this round ran is never written over: the key is re-read and theirs re-applied
@@ -607,6 +715,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { send
       merged.data[k] = again.data[k] ?? merged.data[k]!;
     }
     s.write(k, unflattenKey(merged.data[k]!));
+    opts.onWrote?.(k);
   }
 
   // 3. ours to the server: sealed, in chunks; what fails waits (it is still different from the baseline)
@@ -653,7 +762,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { send
 
   // 4. remember what is agreed: everything as it stands, except what is still to send or still held
   if (localOps.length > 0 || merged.changedKeys.length > 0 || held.length > 0 || s.getSetting(BASE) === null) {
-    const base = nextBaseline(merged.data, baseline, held);
+    const base = scope === null || s.getSetting(BASE) === null ? nextBaseline(merged.data, baseline, held) : nextBaselineFor(merged.data, baseline, held, new Set([...Object.keys(snapshot), ...scope, ...merged.changedKeys]));
     for (const op of [...unsent, ...tooBig.map((id) => ({ k: id.split("|")[0]!, r: id.slice(id.indexOf("|") + 1) }))]) {
       const prev = baseline[op.k]?.hashes[op.r];
       const entry = base[op.k];
@@ -661,7 +770,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { send
       if (prev === undefined) delete entry.hashes[op.r];
       else entry.hashes[op.r] = prev;
     }
-    s.setSetting(BASE, JSON.stringify(base));
+    saveBaseline(s, base);
   }
 
   // 5. a daily counter reading now and then (the warning before the free limit)

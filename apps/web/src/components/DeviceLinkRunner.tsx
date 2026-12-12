@@ -4,6 +4,7 @@ import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
 import { cfOn, runCfRound } from "@/lib/cfSync";
+import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
 import { useEffect } from "react";
 import { browserLinkStorage, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, runLinkRound } from "@/lib/deviceLink";
@@ -49,6 +50,9 @@ const IDLE_CHECK_MS = 1_500;
  * the page was rebuilt in the middle of his work). */
 const QUIET_MS = 15_000;
 let lastTouch = 0;
+/** ⚡ This page did not run a round for this long (the other page - app / background - held the link): what it wrote
+ * meanwhile is unknown here, so the next round looks at everything (lib/linkDirty.ts). */
+const UNSEEN_GAP_MS = 2 * 60_000;
 
 /** He isn't in the middle of something: no open sheet / dialog, no field being typed in, no conversation open, and
  * he hasn't touched or typed for QUIET_MS. A round that brings changes rebuilds the page, so it waits for this. */
@@ -103,6 +107,7 @@ export function DeviceLinkRunner() {
     let lastRound = 0;
     /** 📵 a full phone: no automatic round before this time (was a retry every 8 s that slowed the phone). */
     let pausedUntil = 0;
+    let lastRan = 0;
     const tick = async (force = false) => {
       // 🔔 the background page (no screen) runs whenever the app in front does not hold the link (lib/linkOwner.ts)
       const bg = inLinkBg();
@@ -125,8 +130,16 @@ export function DeviceLinkRunner() {
       waiting = !full;
       running = true;
       lastRound = Date.now();
+      // ⚡ Cloudflare rounds look only at the stores written here since the last round (a full scan at the start, on
+      // «مزامنة الآن», after a long gap and every 5 minutes) - never at all the data every 8 seconds
+      if (onCf && lastRan > 0 && Date.now() - lastRan > UNSEEN_GAP_MS) markAllDirty();
+      const scan: DirtyScan | null = onCf ? takeDirty(Date.now(), force) : null;
+      lastRan = Date.now();
+      let result: Awaited<ReturnType<typeof runLinkRound>> | null = null;
       try {
-        const result = onCf ? await runCfRound(storage, timedFetch, new Date(), { sendOnly: !full }) : await runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full });
+        result = onCf
+          ? await runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty })
+          : await runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full });
         pausedUntil = result.storageFull ? Date.now() + STORAGE_FULL_PAUSE_MS : 0;
         if (result.storageFull) window.dispatchEvent(new CustomEvent(DEVICE_LINK_EVENT, { detail: result }));
         if (!full) return;
@@ -151,6 +164,8 @@ export function DeviceLinkRunner() {
           }
         }
       } finally {
+        // a round that did not go through: its stores are still to be looked at
+        if (scan && (!result || !result.ok)) putBack(scan);
         running = false;
         if (again) {
           again = false;
@@ -286,8 +301,15 @@ export function DeviceLinkRunner() {
     let sendTimer = 0;
     const proto = Storage.prototype;
     const originalSetItem = proto.setItem;
+    const originalRemoveItem = proto.removeItem;
+    // ⚡ a store removed here is a change too (the next round sees it gone)
+    proto.removeItem = function (this: Storage, key: string) {
+      originalRemoveItem.call(this, key);
+      if (this === window.localStorage && isLinkedWrite(key, LINK_SHARED_SETTINGS) && !(LINK_EXCLUDED_KEYS as readonly string[]).includes(key)) markDirty(key);
+    };
     proto.setItem = function (this: Storage, key: string, value: string) {
       originalSetItem.call(this, key, value);
+      if (this === window.localStorage && isLinkedWrite(key, LINK_SHARED_SETTINGS) && !(LINK_EXCLUDED_KEYS as readonly string[]).includes(key)) markDirty(key);
       // (what a round writes in also lands here - one extra quiet round, nothing to send)
       if (this === window.localStorage && isLinkedWrite(key, LINK_SHARED_SETTINGS) && !(LINK_EXCLUDED_KEYS as readonly string[]).includes(key)) {
         window.clearTimeout(sendTimer);
@@ -321,6 +343,7 @@ export function DeviceLinkRunner() {
       window.removeEventListener(DEVICE_LINK_EVENT, onLinkEvent);
       stopPulse?.();
       proto.setItem = originalSetItem;
+      proto.removeItem = originalRemoveItem;
       document.removeEventListener("visibilitychange", onVisible);
       window.removeEventListener(DEVICE_LINK_NOW_EVENT, onNow);
       window.clearTimeout(firstSessions);

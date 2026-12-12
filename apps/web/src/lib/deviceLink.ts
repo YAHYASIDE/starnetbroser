@@ -1147,3 +1147,6 @@ export function recordCfRound(
   saveLinkState(s, { ...st, confirmed: st.confirmed.filter((k) => r.held.some((h) => h.k === k)), held: r.held, lastAt: at, lastOk: r.ok, lastMessage: r.message });
   return incoming;
 }
+
+/** The record times' storage key (lib/cfSync.ts keeps the parsed copy in memory between rounds). */
+export const LINK_STAMPS_KEY = STAMPS;
