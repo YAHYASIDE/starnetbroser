@@ -1,0 +1,14 @@
+{
+  "name": "starnet-sync-functions",
+  "private": true,
+  "description": "STAR NET instant sync: wakes the team's other phones with a push when one phone moves a round.",
+  "main": "index.js",
+  "engines": { "node": "20" },
+  "scripts": {
+    "test": "node --test test/pushTargets.test.js"
+  },
+  "dependencies": {
+    "firebase-admin": "12.7.0",
+    "firebase-functions": "6.0.1"
+  }
+}
