@@ -547,4 +547,26 @@ describe("linkPending (ما في الطريق)", () => {
     await runLinkRound(phone, firebase, t(10));
     expect(JSON.parse(phone.data.get("starnet_clients_v1")!).c1.name).toBe("جديد");
   });
+
+  it("🗑️ a deletion from the other phone leaves a line in the deleted list here", async () => {
+    const firebase = fakeFirebase();
+    const phone = memory({ starnet_customer_ledger_v1: ledger({ d1: [{ id: "e1", amount: 100 }, { id: "e2", amount: 5 }] }) });
+    const laptop = memory();
+    const made = newPhoneLink(API, "my-project-123");
+    if (!made.ok) throw new Error(made.message);
+    startAsPhone(phone, made.config);
+    const read = readLinkCode(linkCode(made.config));
+    if (!read.ok) throw new Error(read.message);
+    joinAsLaptop(laptop, read.config);
+    const t = (m: number) => new Date(Date.UTC(2099, 0, 2, 10, m));
+    await runLinkRound(phone, firebase, t(0));
+    await runLinkRound(laptop, firebase, t(1));
+    laptop.write("starnet_customer_ledger_v1", ledger({ d1: [{ id: "e1", amount: 100 }] }));
+    await runLinkRound(laptop, firebase, t(2));
+    await runLinkRound(phone, firebase, t(3));
+    expect(JSON.parse(phone.data.get("starnet_customer_ledger_v1")!).d1.map((e: { id: string }) => e.id)).toEqual(["e1"]);
+    const log = JSON.parse(phone.data.get("starnet_deleted_ops_v1") ?? "[]") as { store: string; accountId: string; record: { id: string } }[];
+    expect(log).toHaveLength(1);
+    expect(log[0]).toMatchObject({ store: "ledger", accountId: "d1", record: { id: "e2" } });
+  });
 });
