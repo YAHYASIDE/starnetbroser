@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { adjustmentDeletions, BULK_LIMIT, cleanDeletedOps, deletedDay, deletedText, ledgerDeletions, liveIdsOf, restoreInList, restoreLedger, settlementDeletions, stillDeleted, withDeletions, type DeletedOp } from "./deletedOps";
+import { adjustmentDeletions, BULK_LIMIT, cleanDeletedOps, deletedDay, deletedText, ledgerDeletions, liveIdsOf, restoreInList, restoreLedger, settlementDeletions, stillDeleted, teamDeletions, withDeletions, type DeletedOp } from "./deletedOps";
 import type { LedgerEntry } from "./ledgerStore";
 import type { RepSettlement } from "./repStore";
 
@@ -46,5 +46,27 @@ describe("🗑️ deleted operations stay in the statements (his Nov 10 2026 ask
     expect(deletedDay(d!)).toMatch(/^2026-11-1[01]$/);
     expect(cleanDeletedOps([d, { id: 1 }, null])).toHaveLength(1);
     expect(withDeletions(withDeletions([], [d!]), [d!])).toHaveLength(1);
+  });
+});
+
+describe("🗑️ teamDeletions", () => {
+  const SEP = "\u001f";
+  it("logs a removal that came from another phone, once, and skips posted-with-another records", () => {
+    const before = (k: string, r: string): string | undefined =>
+      (({
+        [`starnet_customer_ledger_v1|a1${SEP}e1`]: JSON.stringify({ id: "e1", amount: 5 }),
+        [`starnet_customer_ledger_v1|a1${SEP}e2`]: JSON.stringify({ id: "e2", sourceId: "x" }),
+        "starnet_cash_entries_v1|c1": JSON.stringify({ id: "c1" }),
+      }) as Record<string, string>)[`${k}|${r}`];
+    const ops = [
+      { k: "starnet_customer_ledger_v1", r: `a1${SEP}e1`, at: "2026-12-12T10:00:00.000Z" },
+      { k: "starnet_customer_ledger_v1", r: `a1${SEP}e2`, at: "2026-12-12T10:00:00.000Z" },
+      { k: "starnet_cash_entries_v1", r: "c1", at: "2026-12-12T10:00:00.000Z" },
+      { k: "starnet_customer_ledger_v1", r: `a1${SEP}gone`, at: "2026-12-12T10:00:00.000Z" },
+    ];
+    const out = teamDeletions(ops, before);
+    expect(out).toHaveLength(1);
+    expect(out[0]).toMatchObject({ store: "ledger", accountId: "a1", record: { id: "e1" } });
+    expect(teamDeletions(ops, before, out)).toEqual([]);
   });
 });

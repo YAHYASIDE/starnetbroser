@@ -57,6 +57,8 @@ export interface CompareRow {
   who?: string;
   /** The backup's version (canonical JSON) - what «أرجعه» writes back. */
   old: string;
+  /** Gone because it was deleted on THIS phone (its deleted list has it) - «➕ أضف كل ما ينقصني» leaves it. */
+  deletedHere?: boolean;
 }
 
 export interface CompareInput {
@@ -217,7 +219,7 @@ export function compareWithBackup(input: CompareInput): CompareRow[] {
       } else {
         label = `${money(a)}${a.note ? ` · ${String(a.note)}` : ""}`;
       }
-      rows.push({ store: def.id, rid, kind: b ? "changed" : "gone", label, owner, date: typeof a.date === "string" ? a.date : undefined, changes, who, old: was });
+      rows.push({ store: def.id, rid, kind: b ? "changed" : "gone", label, owner, date: typeof a.date === "string" ? a.date : undefined, changes, who, old: was, deletedHere: !b && deletedAt.has(recId) ? true : undefined });
     }
   }
   return rows.sort((x, y) => ((y.date ?? "") < (x.date ?? "") ? -1 : (y.date ?? "") > (x.date ?? "") ? 1 : 0));
@@ -237,4 +239,31 @@ export function restoreRecord(currentRaw: string | null, store: CompareStore, ri
     delete records[empty];
   }
   return unflattenKey({ shape: def.shape, records, order: order.filter((r) => r in records) })!;
+}
+
+/**
+ * ➕ «أضف كل ما ينقصني» (his Dec 12 2026 - YOUBE's backup into YAHYA 1): every record of the file that is not here is
+ * added, nothing is removed or replaced. Records that were deleted on this phone (its deleted list) are left out
+ * and counted; records present on both sides but different stay as lines to choose one by one.
+ */
+export function addMissing(current: Record<string, string | null>, rows: CompareRow[]): { writes: Record<string, string>; added: number; skippedDeleted: number; failed: number } {
+  const writes: Record<string, string> = {};
+  let added = 0;
+  let skippedDeleted = 0;
+  let failed = 0;
+  for (const row of rows) {
+    if (row.kind !== "gone") continue;
+    if (row.deletedHere) {
+      skippedDeleted += 1;
+      continue;
+    }
+    const def = COMPARE_STORES.find((d) => d.id === row.store)!;
+    try {
+      writes[def.key] = restoreRecord(writes[def.key] ?? current[def.key] ?? null, row.store, row.rid, row.old);
+      added += 1;
+    } catch {
+      failed += 1;
+    }
+  }
+  return { writes, added, skippedDeleted, failed };
 }

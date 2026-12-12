@@ -4422,3 +4422,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the «سجّله …» marks. Phones' clocks should be right (a far-slow clock's changes would be refused as old).
   Re-enable order (his steps): update ALL phones (YOUBE's first) → restore «↩️ أرجعها» → one phone on, «🔄 مزامنة الآن»,
   then the next → compare with a backup again.
+- Dec 12 2026, his decision: team link OFF on every phone; the full copy = YAHYA 1. Built «➕ أضف كل ما ينقصني» in
+  «🧾 قارن بنسخة احتياطية» (`addMissing`): from another phone's backup file (YOUBE's) it adds every record not here -
+  never removes or replaces; a record he deleted on this phone (its «المحذوفات») is NOT brought back (counted, line
+  stays for «↩️ أرجعه»); records present on both but different stay as lines to choose one by one (↩️ = the file's
+  version). Only the compared stores (devices, customers, device ops, reps, rep ops, cash, invoices, balances).
+  Also: a deletion received from another phone now writes a line in «المحذوفات» (ledger / rep ops / balances).

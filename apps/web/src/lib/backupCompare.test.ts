@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { compareWithBackup, restoreRecord } from "./backupCompare";
+import { addMissing, compareWithBackup, restoreRecord } from "./backupCompare";
 
 const SEP = "\u001f";
 const dev = (id: string, over: Record<string, unknown> = {}) => ({ id, name: id.toUpperCase(), clientId: "c1", balanceDue: "1", ...over });
@@ -61,5 +61,23 @@ describe("compareWithBackup", () => {
     expect(devices.map((d: { id: string }) => d.id)).toEqual(["a1", "a2", "a3"]);
     const emptied = JSON.parse(restoreRecord(JSON.stringify({ a1: [] }), "ledger", `a1${SEP}e2`, by(`a1${SEP}e2`)!.old));
     expect(emptied.a1).toHaveLength(1);
+  });
+});
+
+describe("➕ addMissing (his Dec 12 2026 - YOUBE's backup into his phone)", () => {
+  const dev = (id: string, name: string) => ({ id, name });
+  it("adds only what is missing, never removes or replaces, and leaves what he deleted here", () => {
+    const key = "starnet_demo_accounts_v1";
+    const led = "starnet_customer_ledger_v1";
+    const backup = { [key]: JSON.stringify([dev("a", "A"), dev("b", "B"), dev("c", "C-mine-differs")]), [led]: JSON.stringify({ a: [{ id: "e1", amount: 5 }, { id: "e2", amount: 7 }] }) };
+    const current = { [key]: JSON.stringify([dev("a", "A"), dev("c", "C")]), [led]: JSON.stringify({ a: [{ id: "e1", amount: 5 }] }) };
+    const rows = compareWithBackup({ backup, current, activity: [], origins: {}, deleted: [{ id: "d", at: "2026-12-10T10:00:00Z", store: "ledger", accountId: "a", record: { id: "e2" } as never }] });
+    const plan = addMissing(current, rows);
+    expect(plan.added).toBe(1); // device b; e2 was deleted here on purpose
+    expect(plan.skippedDeleted).toBe(1);
+    const after = JSON.parse(plan.writes[key]!) as { id: string; name: string }[];
+    expect(after.map((d) => d.id).sort()).toEqual(["a", "b", "c"]);
+    expect(after.find((d) => d.id === "c")!.name).toBe("C");
+    expect(plan.writes[led]).toBeUndefined();
   });
 });
