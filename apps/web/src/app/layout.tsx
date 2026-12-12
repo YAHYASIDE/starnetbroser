@@ -41,8 +41,7 @@ import { BigStorageGate } from "@/components/BigStorageGate";
 import { LongTaskWatch } from "@/components/LongTaskWatch";
 import { TapGuard } from "@/components/TapGuard";
 import { WhatsAppAppPicker } from "@/components/WhatsAppAppPicker";
-import { BackgroundPart, SafeModeOutsideHome } from "@/components/SafeMode";
-import { SAFE_MODE_BOOT_SCRIPT } from "@/lib/safeMode";
+import { BackgroundPart } from "@/components/BackgroundParts";
 
 export const metadata: Metadata = {
   title: "STAR NET",
@@ -71,8 +70,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
     <html lang="ar" dir="rtl" suppressHydrationWarning>
       <body>
         <script dangerouslySetInnerHTML={{ __html: THEME_INIT_SCRIPT }} />
-        {/* 🛟 counts the opens before anything else runs - 3 in 3 minutes = the safe mode (lib/safeMode.ts) */}
-        <script dangerouslySetInnerHTML={{ __html: SAFE_MODE_BOOT_SCRIPT }} />
         {/* 🌌 the opening screen - first in the page, dark from the very first frame */}
         <LaunchSplash />
         {/* 🗄️ the data is loaded from IndexedDB (moved there once) before anything reads it - lib/bigStorage.ts */}
@@ -92,7 +89,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <DeskSidebar />
             <DeskKeys />
             <WhatsNewTour />
-            <SafeModeOutsideHome />
             <BackgroundPart part="link">
               <LiveSyncRunner />
               <DeviceLinkRunner />

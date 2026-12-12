@@ -58,7 +58,7 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   the rep).
 - ✅ Chat 1 (2f1b400): financial stores write at once (no 300 ms gather) + flush on hide; combined with f3598ffc.
   Not done: the screen does not wait for the write's confirmation before closing.
-- ✅ Safe mode back to his rule: 3 failed opens in 3 minutes (the code had 2).
+- ✅ Safe mode back to his rule: 3 failed opens in 3 minutes (the code had 2). → ❌ then REMOVED altogether on Dec 12 2026 (his decision, see business.md).
 - ⏳ App closes: «🩺 فحص التعليق» showed 8 closes at 14:26 with reason0 - he installed the update at ~14:26, so
   likely the installer, not a fault. He sets STAR NET battery «غير مقيّد», turns off auto memory cleaning, resends.
 - ⏳ Cloudflare: chat 1 waits for his OK on its plan + its question on where the encryption key is kept (secrets

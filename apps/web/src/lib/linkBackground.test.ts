@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { bgWroteAfterLoad, isLinkBgPath, linkBackgroundWanted } from "./linkBackground";
-import { partRunsIn } from "./safeMode";
+import { partRunsIn } from "./backgroundParts";
 
 describe("the background team link (lib/linkBackground.ts)", () => {
   it("recognises the background page's path however the static export names it", () => {
@@ -17,8 +17,8 @@ describe("the background team link (lib/linkBackground.ts)", () => {
     expect(linkBackgroundWanted("0")).toBe(false);
   });
 
-  it("the background page runs only the team link, whatever the safe mode says", () => {
-    const bg = { safe: true, ask: true, allowed: [], off: ["link", "telegram"], bg: true };
+  it("the background page runs only the team link, whatever was stopped", () => {
+    const bg = { off: ["link", "telegram"], bg: true };
     expect(partRunsIn(bg, "link")).toBe(true);
     expect(partRunsIn(bg, "telegram")).toBe(false);
     expect(partRunsIn(bg, "reps")).toBe(false);

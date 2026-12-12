@@ -144,7 +144,7 @@ into the working session) and whenever a task closes - short, the open lines onl
   the switch is on, (2) a change on YAHYA 1 arrives with the app closed, (3) the battery and the phone's freezing do not get
   worse. Open questions: whether the hidden WebView keeps its timers while detached (the page ignores visibility on purpose);
   whether the app's data (IndexedDB, localStorage) is the same origin for the service's WebView (assumed: https://localhost).
-- After the reload guard: a reload from the background change counts as an app open for the safe mode (2 in 3 minutes = safe mode).
+- (obsolete since Dec 12 2026: the safe mode was removed, nothing counts opens any more.)
 
 
 ## 📄 كشف غير مرسلة (Dec 9 2026)
@@ -179,7 +179,7 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Dec 12 2026: «🧾 قارن بنسخة احتياطية» shipped (settings ← النسخ). He compares with a 9/10 Dec backup and sends what
   shows; restore line by line only with his OK. Not built: picking the backup straight from Google Drive in this tool
   (download it to the phone first).
-- Dec 12 2026: 10 missing rep operations (Dec 10-12): he ends safe mode, «🔄 مزامنة الآن», then opens «📤📥 ما في الطريق»
+- Dec 12 2026: 10 missing rep operations (Dec 10-12): «🔄 مزامنة الآن», then opens «📤📥 ما في الطريق»
   on his phone and on every team phone (YOUBE…) and compares again with the rep's PDF. Only what is on NO phone gets
   added by hand, with his OK.
 - Dec 12 2026: after the 🛡️ save fix: he updates ALL team phones, then restores the 24 «اختفى» (one by one), sends the
@@ -194,3 +194,7 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Cloudflare move, NOT built yet (say so to him): (1) the Starlink sessions between phones (`teamSessions`), the team chat / flags / reps' workspace (`repWorkspace`) still use Firebase - with the Firebase link off they do not sync; (2) waking a CLOSED app by a push (FCM) - today rounds run only while the app (or its background page) is open; (3) the encryption key inside the encrypted backups (today it lives in the join code and in the phone's `starnet.cfSync` setting, which is NOT backed up - YAHYA 1 must keep the join code safe); (4) the two vanished operations (13,500 / 14,000) - cause still unconfirmed; the clock of a phone behind makes its edits refused by the server (`at` older than the stored version) and logged in «⚖️ تعارضات».
 - Cloudflare free D1 (checked Dec 12 2026, developers.cloudflare.com/d1/platform/pricing): 5M rows read + 100k rows written per day, 500 MB per database, enforced since Sep 1 2026 (queries fail after the limit; resets 00:00 UTC). One record write costs about 3 written rows (table + seq index + the day counter), so the first upload of N records is about 3N writes - split over two days if N > ~30,000 (the upload resumes). The counter in the screen warns at 70%.
 - Cloudflare move, rule to carry over (from the devices chat, Dec 12 2026): in the shared merge (`deviceSync`), an incoming version OLDER than the local record is not applied and is logged as a conflict. The Worker/D1 client must keep it (compare the record's `at`, never apply an older one silently). Pull the branch before every push - both chats edit the same stores.
+
+## 🛟 الوضع الآمن أُلغي (Dec 12 2026)
+- Removed for good (his decision): `lib/safeMode.ts`, `components/SafeMode.tsx`, the boot script in `layout.tsx`, the banner and the settings button. `lib/backgroundParts.ts` keeps only HIS manual ▶️ / ⏸️ per part (Settings ← الأمان ← «🧩 أعمال الخلفية»), with the team link + bots always on. `retireSafeMode()` runs at the first open after the update and clears `starnet.safeMode / safeAllowed / safeAsk / safeAuto / boots`, so a stuck phone runs everything again. Lines 23, 106, 127 above mention the safe mode as history only.
+- Ask him if he also wants the manual ▶️ / ⏸️ list removed (it stays for now: it is his own stop, not the safe mode). The 🩺 «فحص التعليق» stays.

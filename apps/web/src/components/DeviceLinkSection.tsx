@@ -510,7 +510,6 @@ function LinkBackgroundToggle() {
 function OnTheWay() {
   const [result, setResult] = useState<LinkPending | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const safe = typeof window !== "undefined" && window.localStorage.getItem("starnet.safeMode") === "1";
   function check() {
     try {
       setResult(linkPending(browserLinkStorage()));
@@ -523,7 +522,6 @@ function OnTheWay() {
   return (
     <details className="device-link-check-item" data-tour="device-link-on-the-way" onToggle={(e) => (e.currentTarget.open && !result ? check() : undefined)}>
       <summary>📤📥 ما في الطريق (لم يُرسل / لم يصل)</summary>
-      {safe && <p className="account-card-alert">🛟 الوضع الآمن مفعّل: المزامنة متوقفة على هذا الهاتف - لا يُرسل ولا يستلم حتى تنهيه.</p>}
       {error && <p className="account-card-alert">{error}</p>}
       {result && (
         <>
