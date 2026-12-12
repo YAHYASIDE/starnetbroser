@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
@@ -137,9 +138,11 @@ export function DeviceLinkRunner() {
       lastRan = Date.now();
       let result: Awaited<ReturnType<typeof runLinkRound>> | null = null;
       try {
-        result = onCf
-          ? await runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty })
-          : await runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full });
+        result = await tracked(onCf ? (scan?.all ? "ربط Cloudflare (فحص كامل)" : "ربط Cloudflare") : "ربط Firebase", () =>
+          onCf
+            ? runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty })
+            : runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full }),
+        );
         pausedUntil = result.storageFull ? Date.now() + STORAGE_FULL_PAUSE_MS : 0;
         if (result.storageFull) window.dispatchEvent(new CustomEvent(DEVICE_LINK_EVENT, { detail: result }));
         if (!full) return;
@@ -250,21 +253,21 @@ export function DeviceLinkRunner() {
         fastBusy = false;
         if (fastAgain) {
           fastAgain = false;
-          window.setTimeout(() => void fastSessions(), 15_000);
+          window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 15_000);
         }
       }
     };
-    const firstSessions = window.setTimeout(() => void sessions(), 30_000);
-    const sessionsTimer = window.setInterval(() => void sessions(), SESSION_ROUND_MS);
-    const onSessionsNow = () => void sessions(true);
+    const firstSessions = window.setTimeout(() => void tracked("جلسات الفريق", () => sessions()), 30_000);
+    const sessionsTimer = window.setInterval(() => void tracked("جلسات الفريق", () => sessions()), SESSION_ROUND_MS);
+    const onSessionsNow = () => void tracked("جلسات الفريق", () => sessions(true));
     window.addEventListener(TEAM_SESSIONS_NOW_EVENT, onSessionsNow);
     // ⚡ his Nov 8 2026 report (a device YOUBE signed into stayed signed out here): a member's new sessions come in at
     // once (live), and mine go out when he comes back to the app from a device's browser (where he signs in)
     // back from a device's browser (where he signed in): its new session goes out within seconds (the fast round); the full
     // round only when it has not run for a while
     const sessionsSoon = () => {
-      window.setTimeout(() => void fastSessions(), 3000);
-      if (Date.now() - lastSessions > SESSIONS_AGAIN_MS * 90) void sessions();
+      window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 3000);
+      if (Date.now() - lastSessions > SESSIONS_AGAIN_MS * 90) void tracked("جلسات الفريق", () => sessions());
     };
     let stopSessionPulse: (() => void) | null = null;
     let sessionPulseTimer = 0;
@@ -273,7 +276,7 @@ export function DeviceLinkRunner() {
       if (stopSessionPulse || !config?.enabled) return;
       stopSessionPulse = startSessionPulse(config, () => {
         window.clearTimeout(sessionPulseTimer);
-        sessionPulseTimer = window.setTimeout(() => void fastSessions(), 1500);
+        sessionPulseTimer = window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 1500);
       });
     };
     startSessionsLive();

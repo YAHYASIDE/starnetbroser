@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { useEffect } from "react";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { isRepWorkspace } from "@/lib/repMode";
@@ -46,8 +47,8 @@ export function WhatsAppRunner() {
         // the next tick tries again
       }
     };
-    const agentTimer = window.setInterval(() => void agent(), AGENT_EVERY_MS);
-    const onAgent = () => void agent();
+    const agentTimer = window.setInterval(() => void tracked("واتساب (وكيل)", agent), AGENT_EVERY_MS);
+    const onAgent = () => void tracked("واتساب (وكيل)", agent);
     window.addEventListener(AGENT_EVENT, onAgent);
     // a new lesson / answer: the reader's pack at once
     const onTraining = () => void pushAgentPack(true).catch(() => undefined);
@@ -57,14 +58,14 @@ export function WhatsAppRunner() {
     window.addEventListener(DESK_EVENT, onTraining);
     // 📴 off the screen: the reader takes over at once; back: the app again
     const onAgentVisible = () => {
-      if (document.visibilityState === "visible") void agent();
+      if (document.visibilityState === "visible") void tracked("واتساب (وكيل)", agent);
       else void agentAway().catch(() => undefined);
     };
     document.addEventListener("visibilitychange", onAgentVisible);
-    const first = window.setTimeout(() => void run(), 4000);
-    const timer = window.setInterval(() => void run(), EVERY_MS);
-    const onVisible = () => document.visibilityState === "visible" && void run();
-    const onNow = () => void run();
+    const first = window.setTimeout(() => void tracked("واتساب", run), 4000);
+    const timer = window.setInterval(() => void tracked("واتساب", run), EVERY_MS);
+    const onVisible = () => document.visibilityState === "visible" && void tracked("واتساب", run);
+    const onNow = () => void tracked("واتساب", run);
     document.addEventListener("visibilitychange", onVisible);
     window.addEventListener(WHATSAPP_EVENT, onNow);
     return () => {

@@ -201,3 +201,5 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 ## ⚡ الجولة الخفيفة (Dec 12 2026)
 - Built: Cloudflare round looks only at stores written since the last round (`lib/linkDirty.ts`), cached baseline/stamps, yields to the UI, runners staggered (`RUNNER_START_MS`). NOT tried on a real phone: ask him whether the hang is gone. If a single huge store (thousands of records in ONE key, e.g. the customers' ledger) still stutters on an edit, next step = split cutting/diff into slices (`requestIdleCallback`) or move it to a Web Worker. The old Firebase link round (`runLinkRound`) is unchanged (still a full scan each round).
+- Freeze on YAHYA 1 only (Dec 12 2026, after the sliced full scan / lazy settings / signal-gated rep statements): ask him for a NEW 🩺 report - each freeze now shows «🔧 كان يجري: …» and the biggest stores. If a named job still freezes, gate it like `RepAutoStatementRunner` (`lib/changeSignal.ts`); candidates not yet gated: `RepCopyAutoRunner` (per rep `autoCopyKey` every tick - has a time state, needs care), the WhatsApp agent loop (5 s, pack throttled), `RepFlagRunner`.
+

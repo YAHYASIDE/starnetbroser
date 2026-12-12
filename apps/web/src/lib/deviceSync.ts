@@ -241,6 +241,12 @@ export function flattenSome(storage: Record<string, string>, baseline: Baseline 
   return out;
 }
 
+/** Forgets the cut records of stores that are gone (what `flattenAll` does at its end) - for a scan that cut store by store. */
+export function pruneFlatCache(present: Iterable<string>): void {
+  const keep = new Set(present);
+  for (const key of FLAT_CACHE.keys()) if (!keep.has(key)) FLAT_CACHE.delete(key);
+}
+
 export function baselineOf(data: FlatData): Baseline {
   const out: Baseline = {};
   for (const [key, flat] of Object.entries(data)) out[key] = { shape: flat.shape, hashes: { ...hashesOf(flat) } };

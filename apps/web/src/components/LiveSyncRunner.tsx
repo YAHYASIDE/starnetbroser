@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { useEffect } from "react";
 import { LIVE_SYNC_STOPPED, runLiveSyncOnce } from "@/lib/liveSync";
 import { loadLiveSyncConfig } from "@/lib/liveSyncConfig";
@@ -14,11 +15,11 @@ const EVERY_MS = 30_000;
  * front, and at once when it comes back to the front. Silent: the status shows in Settings. */
 export function LiveSyncRunner() {
   useEffect(() => {
-    const tick = () => {
+    const tick = () => void tracked("المزامنة الحية", async () => {
       if (LIVE_SYNC_STOPPED || document.visibilityState !== "visible" || !loadLiveSyncConfig()?.enabled) return;
       const reps = listRepresentatives(loadRepresentativeStore()).map((r) => ({ id: r.id, name: r.name }));
-      void runLiveSyncOnce(fetch, reps);
-    };
+      await runLiveSyncOnce(fetch, reps);
+    });
     const first = window.setTimeout(tick, 4000);
     const timer = window.setInterval(tick, EVERY_MS);
     const onVisible = () => document.visibilityState === "visible" && tick();

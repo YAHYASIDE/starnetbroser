@@ -1,5 +1,6 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
 import { startFlagPulse } from "@/lib/linkPulse";
 import { notifyPhone } from "@/lib/appEvents";
 import { pushAlertWatch } from "@/lib/alertWatchRun";
@@ -113,7 +114,7 @@ export function RepFlagRunner() {
         busy = false;
       }
     };
-    void round();
+    void tracked("تنبيهات المندوبين", round);
     // 🔴🟡 the background service watches the same channels (and the team's alerts) while the app is closed
     void pushAlertWatch(); // (a rep's phone: his chat with the operator)
     // ⚡ the operator listens to the reps' channels: a warning comes in the moment it is written
@@ -126,16 +127,16 @@ export function RepFlagRunner() {
       if (firebase && channels.length > 0) {
         stopPulse = startFlagPulse(firebase, channels, () => {
           lastRound = Date.now();
-          void round();
+          void tracked("تنبيهات المندوبين", round);
         }, (state) => (live = state));
       }
     }
     const timer = window.setInterval(() => {
       if (!rep && live && Date.now() - lastRound < PULL_LIVE_MS) return;
       lastRound = Date.now();
-      void round();
+      void tracked("تنبيهات المندوبين", round);
     }, rep ? PUSH_MS : PULL_MS);
-    const onVisible = () => void round();
+    const onVisible = () => void tracked("تنبيهات المندوبين", round);
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(timer);

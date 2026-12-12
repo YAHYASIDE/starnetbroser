@@ -1,5 +1,7 @@
 "use client";
 
+import { tracked } from "@/lib/workSpans";
+import { businessSignature, sameSignature } from "@/lib/changeSignal";
 import { lowNetOn } from "@/lib/lowNet";
 import { useEffect } from "react";
 import { getCurrency, loadCurrencyStore } from "@/lib/currencyStore";
@@ -52,6 +54,10 @@ export function RepAutoStatementRunner() {
   useEffect(() => {
     if (!isRunningInAndroidApp() || isRepWorkspace()) return;
     let busy = false;
+    // ⚡ his Dec 12 2026 «YAHYA 1 وحده يعلّق»: every 20 s this parsed the WHOLE ledger and built every rep's statement.
+    // Now it looks again only when a business store, the eligible reps or the display currency changed since a round that
+    // ended cleanly (a failed send is tried again next round, so a failure leaves the signal unset).
+    let lastSignal: ReturnType<typeof businessSignature> | null = null;
     const tick = async () => {
       // 📶 weak internet (his button): the automatic statements wait
       if (lowNetOn()) return;
@@ -59,7 +65,10 @@ export function RepAutoStatementRunner() {
       const allReps = listRepresentatives(loadRepresentativeStore());
       const reps = allReps.filter((r) => r.autoStatement && isRepLinkedToBot(r.id));
       if (reps.length === 0) return;
+      const signal = businessSignature(window.localStorage, { reps: reps.map((r) => r.id).join(","), display: window.localStorage.getItem(DISPLAY_KEY) ?? "" });
+      if (sameSignature(lastSignal, signal)) return;
       busy = true;
+      let clean = true;
       try {
         const currencies = loadCurrencyStore();
         const rates: Record<string, number | undefined> = {};
@@ -101,6 +110,7 @@ export function RepAutoStatementRunner() {
               // tried again on the next round - and he's told once why it didn't go
               if (status[rep.id]?.ok !== false) await tellOwner(`⚠️ لم يُرسل كشف ${rep.name} التلقائي: ${result.message}`);
               status[rep.id] = { at: new Date().toISOString(), ok: false, message: result.message };
+              clean = false;
               continue;
             }
             status[rep.id] = { at: new Date().toISOString(), ok: true };
@@ -122,14 +132,16 @@ export function RepAutoStatementRunner() {
           window.localStorage.setItem(SENT_KEY, JSON.stringify(next));
         } catch {
           // storage full - sent again next round at worst
+          clean = false;
         }
+        lastSignal = clean ? signal : null;
       } finally {
         busy = false;
       }
     };
-    const first = window.setTimeout(() => void tick(), 6000);
-    const timer = window.setInterval(() => void tick(), EVERY_MS);
-    const onChange = () => window.setTimeout(() => void tick(), 1500);
+    const first = window.setTimeout(() => void tracked("كشوف المندوبين التلقائية", tick), 6000);
+    const timer = window.setInterval(() => void tracked("كشوف المندوبين التلقائية", tick), EVERY_MS);
+    const onChange = () => window.setTimeout(() => void tracked("كشوف المندوبين التلقائية", tick), 1500);
     window.addEventListener(ACCOUNTS_CHANGED_EVENT, onChange);
     return () => {
       window.clearTimeout(first);

@@ -1,13 +1,17 @@
 "use client";
 
+import { useState } from "react";
 import { settingsItem, type SettingsItemId } from "@/lib/settingsGroups";
 
 /** One setting as a single folded line (icon, title, one short line); tap opens it in place. The
- * section's own heading is hidden inside (globals.css) - the line already names it. */
+ * section's own heading is hidden inside (globals.css) - the line already names it.
+ * ⚡ Lazy (his Dec 12 2026 «صفحة الإعدادات تجمّد 4 ثوانٍ على YAHYA 1»): a closed line builds NOTHING of its section - it
+ * is built when first opened (and stays built, so what he typed isn't lost when he folds it). */
 export function SettingsFold({ id, children }: { id: SettingsItemId; children: React.ReactNode }) {
   const item = settingsItem(id);
+  const [built, setBuilt] = useState(false);
   return (
-    <details className="settings-fold" id={`fold-${id}`} data-tour={`fold-${id}`}>
+    <details className="settings-fold" id={`fold-${id}`} data-tour={`fold-${id}`} onToggle={(e) => e.currentTarget.open && !built && setBuilt(true)}>
       <summary className="settings-fold-summary">
         <span className="settings-fold-icon" aria-hidden="true">
           {item.icon}
@@ -20,7 +24,8 @@ export function SettingsFold({ id, children }: { id: SettingsItemId; children: R
           ‹
         </span>
       </summary>
-      <div className="settings-fold-body">{children}</div>
+      {/* (the hidden mark keeps the body non-empty: globals.css hides a fold whose body is empty) */}
+      <div className="settings-fold-body">{built ? children : <i hidden />}</div>
     </details>
   );
 }
