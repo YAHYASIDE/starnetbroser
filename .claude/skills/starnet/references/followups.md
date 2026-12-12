@@ -167,3 +167,6 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Dec 12 2026: «🧾 قارن بنسخة احتياطية» shipped (settings ← النسخ). He compares with a 9/10 Dec backup and sends what
   shows; restore line by line only with his OK. Not built: picking the backup straight from Google Drive in this tool
   (download it to the phone first).
+- Dec 12 2026: 10 missing rep operations (Dec 10-12): he ends safe mode, «🔄 مزامنة الآن», then opens «📤📥 ما في الطريق»
+  on his phone and on every team phone (YOUBE…) and compares again with the rep's PDF. Only what is on NO phone gets
+  added by hand, with his OK.

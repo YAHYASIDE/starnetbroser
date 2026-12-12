@@ -4401,3 +4401,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
   device operations + D, reps, rep operations, cash, invoices, balances) with who/when when known; «↩️ أرجعه» puts back
   ONE record after his confirm. Never the whole backup, never a removal (`lib/backupCompare.ts`, settings ← النسخ).
   A device's sync fields (balance, dates) are not compared - only name / customer / rep / deleted / archived.
+- Dec 12 2026: he compared a rep's account with the rep's own PDF: 10 operations «عنده فقط», all Dec 10-12 (the 429
+  days, his phone in safe mode). His decision: do NOT add them by hand until it is sure they are not on another team
+  phone on their way; he ends the safe mode and presses sync first. The amount differences he settles with the rep.
+  Built «📤📥 ما في الطريق» in the team link section (`linkPending`): per phone, what changed here and was never sent
+  (a failed send keeps it - it goes on the next good round), and the batches each member announced not applied here.
+  Facts: safe mode stops the link both ways; a 429 never drops an operation (unsent ones stay and are sent again).
