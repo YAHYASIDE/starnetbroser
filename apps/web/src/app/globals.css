@@ -21413,3 +21413,4 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .app-header-compact .brand-logo { width: 22px; height: 22px; font-size: 12px; }
 .app-header-compact svg { width: 13px; height: 13px; }
 .home-notices .safe-mode-banner { position: static; inset: auto; width: 100%; box-sizing: border-box; margin: 0; border-radius: 10px; }
+.device-trace-text { margin: 10px 0 0; padding: 10px; max-height: 60vh; overflow: auto; border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text); font-size: 0.74rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }

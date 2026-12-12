@@ -4383,3 +4383,16 @@ is never pressed while a field is empty - it refills and saves on the next try (
   api.whatsapp.com/send; other texts keep wa.me (chatUrl, whatsapp.ts). He insists the email stays in the message.
 - Dec 9 2026 (his ask: «تحت الرسالة عبارة تسويقية: ممكن نفعلك جهازك الآن وتدفع بعدين» + «أضف 50 G»): the expiry reminder lists
   50G after 100G, and ends with «💡 ممكن نفعّلك جهازك الآن وتدفع بعدين» under the signature. The «أرسله لنا» line stays.
+
+## 🔎 Operations vanished from a rep's account (Dec 12 2026)
+
+- His report: two device charges («⏳ شحن من متصفح الجهاز - D ينتظر الفاتورة», 13,500 and 14,000 سيفا) on two devices of a
+  rep's customer were seen in the rep's account, then left it (one left the device too), and both devices' D turned
+  «سُدّد في 2026-12-11» with Starlink still asking. He asked who / which phone / when, BEFORE anything is restored or deleted.
+- Facts from the code: (1) a deletion from another team phone is applied here at once and written straight to storage -
+  it is NOT logged in «🗑️ المحذوفات» on the receiving phone (only on the phone that deleted, if done by hand and ≤ 20);
+  (2) the same operation changed on two phones → a PAID-D version always wins (`preferPaidD`), on the main phone his own
+  wins otherwise; (3) an operation leaves a rep's account without being deleted when its owner changes (customer moves,
+  the customer's rep segments, `heldByRepId`).
+- Built «🔎 سجل الجهاز (من غيّر ومتى)» on the card's «⋯» (`lib/deviceTrace.ts`), read only, to copy and send.
+  Restoring waits for his approval of the list.
