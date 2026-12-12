@@ -119,7 +119,11 @@ const CLOUD = "starnet.deviceLinkCloud";
 const CLOUD_OUTBOX = "starnet.deviceLinkCloudOutbox";
 /** ⏪ When each record here last changed (deviceSync `Stamps`) - an older copy from another phone is refused. */
 const STAMPS = "starnet.deviceLinkStamps";
-const LOG_SIZE = 3000;
+/** 🧹 The team link's notes stay small (his Dec 12 2026: on YAHYA 1 the log was 574 KB and the conflicts 340 KB, read and
+ * rewritten whole at every round that brought something): the newest lines of the last 30 days only. */
+export const LOG_SIZE = 800;
+export const LOG_KEEP_DAYS = 30;
+export const CONFLICTS_KEEP = 100;
 /** The team list is read again this often (Firebase's free reads are counted per day) - a member who just joined
  * is seen within a minute (his Nov 5 2026 «ليس بالسرعة المطلوبة»). */
 const TEAM_EVERY_MS = 60_000;
@@ -194,7 +198,57 @@ export function loadOrigins(s: LinkStorage): Record<string, Origin> {
 
 /** «ماذا وصل منه»: the latest changes from the other members, newest first. */
 export function loadActivityLog(s: LinkStorage): TeamActivity[] {
-  return parse<TeamActivity[]>(s.getSetting(LOG), []);
+  return cachedList<TeamActivity>(logCache, s.getSetting(LOG));
+}
+
+/** The parsed notes stay in memory until their text changes (a read is a string compare, not a parse of 500 KB). */
+type ListCache = { raw: string | null; value: unknown[] };
+const logCache: ListCache = { raw: null, value: [] };
+const conflictsCache: ListCache = { raw: null, value: [] };
+function cachedList<T>(cache: ListCache, raw: string | null): T[] {
+  if (raw === null) return [];
+  if (cache.raw !== raw) {
+    cache.raw = raw;
+    const v = parse<unknown>(raw, []);
+    cache.value = Array.isArray(v) ? v : [];
+  }
+  return (cache.value as T[]).slice();
+}
+
+const KEEP_MS = LOG_KEEP_DAYS * 24 * 3600_000;
+const withinKeep = (at: string | undefined, now: number) => {
+  const t = Date.parse(at ?? "");
+  return Number.isNaN(t) || now - t <= KEEP_MS;
+};
+
+/** Newest first: the last 30 days, at most LOG_SIZE lines. */
+export function capLog(list: TeamActivity[], now: number = Date.now()): TeamActivity[] {
+  return list.filter((a) => withinKeep(a.at, now)).slice(0, LOG_SIZE);
+}
+
+/** Newest first: the last 30 days, at most CONFLICTS_KEEP lines. */
+export function capConflicts(list: StoredConflict[], now: number = Date.now()): StoredConflict[] {
+  return list.filter((c) => withinKeep(c.seenAt ?? c.at, now)).slice(0, CONFLICTS_KEEP);
+}
+
+/** Adds the lines of a round (oldest first in `incoming`) to the log. */
+function appendLog(s: LinkStorage, incoming: TeamActivity[], now: number): void {
+  s.setSetting(LOG, JSON.stringify(capLog([...[...incoming].reverse(), ...loadActivityLog(s)], now)));
+}
+
+function appendConflicts(s: LinkStorage, fresh: SyncConflict[], seenAt: string): void {
+  s.setSetting(CONFLICTS, JSON.stringify(capConflicts([...fresh.map((c) => ({ ...c, seenAt })), ...loadConflicts(s)], Date.parse(seenAt) || Date.now())));
+}
+
+/** 🧹 Cuts what is already stored (an update brings the new limits to a phone whose notes grew before): only rewritten when it shrinks. */
+export function trimLinkNotes(s: LinkStorage, now: number = Date.now()): { log: number; conflicts: number } {
+  const log = loadActivityLog(s);
+  const keptLog = capLog(log, now);
+  if (keptLog.length < log.length) s.setSetting(LOG, JSON.stringify(keptLog));
+  const conflicts = loadConflicts(s);
+  const keptConflicts = capConflicts(conflicts, now);
+  if (keptConflicts.length < conflicts.length) s.setSetting(CONFLICTS, JSON.stringify(keptConflicts));
+  return { log: log.length - keptLog.length, conflicts: conflicts.length - keptConflicts.length };
 }
 
 /** The team as last read (this phone's copy). */
@@ -207,7 +261,7 @@ function saveLinkState(s: LinkStorage, state: LinkState): void {
 }
 
 export function loadConflicts(s: LinkStorage): StoredConflict[] {
-  return parse<StoredConflict[]>(s.getSetting(CONFLICTS), []);
+  return cachedList<StoredConflict>(conflictsCache, s.getSetting(CONFLICTS));
 }
 
 /** ⏪ When each record here last changed. The first time (a phone just updated): what the other members changed
@@ -266,9 +320,12 @@ export function rejectPendingDeletion(s: LinkStorage, id: string): void {
   const all = loadPendingDeletions(s);
   const item = all.find((p) => p.id === id);
   if (!item) return;
-  const base = parse<Baseline>(s.getSetting(BASE), {});
-  for (const op of item.ops) delete base[op.k]?.hashes[op.r];
-  s.setSetting(BASE, JSON.stringify(base));
+  // (no Firebase copy of the agreed state while Cloudflare runs - nothing to correct, and none is made up)
+  if (s.getSetting(BASE) !== null) {
+    const base = parse<Baseline>(s.getSetting(BASE), {});
+    for (const op of item.ops) delete base[op.k]?.hashes[op.r];
+    s.setSetting(BASE, JSON.stringify(base));
+  }
   s.setSetting(PENDING, JSON.stringify(all.filter((p) => p.id !== id)));
 }
 
@@ -786,8 +843,7 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   }
   if (merged.stamps !== stamps && (localOps.length > 0 || applyOps.length > 0 || s.getSetting(STAMPS) === null)) s.setSetting(STAMPS, JSON.stringify(trimStamps(merged.stamps)));
   if (merged.conflicts.length > 0) {
-    const all = [...merged.conflicts.map((c) => ({ ...c, seenAt: at })), ...loadConflicts(s)].slice(0, 200);
-    s.setSetting(CONFLICTS, JSON.stringify(all));
+    appendConflicts(s, merged.conflicts, at);
   }
   // 👥 Who did what: marks on what they added / changed, and the log (a lost change of theirs is not theirs here).
   const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused, ...merged.stale].map((c) => `${c.k}|${c.r}|${c.at}`));
@@ -810,7 +866,7 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   }
   if (incoming.length > 0) {
     s.setSetting(ORIGINS, JSON.stringify(nextOrigins(loadOrigins(s), incoming)));
-    s.setSetting(LOG, JSON.stringify([...[...incoming].reverse(), ...loadActivityLog(s)].slice(0, LOG_SIZE)));
+    appendLog(s, incoming, Date.parse(at) || Date.now());
   }
   const nextState: LinkState = {
     seq,
@@ -1069,9 +1125,9 @@ export interface LinkPending {
  * هواتف الفريق ولم تصل؟»). Read only, no network: what this phone changed and has not sent yet (its records against the
  * last agreed copy), and what the others announced that is not applied here. Opened on each phone.
  */
-export function linkPending(s: LinkStorage): LinkPending {
+export function linkPending(s: LinkStorage, baseKey: string = BASE): LinkPending {
   const state = loadLinkState(s);
-  const baseline = parse<Baseline>(s.getSetting(BASE), {});
+  const baseline = parse<Baseline>(s.getSetting(baseKey), {});
   const flat = flattenAll(s.readAll(), baseline);
   const { ops } = diff(baseline, flat, new Date().toISOString(), new Set(state.confirmed));
   const devices = flat["starnet_demo_accounts_v1"]?.records ?? {};
@@ -1129,8 +1185,7 @@ export function recordCfRound(
   const { merged, at } = r;
   if (merged.stamps !== r.stamps && (r.localCount > 0 || r.applyOps.length > 0 || s.getSetting(STAMPS) === null)) s.setSetting(STAMPS, JSON.stringify(trimStamps(merged.stamps)));
   if (merged.conflicts.length > 0) {
-    const all = [...merged.conflicts.map((c) => ({ ...c, seenAt: at })), ...loadConflicts(s)].slice(0, 200);
-    s.setSetting(CONFLICTS, JSON.stringify(all));
+    appendConflicts(s, merged.conflicts, at);
   }
   const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused, ...merged.stale].map((c) => `${c.k}|${c.r}|${c.at}`));
   const incoming: TeamActivity[] = [];
@@ -1141,11 +1196,27 @@ export function recordCfRound(
   }
   if (incoming.length > 0) {
     s.setSetting(ORIGINS, JSON.stringify(nextOrigins(loadOrigins(s), incoming)));
-    s.setSetting(LOG, JSON.stringify([...[...incoming].reverse(), ...loadActivityLog(s)].slice(0, LOG_SIZE)));
+    appendLog(s, incoming, Date.parse(at) || Date.now());
   }
   const st = loadLinkState(s);
   saveLinkState(s, { ...st, confirmed: st.confirmed.filter((k) => r.held.some((h) => h.k === k)), held: r.held, lastAt: at, lastOk: r.ok, lastMessage: r.message });
   return incoming;
+}
+
+/** The Firebase link's agreed copy (every record's hash) - big, and useless while Cloudflare runs. */
+export const LINK_BASE_KEY = BASE;
+
+/**
+ * 🧹 His Dec 12 2026: «deviceLinkBase (354 KB) لا تُستعمل ما دام Cloudflare شغّالًا - احذفها». Only the Firebase round and
+ * «ما في الطريق» (Firebase mode) read it; Cloudflare keeps its own (`starnet.cfBase`). Going back to Firebase rebuilds it
+ * from Cloudflare's agreed copy (lib/cfSync.ts cfBackToFirebase). Returns true when something was removed.
+ */
+export function dropFirebaseBase(s: LinkStorage): boolean {
+  if (s.getSetting(BASE) === null) return false;
+  s.setSetting(BASE, null);
+  parsedBase.raw = null;
+  parsedBase.value = {};
+  return true;
 }
 
 /** The record times' storage key (lib/cfSync.ts keeps the parsed copy in memory between rounds). */

@@ -1,6 +1,7 @@
 "use client";
 
 import { tracked } from "@/lib/workSpans";
+import { businessSignature, sameSignature } from "@/lib/changeSignal";
 import { lowNetOn } from "@/lib/lowNet";
 import { loadCurrencyStore } from "@/lib/currencyStore";
 import { useEffect } from "react";
@@ -19,6 +20,10 @@ import { loadRepChats } from "@/lib/telegram";
 
 /** Every 15 s: a rate change reaches the reps within about half a minute (RATES_QUIET_MS). */
 const EVERY_MS = 15_000;
+/** ⚡ A round that found nothing to do and saw no business store change is not repeated for this long (his Dec 12 2026:
+ * «نسخة المندوبين» froze YAHYA 1's screen 3.5 s - each round parsed his devices and compared every rep's copy). Settings
+ * that are not business stores (a rep's newly linked phone) are picked up by the next full round. */
+const FULL_EVERY_MS = 3 * 60_000;
 
 /** 📤 «نسخة المندوب تلقائيًا» (lib/repCopyAuto.ts): once a minute while the app is open, each rep
  * whose copy is out of date and unchanged for 10 minutes gets his copy through the reps bot. */
@@ -29,10 +34,15 @@ export function RepCopyAutoRunner() {
     // 🚩 a rep whose phone hasn't got his warnings' channel gets one copy at once (even with the
     // automatic copy off) - tried again at most every 10 minutes.
     const linkTried: Record<string, number> = {};
+    let lastSignal: ReturnType<typeof businessSignature> | null = null;
+    let settledAt = 0;
     const tick = async () => {
       if (busy) return;
       // 📶 weak internet (his button): the automatic copies wait
       if (lowNetOn()) return;
+      // ⚡ nothing pending, no business store written, and a full round ran lately: nothing to look at
+      const signal = businessSignature(window.localStorage);
+      if (settledAt > 0 && Date.now() - settledAt < FULL_EVERY_MS && sameSignature(lastSignal, signal)) return;
       busy = true;
       try {
         const hasFirebase = flagFirebase() !== null;
@@ -43,7 +53,11 @@ export function RepCopyAutoRunner() {
         const states = loadAutoCopyStates();
         const next: typeof states = {};
         const now = Date.now();
+        let first = true;
         for (const rep of listRepresentatives(loadRepresentativeStore())) {
+          // ⚡ one rep at a time - the screen gets a turn between them (a copy is built per rep)
+          if (!first) await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
+          first = false;
           // Only by the bot, to his own linked phone - never the share sheet.
           if (!chats[rep.id] || !repPhoneKey(rep.id)) continue;
           if (repNeedsFlagLink(rep.id, hasFirebase) && now - (linkTried[rep.id] ?? 0) > 10 * 60_000) {
@@ -74,6 +88,13 @@ export function RepCopyAutoRunner() {
           }
         }
         saveAutoCopyStates(next);
+        // settled = no copy waiting for its quiet time and none failed: the next rounds can skip until a store changes
+        if (Object.keys(next).length === 0) {
+          lastSignal = signal;
+          settledAt = Date.now();
+        } else {
+          settledAt = 0;
+        }
       } finally {
         busy = false;
       }

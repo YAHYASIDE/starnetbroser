@@ -8,7 +8,7 @@ import { cfOn, runCfRound } from "@/lib/cfSync";
 import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
 import { useEffect } from "react";
-import { browserLinkStorage, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, runLinkRound } from "@/lib/deviceLink";
+import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
 import { isLinkedWrite, startLinkPulse, startSessionPulse } from "@/lib/linkPulse";
 import { demoAccounts } from "@/lib/demoData";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
@@ -282,6 +282,17 @@ export function DeviceLinkRunner() {
     startSessionsLive();
     const onSessionsVisible = () => document.visibilityState === "visible" && sessionsSoon();
     document.addEventListener("visibilitychange", onSessionsVisible);
+    // 🧹 the link's own notes stay small: cut to 30 days / the newest lines once per start, and the Firebase copy of the
+    // agreed state (350 KB) goes while Cloudflare runs (his Dec 12 2026 «لا تقرأها وتنظيف تلقائي»)
+    const tidy = window.setTimeout(() => {
+      try {
+        const st = browserLinkStorage();
+        trimLinkNotes(st);
+        if (cfOn(st)) dropFirebaseBase(st);
+      } catch {
+        // a tidy-up never breaks the link
+      }
+    }, 20_000);
     const first = window.setTimeout(() => void tick(), 3000);
     const timer = window.setInterval(() => {
       if (live && Date.now() - lastRound < EVERY_LIVE_MS) return;
@@ -339,6 +350,7 @@ export function DeviceLinkRunner() {
     window.addEventListener(DEVICE_LINK_NOW_EVENT, onNow);
     return () => {
       window.clearTimeout(first);
+      window.clearTimeout(tidy);
       window.clearInterval(timer);
       window.clearInterval(idleTimer);
       for (const e of touchEvents) document.removeEventListener(e, touched, { capture: true });
