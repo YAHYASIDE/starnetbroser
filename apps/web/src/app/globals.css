@@ -21414,3 +21414,13 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .app-header-compact svg { width: 13px; height: 13px; }
 .home-notices .safe-mode-banner { position: static; inset: auto; width: 100%; box-sizing: border-box; margin: 0; border-radius: 10px; }
 .device-trace-text { margin: 10px 0 0; padding: 10px; max-height: 60vh; overflow: auto; border-radius: var(--radius-sm); background: var(--surface-alt); color: var(--text); font-size: 0.74rem; line-height: 1.6; white-space: pre-wrap; overflow-wrap: anywhere; }
+
+/* 🧾 «قارن بنسخة احتياطية» (BackupCompareSection) */
+.backup-compare-summary { margin: 0; padding: 8px 12px; border-radius: var(--radius-sm); background: var(--surface-alt); font-weight: 700; }
+.backup-compare-list { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.backup-compare-row { display: flex; flex-direction: column; gap: 4px; padding: 10px; border-radius: var(--radius-sm); border: 1px solid var(--border); background: var(--surface-alt); overflow-wrap: anywhere; }
+.backup-compare-row.is-gone { border-color: var(--red); }
+.backup-compare-head { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; color: var(--text-muted); }
+.backup-compare-row strong { font-size: 0.9rem; }
+.backup-compare-change { font-size: 0.82rem; color: var(--text-muted); }
+.backup-compare-who { color: var(--text-muted); }

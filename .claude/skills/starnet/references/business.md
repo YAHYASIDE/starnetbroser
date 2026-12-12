@@ -4396,3 +4396,8 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the customer's rep segments, `heldByRepId`).
 - Built «🔎 سجل الجهاز (من غيّر ومتى)» on the card's «⋯» (`lib/deviceTrace.ts`), read only, to copy and send.
   Restoring waits for his approval of the list.
+- Dec 12 2026, his next ask: «قارن بنسخة احتياطية» - read only: pick an older backup (+ its password; the daily
+  backup's password is filled in), list every record of it gone now or changed in amount / state (devices, customers,
+  device operations + D, reps, rep operations, cash, invoices, balances) with who/when when known; «↩️ أرجعه» puts back
+  ONE record after his confirm. Never the whole backup, never a removal (`lib/backupCompare.ts`, settings ← النسخ).
+  A device's sync fields (balance, dates) are not compared - only name / customer / rep / deleted / archived.

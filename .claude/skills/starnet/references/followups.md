@@ -164,3 +164,6 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Waiting for him: «⋯ ← 🔎 سجل الجهاز» on BOTH devices, on the main phone AND on the team phone shown in «🔗 سجّله»,
   copied here. Then: say who/when, restore the missing operations only after his OK, and decide the prevention (log
   team deletions on every phone in «🗑️ المحذوفات», and/or hold another phone's deletion of money again).
+- Dec 12 2026: «🧾 قارن بنسخة احتياطية» shipped (settings ← النسخ). He compares with a 9/10 Dec backup and sends what
+  shows; restore line by line only with his OK. Not built: picking the backup straight from Google Drive in this tool
+  (download it to the phone first).
