@@ -270,6 +270,23 @@ describe("💰 money saves go at once (his Dec 12 2026 «كل عملية مال�
     expect(native.get(DIRTY_KEY)).toBeNull();
   });
 
+  it("confirmFinancial: true once IndexedDB has the money record, false when the write failed", async () => {
+    const native = phone();
+    const backend = new MemBackend();
+    const store = new BigStore(backend, native, limits);
+    await store.init();
+    expect(await store.confirmFinancial()).toBe(true);
+    store.set("starnet_cash_entries_v1", "[1]");
+    expect(await store.confirmFinancial()).toBe(true);
+    expect(backend.data.get("starnet_cash_entries_v1")).toBe("[1]");
+    backend.failPut = true;
+    store.set("starnet_cash_entries_v1", "[2]");
+    expect(await store.confirmFinancial(200)).toBe(false);
+    backend.failPut = false;
+    expect(await store.confirmFinancial()).toBe(true);
+    expect(backend.data.get("starnet_cash_entries_v1")).toBe("[2]");
+  });
+
   it("an ordinary save still waits for the gather", async () => {
     const native = phone();
     const backend = new MemBackend();

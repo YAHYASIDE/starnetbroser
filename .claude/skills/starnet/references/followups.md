@@ -186,7 +186,8 @@ into the working session) and whenever a task closes - short, the open lines onl
   «📋 انسخ القائمة» of the 160 «تغيّر» for explanation before touching them, then turns the link back on.
 
 ## 💾 الحفظ الفوري والانغلاق (Dec 12 2026)
-- Not done: the screen does not WAIT for the write before closing (the save is started in the same moment and confirmed in a few ms; the page also pushes pending saves on hide / `pagehide`). A real «wait» needs every save site to become async.
+- Dec 12 2026: the customer ledger dialog (LedgerDialog: «تم» / × / outside tap) now closes only after `moneyWritesConfirmed()` (≤ 4 s; else it stays open with a warning). NOT yet on the other money screens (cash register, store invoices, rep settlements, the settle-D dialog, the rep's screens) - add `moneyWritesConfirmed()` to their close buttons next.
+- His note (Dec 12): the 8 exits at 14:26 were the update install - not a fault. Wait for a new «🩺 فحص التعليق» list after he sets the battery to «غير مقيّد».
 - The two vanished operations (13,500 and 14,000): cause not confirmed - needs their times against the exit times in «🩺 فحص التعليق»; check «🔎 سجل الجهاز» on both devices.
 - Exits are `reason0` (Android «unknown»): ask him to set the battery of STAR NET to «غير مقيّد» and turn off the phone's automatic memory cleaning, then send the list again. The long tasks (1.1-1.4 s on «/» and «/clients») still need a profile on a real phone.
 - Cloudflare move (Workers + D1): waiting for his OK on the plan and the encryption-key backup question; his steps (token + account id in GitHub secrets) are sent.

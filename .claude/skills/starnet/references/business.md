@@ -4425,3 +4425,12 @@ is never pressed while a field is empty - it refills and saves on the next try (
   (storeMerge.ts) - each save applies only that screen's changes onto the latest stored text (its base is found by the
   copy, its lists or its records); unknown base → nothing stored is removed. He turned the team link off meanwhile.
 - **Dec 12 2026 - حفظ العمليات المالية فورًا + الوضع الآمن:** (1) the money stores (`lib/financialKeys.ts`: the customer ledger, cash, balances, debts, payment allocations, rep settlements / ledgers, invoices, card movements) are written to IndexedDB at once, not after the 300 ms gather (`bigStorage.ts`), and every save is also pushed on `pagehide` / when the page hides. Why: a freeze + kill inside the gather lost saves (a big store has no localStorage copy to recover from). (2) The safe mode needs **3** failed opens in 3 minutes (his Nov 18 rule; the code had 2 by mistake). (3) His phone's «🩺 فحص التعليق» (Dec 12): every exit is `reason0` = Android «unknown» (not ANR, not a crash, not low memory), 8 in the same minute; the long main-thread tasks are 1.1-1.4 s on «/» and «/clients».
+- Dec 12 2026, his OK: «نسخة قادمة من هاتف آخر أقدم من السجل عندي لا تُطبَّق، وتُسجَّل في التعارضات» - built in the
+  SHARED merge (`deviceSync.merge`, `rules.stamps`), not in the Firebase layer, so it survives the move to Cloudflare.
+  Each phone keeps `starnet.deviceLinkStamps` (record → time of its newest version: its own sent change, or an
+  applied remote one; a deleted record keeps its time). A remote op older than that is refused and listed in
+  «⚖️ تعارضات» as «نسخة أقدم من هاتف آخر لم تُطبَّق» (one line per record). Exceptions: same-round conflicts keep the old
+  rules (YAHYA wins); a paid D still beats an unpaid one (`preferPaidD`). First run after the update: stamps start from
+  the «سجّله …» marks. Phones' clocks should be right (a far-slow clock's changes would be refused as old).
+  Re-enable order (his steps): update ALL phones (YOUBE's first) → restore «↩️ أرجعها» → one phone on, «🔄 مزامنة الآن»,
+  then the next → compare with a backup again.
