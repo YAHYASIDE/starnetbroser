@@ -4393,3 +4393,34 @@ is never pressed while a field is empty - it refills and saves on the next try (
   with «ابقِ هذا» under each. He chooses the one to keep; the other goes to the trash and its operations move to the kept one,
   and the kept one loses the mark. (Before, the chip merged the card he tapped, which confused him.)
 - **Dec 12 2026 - مزامنة فورية بين كل الهواتف واللابتوب:** he wants every transaction on any phone or laptop to show on the others at once, without opening the app, for all admin phones and the laptop («كل شيء» - devices, customers, the ledger, cash, reps). Choices: an open app updates instantly over a live Firebase connection; a closed app is woken by a push notification (FCM) and syncs within seconds; the push is sent by Firebase Cloud Functions (he accepts a paid Firebase plan). Conflicts keep the existing rule (a paid D wins, `preferPaidD`). Found Dec 12: an admin's D removal did not reach his phone, so the team sync must carry every change, not only the manual round.
+
+
+## 🔎 Operations vanished from a rep's account (Dec 12 2026)
+
+- His report: two device charges («⏳ شحن من متصفح الجهاز - D ينتظر الفاتورة», 13,500 and 14,000 سيفا) on two devices of a
+  rep's customer were seen in the rep's account, then left it (one left the device too), and both devices' D turned
+  «سُدّد في 2026-12-11» with Starlink still asking. He asked who / which phone / when, BEFORE anything is restored or deleted.
+- Facts from the code: (1) a deletion from another team phone is applied here at once and written straight to storage -
+  it is NOT logged in «🗑️ المحذوفات» on the receiving phone (only on the phone that deleted, if done by hand and ≤ 20);
+  (2) the same operation changed on two phones → a PAID-D version always wins (`preferPaidD`), on the main phone his own
+  wins otherwise; (3) an operation leaves a rep's account without being deleted when its owner changes (customer moves,
+  the customer's rep segments, `heldByRepId`).
+- Built «🔎 سجل الجهاز (من غيّر ومتى)» on the card's «⋯» (`lib/deviceTrace.ts`), read only, to copy and send.
+  Restoring waits for his approval of the list.
+- Dec 12 2026, his next ask: «قارن بنسخة احتياطية» - read only: pick an older backup (+ its password; the daily
+  backup's password is filled in), list every record of it gone now or changed in amount / state (devices, customers,
+  device operations + D, reps, rep operations, cash, invoices, balances) with who/when when known; «↩️ أرجعه» puts back
+  ONE record after his confirm. Never the whole backup, never a removal (`lib/backupCompare.ts`, settings ← النسخ).
+  A device's sync fields (balance, dates) are not compared - only name / customer / rep / deleted / archived.
+- Dec 12 2026: he compared a rep's account with the rep's own PDF: 10 operations «عنده فقط», all Dec 10-12 (the 429
+  days, his phone in safe mode). His decision: do NOT add them by hand until it is sure they are not on another team
+  phone on their way; he ends the safe mode and presses sync first. The amount differences he settles with the rep.
+  Built «📤📥 ما في الطريق» in the team link section (`linkPending`): per phone, what changed here and was never sent
+  (a failed send keeps it - it goes on the next good round), and the batches each member announced not applied here.
+  Facts: safe mode stops the link both ways; a 429 never drops an operation (unsent ones stay and are sent again).
+- Dec 12 2026 (13:53): a backup of 13:44 held 24 records that were gone 10 minutes later («من غيّره غير معروف»: no team
+  log, no deleted-list entry). CAUSE FOUND in the code: the ledger, the cash, rep operations and balances were saved
+  WHOLE from a screen's in-memory copy (devices / customers already merged since Oct 2026) - an older copy wrote over
+  everything that arrived after it was loaded, and > 20 records at once is not logged (BULK_LIMIT). FIX: `writeMerged`
+  (storeMerge.ts) - each save applies only that screen's changes onto the latest stored text (its base is found by the
+  copy, its lists or its records); unknown base → nothing stored is removed. He turned the team link off meanwhile.

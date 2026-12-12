@@ -1,5 +1,6 @@
 "use client";
 
+import { DeviceTraceSheet } from "@/components/DeviceTraceSheet";
 import { ActivationMessageSheet } from "@/components/ActivationMessageSheet";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
 import type React from "react";
@@ -585,6 +586,7 @@ export function AccountCard({
   const [showDishAlerts, setShowDishAlerts] = useState(false);
   const [showPasteSession, setShowPasteSession] = useState(false);
   const [showCopySession, setShowCopySession] = useState(false);
+  const [showTrace, setShowTrace] = useState(false);
   const dishAlerts = describeDishAlerts(account.dishAlerts);
   // No "التفاصيل" button: one tap (or holding) opens the details, two taps a payment, 3 edit.
   const [noteSheet, setNoteSheet] = useState<DeviceNoteSheetMode | null>(null);
@@ -1426,6 +1428,7 @@ export function AccountCard({
       {showPasteSession && (
         <PasteSessionSheet accountId={account.id} accountName={account.name || "الجهاز"} onOpen={() => void handleOpen()} onClose={() => setShowPasteSession(false)} />
       )}
+      {showTrace && <DeviceTraceSheet accountId={account.id} accountName={account.name || "الجهاز"} onClose={() => setShowTrace(false)} />}
       {showCopySession && <CopySessionSheet accountId={account.id} accountName={account.name || "الجهاز"} onClose={() => setShowCopySession(false)} />}
 
       {showDishAlerts && (
@@ -1517,6 +1520,8 @@ export function AccountCard({
                 { icon: "📋", label: "لصق جلسة (من متصفح آخر)", run: () => setShowPasteSession(true) },
                 { icon: "📤", label: "نسخ الجلسة (لمتصفح آخر)", run: () => setShowCopySession(true) },
                 { icon: "🔧", label: "متعطل", run: () => setShowFaultDialog(true) },
+                // 🔎 read-only: what happened to its operations, from which phone, when (his Dec 12 2026 report)
+                ...(!repApp ? [{ icon: "🔎", label: "سجل الجهاز (من غيّر ومتى)", run: () => setShowTrace(true) }] : []),
                 { icon: "🤝", label: "وعد دفع", run: () => setShowPromise(true) },
                 ...(!account.creation
                   ? [{ icon: "🛑", label: cancellation.cancelled ? "الاشتراك ملغى" : "إلغاء الاشتراك", run: () => void handleCancelSubscription(), tone: "bad" }]

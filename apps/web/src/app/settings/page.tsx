@@ -21,6 +21,7 @@ import { LiveSyncSection } from "@/components/LiveSyncSection";
 import { DeviceLinkSection } from "@/components/DeviceLinkSection";
 import { ScheduledSyncsSection } from "@/components/ScheduledSyncsSection";
 import { ActivationPasswordSection, MailDomainSection } from "@/components/MailDomainSection";
+import { BackupCompareSection } from "@/components/BackupCompareSection";
 import { SettingsSearch } from "@/components/SettingsSearch";
 import { applyCleanup, cleanupPlan, type CleanupAction } from "@/lib/storageCleanup";
 import { useEffect, useRef, useState } from "react";
@@ -508,6 +509,7 @@ export default function SettingsPage() {
             <SettingsFold id="device-link"><DeviceLinkSection /></SettingsFold>
             <SettingsFold id="call-server"><CallServerSection /></SettingsFold>
             <SettingsFold id="backup-full"><BackupSection /></SettingsFold>
+            <SettingsFold id="backup-compare"><BackupCompareSection /></SettingsFold>
             <SettingsFold id="backup-daily"><AutoBackupSection /></SettingsFold>
             <SettingsFold id="drive"><DriveSection /></SettingsFold>
           </>

@@ -78,3 +78,117 @@ export function removedLinks<T extends { id: string; name?: string; clientId?: s
   }
   return out;
 }
+
+// ---- 🛡️ Device operations, cash, rep operations, balances (his Dec 12 2026: 24 records vanished without a trace) ----
+// A screen kept its own copy of the ledger in memory and saved it whole: every operation that arrived after it loaded
+// (from the team link, the device's browser, another screen) was written over - more than 20 at once is not even
+// logged as a deletion. Now each save applies only what that screen changed: its copy is remembered with the stored
+// text it came from (the «base»), found again by the copy's own object or by any of its untouched device lists.
+
+const bases = new WeakMap<object, string>();
+
+/** Notes the stored text a loaded / saved value came from (its device lists too, for a map of lists). */
+export function rememberBase<T extends object>(value: T, raw: string): T {
+  bases.set(value, raw);
+  // its lists and records too: a filtered / rebuilt copy is still known by the records it kept
+  const mark = (list: unknown[]) => {
+    for (const r of list) if (r && typeof r === "object") bases.set(r, raw);
+  };
+  if (Array.isArray(value)) mark(value);
+  else
+    for (const v of Object.values(value as Record<string, unknown>)) {
+      if (!v || typeof v !== "object") continue;
+      bases.set(v, raw);
+      if (Array.isArray(v)) mark(v);
+    }
+  return value;
+}
+
+/** The stored text a screen's value was built from: the value itself, else the one most of its untouched lists came
+ * from; unknown → undefined. */
+export function baseRawOf(value: object): string | undefined {
+  const own = bases.get(value);
+  if (own !== undefined) return own;
+  const votes = new Map<string, number>();
+  const vote = (v: unknown) => {
+    const raw = v && typeof v === "object" ? bases.get(v) : undefined;
+    if (raw !== undefined) votes.set(raw, (votes.get(raw) ?? 0) + 1);
+  };
+  if (Array.isArray(value)) value.forEach(vote);
+  else
+    for (const v of Object.values(value as Record<string, unknown>)) {
+      vote(v);
+      if (Array.isArray(v) && !bases.has(v)) v.forEach(vote);
+    }
+  let best: string | undefined;
+  let n = 0;
+  for (const [raw, c] of votes) if (c > n) [best, n] = [raw, c];
+  return best;
+}
+
+/** No known base: the screen's value wins, and whatever is stored that it does not have stays (nothing is removed). */
+function union<T extends { id: string }>(fresh: T[], next: T[]): T[] {
+  const ids = new Set(next.map((r) => r.id));
+  return [...next, ...fresh.filter((r) => r && !ids.has(r.id))];
+}
+
+/** A map of `{ id }` lists (the ledger: device → operations): what changed from `base` to `next`, onto `fresh`. */
+export function mergeListMap<T extends { id: string }>(fresh: Record<string, T[]>, base: Record<string, T[]>, next: Record<string, T[]>): Record<string, T[]> {
+  const out: Record<string, T[]> = {};
+  for (const key of new Set([...Object.keys(fresh), ...Object.keys(next)])) {
+    const f = Array.isArray(fresh[key]) ? fresh[key]! : [];
+    const b = Array.isArray(base[key]) ? base[key]! : [];
+    if (key in next) out[key] = mergeList(f, b, Array.isArray(next[key]) ? next[key]! : []);
+    else {
+      // the screen took the whole device list away: only what it had goes
+      const kept = key in base ? mergeList(f, b, []) : f;
+      if (kept.length || !(key in base)) out[key] = kept;
+    }
+  }
+  return out;
+}
+
+function parseJson(raw: string | null | undefined): unknown {
+  try {
+    return raw ? (JSON.parse(raw) as unknown) : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/**
+ * The value to write for `key`: `next` merged onto what is stored now (`freshRaw`) from the base it was built on.
+ * Nothing stored / unreadable → `next` as it is.
+ */
+export function safeMerge<T extends object>(freshRaw: string | null, next: T): T {
+  const fresh = parseJson(freshRaw);
+  const baseRaw = baseRawOf(next);
+  if (fresh === undefined || baseRaw === freshRaw) return next;
+  const base = baseRaw === undefined ? undefined : parseJson(baseRaw);
+  type Item = { id: string };
+  if (Array.isArray(next)) {
+    if (!Array.isArray(fresh)) return next;
+    if (!Array.isArray(base)) return union(fresh as Item[], next as unknown as Item[]) as unknown as T;
+    return mergeList(fresh as Item[], base as Item[], next as unknown as Item[]) as unknown as T;
+  }
+  const isMap = (v: unknown): v is Record<string, Item[]> => Boolean(v) && typeof v === "object" && !Array.isArray(v) && Object.values(v as object).every(Array.isArray);
+  if (!isMap(fresh) || !isMap(next)) return next;
+  if (!isMap(base)) {
+    const out: Record<string, Item[]> = { ...next };
+    for (const [k, list] of Object.entries(fresh)) out[k] = union(list, next[k] ?? []);
+    return out as unknown as T;
+  }
+  return mergeListMap(fresh, base, next) as unknown as T;
+}
+
+/** Saves `next` for `key` without writing over what arrived meanwhile; returns what was stored. */
+export function writeMerged<T extends object>(key: string, next: T): { stored: T; before: unknown } {
+  const freshRaw = window.localStorage.getItem(key);
+  const merged = safeMerge(freshRaw, next);
+  const raw = JSON.stringify(merged);
+  window.localStorage.setItem(key, raw);
+  // the screen's value stands for what IT holds (not what others added meanwhile); the stored result for itself
+  rememberBase(next, merged === next ? raw : JSON.stringify(next));
+  if (merged !== next) rememberBase(merged, raw);
+  return { stored: merged, before: parseJson(freshRaw) };
+}

@@ -171,3 +171,16 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Plan (not built yet): a live listener on each phone while open; an FCM push wakes a closed app; the sender is a Firebase Cloud Function (needs the paid Blaze plan - he accepts it).
 - Needs from him before building: enable Blaze on his Firebase project; approve deploying the Functions to his project.
 - Open bug to check after it's built: an admin's D removal (`starlinkCost` settled on the entry) must reach every phone.
+
+## 🔎 Two vanished charges on a rep's customer's devices (Dec 12 2026)
+- Waiting for him: «⋯ ← 🔎 سجل الجهاز» on BOTH devices, on the main phone AND on the team phone shown in «🔗 سجّله»,
+  copied here. Then: say who/when, restore the missing operations only after his OK, and decide the prevention (log
+  team deletions on every phone in «🗑️ المحذوفات», and/or hold another phone's deletion of money again).
+- Dec 12 2026: «🧾 قارن بنسخة احتياطية» shipped (settings ← النسخ). He compares with a 9/10 Dec backup and sends what
+  shows; restore line by line only with his OK. Not built: picking the backup straight from Google Drive in this tool
+  (download it to the phone first).
+- Dec 12 2026: 10 missing rep operations (Dec 10-12): he ends safe mode, «🔄 مزامنة الآن», then opens «📤📥 ما في الطريق»
+  on his phone and on every team phone (YOUBE…) and compares again with the rep's PDF. Only what is on NO phone gets
+  added by hand, with his OK.
+- Dec 12 2026: after the 🛡️ save fix: he updates ALL team phones, then restores the 24 «اختفى» (one by one), sends the
+  «📋 انسخ القائمة» of the 160 «تغيّر» for explanation before touching them, then turns the link back on.
