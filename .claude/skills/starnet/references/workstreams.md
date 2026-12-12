@@ -25,6 +25,35 @@ tokens each chat starts fresh and reads ONLY its own section here + `followups.m
   leave), not one step at a time.
 - Reply to him in Arabic, short. Customer data, codes, keys and tokens never in chat or commits.
 
+## 0. 👑 الرئيس - شات «التحكم في التطبيق» (his Dec 12 2026 ask)
+
+His words: «احفظ المعلومات ولنجعلك أنت الرئيس، تعطيني الأوامر وأنسخها، ولا تنسَ شيئًا». This chat does not build:
+it keeps this board true, reads every other chat's work (git log), and gives him ready messages to paste. Every
+order below is either ✅ done, ⏳ waiting, or 📤 to send - update it whenever he reports back.
+
+### 🔥 The Dec 11-12 2026 data incident (state)
+- Cause (found and fixed by chat 2, commit f3598ffc): a screen holding an old copy saved its whole list over the
+  newest one (device operations, cash, rep operations, balances) → 24 records erased with no «المحذوفات» trace (more
+  than 20 at once). Fix: each save applies only that screen's changes onto the latest stored copy.
+- Firebase Spark quota (429) stopped team sync daily → his card refused for Blaze → decision: move sync to
+  Cloudflare Workers + D1 (free: 5M reads, 100k writes per day) - order sent to chat 1.
+- ✅ Restored the 24 «اختفى» from backup 2026-12-12 13:44 (incl. 14,000 inteldin457, 13,500 idrisamed8901,
+  12,000 cash الحسين); after the fix build the compare shows 0 «اختفى».
+- ⏳ 163 «تغيّر» lines vs that backup - not touched; list to be reviewed by chat 2 line by line.
+- ⏳ Team link OFF on his phone until: fix build on EVERY phone (YOUBE first), the 163 reviewed, then «تشغيل الربط»
+  → «🔄 مزامنة الآن» → «📤📥 ما في الطريق» → compare again.
+- ⏳ YOUBE's phone and his diverged: merge the missing both ways («➕ أضف كل ما ينقصني», asked of chat 2).
+- ⏳ Rep الحسين vs his statement: 19 differences (10 «عنده فقط» ≈103,500 from Dec 10-12 - recheck after the restore;
+  price gaps 500 / abdallahi 1,800 vs 4,000 / hamadich 12,000 vs 9,000+4,500 / akmedmousse «مجانًا» - his call with
+  the rep).
+- ⏳ «🛟 وضع آمن» banner shows though he did not turn it on (the app may enter it by itself after closing
+  suddenly) - asked of chat 1.
+
+### 📌 Other open items for him
+- ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
+- 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
+- Followups list (`followups.md`) «عليك أنت» stays valid.
+
 ## 1. 🛠️ تطوير التطبيق (code, bugs, speed, security)
 
 - 🔗 Nov 20 2026 «المسؤولون يعدّلون أو يزيلون D ولا يظهر عندي، وما أفعله لا يظهر عندهم أحيانًا» - FIXED: a
