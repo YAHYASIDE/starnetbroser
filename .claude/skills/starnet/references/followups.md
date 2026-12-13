@@ -19,8 +19,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 0. 💶 Correct the EUR rate in «💱 العملات» - Nov 21 2026 it was PINNED at 1$ = 0.27 € (his screenshot: 9.98 € paid
    11.45 $ was flagged «−25.86 $»). Steps given: «🔓 أزل التثبيت» ← «تعديل السعر» 1$ = 0.87 € ← «📌 ثبّت». Then
    decide whether past euro records (locked at a wrong rate) get corrected.
-1. 🤖 Claude key WORKS (Nov 21 2026: key «STAR NET» created, saved, 🧪 «✓ يعمل - قال: جاهز»). Next for him: end
-   «🛟 الوضع الآمن» (it was on - background parts, the WhatsApp agent included, don't run), switch on «🤖 وكيل واتساب»
+1. 🤖 Claude key WORKS (Nov 21 2026: key «STAR NET» created, saved, 🧪 «✓ يعمل - قال: جاهز»). Next for him (the safe
+   mode is gone since Dec 12): switch on «🤖 وكيل واتساب»
    with 1-2 test numbers and tell me how the answers read; send his 10 daily commands for the foreman. If the key was
    left at 30 days it expires Dec 21 2026 - remind him a few days before.
 2. 🧪 «لقطة تشخيص» of a Starlink support-ticket page (unblocks the auto-reply).
@@ -106,8 +106,6 @@ into the working session) and whenever a task closes - short, the open lines onl
    phone-side full backup closes it. Method: start the parts one by one 30 s apart in the safe mode, measure memory / first-round
    time of each, fix the one that closes it; then profile the first-round cost (flattenAll / hashing of 4.4k records, the
    team sessions export) and the startup (IndexedDB load, stagger). Goal: opens in seconds, never closes, backup works.
-2. 👥 The other members join the team on yahyanajim-92897 (YOUBE, the laptop, «المسؤول 2»): the new link code, one by one, never in
-   a group; check each in «الفحص» (counts must match) - then a change with the main phone off must reach them through Firebase.
 3. 🤝 The reps: check whether their own live sync (separate setting) sat on the old `starnet-link` project - if yes, it needs the
    new project's link before the old one stops (never touch them before checking).
 4. 🔐 Old project `starnet-link`: its rules are probably the old open ones (nobody can open it; the app text says
@@ -167,10 +165,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 - The old SIFA amount sits in its own small block under the أوقية block, not beside it on the same line - check on a phone.
 - Checked with Playwright at 360px (Dec 10 2026): the أوقية block adds the rated SIFA, the unrated SIFA stays small. Not yet on a phone.
 
-## ⚡ مزامنة فورية بين الهواتف (Dec 12 2026)
-- SUPERSEDED by the Cloudflare move (his card was refused in Blaze; Firebase gave 429): the Firebase Functions in `infra/firebase` are no longer the plan (decide whether to delete). Old plan: a live listener on each phone while open; an FCM push wakes a closed app; the sender is a Firebase Cloud Function (needs the paid Blaze plan - he accepts it).
-- Needs from him before building: enable Blaze on his Firebase project; approve deploying the Functions to his project.
-- Open bug to check after it's built: an admin's D removal (`starlinkCost` settled on the entry) must reach every phone.
+## ⚡ مزامنة فورية (old Firebase Functions plan)
+- SUPERSEDED by the Cloudflare move (Dec 12 2026). Only left: decide with him whether to delete `infra/firebase`.
 
 ## 🔎 Two vanished charges on a rep's customer's devices (Dec 12 2026)
 - Waiting for him: «⋯ ← 🔎 سجل الجهاز» on BOTH devices, on the main phone AND on the team phone shown in «🔗 سجّله»,
@@ -182,15 +178,12 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Dec 12 2026: 10 missing rep operations (Dec 10-12): «🔄 مزامنة الآن», then opens «📤📥 ما في الطريق»
   on his phone and on every team phone (YOUBE…) and compares again with the rep's PDF. Only what is on NO phone gets
   added by hand, with his OK.
-- Dec 12 2026: after the 🛡️ save fix: he updates ALL team phones, then restores the 24 «اختفى» (one by one), sends the
-  «📋 انسخ القائمة» of the 160 «تغيّر» for explanation before touching them, then turns the link back on.
 
 ## 💾 الحفظ الفوري والانغلاق (Dec 12 2026)
 - Dec 12 2026: the customer ledger dialog (LedgerDialog: «تم» / × / outside tap) now closes only after `moneyWritesConfirmed()` (≤ 4 s; else it stays open with a warning). NOT yet on the other money screens (cash register, store invoices, rep settlements, the settle-D dialog, the rep's screens) - add `moneyWritesConfirmed()` to their close buttons next.
-- His note (Dec 12): the 8 exits at 14:26 were the update install - not a fault. Wait for a new «🩺 فحص التعليق» list after he sets the battery to «غير مقيّد».
 - The two vanished operations (13,500 and 14,000): cause not confirmed - needs their times against the exit times in «🩺 فحص التعليق»; check «🔎 سجل الجهاز» on both devices.
 - Exits are `reason0` (Android «unknown»): ask him to set the battery of STAR NET to «غير مقيّد» and turn off the phone's automatic memory cleaning, then send the list again. The long tasks (1.1-1.4 s on «/» and «/clients») still need a profile on a real phone.
-- Cloudflare move (Dec 12 2026): BUILT, not yet deployed or tried: `packages/sync-cloud` (Worker + D1), `.github/workflows/sync-cloud.yml`, `lib/cfSync.ts`, Settings ← النسخ ← «☁️ مزامنة Cloudflare». His steps still to do: create the token `CF_SYNC_API_TOKEN` (D1 Edit + Workers Scripts Edit) and add it + `CLOUDFLARE_ACCOUNT_ID` in GitHub secrets, then run the workflow and copy the `…workers.dev` address from its summary. Order he decided: link OFF on all phones; merge YOUBE into YAHYA 1; ONLY YAHYA 1 creates the team and uploads («⬆️ ارفع»), the server counts and compares before opening; every other phone «ينضم» fresh with the code (its old data is replaced; a copy stays on the phone in `starnet.cfPreJoin`, deletable).
+- Cloudflare move: DEPLOYED Dec 12 2026 (worker `starnet-sync` + D1 `starnet-sync-db` on his account); YAHYA 1 uploaded 5,749 = server 5,749; «المسؤول 2» (phone 2) joined and the add / delete tests passed. Still to join: YOUBE (backup first → join → «🧾 قارن», expect 0 اختفى), the laptop and the other admin phones. He must take a NEW full backup on YAHYA 1 (the first carrying the team key) and keep it off the phone.
 - Cloudflare move, NOT built yet (say so to him): (1) the Starlink sessions between phones (`teamSessions`), the team chat / flags / reps' workspace (`repWorkspace`) still use Firebase - with the Firebase link off they do not sync; (2) waking a CLOSED app by a push (FCM) - today rounds run only while the app (or its background page) is open; (3) [DONE Dec 13: the key is in every encrypted backup, `lib/cfRecovery.ts`] (4) the two vanished operations (13,500 / 14,000) - cause still unconfirmed; the clock of a phone behind makes its edits refused by the server (`at` older than the stored version) and logged in «⚖️ تعارضات».
 - Cloudflare free D1 (checked Dec 12 2026, developers.cloudflare.com/d1/platform/pricing): 5M rows read + 100k rows written per day, 500 MB per database, enforced since Sep 1 2026 (queries fail after the limit; resets 00:00 UTC). One record write costs about 3 written rows (table + seq index + the day counter), so the first upload of N records is about 3N writes - split over two days if N > ~30,000 (the upload resumes). The counter in the screen warns at 70%.
 - Cloudflare move, rule to carry over (from the devices chat, Dec 12 2026): in the shared merge (`deviceSync`), an incoming version OLDER than the local record is not applied and is logged as a conflict. The Worker/D1 client must keep it (compare the record's `at`, never apply an older one silently). Pull the branch before every push - both chats edit the same stores.
