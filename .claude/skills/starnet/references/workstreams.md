@@ -110,6 +110,16 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
 - To do: test chat + one shared Starlink session between YAHYA 1 and phone 2; tomorrow evening his screenshot of the
   Firebase read counters from both phones; move sessions to Cloudflare only if usage passes 70 %. YOUBE joins later.
 
+### 📍 Status Dec 13 2026 (night)
+- ✅ Speed on YAHYA 1: 18e16bc (lighter open, sliced fast sessions, conflicts capped) + 503e4d0 (sessions export in
+  batches of 40: the bridge reply was ~104M chars, now ~2.1M; Telegram bot gated; 🩺 names settings sections and
+  IndexedDB sizes). He says YAHYA 1 is now much faster, even than phone 2 (phone 2: install 1.0.848, then 🩺).
+- ⏳ Sent to chat 1: automatic backups run only from HomeView (2 min on the home screen; Drive hourly only while home
+  is mounted) → move to a layout runner; «تجهيز الجلسات… 0%» stuck after 503e4d0; split last auto / last manual;
+  Drive with the app closed if the background service allows; building the backup froze home 2.8-3.5 s (23:23-23:24)
+  → off the UI thread, never two at once, named in 🩺; 🩺 «🔄 حدّث» shows «✓ حُدّث الساعة …».
+- Firebase reads counter: still waiting for his screenshot from both phones.
+
 ### 📌 Other open items for him
 - ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
