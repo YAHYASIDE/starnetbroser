@@ -19,6 +19,7 @@
 
 import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, merge, nextBaseline, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
 import { openText, sealText } from "./deviceSyncCrypto";
+import { CF_CONFIG_KEY, clearCfRecovered, loadCfRecovered } from "./cfRecovery";
 import { bytesToBase64 } from "./base64";
 import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMPS_KEY, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
@@ -40,7 +41,7 @@ export const USAGE_EVERY_MS = 15 * 60_000;
 export const WARN_SHARE = 0.7;
 export const CODE_PREFIX = "STARNET-CF-";
 
-const CONFIG = "starnet.cfSync";
+const CONFIG = CF_CONFIG_KEY;
 const STATE = "starnet.cfState";
 const BASE = "starnet.cfBase";
 /** Cloudflare's agreed copy (the screens' «ما في الطريق» reads it while this link runs). */
@@ -845,4 +846,24 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   };
   saveCfState(s, { ...state, cursor, lastAt: at, lastOk: result.ok, lastMessage: message, ...(usage ? { usage, usageAt } : {}), ...(tooBig.length ? { tooBig: [...new Set([...(state.tooBig ?? []), ...tooBig])].slice(-50) } : {}) });
   return result;
+}
+
+// ---- 🔑 joining with the key a restored backup brought back (lib/cfRecovery.ts) ----
+
+/**
+ * «🔑 انضم بالمفتاح المستعاد»: the same clean join as any other phone, with the team's address / key / secret the backup
+ * carried. A backup of YAHYA 1 also carries the owner secret: after the join this phone is the owner again. The restored
+ * settings are forgotten only when the join succeeded.
+ */
+export async function cfJoinRecovered(s: LinkStorage, name: string, fetchFn: FetchFn = timedFetch, now: Date = new Date()): Promise<JoinResult> {
+  const rec = loadCfRecovered({ getItem: (k) => s.getSetting(k) });
+  if (!rec) return { ok: false, message: "لا مفتاح مستعاد على هذا الهاتف" };
+  const joined = await cfJoin(s, cfJoinCode({ url: rec.url, memberSecret: rec.memberSecret, key: rec.key }), name || rec.name || "", fetchFn, now);
+  if (!joined.ok) return joined;
+  if (rec.ownerSecret) {
+    const cfg = loadCfConfig(s);
+    if (cfg) saveCfConfig(s, { ...cfg, role: "owner", secret: rec.ownerSecret, memberSecret: rec.memberSecret });
+  }
+  clearCfRecovered({ removeItem: (k) => s.setSetting(k, null) });
+  return joined;
 }
