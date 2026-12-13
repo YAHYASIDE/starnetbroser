@@ -203,7 +203,7 @@ public class TelegramReplyService extends Service {
                         sleep(15_000);
                     } else {
                         AlertWatch.check(context);
-                        sleep(60_000);
+                        sleep(AlertWatch.everyMs(context)); // 3 min (a rep's phone 2 min): Firebase's free reads
                     }
                 } catch (RuntimeException unexpected) {
                     sleep(60_000);

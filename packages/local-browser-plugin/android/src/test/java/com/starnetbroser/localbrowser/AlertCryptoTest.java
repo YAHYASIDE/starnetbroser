@@ -51,4 +51,19 @@ public class AlertCryptoTest {
         assertFalse(AlertCrypto.isNewSince(10_000, 20_000));
         assertTrue(AlertCrypto.isNewSince(0, 20_000));
     }
+
+    @Test
+    public void theLookGapIsThreeMinutesAndNeverUnderOneOrOverTen() {
+        assertEquals(180_000L, AlertCrypto.everyMs(0));
+        assertEquals(120_000L, AlertCrypto.everyMs(120_000));
+        assertEquals(60_000L, AlertCrypto.everyMs(5_000));
+        assertEquals(600_000L, AlertCrypto.everyMs(3_600_000));
+    }
+
+    @Test
+    public void aQueryCostsAtLeastOneRead() {
+        assertEquals(1, AlertCrypto.readsOf(0));
+        assertEquals(7, AlertCrypto.readsOf(7));
+        assertEquals("20261211", AlertCrypto.dayKey(1_797_000_000_000L, java.util.TimeZone.getTimeZone("UTC")));
+    }
 }

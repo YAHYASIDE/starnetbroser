@@ -5,6 +5,7 @@
  * throws into the app. `fetchFn` is injectable for tests.
  */
 
+import { countRead, countWrite } from "./fbReads";
 import { timedFetch } from "./lowNet";
 import type { LiveSyncConfig } from "./liveSyncConfig";
 
@@ -107,6 +108,7 @@ export async function readDocument(
   const token = await idToken(config, fetchFn);
   if (!token.ok) return token;
   const r = await call(fetchFn, documentUrl(config, path), { headers: { Authorization: `Bearer ${token.value}` } });
+  if (r.status === 200 || r.status === 404) countRead(path);
   // A document not written yet = null; a missing database is a setup step («does not exist»).
   if (r.status === 404 && !/does not exist/i.test(r.body)) return { ok: true, value: null };
   if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
@@ -131,6 +133,7 @@ export async function writeDocument(
     headers: { Authorization: `Bearer ${token.value}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (r.status === 200) countWrite(path);
   if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
   return { ok: true, value: true };
 }
@@ -145,9 +148,13 @@ export async function listDocuments(
   const token = await idToken(config, fetchFn);
   if (!token.ok) return token;
   const r = await call(fetchFn, `${documentUrl(config, collectionPath)}?pageSize=${pageSize}`, { headers: { Authorization: `Bearer ${token.value}` } });
-  if (r.status === 404 && !/does not exist/i.test(r.body)) return { ok: true, value: [] };
+  if (r.status === 404 && !/does not exist/i.test(r.body)) {
+    countRead(collectionPath);
+    return { ok: true, value: [] };
+  }
   if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
   const data = JSON.parse(r.body || "{}") as { documents?: { name: string; createTime?: string; fields?: Record<string, { stringValue?: string }> }[] };
+  countRead(collectionPath, (data.documents ?? []).length);
   return {
     ok: true,
     value: (data.documents ?? []).map((d) => {
@@ -175,6 +182,7 @@ export async function batchGetDocuments(
     body: JSON.stringify({ documents: paths.map((p) => root + p) }),
   });
   if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
+  for (const p of paths) countRead(p);
   const out: Record<string, Record<string, string> | null> = Object.fromEntries(paths.map((p) => [p, null]));
   for (const item of JSON.parse(r.body || "[]") as { found?: { name: string; fields?: Record<string, { stringValue?: string }> }; missing?: string }[]) {
     if (!item.found) continue;
@@ -192,6 +200,7 @@ export async function deleteDocument(config: Pick<LiveSyncConfig, "apiKey" | "pr
   if (!token.ok) return token;
   const r = await call(fetchFn, documentUrl(config, path), { method: "DELETE", headers: { Authorization: `Bearer ${token.value}` } });
   if (r.status !== 200 && r.status !== 404) return { ok: false, message: explainFirebaseError(r.status, r.body) };
+  countWrite(path);
   return { ok: true, value: true };
 }
 
@@ -223,6 +232,7 @@ export async function queryIdsBefore(
   });
   if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
   const rows = JSON.parse(r.body || "[]") as { document?: { name: string } }[];
+  countRead(`${parentPath}/${collectionId}`, rows.filter((row) => row.document).length);
   return { ok: true, value: rows.flatMap((row) => (row.document ? [row.document.name.split("/").pop() ?? ""] : [])).filter(Boolean) };
 }
 
@@ -242,6 +252,7 @@ export async function updateDocumentFields(
     headers: { Authorization: `Bearer ${token.value}`, "Content-Type": "application/json" },
     body: JSON.stringify(body),
   });
+  if (r.status === 200) countWrite(path);
   if (r.status !== 200) return { ok: false, message: explainFirebaseError(r.status, r.body) };
   return { ok: true, value: true };
 }

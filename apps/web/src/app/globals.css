@@ -21454,3 +21454,23 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .cf-advanced-summary::-webkit-details-marker {
   display: none;
 }
+
+/* 📊 Firebase's free day used by this phone (TeamFirebaseCard) */
+.fb-reads-bar {
+  height: 6px;
+  border-radius: 999px;
+  background: var(--border);
+  overflow: hidden;
+  margin: 4px 0 8px;
+}
+.fb-reads-bar > span {
+  display: block;
+  height: 100%;
+  background: var(--brand);
+}
+.fb-reads-list {
+  margin: 0 0 6px;
+  padding: 0 18px 0 0;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+}

@@ -9,8 +9,10 @@
  * closed (AlertWatch.java).
  */
 
+import { countListened } from "./fbReads";
 import { chatAtKey, chatCollection, parseChatPayload, repConv, TEAM_CONV, type ChatMessage } from "./chat";
 import { browserLinkStorage, loadLinkConfig } from "./deviceLink";
+import { teamLinkOn } from "./teamFirebase";
 import { openText, sealText, type Sealed } from "./deviceSyncCrypto";
 import { deleteDocument, queryIdsBefore, writeDocument } from "./firestoreRest";
 import { loadLiveSyncConfig } from "./liveSyncConfig";
@@ -38,7 +40,7 @@ export function chatTargets(): ChatTarget[] {
   const firebase = ownerFirebase({ link: () => link, live: loadLiveSyncConfig });
   if (!firebase) return [];
   const out: ChatTarget[] = [];
-  if (link && link.enabled !== false) out.push({ conv: TEAM_CONV, title: "👥 الفريق", firebase, spaceId: link.spaceId, key: link.key });
+  if (link && teamLinkOn(browserLinkStorage())) out.push({ conv: TEAM_CONV, title: "👥 الفريق", firebase, spaceId: link.spaceId, key: link.key });
   const reps = loadRepresentativeStore();
   for (const [repId, channel] of Object.entries(loadFlagChannels())) {
     const rep = reps[repId];
@@ -114,6 +116,7 @@ export function listenChat(target: ChatTarget, since: number, onMessages: (messa
         query(collection(getFirestore(app), "starnet", target.spaceId, "chat"), where("at", ">", chatAtKey(since))),
         (snap) => {
           onState(true);
+          countListened(`starnet/${target.spaceId}/chat`, snap.docChanges().length);
           const docs = snap.docChanges().filter((c) => c.type === "added").map((c) => c.doc.data() as { sealed?: string });
           if (docs.length === 0) return;
           void Promise.all(docs.map((d) => openChatDoc(target, d.sealed))).then((list) => {
@@ -154,6 +157,7 @@ export function listenChatReads(target: ChatTarget, onRead: (who: string, at: nu
       const { db, fs } = await firestoreFor(target.firebase);
       if (stopped) return;
       unsubscribe = fs.onSnapshot(fs.collection(db, "starnet", target.spaceId, "chatRead"), (snap) => {
+        countListened(`starnet/${target.spaceId}/chatRead`, snap.docChanges().length);
         for (const c of snap.docChanges()) {
           if (c.type === "removed") continue;
           const at = Number((c.doc.data() as { at?: string }).at ?? 0);

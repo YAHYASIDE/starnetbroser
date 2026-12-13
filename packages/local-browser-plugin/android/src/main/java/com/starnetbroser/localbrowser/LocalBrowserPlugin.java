@@ -751,6 +751,7 @@ public class LocalBrowserPlugin extends Plugin {
         boolean running = TelegramReplyService.refresh(getContext());
         JSObject ret = new JSObject();
         ret.put("running", running && TelegramReplyService.shouldRun(getContext()));
+        ret.put("readsToday", AlertWatch.readsToday(getContext()));
         call.resolve(ret);
     }
 

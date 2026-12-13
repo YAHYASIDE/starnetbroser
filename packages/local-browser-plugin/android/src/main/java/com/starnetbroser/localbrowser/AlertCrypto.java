@@ -15,6 +15,27 @@ final class AlertCrypto {
 
     private AlertCrypto() {}
 
+    /** ⏱️ The look at the channels while the app is closed: every 3 minutes (his Dec 13 2026 cut of Firebase's free reads);
+     * the app may ask another gap (a rep's phone: 2 minutes) - never under a minute, never over ten. */
+    static final long DEFAULT_EVERY_MS = 180_000L;
+
+    static long everyMs(long asked) {
+        if (asked <= 0) return DEFAULT_EVERY_MS;
+        return Math.max(60_000L, Math.min(600_000L, asked));
+    }
+
+    /** The day a read is counted on (the phone's own day, yyyyMMdd). */
+    static String dayKey(long ms, java.util.TimeZone zone) {
+        java.util.Calendar c = java.util.Calendar.getInstance(zone);
+        c.setTimeInMillis(ms);
+        return String.format(java.util.Locale.US, "%04d%02d%02d", c.get(java.util.Calendar.YEAR), c.get(java.util.Calendar.MONTH) + 1, c.get(java.util.Calendar.DAY_OF_MONTH));
+    }
+
+    /** What a Firestore listing / query costs: one read per document, at least one for the query itself. */
+    static int readsOf(int documents) {
+        return Math.max(1, documents);
+    }
+
     /** The text, or null on a wrong key / damaged data. */
     static String open(String ivBase64, String dataBase64, String keyHex) {
         try {

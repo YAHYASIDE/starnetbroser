@@ -12,6 +12,8 @@ import { chatTargets } from "./chatTransport";
 import { browserLinkStorage, isMainMember, loadLinkConfig } from "./deviceLink";
 import { isRepWorkspace } from "./repMode";
 import { sealText } from "./deviceSyncCrypto";
+import { ALERT_WATCH_EVERY_MS, ALERT_WATCH_REP_EVERY_MS } from "./pollGap";
+import { teamLinkOn } from "./teamFirebase";
 import { deleteDocument, listDocuments, writeDocument } from "./firestoreRest";
 import { loadLiveSyncConfig } from "./liveSyncConfig";
 import { setAlertWatch } from "./localBrowser";
@@ -22,11 +24,11 @@ import { loadRepresentativeStore } from "./repStore";
  * (warnings + chat) are watched by the main phone (YAHYA) or a phone without the team link only - the free Firebase
  * reads would not carry every phone reading every rep each minute; the team's alerts and chat by every member. A rep's
  * phone watches its own conversation with the operator. */
-export async function pushAlertWatch(): Promise<{ running: boolean } | null> {
+export async function pushAlertWatch(): Promise<{ running: boolean; readsToday?: number } | null> {
   if (isRepWorkspace()) {
     const target = chatTargets()[0];
     const config = target && !loadChatListPrefs().muted.includes(target.conv)
-      ? alertWatchConfig({ firebase: target.firebase, channels: {}, repName: () => "", link: null, chats: [{ conv: target.conv, spaceId: target.spaceId, key: target.key, mine: "rep" }] })
+      ? alertWatchConfig({ firebase: target.firebase, channels: {}, repName: () => "", link: null, chats: [{ conv: target.conv, spaceId: target.spaceId, key: target.key, mine: "rep" }], everyMs: ALERT_WATCH_REP_EVERY_MS })
       : "";
     return setAlertWatch(config);
   }
@@ -42,8 +44,9 @@ export async function pushAlertWatch(): Promise<{ running: boolean } | null> {
     firebase: ownerFirebase({ link: () => link, live: loadLiveSyncConfig }),
     channels: watchReps ? loadFlagChannels() : {},
     repName: (id) => reps[id]?.name ?? "",
-    link,
+    link: link ? { ...link, enabled: teamLinkOn(browserLinkStorage()) } : null,
     chats,
+    everyMs: ALERT_WATCH_EVERY_MS,
   });
   return setAlertWatch(config);
 }
@@ -52,7 +55,7 @@ export async function pushAlertWatch(): Promise<{ running: boolean } | null> {
  * even with the app closed); copies older than 3 days go. Best effort - the alert itself travels in the link. */
 export async function announceTeamFlags(flags: OwnerFlag[]): Promise<void> {
   const link = loadLinkConfig(browserLinkStorage());
-  if (!link || link.enabled === false) return;
+  if (!link || !teamLinkOn(browserLinkStorage())) return;
   const mine = flags.filter((f) => f.by && !f.repId);
   if (mine.length === 0) return;
   try {

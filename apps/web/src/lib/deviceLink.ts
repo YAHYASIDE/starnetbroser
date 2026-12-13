@@ -537,6 +537,14 @@ const parsedBase: { raw: string | null; value: Baseline } = { raw: null, value: 
 
 // ---- ☁️ Firebase as the main database (lib/cloudDb.ts) ----
 
+/** 👥 Only the team list (who is in the team) - for the sessions / chat switch while the data is elsewhere (lib/teamFirebase.ts):
+ * it is cached a minute, and I am added (with my name) when missing. No business data is read or written. */
+export async function refreshTeam(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date()): Promise<{ ok: true; members: TeamMember[] } | { ok: false; message: string }> {
+  const config = loadLinkConfig(s);
+  if (!config) return { ok: false, message: "لا يوجد إعداد Firebase للفريق على هذا الهاتف" };
+  return readTeam(s, config, fetchFn, now, false); // no look at the older link's heads: nothing of the data is read
+}
+
 /** This phone on the team's Firebase database (phone-only: never in a backup, never in the link). */
 export interface CloudState {
   on: boolean;
@@ -909,7 +917,7 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
 }
 
 /** The team list: cached a few minutes; I am added (with my name) when missing or renamed. */
-async function readTeam(s: LinkStorage, config: LinkConfig, fetchFn: FetchFn, now: Date): Promise<{ ok: true; members: TeamMember[] } | { ok: false; message: string }> {
+async function readTeam(s: LinkStorage, config: LinkConfig, fetchFn: FetchFn, now: Date, legacy = true): Promise<{ ok: true; members: TeamMember[] } | { ok: false; message: string }> {
   const cached = parse<{ members?: TeamMember[]; readAt?: number }>(s.getSetting(TEAM), {});
   const me = cached.members?.find((m) => m.id === config.memberId);
   // alone in the team: read it every round (the one pairing with it shows up at once)
@@ -920,10 +928,10 @@ async function readTeam(s: LinkStorage, config: LinkConfig, fetchFn: FetchFn, no
   let members: TeamMember[] = [];
   if (!doc.value?.iv) {
     // an older two-sided link: the other side counts only if it ever wrote its head
-    for (const legacy of LEGACY_TEAM) {
-      if (legacy.id === config.memberId) continue;
-      const head = await readDocument(config, headPath(config, legacy.id), fetchFn);
-      if (head.ok && head.value) members.push(legacy);
+    for (const old of legacy ? LEGACY_TEAM : []) {
+      if (old.id === config.memberId) continue;
+      const head = await readDocument(config, headPath(config, old.id), fetchFn);
+      if (head.ok && head.value) members.push(old);
     }
   } else {
     try {
