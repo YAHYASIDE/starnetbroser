@@ -99,7 +99,7 @@ export const COPY_STORES = new Set([ACCOUNTS_KEY, CURRENCIES_KEY, TEMPLATES_KEY,
  */
 export const REP_SENT_FIELDS = ["name", "repClientName"];
 
-const MONEY_DEVICE_FIELDS = ["renewalPlan", "travelRegistrationPrice"];
+export const MONEY_DEVICE_FIELDS = ["renewalPlan", "travelRegistrationPrice"];
 
 export function limitDeviceChanges(changes: StoreChanges, reference: unknown): StoreChanges {
   const ref = flatten(reference, "list");

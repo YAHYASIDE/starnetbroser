@@ -4,6 +4,8 @@ import { useCallback, useEffect, useState } from "react";
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "@/lib/ledgerStore";
 import { decideRepItems, openRepInbox, REP_INBOX_EVENT, type RepInboxView } from "@/lib/repChangesApply";
+import { applyRepDevices, dismissRepDevices, openRepDevices, type RepDevicesView } from "@/lib/repDevicesApply";
+import { REP_DEVICES_EVENT } from "@/lib/repDevicesInbox";
 
 /**
  * 📝 «تسجيلات المندوبين» (representatives page): what each rep sent from his app with «📤 إرسال
@@ -12,18 +14,35 @@ import { decideRepItems, openRepInbox, REP_INBOX_EVENT, type RepInboxView } from
  */
 export function RepInboxSection() {
   const [views, setViews] = useState<RepInboxView[]>([]);
+  const [devices, setDevices] = useState<RepDevicesView[]>([]);
   const [busy, setBusy] = useState<string | null>(null);
   const [message, setMessage] = useState<string | null>(null);
 
-  const refresh = useCallback(async () => setViews(await openRepInbox()), []);
+  const refresh = useCallback(async () => {
+    setViews(await openRepInbox());
+    setDevices(await openRepDevices());
+  }, []);
   useEffect(() => {
     void refresh();
     const onChange = () => void refresh();
     window.addEventListener(REP_INBOX_EVENT, onChange);
-    return () => window.removeEventListener(REP_INBOX_EVENT, onChange);
+    window.addEventListener(REP_DEVICES_EVENT, onChange);
+    return () => {
+      window.removeEventListener(REP_INBOX_EVENT, onChange);
+      window.removeEventListener(REP_DEVICES_EVENT, onChange);
+    };
   }, [refresh]);
 
-  if (views.length === 0) return null;
+  if (views.length === 0 && devices.length === 0) return null;
+
+  async function installDevices(repId: string) {
+    setBusy(repId);
+    setMessage(null);
+    const result = await applyRepDevices(repId);
+    setBusy(null);
+    setMessage(result.message);
+    await refresh();
+  }
 
   async function decide(repId: string, approve: string[], reject: string[], link: string[] = []) {
     setBusy(repId);
@@ -38,10 +57,58 @@ export function RepInboxSection() {
     <section className="section rep-inbox" id="rep-inbox">
       <h2 className="section-title">📝 تسجيلات المندوبين</h2>
       {message && <p className="settings-hint rep-mode-message">{message}</p>}
+      {devices.map((view) => (
+        <RepDevicesCard key={view.file.id} view={view} busy={busy === view.file.repId} onInstall={() => void installDevices(view.file.repId)} onDismiss={() => { dismissRepDevices(view.file.repId); void refresh(); }} />
+      ))}
       {views.map((view) => (
         <RepInboxCard key={view.file.id} view={view} busy={busy === view.file.repId} onDecide={(a, r, l) => void decide(view.file.repId, a, r, l)} />
       ))}
     </section>
+  );
+}
+
+/** 🔑 «الأجهزة والجلسات فقط»: a rep's devices with their sessions, previewed - no customer, no money (lib/repDevices.ts). */
+function RepDevicesCard({ view, busy, onInstall, onDismiss }: { view: RepDevicesView; busy: boolean; onInstall: () => void; onDismiss: () => void }) {
+  const plan = view.plan;
+  const list = (items: { name: string }[]) => items.map((d) => d.name).join("، ");
+  return (
+    <div className="rep-inbox-card" data-tour="rep-devices">
+      <div className="rep-inbox-head">
+        <strong>🔑 أجهزة {view.repName} وجلساتها</strong>
+        <small>
+          أُرسلت <bdi dir="ltr">{view.file.sentAt.slice(0, 16).replace("T", " ")}</bdi> · {view.file.count} جهاز
+        </small>
+      </div>
+      {view.error || !plan ? (
+        <p className="settings-hint">{view.error ?? "تعذّر فتح الملف"}</p>
+      ) : (
+        <>
+          <p className="settings-hint">لا يدخل أي زبون ولا عملية مالية ولا يتغيّر شيء عندك قبل أن تؤكد. الأجهزة الجديدة تبقى باسم {view.repName}.</p>
+          <ul className="rep-inbox-items">
+            {plan.install.length > 0 && <li className="rep-inbox-item"><span className="rep-inbox-main"><strong>📡 جديدة تُثبَّت بجلساتها ({plan.install.length})</strong><small>{list(plan.install)}</small></span></li>}
+            {plan.lend.length > 0 && <li className="rep-inbox-item"><span className="rep-inbox-main"><strong>🔑 عندك وخارجة الجلسة - تأخذ جلسته ({plan.lend.length})</strong><small>{list(plan.lend)}</small></span></li>}
+            {plan.keep.length > 0 && <li className="rep-inbox-item"><span className="rep-inbox-main"><strong>✓ عندك ومسجّلة الدخول - لا تُمسّ ({plan.keep.length})</strong><small>{list(plan.keep)}</small></span></li>}
+            {plan.noSession.length > 0 && <li className="rep-inbox-item"><span className="rep-inbox-main"><strong>⚠️ بلا جلسة في ملفه - تُترك ({plan.noSession.length})</strong><small>{list(plan.noSession)} - يسجّل الدخول عليها ثم يعيد الإرسال</small></span></li>}
+            {plan.trashed.length > 0 && <li className="rep-inbox-item"><span className="rep-inbox-main"><strong>🗑️ في محذوفاتك - لا تُسترجع من هنا ({plan.trashed.length})</strong><small>{list(plan.trashed)}</small></span></li>}
+          </ul>
+          <div className="agent-actions">
+            <button
+              type="button"
+              className="dialog-primary"
+              disabled={busy || plan.install.length + plan.lend.length === 0}
+              onClick={() => {
+                if (window.confirm(`تثبيت ${plan.install.length} جهازًا جديدًا وأخذ ${plan.lend.length} جلسة لأجهزة عندك؟\nلا زبائن ولا عمليات.`)) onInstall();
+              }}
+            >
+              {busy ? "⏳ يثبّت…" : "🔑 ثبّت الأجهزة والجلسات فقط"}
+            </button>
+            <button type="button" className="text-action" disabled={busy} onClick={onDismiss}>
+              تجاهل الملف
+            </button>
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 

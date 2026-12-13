@@ -30,6 +30,8 @@ import {
 } from "./repChanges";
 export { REP_INBOX_EVENT, repInboxCount } from "./repInbox";
 import { sendRepCopy } from "./repCopySend";
+import { hasDevicesList } from "./repDevices";
+import { loadRepDevicesInbox, saveRepDevicesInbox, withDevicesFile } from "./repDevicesInbox";
 import { loadRepInbox, saveRepInbox, type RepInboxFile } from "./repInbox";
 import { findRepeatedItems, repeatNoticeText } from "./repRepeats";
 import { repDeviceCode, repPhoneKey, setRepPhoneKey } from "./repDeviceTransfer";
@@ -104,6 +106,15 @@ export async function receiveRepChanges(text: string, fromRepId?: string): Promi
     if (fileRep === PAIRING_REP) return { ok: true, message: `🔗 رُبط هاتف ${rep.name}` };
   }
   if (fileRep === PAIRING_REP) return { ok: true, message: `هاتف ${rep.name} مربوط من قبل` };
+
+  // 🔑 «أجهزتي وجلساتها» (lib/repDevices.ts): kept apart, never installed by itself - he previews it and confirms
+  if (hasDevicesList(payload.devices)) {
+    const files = withDevicesFile(loadRepDevicesInbox(), { id: payload.id, repId, sentAt: payload.sentAt, receivedAt: new Date().toISOString(), file: text, count: Object.keys(payload.devices).length });
+    if (!saveRepDevicesInbox(files)) return { ok: false, message: "ذاكرة الهاتف ممتلئة - لم يُحفظ ملف الأجهزة" };
+    await tellOwner(`🔑 المندوب ${rep.name} أرسل ${Object.keys(payload.devices).length} جهازًا مع جلساتها. راجعها في المندوبون ← تسجيلات المندوبين ← «🔑 الأجهزة والجلسات فقط» - لا يدخل أي زبون ولا عملية.`, REP_INBOX_ROUTE);
+    await sendRepText(repId, `🔑 وصلت أجهزتك وجلساتها (${Object.keys(payload.devices).length}) - بانتظار تثبيت المسؤول.`);
+    return { ok: true, message: `🔑 وصلت أجهزة ${rep.name} (${Object.keys(payload.devices).length}) - راجعها في تسجيلات المندوبين` };
+  }
 
   const inbox = loadRepInbox();
   const current = inbox.files.find((f) => f.repId === repId);
