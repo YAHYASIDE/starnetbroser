@@ -3,7 +3,11 @@
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { collectAppData, createEncryptedBackupFile } from "./accountBackup";
+import { collectAppData, createEncryptedBackupFileSliced } from "./accountBackup";
+import { forgetSharedBackup, sharedBackup, writeInPieces } from "./backupShared";
+import { isDriveLinked } from "./driveBackup";
+import { pagePace } from "./pacer";
+import { tracked } from "./workSpans";
 import { withCfRecovery } from "./cfRecovery";
 import { withRepMode } from "./repBackup";
 import { withProofsCapped } from "./paymentProofStore";
@@ -33,7 +37,7 @@ const DATA_MARK = "data:";
  * `force` runs even if today's file already exists (the "نسخ الآن" button). */
 export function runAutoBackup(accounts: StarlinkAccountSummary[], force = false): Promise<AutoBackupOutcome> {
   // one copy at a time: a second tap on «نسخ الآن» or a return to the app joins the copy already running
-  return singleFlight("auto-backup", () => runAutoBackupOnce(accounts, force));
+  return singleFlight("auto-backup", () => tracked("النسخ الاحتياطي (يومي)", () => runAutoBackupOnce(accounts, force)));
 }
 
 async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<AutoBackupOutcome> {
@@ -43,20 +47,33 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
   if (!force && !isAutoBackupDue(getAutoBackupLastRun().date, today)) return { status: "skipped" };
   reportBackupProgress("sessions", 0, true);
   try {
-    const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
-    reportBackupProgress("build", 0);
-    const created = await createEncryptedBackupFile(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage));
+    // 🤝 the Drive copy is the same file: whichever starts first builds it (lib/backupShared.ts)
+    const { result: created } = await sharedBackup(`${password}|${accounts.length}`, force, async () => {
+      const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
+      reportBackupProgress("build", 0);
+      return tracked("بناء النسخة (ضغط وتشفير)", async () => createEncryptedBackupFileSliced(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage), pagePace()));
+    });
     if (!created.ok) return { status: "failed", message: created.message };
     reportBackupProgress("cache", 0);
     const file = `${AUTO_BACKUP_DIR}/${autoBackupFileName(today)}`;
     // Public Documents first (survives uninstalling the app); older Android versions that don't
     // allow it fall back to the app's own storage, from where "مشاركة آخر نسخة" can still copy it.
+    // (in pieces, never one 30 MB string over the web bridge)
+    const writeTo = (dir: Directory) =>
+      writeInPieces(
+        created.fileContents,
+        (piece, first) =>
+          first
+            ? Filesystem.writeFile({ path: file, data: piece, directory: dir, encoding: Encoding.UTF8, recursive: true }).then(() => undefined)
+            : Filesystem.appendFile({ path: file, data: piece, directory: dir, encoding: Encoding.UTF8 }),
+        pagePace().pause,
+      );
     let directory = Directory.Documents;
     try {
-      await Filesystem.writeFile({ path: file, data: created.fileContents, directory, encoding: Encoding.UTF8, recursive: true });
+      await writeTo(directory);
     } catch {
       directory = Directory.Data;
-      await Filesystem.writeFile({ path: file, data: created.fileContents, directory, encoding: Encoding.UTF8, recursive: true });
+      await writeTo(directory);
     }
     reportBackupProgress("cache", 1);
     try {
@@ -70,6 +87,8 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
     const inAppStorage = directory === Directory.Data;
     recordAutoBackupRun(today, inAppStorage ? `${DATA_MARK}${file}` : file);
     recordBackupExported();
+    // no Drive copy will take this file: the big text does not stay in memory
+    if (!isDriveLinked()) forgetSharedBackup();
     return { status: "saved", file, inAppStorage };
   } catch (err) {
     return { status: "failed", message: err instanceof Error ? err.message : "تعذر حفظ النسخة التلقائية" };

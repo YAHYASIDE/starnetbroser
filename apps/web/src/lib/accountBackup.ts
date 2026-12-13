@@ -1,6 +1,7 @@
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { PROOFS_BACKUP_KEY, PROOFS_PARTIAL_KEY } from "./paymentProofs";
-import { decryptBackup, encryptBackup, WrongPasswordError } from "./backupCrypto";
+import { decryptBackup, encryptBackup, encryptBackupFileSliced, WrongPasswordError } from "./backupCrypto";
+import type { Pace } from "./pacer";
 
 /** accountId -> (url -> raw combined cookie string) - same shape LocalBrowser.exportSessionCookies/
  * importSessionCookies use on the native side. */
@@ -151,6 +152,60 @@ export async function createEncryptedBackupFile(
     const envelope = buildBackupEnvelope(accounts, sessions, data);
     const encrypted = await encryptBackup(envelope, password, { compress: true });
     return { ok: true, fileContents: JSON.stringify(encrypted) };
+  } catch {
+    return { ok: false, message: "تعذر إنشاء النسخة الاحتياطية" };
+  }
+}
+
+/** The pieces of `JSON.stringify(envelope)` (their join is exactly it), each at least `minPiece` characters, so a huge backup
+ * is never one string held by one call. */
+export function* envelopeParts(envelope: BackupEnvelope, minPiece = 256_000): Generator<string> {
+  let buf = `{"version":${JSON.stringify(envelope.version)},"exportedAt":${JSON.stringify(envelope.exportedAt)},"accounts":[`;
+  const push = function* (piece: string): Generator<string> {
+    buf += piece;
+    if (buf.length >= minPiece) {
+      const out = buf;
+      buf = "";
+      yield out;
+    }
+  };
+  let first = true;
+  for (const account of envelope.accounts) {
+    yield* push(`${first ? "" : ","}${JSON.stringify(account) ?? "null"}`);
+    first = false;
+  }
+  yield* push('],"sessions":{');
+  first = true;
+  for (const [id, cookies] of Object.entries(envelope.sessions)) {
+    if (cookies === undefined) continue;
+    yield* push(`${first ? "" : ","}${JSON.stringify(id)}:${JSON.stringify(cookies)}`);
+    first = false;
+  }
+  if (envelope.data !== undefined) {
+    yield* push('},"data":{');
+    first = true;
+    for (const [key, value] of Object.entries(envelope.data)) {
+      if (value === undefined) continue;
+      yield* push(`${first ? "" : ","}${JSON.stringify(key)}:${JSON.stringify(value)}`);
+      first = false;
+    }
+  }
+  yield* push("}}");
+  if (buf) yield buf;
+}
+
+/** The same file as `createEncryptedBackupFile`, built in slices (see `encryptBackupFileSliced`): the screen is not held
+ * while a big backup is cut, compressed, encrypted and encoded. */
+export async function createEncryptedBackupFileSliced(
+  accounts: StarlinkAccountSummary[],
+  sessions: SessionsByAccount,
+  password: string,
+  data: AppDataSnapshot = {},
+  pace?: Pace,
+): Promise<CreateBackupResult> {
+  try {
+    const envelope = buildBackupEnvelope(accounts, sessions, data);
+    return { ok: true, fileContents: await encryptBackupFileSliced(envelopeParts(envelope), password, { compress: true, ...(pace ? { pace } : {}) }) };
   } catch {
     return { ok: false, message: "تعذر إنشاء النسخة الاحتياطية" };
   }
