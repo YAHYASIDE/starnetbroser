@@ -4,6 +4,7 @@ import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
 import { Share } from "@capacitor/share";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { collectAppData, createEncryptedBackupFile } from "./accountBackup";
+import { withCfRecovery } from "./cfRecovery";
 import { withRepMode } from "./repBackup";
 import { withProofsCapped } from "./paymentProofStore";
 import {
@@ -44,7 +45,7 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
   try {
     const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
     reportBackupProgress("build", 0);
-    const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage));
+    const created = await createEncryptedBackupFile(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage));
     if (!created.ok) return { status: "failed", message: created.message };
     reportBackupProgress("cache", 0);
     const file = `${AUTO_BACKUP_DIR}/${autoBackupFileName(today)}`;

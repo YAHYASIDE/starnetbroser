@@ -1068,7 +1068,7 @@ export const LINK_SHARED_SETTINGS = ["starnet.repDeviceCodes", "starnet.repPhone
 
 /** 💬 Stores that travel on their own channel, never in the link (the chat: lib/chatTransport.ts - in the link every
  * message would also remount the others' open page). */
-export const LINK_EXCLUDED_KEYS = ["starnet_chat_v1"] as const;
+export const LINK_EXCLUDED_KEYS = ["starnet_chat_v1", "starnet_cf_recovery_backup_v1"] as const;
 
 /** What the link carries: every business store, and the shared settings above. */
 export function isLinkedKey(key: string): boolean {

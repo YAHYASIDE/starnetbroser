@@ -52,6 +52,7 @@ import { bigStore, loadMigrationInfo, nativeStorageView } from "@/lib/bigStorage
 import { BackgroundPartsSection } from "@/components/BackgroundParts";
 import { WhatsAppAppSection } from "@/components/WhatsAppAppPicker";
 import { STORAGE_BUDGET_CHARS, StorageUsage, formatChars, isQuotaError, measureStorage, storageKeyLabel } from "@/lib/storageGuard";
+import { withCfRecovery, applyRestoredCfRecovery } from "@/lib/cfRecovery";
 import { collectAppData, countSessions, createEncryptedBackupFile, mergeImportedAccounts, readEncryptedBackupFile, restoreAppData, sessionCountWords } from "@/lib/accountBackup";
 import { restoreProofsFromBackup, withProofs } from "@/lib/paymentProofStore";
 import { repChatPhones } from "@/lib/repChatLinks";
@@ -877,7 +878,7 @@ function BackupSection() {
     setExportBusy(true);
     try {
       const accounts = isDemoMode() ? loadDemoAccounts([]) : await listAccounts();
-      const data = withRepMode(await withProofs(collectAppData(window.localStorage)), window.localStorage);
+      const data = withCfRecovery(withRepMode(await withProofs(collectAppData(window.localStorage)), window.localStorage), window.localStorage);
       if (accounts.length === 0 && Object.keys(data).length === 0) {
         setExportMessage("لا توجد بيانات لتصديرها");
         return;
@@ -922,6 +923,7 @@ function BackupSection() {
     }
 
     setImportBusy(true);
+    let cfKeyRestored = false;
     try {
       const fileContents = await importFile.text();
       const result = await readEncryptedBackupFile(fileContents, importPassword);
@@ -943,6 +945,8 @@ function BackupSection() {
           restoreAppData(window.localStorage, result.data);
           // 💾 a rep's backup: his rep mode back (never the owner's app on his data)
           if (applyRestoredRepMode(window.localStorage)) window.dispatchEvent(new Event(REP_MODE_EVENT));
+          // 🔑 the team's key the backup carried: kept aside for «🔑 انضم بالمفتاح المستعاد» (never switches the link on by itself)
+          cfKeyRestored = applyRestoredCfRecovery(window.localStorage);
           await restoreProofsFromBackup(result.data);
         } catch (err) {
           // restoreAppData already put every original record back - nothing on this phone changed.
@@ -972,7 +976,8 @@ function BackupSection() {
       setImportMessage(
         (dataKeys > 0
           ? `تمت استعادة كل البيانات (${result.accounts.length} جهاز، ${sessionResult.ok ? sessionCountWords(result.sessions) : "0 جلسة دخول"}).`
-          : `تم استيراد ${result.accounts.length} حساب و ${sessionResult.ok ? sessionCountWords(result.sessions) : "0 جلسة دخول"}.`) + sessionNote,
+          : `تم استيراد ${result.accounts.length} حساب و ${sessionResult.ok ? sessionCountWords(result.sessions) : "0 جلسة دخول"}.`) + sessionNote +
+          (cfKeyRestored ? " 🔑 استُعيد مفتاح فريق Cloudflare من النسخة: افتح «☁️ مزامنة Cloudflare» واضغط «انضم بالمفتاح المستعاد» ليأخذ هذا الهاتف نسخة الفريق الحالية." : ""),
       );
       setImportPassword("");
       setImportFile(null);

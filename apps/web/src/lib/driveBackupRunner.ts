@@ -5,6 +5,7 @@ import { CapacitorHttp } from "@capacitor/core";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { collectAppData, createEncryptedBackupFile } from "./accountBackup";
+import { withCfRecovery } from "./cfRecovery";
 import { withRepMode } from "./repBackup";
 import { withProofsCapped } from "./paymentProofStore";
 import { getAutoBackupPassword } from "./autoBackup";
@@ -166,7 +167,7 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
   try {
     const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
     reportBackupProgress("build", 0);
-    const created = await createEncryptedBackupFile(accounts, sessions, password, withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage));
+    const created = await createEncryptedBackupFile(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage));
     if (!created.ok) throw new Error(created.message);
     reportBackupProgress("cache", 0);
     await writeCacheFile(CACHE_PART, created.fileContents);

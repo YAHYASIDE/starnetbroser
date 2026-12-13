@@ -21435,3 +21435,22 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .backup-compare-change { font-size: 0.82rem; color: var(--text-muted); }
 .backup-compare-who { color: var(--text-muted); }
 .device-link-way-list { margin: 4px 0 8px; padding-inline-start: 18px; font-size: 0.82rem; line-height: 1.7; overflow-wrap: anywhere; }
+
+/* ⚙️ «متقدّم» inside the Cloudflare section: the rare buttons stay folded (his Dec 13 2026). */
+.cf-advanced {
+  margin-top: 8px;
+  border-top: 1px dashed var(--border);
+  padding-top: 6px;
+}
+
+.cf-advanced-summary {
+  cursor: pointer;
+  list-style: none;
+  font-size: 0.85rem;
+  color: var(--text-muted);
+  padding: 6px 0;
+}
+
+.cf-advanced-summary::-webkit-details-marker {
+  display: none;
+}
