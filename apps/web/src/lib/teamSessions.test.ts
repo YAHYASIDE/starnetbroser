@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./firestoreRest";
 import type { LinkConfig, TeamMember } from "./deviceLink";
-import { candidatesToTake, cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionCandidates, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
+import { SESSION_SLICE_MS, sessionPacer, candidatesToTake, cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionCandidates, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
 
 // Fake data only - no real cookie.
 const IN = (v: string) => ({ "https://starlink.com": `_ga=x; Starlink.Com.Access.V1=chunks-2; Starlink.Com.Access.V1C1=${v}` });
@@ -276,5 +276,43 @@ describe("📥 «خذ جلسات الفريق» searches every phone (fix after 
     const deps = { ...phone.deps(noM1, 3000), team: [...team, { id: "m2", name: "m2", at: "" }] };
     expect(await runSessionRound(deps, true)).toMatchObject({ ok: true, taken: 1, missing: [{ id: "d2", reason: "none" }] });
     expect(phone.jar.d1).toEqual(IN("2"));
+  });
+
+  it("🎞️ the pacer lets the screen draw only when its slice is used up, and always between phases", async () => {
+    let t = 0;
+    let pauses = 0;
+    const pacer = sessionPacer({ pace: { clock: () => t, pause: async () => void (pauses += 1) } });
+    await pacer.tick();
+    t += SESSION_SLICE_MS - 1;
+    await pacer.tick();
+    expect(pauses).toBe(0);
+    t += 2;
+    await pacer.tick();
+    expect(pauses).toBe(1);
+    await pacer.tick(); // the slice restarted
+    expect(pauses).toBe(1);
+    await pacer.now();
+    expect(pauses).toBe(2);
+    // no pace = no pauses at all
+    const none = sessionPacer({});
+    await none.tick();
+    await none.now();
+  });
+
+  it("🎞️ a paced fast round gives the same result as an unpaced one, with pauses in between", async () => {
+    const fb = fakeFirebase();
+    const phone = member("phone", { d1: IN("1"), d2: IN("2") });
+    await runSessionRound(phone.deps(fb, 1_000));
+    phone.jar.d1 = IN("9");
+    let pauses = 0;
+    let t = 0;
+    const deps = { ...phone.deps(fb, 2_000), pace: { clock: () => (t += 20), pause: async () => void (pauses += 1) } };
+    const r = await runFastSessionRound(deps, ["d1"]);
+    expect(r).toMatchObject({ ok: true, sent: 1 });
+    expect(pauses).toBeGreaterThan(3);
+    const m1 = member("m1", {});
+    const took = await runFastSessionRound({ ...m1.deps(fb, 3_000), pace: deps.pace }, []);
+    expect(took.taken).toBe(2);
+    expect(m1.jar.d1).toEqual(IN("9"));
   });
 });

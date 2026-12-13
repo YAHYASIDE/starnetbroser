@@ -27,6 +27,25 @@ export function loadDemoAccounts(fallback: StarlinkAccountSummary[]): StarlinkAc
   }
 }
 
+/** The ids stay until the stored text changes: the background rounds ask for them every few minutes, and the devices' text
+ * is the biggest store (a parse of megabytes each time - his Dec 13 2026 «جلسات الفريق (سريعة) 1790ms»). */
+let idsCache: { raw: string | null; ids: string[] } | null = null;
+
+/** The ids of the devices not in the trash - what the rounds of the team link look at. */
+export function loadLiveAccountIds(fallback: StarlinkAccountSummary[]): string[] {
+  if (typeof window === "undefined") return fallback.filter((a) => !a.deletedAt).map((a) => a.id);
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    raw = null;
+  }
+  if (idsCache && idsCache.raw === raw) return idsCache.ids.slice();
+  const ids = loadDemoAccounts(fallback).filter((a) => !a.deletedAt).map((a) => a.id);
+  idsCache = { raw, ids };
+  return ids.slice();
+}
+
 export function saveDemoAccounts(accounts: StarlinkAccountSummary[]): void {
   if (typeof window === "undefined") return;
   const before = storedBefore(STORAGE_KEY);

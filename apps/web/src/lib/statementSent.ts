@@ -67,10 +67,11 @@ export function loadStatementSent(): StatementSentMarks {
 }
 
 /** Seeds the marks once (when the key does not exist yet), then returns them. */
-export function ensureStatementSent(ledger: LedgerByAccount, now: string): StatementSentMarks {
+export function ensureStatementSent(ledger: LedgerByAccount | (() => LedgerByAccount), now: string): StatementSentMarks {
   const raw = read();
   if (raw === null) {
-    const seeded = seedStatementSent(ledger, {}, now);
+    // a function: the (big) ledger is read only when there is something to seed
+    const seeded = seedStatementSent(typeof ledger === "function" ? ledger() : ledger, {}, now);
     save(seeded);
     return seeded;
   }

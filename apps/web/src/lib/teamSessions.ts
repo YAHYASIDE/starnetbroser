@@ -181,6 +181,30 @@ export interface SessionDeps {
   /** ⚡ A short round about a few devices only (`accountIds` = those): nothing of the others' is dropped, the totals are not
    * the phone's (his Nov 27 2026 «الجلسات تأتي بعد وقت طويل»). */
   partial?: boolean;
+  /** 🎞️ His Dec 13 2026 «جلسات الفريق (سريعة) 1790ms»: the round works in slices - after ~12 ms of work it lets the screen
+   * breathe (`pause` = a macro-task, `clock` = ms). Absent = no pauses (tests, the desktop). */
+  pace?: { pause(): Promise<void>; clock(): number };
+}
+
+/** The pause points of one round: `tick()` pauses only when the slice's time is used up. */
+export const SESSION_SLICE_MS = 12;
+export function sessionPacer(d: Pick<SessionDeps, "pace">): { tick(): Promise<void>; now(): Promise<void> } {
+  const pace = d.pace;
+  let from = pace ? pace.clock() : 0;
+  return {
+    async tick() {
+      if (!pace) return;
+      if (pace.clock() - from < SESSION_SLICE_MS) return;
+      await pace.pause();
+      from = pace.clock();
+    },
+    /** Between two phases: always lets the screen draw. */
+    async now() {
+      if (!pace) return;
+      await pace.pause();
+      from = pace.clock();
+    },
+  };
 }
 
 /** Why a device is still signed out here after a round (his Nov 6 2026 ask: the names, and why). */
@@ -231,8 +255,10 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
   const fetchFn = d.fetchFn ?? fetch;
   const now = d.now ?? Date.now();
   const { config } = d;
+  const pacer = sessionPacer(d);
   try {
     const local = await d.exportSessions(d.accountIds);
+    await pacer.now();
     // a partial round sees a few devices only: never drop what was sent for the others
     const cleaned = d.partial ? { sent: parse<SentSessions>(d.getSetting(SENT), {}), dropped: 0 } : cleanSent(parse<SentSessions>(d.getSetting(SENT), {}), local);
     const sent = cleaned.sent;
@@ -240,8 +266,10 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
 
     // 1. Mine out (and my index again when it offered sessions that aren't signed in here).
     const out = sessionsToSend(local, sent, now);
+    await pacer.tick();
     if (out.length > 0 || cleaned.dropped > 0) {
       for (const id of out) {
+        await pacer.tick();
         const sealed = await sealText(JSON.stringify(local[id]), config.key);
         const w = await writeDocument(config, sessionPath(config, config.memberId, id), { iv: sealed.iv, data: sealed.data }, fetchFn);
         if (!w.ok) return { ok: false, sent: 0, taken: 0, message: w.message };
@@ -258,6 +286,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
     const indexes: { member: string; index: Record<string, number> }[] = [];
     for (const m of d.team) {
       if (m.id === config.memberId) continue;
+      await pacer.now();
       const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
       if (!doc.ok || !doc.value?.iv) continue;
       try {
@@ -266,8 +295,10 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
         // a member's index sealed with an older key - skipped
       }
     }
+    await pacer.now();
     const wanted = new Set(d.accountIds);
     const candidates = sessionCandidates(indexes);
+    await pacer.tick();
     const take = Object.entries(candidatesToTake(candidates, taken, local, sent, force))
       .filter(([id]) => wanted.has(id))
       .map(([id, list]) => ({ id, list }));
@@ -278,6 +309,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
     d.onProgress?.(0, take.length);
     // a few at a time - a full team's sessions come in a minute, not ten
     for (let i = 0; i < take.length; i += 6) {
+      await pacer.tick();
       await Promise.all(
         take.slice(i, i + 6).map(async (t) => {
           try {
@@ -315,8 +347,10 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       );
     }
     let imported = 0;
+    await pacer.now();
     if (Object.keys(incoming).length > 0) {
       const r = await d.importSessions(incoming);
+      await pacer.now();
       imported = r.importedCount;
       if (r.ok) {
         d.setSetting(TAKEN, JSON.stringify(taken));
@@ -359,13 +393,16 @@ export const FAST_RECENT_MS = 30 * 60_000;
 export async function runFastSessionRound(d: SessionDeps, touched: string[]): Promise<SessionRoundResult> {
   const fetchFn = d.fetchFn ?? fetch;
   const { config } = d;
+  const pacer = sessionPacer(d);
   try {
     const wanted = new Set(d.accountIds);
     const ids = new Set(touched.filter((id) => wanted.has(id)));
     const taken = parse<TakenSessions>(d.getSetting(TAKEN), {});
     const indexes: { member: string; index: Record<string, number> }[] = [];
+    await pacer.now();
     for (const m of d.team) {
       if (m.id === config.memberId) continue;
+      await pacer.now();
       const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
       if (!doc.ok || !doc.value?.iv) continue;
       try {
@@ -374,7 +411,9 @@ export async function runFastSessionRound(d: SessionDeps, touched: string[]): Pr
         // sealed with an older key - skipped
       }
     }
+    await pacer.now();
     for (const [id, n] of Object.entries(newestSessions(indexes))) if (wanted.has(id) && n.at > (taken[id] ?? 0)) ids.add(id);
+    await pacer.tick();
     if (ids.size === 0) return { ok: true, sent: 0, taken: 0, message: "✓" };
     return await runSessionRound({ ...d, accountIds: [...ids], partial: true }, false);
   } catch (e) {

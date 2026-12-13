@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { biggestStores, LONG_TASKS_KEY, parseLongTasks, workLine, worstTasks, type StoreSize } from "@/lib/longTasks";
 import { isLinkedKey } from "@/lib/deviceLink";
+import { parseSlowParses, slowByStore, SLOW_PARSES_KEY } from "@/lib/slowParse";
 import { formatChars } from "@/lib/storageGuard";
 
 interface Exit {
@@ -25,6 +26,7 @@ export function HangProbeSection() {
   const [tasks, setTasks] = useState(() => worstTasks([]));
   const [note, setNote] = useState("");
   const [stores, setStores] = useState<StoreSize[]>([]);
+  const [slow, setSlow] = useState(() => slowByStore([]));
 
   const load = () => {
     try {
@@ -39,6 +41,7 @@ export function HangProbeSection() {
       setStores([]);
     }
     setTasks(worstTasks(parseLongTasks(window.localStorage.getItem(LONG_TASKS_KEY))));
+    setSlow(slowByStore(parseSlowParses(window.localStorage.getItem(SLOW_PARSES_KEY))));
     void import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined);
   };
   useEffect(load, []);
@@ -49,6 +52,8 @@ export function HangProbeSection() {
       ...exits.map((e) => `${when(e.at)} ${e.reason} ${e.text}${e.stack ? `\n${e.stack}` : ""}`),
       "== long tasks (ms) ==",
       ...tasks.map((t) => `${when(t.task.at)} ${t.task.ms} ${t.task.page} | ${workLine(t.task)}`),
+      "== slow reads of big stores (key, count, total ms, worst ms, chars) ==",
+      ...slow.map((x) => `${x.key} x${x.count} ${x.totalMs} ${x.worstMs} ${x.chars}`),
       "== biggest stores (chars; shared = in the team link) ==",
       ...stores.map((x) => `${x.key} ${x.chars} ${x.shared ? "shared" : "this phone only"}`),
     ].join("\n");
@@ -91,6 +96,18 @@ export function HangProbeSection() {
               <strong dir="ltr">{(t.task.ms / 1000).toFixed(1)}s</strong> <small dir="ltr">{when(t.task.at)} · {t.task.page}</small>
               <br />
               <small>🔧 كان يجري: {workLine(t.task)}</small>
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 className="portal-list-title">🐢 أبطأ قراءات المخازن الكبيرة</h4>
+      {slow.length === 0 ? (
+        <p className="settings-hint">لم تُسجَّل بعد (قراءة مخزن كبير تأخذ 20 ملّي ثانية فأكثر).</p>
+      ) : (
+        <ul className="portal-log">
+          {slow.slice(0, 8).map((x) => (
+            <li key={x.key}>
+              <strong dir="ltr">{x.totalMs}ms</strong> <small dir="ltr">{x.key}</small> <small>({x.count} مرة، أبطؤها <bdi dir="ltr">{x.worstMs}ms</bdi>، {formatChars(x.chars)})</small>
             </li>
           ))}
         </ul>

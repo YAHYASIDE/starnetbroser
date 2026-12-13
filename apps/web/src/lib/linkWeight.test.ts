@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { CONFLICTS_KEEP, LOG_KEEP_DAYS, LOG_SIZE, capConflicts, capLog, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, linkPending, loadActivityLog, loadConflicts, saveLinkConfig, trimLinkNotes, type LinkStorage } from "./deviceLink";
+import { CONFLICTS_CHARS, CONFLICTS_KEEP, LOG_KEEP_DAYS, LOG_SIZE, capConflicts, capLog, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, linkPending, loadActivityLog, loadConflicts, saveLinkConfig, trimLinkNotes, type LinkStorage } from "./deviceLink";
 import { handle } from "../../../../packages/sync-cloud/src/core";
 import { testDb } from "../../../../packages/sync-cloud/src/testDb";
 import type { FetchFn } from "./firestoreRest";
@@ -41,6 +41,20 @@ describe("🧹 the link's notes stay small", () => {
     expect(capConflicts(list, NOW).map((c) => c.r)).toEqual(["r1"]);
     const many = Array.from({ length: CONFLICTS_KEEP + 20 }, (_, i) => conflict(iso(NOW - i * 1000), i));
     expect(capConflicts(many, NOW)).toHaveLength(CONFLICTS_KEEP);
+  });
+
+  it("big conflicts (3.5 KB of lost text each) are cut by size, newest kept, and the cut is written once", () => {
+    const big = (at: string, n: number) => ({ ...conflict(at, n), lost: JSON.stringify({ id: `r${n}`, note: "x".repeat(3500) }) });
+    const list = Array.from({ length: CONFLICTS_KEEP }, (_, i) => big(iso(NOW - i * 1000), i));
+    expect(JSON.stringify(list).length).toBeGreaterThan(340_000);
+    const kept = capConflicts(list, NOW);
+    expect(JSON.stringify(kept).length).toBeLessThanOrEqual(CONFLICTS_CHARS + 4000);
+    expect(kept.length).toBeLessThan(CONFLICTS_KEEP);
+    expect(kept[0]!.r).toBe("r0");
+    const s = memory({ "starnet.deviceLinkConflicts": JSON.stringify(list) });
+    expect(trimLinkNotes(s, NOW).conflicts).toBeGreaterThan(0);
+    expect(s.getSetting("starnet.deviceLinkConflicts")!.length).toBeLessThanOrEqual(CONFLICTS_CHARS + 4000);
+    expect(trimLinkNotes(s, NOW).conflicts).toBe(0);
   });
 
   it("an old phone's big notes are cut once at start, and only rewritten when they shrink", () => {
