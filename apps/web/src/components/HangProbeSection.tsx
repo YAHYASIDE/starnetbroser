@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { biggestStores, LONG_TASKS_KEY, parseLongTasks, workLine, worstTasks, type StoreSize } from "@/lib/longTasks";
 import { isLinkedKey } from "@/lib/deviceLink";
+import { idbUsages, type IdbUsage } from "@/lib/idbUsage";
 import { parseSlowParses, slowByStore, SLOW_PARSES_KEY } from "@/lib/slowParse";
 import { formatChars } from "@/lib/storageGuard";
 
@@ -26,6 +27,7 @@ export function HangProbeSection() {
   const [tasks, setTasks] = useState(() => worstTasks([]));
   const [note, setNote] = useState("");
   const [stores, setStores] = useState<StoreSize[]>([]);
+  const [idb, setIdb] = useState<IdbUsage[]>([]);
   const [slow, setSlow] = useState(() => slowByStore([]));
 
   const load = () => {
@@ -42,6 +44,7 @@ export function HangProbeSection() {
     }
     setTasks(worstTasks(parseLongTasks(window.localStorage.getItem(LONG_TASKS_KEY))));
     setSlow(slowByStore(parseSlowParses(window.localStorage.getItem(SLOW_PARSES_KEY))));
+    void idbUsages().then(setIdb);
     void import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined);
   };
   useEffect(load, []);
@@ -56,6 +59,8 @@ export function HangProbeSection() {
       ...slow.map((x) => `${x.key} x${x.count} ${x.totalMs} ${x.worstMs} ${x.chars}`),
       "== biggest stores (chars; shared = in the team link) ==",
       ...stores.map((x) => `${x.key} ${x.chars} ${x.shared ? "shared" : "this phone only"}`),
+      "== IndexedDB (items, chars) ==",
+      ...idb.map((x) => `${x.name} ${x.count} ${x.chars}`),
     ].join("\n");
 
   const copy = async () => {
@@ -107,7 +112,7 @@ export function HangProbeSection() {
         <ul className="portal-log">
           {slow.slice(0, 8).map((x) => (
             <li key={x.key}>
-              <strong dir="ltr">{x.totalMs}ms</strong> <small dir="ltr">{x.key}</small> <small>({x.count} مرة، أبطؤها <bdi dir="ltr">{x.worstMs}ms</bdi>، {formatChars(x.chars)})</small>
+              <strong dir="ltr">{x.totalMs}ms</strong> <small dir={x.key.startsWith("starnet") ? "ltr" : "rtl"}>{x.key}</small> <small>({x.count} مرة، أبطؤها <bdi dir="ltr">{x.worstMs}ms</bdi>، {formatChars(x.chars)})</small>
             </li>
           ))}
         </ul>
@@ -120,6 +125,18 @@ export function HangProbeSection() {
           </li>
         ))}
       </ul>
+      {idb.length > 0 && (
+        <>
+          <h4 className="portal-list-title">🗄️ مخازن الصور والوسائط (IndexedDB)</h4>
+          <ul className="portal-log">
+            {idb.map((x) => (
+              <li key={x.name}>
+                <strong dir="ltr">{formatChars(x.chars)}</strong> <small>{x.name}</small> <small>({x.count} عنصر، في هذا الهاتف فقط)</small>
+              </li>
+            ))}
+          </ul>
+        </>
+      )}
       <div className="wa-suggest-actions">
         <button type="button" className="dialog-primary" onClick={() => void copy()}>
           📋 انسخ التقرير

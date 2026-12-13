@@ -25,3 +25,11 @@ export function sameSignature(a: Map<string, string> | null, b: Map<string, stri
   for (const [k, v] of b) if (a.get(k) !== v) return false;
   return true;
 }
+
+/** When a background job that rebuilds a result from all the data should run again: a store changed, or `maxAgeMs` passed
+ * since the last clean run (the result also depends on the clock: today, what is overdue). `last` is null before a clean run. */
+export function refreshDue(last: { signal: Map<string, string>; at: number } | null, signal: Map<string, string>, now: number, maxAgeMs: number): boolean {
+  if (!last) return true;
+  if (now - last.at >= maxAgeMs) return true;
+  return !sameSignature(last.signal, signal);
+}

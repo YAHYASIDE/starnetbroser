@@ -1,6 +1,7 @@
 "use client";
 
 import { tracked } from "@/lib/workSpans";
+import { businessSignature, refreshDue } from "@/lib/changeSignal";
 import { useEffect } from "react";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import {
@@ -20,6 +21,8 @@ import { handleRepMenuRecord } from "@/lib/repMenuRecords";
 const INBOX_EVERY_MS = 3000;
 const POLL_EVERY_MS = 4000;
 const REPLIES_EVERY_MS = 60000;
+/** The answers are rebuilt at least this often even when nothing changed (they depend on today). */
+const REPLIES_MAX_AGE_MS = 10 * 60_000;
 
 /**
  * The app's side of the Telegram bots (the data lives only on this phone).
@@ -34,6 +37,7 @@ export function TelegramBridge() {
     let busy = false;
     let lastPoll = 0;
     let lastReplies = 0;
+    let lastRefresh: { signal: ReturnType<typeof businessSignature>; at: number } | null = null;
     const anyBot = () => isTelegramConnected() || isRepsBotConnected();
 
     void telegramConnection().then(() => {
@@ -69,7 +73,13 @@ export function TelegramBridge() {
         if (inbox.running) {
           if (Date.now() - lastReplies >= REPLIES_EVERY_MS) {
             lastReplies = Date.now();
-            await refreshTelegramReplies();
+            // ⚡ his Dec 13 2026 «بوت تيليجرام 1923ms»: this rebuilt every answer from ALL the data each minute. Now only when a
+            // business store changed (or 10 minutes passed: the answers also depend on today) - like the reps' statements.
+            const signal = businessSignature(window.localStorage, { day: new Date().toDateString() });
+            if (refreshDue(lastRefresh, signal, Date.now(), REPLIES_MAX_AGE_MS)) {
+              await refreshTelegramReplies();
+              lastRefresh = { signal, at: Date.now() };
+            }
           }
         } else if (Date.now() - lastPoll >= POLL_EVERY_MS) {
           lastPoll = Date.now();
