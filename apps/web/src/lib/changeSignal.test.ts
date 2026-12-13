@@ -34,3 +34,15 @@ describe("🔎 the change signal", () => {
     expect(sameSignature(null, businessSignature(view({})))).toBe(false);
   });
 });
+
+import { refreshDue } from "./changeSignal";
+describe("refreshDue", () => {
+  const sig = (v: string) => new Map([["starnet_a_v1", v]]);
+  it("runs before the first clean run, when a store changed, or when the answer is old; not otherwise", () => {
+    expect(refreshDue(null, sig("1"), 0, 600_000)).toBe(true);
+    const last = { signal: sig("1"), at: 1_000 };
+    expect(refreshDue(last, sig("1"), 61_000, 600_000)).toBe(false);
+    expect(refreshDue(last, sig("2"), 61_000, 600_000)).toBe(true);
+    expect(refreshDue(last, sig("1"), 601_000, 600_000)).toBe(true);
+  });
+});

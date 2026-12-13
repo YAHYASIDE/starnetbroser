@@ -4,6 +4,7 @@ import { exitRepMode, isRepWorkspace, repCan } from "@/lib/repMode";
 import { isDesktopApp } from "@/lib/desktop";
 import { hasOwnRepProfile, setOwnRepProfile } from "@/lib/repWorkspace";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
+import { markWork } from "@/lib/workSpans";
 import { groupForHash, loadRememberedGroup, rememberGroup, SETTINGS_GROUPS, type SettingsGroupId } from "@/lib/settingsGroups";
 import { RepExtraBotsSettings } from "@/components/RepExtraBotsSettings";
 import { RepModeEntrySection } from "@/components/RepModeEntrySection";
@@ -178,6 +179,11 @@ export default function SettingsPage() {
       window.setTimeout(() => openSettingsFold(hash.slice(1)), 300);
     }
   }, []);
+
+  // 🩺 a freeze while a group's lines are drawn is named after it
+  useEffect(() => {
+    markWork(`فتح مجموعة الإعدادات: ${current.title}`, 4000);
+  }, [current.title]);
 
   function chooseGroup(id: SettingsGroupId) {
     setGroup(id);

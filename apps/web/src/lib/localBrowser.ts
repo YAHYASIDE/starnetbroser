@@ -1,6 +1,8 @@
 "use client";
 
 import { isOnMailDomain, loadMailDomain } from "./mailDomain";
+import { exportInChunks } from "./sessionChunks";
+import { withBridgeLabel } from "./slowParse";
 import { customerMessages, loadMessageEdits, messagesForBrowser } from "./customerMessages";
 import { Capacitor, PluginListenerHandle } from "@capacitor/core";
 import {
@@ -979,8 +981,21 @@ export async function exportAccountSessions(accountIds: string[], includeMailbox
   }
   if (!isRunningInAndroidApp()) return {};
   try {
-    const { sessions } = await LocalBrowser.exportSessionCookies({ accountIds, ...(includeMailbox ? { mailbox: true } : {}) });
-    return sessions;
+    // 🍰 ~40 devices per native answer (lib/sessionChunks.ts), not all of them in one 100 MB text; a chunk that fails
+    // gives no sessions for ITS devices only (the others still come)
+    return await exportInChunks(
+      accountIds,
+      (chunk) =>
+        withBridgeLabel("exportSessionCookies", async () => {
+          try {
+            const { sessions } = await LocalBrowser.exportSessionCookies({ accountIds: chunk, ...(includeMailbox ? { mailbox: true } : {}) });
+            return sessions;
+          } catch {
+            return {};
+          }
+        }),
+      () => new Promise<void>((resolve) => void setTimeout(resolve, 0)),
+    );
   } catch {
     return {};
   }

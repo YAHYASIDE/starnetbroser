@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { settingsItem, type SettingsItemId } from "@/lib/settingsGroups";
+import { markWork } from "@/lib/workSpans";
 
 /** One setting as a single folded line (icon, title, one short line); tap opens it in place. The
  * section's own heading is hidden inside (globals.css) - the line already names it.
@@ -11,7 +12,11 @@ export function SettingsFold({ id, children }: { id: SettingsItemId; children: R
   const item = settingsItem(id);
   const [built, setBuilt] = useState(false);
   return (
-    <details className="settings-fold" id={`fold-${id}`} data-tour={`fold-${id}`} onToggle={(e) => e.currentTarget.open && !built && setBuilt(true)}>
+    <details className="settings-fold" id={`fold-${id}`} data-tour={`fold-${id}`} onToggle={(e) => {
+        // 🩺 a freeze while a section builds is named after it (his Dec 13 2026: «لا عمل مُسمّى» on /settings)
+        if (e.currentTarget.open) markWork(`فتح قسم الإعدادات: ${item.title}`, 4000);
+        if (e.currentTarget.open && !built) setBuilt(true);
+      }}>
       <summary className="settings-fold-summary">
         <span className="settings-fold-icon" aria-hidden="true">
           {item.icon}

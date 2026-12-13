@@ -46,10 +46,51 @@ export function slowByStore(list: SlowParse[]): { key: string; count: number; to
   return [...by.values()].sort((a, b) => b.totalMs - a.totalMs);
 }
 
+// ---- naming a text that is not a stored value (his Dec 13 2026: «؟ 104102071 حرف») ----
+
+/** The Android bridge calls waiting for their answer: Capacitor reads every native answer with one `JSON.parse` on the page. */
+const bridgeCalls = new Map<string, number>();
+
+/** Runs a native plugin call and names it while it waits: a big answer parsed meanwhile is then called after it. */
+export async function withBridgeLabel<T>(name: string, fn: () => Promise<T>): Promise<T> {
+  bridgeCalls.set(name, (bridgeCalls.get(name) ?? 0) + 1);
+  try {
+    return await fn();
+  } finally {
+    const left = (bridgeCalls.get(name) ?? 1) - 1;
+    if (left <= 0) bridgeCalls.delete(name);
+    else bridgeCalls.set(name, left);
+  }
+}
+
+/** The name of a text that is no stored value: the native call waiting (the bridge), else its shape and the script that read it. */
+export function describeUnknown(text: string, stack = ""): string {
+  const calls = [...bridgeCalls.keys()];
+  if (calls.length > 0) return `جسر أندرويد: ${calls.join("، ")}`;
+  const word = /^\s*[[{]\s*"([A-Za-z_]{1,24})"\s*:/.exec(text.slice(0, 80))?.[1];
+  const shape = `${text.trimStart().charAt(0) === "[" ? "قائمة" : "كائن"}${word ? ` أول حقل ${word}` : ""}`;
+  const from = callerHint(stack);
+  return `نص خارج المخازن (${shape}${from ? `، من ${from}` : ""})`;
+}
+
+/** The first script frames outside this file, as «page-ab12.js:1:234» (the minified chunk names the screen). */
+export function callerHint(stack: string): string {
+  const frames = stack
+    .split("\n")
+    .map((l) => l.trim())
+    .filter((l) => l.startsWith("at ") && !/slowParse|JSON\.parse/.test(l));
+  const out: string[] = [];
+  for (const f of frames.slice(0, 2)) {
+    const m = /([^/\s()]+\.js)(?:\?[^:)]*)?(:\d+:\d+)/.exec(f);
+    if (m) out.push(`${m[1]}${m[2]}`);
+  }
+  return out.join(" < ");
+}
+
 /** The key whose stored text is exactly `text` (looked up only for a slow read). */
-export function keyOfText(text: string, keys: string[], read: (key: string) => string | null): string {
+export function keyOfText(text: string, keys: string[], read: (key: string) => string | null, stack = ""): string {
   for (const k of keys) if (read(k) === text) return k;
-  return "؟";
+  return describeUnknown(text, stack);
 }
 
 let installed = false;

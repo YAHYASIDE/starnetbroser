@@ -27,7 +27,7 @@ export function LongTaskWatch() {
         const k = ls.key(i);
         if (k && k.startsWith("starnet")) keys.push(k);
       }
-      const key = keyOfText(text, keys, (k) => ls.getItem(k));
+      const key = keyOfText(text, keys, (k) => ls.getItem(k), new Error().stack ?? "");
       pending = addSlowParse(pending ?? parseSlowParses(ls.getItem(SLOW_PARSES_KEY)), { at: Date.now(), key, chars: text.length, ms: Math.round(ms), page: window.location.pathname });
       if (!timer) {
         timer = window.setTimeout(() => {
