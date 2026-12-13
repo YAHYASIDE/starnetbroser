@@ -124,6 +124,10 @@ const STAMPS = "starnet.deviceLinkStamps";
 export const LOG_SIZE = 800;
 export const LOG_KEEP_DAYS = 30;
 export const CONFLICTS_KEEP = 100;
+/** 🧹 Each conflict keeps the lost record's text (~3.5 KB): 100 lines were 350 KB (his Dec 13 2026 report), so the
+ * list also has a size budget (characters) - the newest lines first, the rest dropped. */
+export const CONFLICTS_CHARS = 100_000;
+export const LOG_CHARS = 150_000;
 /** The team list is read again this often (Firebase's free reads are counted per day) - a member who just joined
  * is seen within a minute (his Nov 5 2026 «ليس بالسرعة المطلوبة»). */
 const TEAM_EVERY_MS = 60_000;
@@ -223,12 +227,24 @@ const withinKeep = (at: string | undefined, now: number) => {
 
 /** Newest first: the last 30 days, at most LOG_SIZE lines. */
 export function capLog(list: TeamActivity[], now: number = Date.now()): TeamActivity[] {
-  return list.filter((a) => withinKeep(a.at, now)).slice(0, LOG_SIZE);
+  return withinBudget(list.filter((a) => withinKeep(a.at, now)).slice(0, LOG_SIZE), LOG_CHARS);
+}
+
+/** Keeps the newest lines (the list is newest first) while their text fits the budget; always keeps the first line. */
+function withinBudget<T>(list: T[], budget: number): T[] {
+  let used = 0;
+  const out: T[] = [];
+  for (const item of list) {
+    used += JSON.stringify(item).length + 1;
+    if (out.length > 0 && used > budget) break;
+    out.push(item);
+  }
+  return out;
 }
 
 /** Newest first: the last 30 days, at most CONFLICTS_KEEP lines. */
 export function capConflicts(list: StoredConflict[], now: number = Date.now()): StoredConflict[] {
-  return list.filter((c) => withinKeep(c.seenAt ?? c.at, now)).slice(0, CONFLICTS_KEEP);
+  return withinBudget(list.filter((c) => withinKeep(c.seenAt ?? c.at, now)).slice(0, CONFLICTS_KEEP), CONFLICTS_CHARS);
 }
 
 /** Adds the lines of a round (oldest first in `incoming`) to the log. */

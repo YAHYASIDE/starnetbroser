@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PartySheet } from "./AccountsSection";
+import { afterPaint } from "@/lib/afterPaint";
 import { isRepWorkspace } from "@/lib/repMode";
 import type { WhatsAppSuggestion } from "@/lib/whatsappDesk";
 import {
@@ -30,10 +31,11 @@ export function WhatsAppSuggestionsBadge() {
   useEffect(() => {
     if (isRepWorkspace()) return;
     const reload = () => setList(loadWhatsAppSuggestions());
-    reload();
+    const cancel = afterPaint(reload);
     window.addEventListener(WHATSAPP_SUGGESTIONS_EVENT, reload);
     window.addEventListener("storage", reload);
     return () => {
+      cancel();
       window.removeEventListener(WHATSAPP_SUGGESTIONS_EVENT, reload);
       window.removeEventListener("storage", reload);
     };

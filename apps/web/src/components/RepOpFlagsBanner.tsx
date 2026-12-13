@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { PartySheet } from "./AccountsSection";
+import { afterPaint } from "@/lib/afterPaint";
 import { loadRepresentativeStore } from "@/lib/repStore";
 import { loadOpRatings, markReviewed, OP_RATINGS_CHANGED, openFlags, saveOpRatings, type OpenFlag } from "@/lib/repOpRatings";
 
@@ -23,10 +24,12 @@ export function RepOpFlagsBanner() {
 
   useEffect(() => {
     const reload = () => setFlags(openFlags(loadOpRatings()));
-    reload();
+    // 🎨 the red badge waits until the home is painted (a big store is parsed here)
+    const cancel = afterPaint(reload);
     window.addEventListener(OP_RATINGS_CHANGED, reload);
     window.addEventListener("storage", reload);
     return () => {
+      cancel();
       window.removeEventListener(OP_RATINGS_CHANGED, reload);
       window.removeEventListener("storage", reload);
     };

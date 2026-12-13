@@ -234,6 +234,7 @@ import {
 } from "@/lib/sessionCheck";
 import { createReadyGate } from "@/lib/readyGate";
 import { runBalanceAlerts } from "@/lib/placeLedgerData";
+import { afterPaint } from "@/lib/afterPaint";
 import { PendingSyncLike, reapplyCachedSyncedFields, runSyncBatch } from "@/lib/starlinkSync";
 import { getCachedSyncedFields, saveSyncedFieldsCache } from "@/lib/syncedFieldsCache";
 import { resolveAccountDeletion } from "@starnet/local-browser-plugin";
@@ -495,10 +496,12 @@ export function HomeView({
       setOwnerFlags(loadOwnerFlags());
       setTeamLog(loadActivityLog(browserLinkStorage()));
     };
-    reload();
+    // 🎨 the flags and the team's log are not part of the first paint
+    const cancel = afterPaint(reload);
     window.addEventListener(REP_FLAGS_CHANGED, reload);
     window.addEventListener(ACCOUNTS_CHANGED_EVENT, reload);
     return () => {
+      cancel();
       window.removeEventListener(REP_FLAGS_CHANGED, reload);
       window.removeEventListener(ACCOUNTS_CHANGED_EVENT, reload);
     };
@@ -661,7 +664,7 @@ export function HomeView({
   useEffect(() => setLedgerStore(loadLedgerStore()), []);
   useEffect(() => {
     const read = () => setStatementMarks(loadStatementSent());
-    setStatementMarks(ensureStatementSent(loadLedgerStore(), new Date().toISOString()));
+    setStatementMarks(ensureStatementSent(() => loadLedgerStore(), new Date().toISOString()));
     window.addEventListener(STATEMENT_SENT_EVENT, read);
     return () => window.removeEventListener(STATEMENT_SENT_EVENT, read);
   }, []);

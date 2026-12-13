@@ -138,10 +138,19 @@ export function parseRatingRecord(data: string | undefined): RatingInput | null 
   }
 }
 
+/** The parsed store stays until its text changes: up to 600 messages of 2.5 KB (3 MB) were parsed again at every
+ * read - at the app's opening and at every `storage` event (his Dec 13 2026 report). Every function here returns a
+ * new store instead of changing this one, so sharing the parsed copy is safe. */
+let cached: { raw: string | null; store: OpRatingsStore } | null = null;
+
 export function loadOpRatings(): OpRatingsStore {
   try {
-    const p = JSON.parse(window.localStorage.getItem(KEY) ?? "null") as OpRatingsStore | null;
-    return p && typeof p === "object" && p.sent && p.ratings ? p : EMPTY_OP_RATINGS;
+    const raw = window.localStorage.getItem(KEY);
+    if (cached && cached.raw === raw) return cached.store;
+    const p = JSON.parse(raw ?? "null") as OpRatingsStore | null;
+    const store = p && typeof p === "object" && p.sent && p.ratings ? p : EMPTY_OP_RATINGS;
+    cached = { raw, store };
+    return store;
   } catch {
     return EMPTY_OP_RATINGS;
   }

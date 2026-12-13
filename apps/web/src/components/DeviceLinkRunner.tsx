@@ -11,7 +11,7 @@ import { useEffect } from "react";
 import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, refreshTeam, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
 import { isLinkedWrite, startLinkPulse, startSessionPulse } from "@/lib/linkPulse";
 import { demoAccounts } from "@/lib/demoData";
-import { loadDemoAccounts } from "@/lib/demoAccountStore";
+import { loadLiveAccountIds } from "@/lib/demoAccountStore";
 import { exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
 import { teamLinkOn, teamFirebaseOn, TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
 import { FAST_RECENT_MS, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
@@ -34,6 +34,8 @@ export const TEAM_SESSIONS_EVENT = "starnet:team-sessions";
 export const TEAM_SESSIONS_PROGRESS_EVENT = "starnet:team-sessions-progress";
 /** A sessions round never holds the button longer than this. */
 const SESSION_ROUND_LIMIT_MS = 4 * 60_000;
+/** 🎞️ The sessions rounds work in slices (lib/teamSessions.ts `sessionPacer`): between slices the screen draws. */
+const sessionPace = { pause: () => new Promise<void>((resolve) => void window.setTimeout(resolve, 0)), clock: () => performance.now() };
 /** Back in the app: the sessions go again, at most this often. */
 const SESSIONS_AGAIN_MS = 20_000;
 
@@ -208,7 +210,8 @@ export function DeviceLinkRunner() {
           {
             config,
             team,
-            accountIds: loadDemoAccounts(demoAccounts).filter((a) => !a.deletedAt).map((a) => a.id),
+            accountIds: loadLiveAccountIds(demoAccounts),
+            pace: sessionPace,
             exportSessions: (ids) => exportAccountSessions(ids),
             importSessions: (s) => importAccountSessions(s),
             getSetting: (k) => storage.getSetting(k),
@@ -242,14 +245,15 @@ export function DeviceLinkRunner() {
       if (team.length < 2) return;
       fastBusy = true;
       try {
-        const accounts = loadDemoAccounts(demoAccounts).filter((a) => !a.deletedAt);
+        const accountIds = loadLiveAccountIds(demoAccounts);
         const log = loadRecentLog();
-        const touched = accounts.filter((a) => log[a.id] && Date.now() - new Date(log[a.id]!).getTime() < FAST_RECENT_MS).map((a) => a.id);
+        const touched = accountIds.filter((id) => log[id] && Date.now() - new Date(log[id]!).getTime() < FAST_RECENT_MS);
         const result = await runFastSessionRound(
           {
             config,
             team,
-            accountIds: accounts.map((a) => a.id),
+            accountIds,
+            pace: sessionPace,
             exportSessions: (ids) => exportAccountSessions(ids),
             importSessions: (s) => importAccountSessions(s),
             getSetting: (k) => storage.getSetting(k),

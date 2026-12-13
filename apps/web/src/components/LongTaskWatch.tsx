@@ -4,6 +4,7 @@ import { useEffect } from "react";
 import { usePathname } from "next/navigation";
 import { addLongTask, LONG_TASKS_KEY, parseLongTasks } from "@/lib/longTasks";
 import { markWork, workDuring } from "@/lib/workSpans";
+import { addSlowParse, installSlowParseWatch, keyOfText, parseSlowParses, SLOW_PARSES_KEY } from "@/lib/slowParse";
 
 /** 🩺 Records the page's long tasks (lib/longTasks.ts) - shown in «🩺 فحص التعليق». Writes at most once every few seconds. */
 export function LongTaskWatch() {
@@ -14,6 +15,32 @@ export function LongTaskWatch() {
   }, [pathname]);
   useEffect(() => {
     markWork("فتح التطبيق", 20_000);
+  }, []);
+  useEffect(() => {
+    // 🐢 a slow read of a big store is named (lib/slowParse.ts) - kept in memory, written a few seconds later (never inside the read)
+    let pending: ReturnType<typeof parseSlowParses> | null = null;
+    let timer = 0;
+    installSlowParseWatch((text, ms) => {
+      const ls = window.localStorage;
+      const keys: string[] = [];
+      for (let i = 0; i < ls.length; i++) {
+        const k = ls.key(i);
+        if (k && k.startsWith("starnet")) keys.push(k);
+      }
+      const key = keyOfText(text, keys, (k) => ls.getItem(k));
+      pending = addSlowParse(pending ?? parseSlowParses(ls.getItem(SLOW_PARSES_KEY)), { at: Date.now(), key, chars: text.length, ms: Math.round(ms), page: window.location.pathname });
+      if (!timer) {
+        timer = window.setTimeout(() => {
+          timer = 0;
+          try {
+            if (pending) ls.setItem(SLOW_PARSES_KEY, JSON.stringify(pending));
+          } catch {
+            // storage full: the probe is optional
+          }
+          pending = null;
+        }, 4000);
+      }
+    });
   }, []);
   useEffect(() => {
     // what the browser itself saw (Chromium 123+): the kind of call and the script file - a fallback when no span fits
