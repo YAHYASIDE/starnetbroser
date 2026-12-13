@@ -5,6 +5,7 @@ import { Share } from "@capacitor/share";
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
 import { buildRepChangeSet, buildRepChangesFile, countRepChanges, PAIRING_REP, repChangesFileName, sessionDeviceIds } from "./repChanges";
 import { loadRepCopy } from "./repCopy";
+import { repDevicesOf } from "./repDevices";
 import { ensureRepPhoneKey, loadRepMode } from "./repDeviceTransfer";
 import { ACCOUNTS_KEY, loadRepBase, readStores } from "./repWorkspace";
 
@@ -40,25 +41,40 @@ export async function shareRepPairing(): Promise<SendChangesResult> {
 }
 
 
+/**
+ * 🔑 «أرسل أجهزتي وجلساتها»: ALL this phone's devices with their Starlink sessions (no customers, no money) in one file,
+ * for the operator's «🔑 الأجهزة والجلسات فقط» (lib/repDevices.ts). The rep opens each device and signs in first.
+ */
+export async function shareRepDevices(): Promise<SendChangesResult> {
+  if (!isRunningInAndroidApp()) return { ok: false, message: "الإرسال يعمل داخل تطبيق Android فقط" };
+  const mode = loadRepMode();
+  const copy = loadRepCopy();
+  if (!mode || !copy) return { ok: false, message: "افتح نسخة أجهزتك من المسؤول أولاً" };
+  const devices = repDevicesOf(readStores());
+  const count = Object.keys(devices).length;
+  if (count === 0) return { ok: false, message: "لا أجهزة في هاتفك" };
+  return shareChangesFile(mode.code, copy.repId, {}, 0, undefined, devices);
+}
+
 /** 📱 The devices on this phone now (not trashed here) - see RepChangesPayload.deviceIds. */
 function myDeviceIds(): string[] {
   const list = readStores()[ACCOUNTS_KEY];
   return Array.isArray(list) ? list.filter((a) => a && typeof a === "object" && !(a as { deletedAt?: unknown }).deletedAt).map((a) => String((a as { id?: unknown }).id ?? "")).filter(Boolean) : [];
 }
 
-async function shareChangesFile(code: string, repId: string, changes: ReturnType<typeof buildRepChangeSet>, count: number, baseSentAt: string | undefined): Promise<SendChangesResult> {
+async function shareChangesFile(code: string, repId: string, changes: ReturnType<typeof buildRepChangeSet>, count: number, baseSentAt: string | undefined, devices?: Record<string, Record<string, unknown>>): Promise<SendChangesResult> {
   // 🔑 every device in the file carries its session (not only the new ones) - his Nov 2 2026 report
-  const ids = sessionDeviceIds(changes);
+  const ids = devices ? Object.keys(devices) : sessionDeviceIds(changes);
   const sessions = ids.length ? await exportAccountSessions(ids, true) : {};
   const now = new Date();
   const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `rc-${now.getTime()}`;
   try {
     const text = await buildRepChangesFile(
-      { id, repId, sentAt: now.toISOString(), ...(baseSentAt ? { baseSentAt } : {}), changes, sessions, phoneKey: ensureRepPhoneKey(), deviceIds: myDeviceIds() },
+      { id, repId, sentAt: now.toISOString(), ...(baseSentAt ? { baseSentAt } : {}), changes, sessions, phoneKey: ensureRepPhoneKey(), deviceIds: myDeviceIds(), ...(devices ? { devices } : {}) },
       code,
     );
     const written = await Filesystem.writeFile({ path: repChangesFileName(repId, now), data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
-    await Share.share({ title: count ? "تسجيلاتي لـ STAR NET" : "ربط هاتفي بـ STAR NET", files: [written.uri], dialogTitle: "أرسله إلى بوت المندوبين في تيليغرام" });
+    await Share.share({ title: devices ? "أجهزتي وجلساتها لـ STAR NET" : count ? "تسجيلاتي لـ STAR NET" : "ربط هاتفي بـ STAR NET", files: [written.uri], dialogTitle: "أرسله إلى بوت المندوبين في تيليغرام" });
     if (count) markRepChangesSent(now.toISOString(), count);
     return { ok: true, count };
   } catch (err) {

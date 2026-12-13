@@ -621,6 +621,9 @@ export interface RepChangesPayload {
   phoneKey?: string;
   /** 📱 Every device still on his phone (ids) - the operator's app names those it has in the trash. */
   deviceIds?: string[];
+  /** 🔑 «الأجهزة والجلسات فقط» (lib/repDevices.ts): all his live devices without their customers; `changes` is empty then.
+   * `sessions` carries every one's Starlink (and mailbox) session. */
+  devices?: Record<string, Record<string, unknown>>;
 }
 
 /**
