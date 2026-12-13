@@ -97,6 +97,19 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   workspace still need Firebase. Unlink only after those move.
 - Next: YOUBE joins (backup first, «🧾 قارن» after: expect 0 اختفى); other phones and reps wait for the gaps above.
 
+### 📍 Status Dec 13 2026 (01:45)
+- ✅ Freezes on YAHYA 1 (owner only): 17538fc (dirty keys only), 341ce4d (lazy settings, sliced full check, 🩺 names
+  the job + biggest stores), e99ff66 (reps' copy locked, logs capped, old Firebase base deleted). After 341ce4d:
+  open 1.3 s (was 3.1). Waiting for his new 🩺 report after e99ff66.
+- ✅ 87685de: Cloudflare team key inside the encrypted full backup + «⚙️ متقدّم» for the two emergency buttons.
+  He must take a NEW full backup on YAHYA 1 (the first with the key) and keep it off the phone.
+- ✅ 0d41fb9: his choice «measure and reduce first, no move»: Firebase reads cut (background check 3 min, no 45 s
+  fallback, rep chat 2 min) + switch «👥 جلسات ودردشة الفريق (Firebase)» (data stays on Cloudflare; tested: no data
+  round touches Firebase) + per-phone Firebase read counter. Switch ON on YAHYA 1 and phone 2.
+- Reps need nothing new: their copy is via Telegram, their alerts / chat via Firebase (the address saved on YAHYA 1).
+- To do: test chat + one shared Starlink session between YAHYA 1 and phone 2; tomorrow evening his screenshot of the
+  Firebase read counters from both phones; move sessions to Cloudflare only if usage passes 70 %. YOUBE joins later.
+
 ### 📌 Other open items for him
 - ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
