@@ -30,7 +30,10 @@ export function HangProbeSection() {
   const [idb, setIdb] = useState<IdbUsage[]>([]);
   const [slow, setSlow] = useState(() => slowByStore([]));
 
-  const load = () => {
+  const [refreshing, setRefreshing] = useState(false);
+
+  /** Reads everything again; resolves when the last part (exits, IndexedDB sizes) is in. */
+  const load = async (): Promise<void> => {
     try {
       const ls = window.localStorage;
       const sizes: { key: string; chars: number }[] = [];
@@ -44,10 +47,29 @@ export function HangProbeSection() {
     }
     setTasks(worstTasks(parseLongTasks(window.localStorage.getItem(LONG_TASKS_KEY))));
     setSlow(slowByStore(parseSlowParses(window.localStorage.getItem(SLOW_PARSES_KEY))));
-    void idbUsages().then(setIdb);
-    void import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined);
+    await Promise.all([
+      idbUsages().then(setIdb).catch(() => undefined),
+      import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined),
+    ]);
   };
-  useEffect(load, []);
+  useEffect(() => {
+    void load();
+  }, []);
+
+  /** «🔄 حدّث»: says it is updating, then at what time the report was updated (his Dec 13 2026 ask). */
+  const refresh = async () => {
+    setRefreshing(true);
+    setNote("جارٍ التحديث…");
+    try {
+      // (at least a moment, so the «جارٍ التحديث…» is seen even when the read is instant)
+      await Promise.all([load(), new Promise<void>((resolve) => void window.setTimeout(resolve, 400))]);
+      const d = new Date();
+      const p = (n: number) => String(n).padStart(2, "0");
+      setNote(`✓ حُدّث التقرير الساعة ${p(d.getHours())}:${p(d.getMinutes())}`);
+    } finally {
+      setRefreshing(false);
+    }
+  };
 
   const report = () =>
     [
@@ -141,8 +163,8 @@ export function HangProbeSection() {
         <button type="button" className="dialog-primary" onClick={() => void copy()}>
           📋 انسخ التقرير
         </button>
-        <button type="button" className="dialog-secondary" onClick={load}>
-          🔄 حدّث
+        <button type="button" className="dialog-secondary" disabled={refreshing} onClick={() => void refresh()}>
+          {refreshing ? "جارٍ التحديث…" : "🔄 حدّث"}
         </button>
       </div>
       {note && <p className="settings-hint">{note}</p>}

@@ -1,4 +1,5 @@
 import { bytesToBase64 } from "./base64";
+import { makePacer, type Pace } from "./pacer";
 /**
  * Password-based encryption for the "protected backup" feature (account list + login-session
  * cookies, see accountBackup.ts). PBKDF2-SHA256 (210,000 iterations - current OWASP guidance for
@@ -108,3 +109,75 @@ export async function decryptBackup(backup: EncryptedBackup, password: string): 
     throw new WrongPasswordError();
   }
 }
+
+/** Base64 of `bytes` in slices of 24 KB (a multiple of 3: the pieces join into the same text) with the screen drawing between. */
+export async function bytesToBase64Sliced(bytes: Uint8Array, pace?: Pace): Promise<string> {
+  const pacer = makePacer(pace);
+  const STEP = 3 * 0x2000;
+  const pieces: string[] = [];
+  for (let i = 0; i < bytes.length; i += STEP) {
+    pieces.push(bytesToBase64(bytes.subarray(i, i + STEP)));
+    await pacer.tick();
+  }
+  return pieces.join("");
+}
+
+/**
+ * 🍰 His Dec 13 2026 «بناء النسخة يجمّد الشاشة» (/ 3.2-3.5 s while the daily and the Drive copies were built): the same file as
+ * `JSON.stringify(encryptBackup(...))` - but the plain text arrives as `parts` (their join is the JSON), is written into the
+ * compressor piece by piece (the compressor and AES run off the page's thread), and the base64 is cut in slices, with the
+ * screen drawing between steps. `readEncryptedBackupFile` reads it like any other copy.
+ */
+export async function encryptBackupFileSliced(parts: Iterable<string>, password: string, opts: { compress?: boolean; pace?: Pace } = {}): Promise<string> {
+  const pacer = makePacer(opts.pace);
+  const salt = crypto.getRandomValues(new Uint8Array(SALT_LENGTH_BYTES));
+  const iv = crypto.getRandomValues(new Uint8Array(IV_LENGTH_BYTES));
+  const key = await deriveKey(password, salt);
+  const encoder = new TextEncoder();
+  const compress = opts.compress === true && typeof CompressionStream !== "undefined";
+  let plain: Uint8Array;
+  if (compress) {
+    const stream = new CompressionStream("gzip");
+    const writer = stream.writable.getWriter();
+    const reader = stream.readable.getReader();
+    const out: Uint8Array[] = [];
+    const reading = (async () => {
+      for (;;) {
+        const r = await reader.read();
+        if (r.done) return;
+        out.push(r.value as Uint8Array);
+      }
+    })();
+    for (const part of parts) {
+      await writer.write(encoder.encode(part));
+      await pacer.tick();
+    }
+    await writer.close();
+    await reading;
+    plain = concatBytes(out);
+  } else {
+    const out: Uint8Array[] = [];
+    for (const part of parts) {
+      out.push(encoder.encode(part));
+      await pacer.tick();
+    }
+    plain = concatBytes(out);
+  }
+  await pacer.now();
+  const ciphertext = new Uint8Array(await crypto.subtle.encrypt({ name: "AES-GCM", iv: iv as BufferSource }, key, plain as BufferSource));
+  const b64 = await bytesToBase64Sliced(ciphertext, opts.pace);
+  return `{"v":1,"salt":"${toBase64(salt)}","iv":"${toBase64(iv)}","ciphertext":"${b64}"${compress ? ',"z":1' : ""}}`;
+}
+
+function concatBytes(chunks: Uint8Array[]): Uint8Array {
+  let total = 0;
+  for (const c of chunks) total += c.length;
+  const out = new Uint8Array(total);
+  let at = 0;
+  for (const c of chunks) {
+    out.set(c, at);
+    at += c.length;
+  }
+  return out;
+}
+

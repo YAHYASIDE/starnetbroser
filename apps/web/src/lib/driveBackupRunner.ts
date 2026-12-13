@@ -4,7 +4,10 @@ import { lowNetOn } from "./lowNet";
 import { CapacitorHttp } from "@capacitor/core";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
-import { collectAppData, createEncryptedBackupFile } from "./accountBackup";
+import { collectAppData, createEncryptedBackupFileSliced } from "./accountBackup";
+import { sharedBackup, writeInPieces } from "./backupShared";
+import { pagePace } from "./pacer";
+import { tracked } from "./workSpans";
 import { withCfRecovery } from "./cfRecovery";
 import { withRepMode } from "./repBackup";
 import { withProofsCapped } from "./paymentProofStore";
@@ -88,10 +91,15 @@ const CACHE_PART = "starnet-drive/backup.part";
 const WRITE_PIECE = 512 * 1024;
 
 async function writeCacheFile(path: string, text: string): Promise<void> {
-  await Filesystem.writeFile({ path, data: text.slice(0, WRITE_PIECE), directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true });
-  for (let at = WRITE_PIECE; at < text.length; at += WRITE_PIECE) {
-    await Filesystem.appendFile({ path, data: text.slice(at, at + WRITE_PIECE), directory: Directory.Cache, encoding: Encoding.UTF8 });
-  }
+  await writeInPieces(
+    text,
+    (piece, first) =>
+      first
+        ? Filesystem.writeFile({ path, data: piece, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true }).then(() => undefined)
+        : Filesystem.appendFile({ path, data: piece, directory: Directory.Cache, encoding: Encoding.UTF8 }),
+    pagePace().pause,
+    WRITE_PIECE,
+  );
 }
 
 /** Streams the cache file to Drive from the native side; a rejection keeps its HTTP status (401 = the token is dropped and retried). */
@@ -149,7 +157,7 @@ export type DriveBackupOutcome = { status: "skipped" } | { status: "uploaded"; f
 
 /** One upload at a time: a second tap on «رفع الآن» or the hourly run beside a running one joins it, never a second copy. */
 export function runDriveBackup(accounts: StarlinkAccountSummary[], force = false): Promise<DriveBackupOutcome> {
-  return singleFlight("drive-backup", () => runDriveBackupOnce(accounts, force));
+  return singleFlight("drive-backup", () => tracked("النسخ الاحتياطي (Drive)", () => runDriveBackupOnce(accounts, force)));
 }
 
 async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<DriveBackupOutcome> {
@@ -165,9 +173,12 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
   }
   reportBackupProgress("sessions", 0, true);
   try {
-    const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
-    reportBackupProgress("build", 0);
-    const created = await createEncryptedBackupFile(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage));
+    // 🤝 the daily copy is the same file: a copy built in the last minutes (or being built now) is taken, not built again
+    const { result: created } = await sharedBackup(`${password}|${accounts.length}`, force, async () => {
+      const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
+      reportBackupProgress("build", 0);
+      return tracked("بناء النسخة (ضغط وتشفير)", async () => createEncryptedBackupFileSliced(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage), pagePace()));
+    });
     if (!created.ok) throw new Error(created.message);
     reportBackupProgress("cache", 0);
     await writeCacheFile(CACHE_PART, created.fileContents);
