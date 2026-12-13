@@ -8,11 +8,12 @@ import { cfOn, runCfRound } from "@/lib/cfSync";
 import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
 import { useEffect } from "react";
-import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
+import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, refreshTeam, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
 import { isLinkedWrite, startLinkPulse, startSessionPulse } from "@/lib/linkPulse";
 import { demoAccounts } from "@/lib/demoData";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
+import { teamLinkOn, teamFirebaseOn, TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
 import { FAST_RECENT_MS, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
 import { loadRecentLog } from "@/lib/recentDevices";
 import { notifyPhone } from "@/lib/appEvents";
@@ -177,6 +178,12 @@ export function DeviceLinkRunner() {
       }
     };
     // 🔐 the devices' Starlink sessions in the team (lib/teamSessions.ts): every 30 minutes, or at once when asked
+    // 👥 the sessions' / chat's switch with the data on Cloudflare: the team list (who is in the team) is read over Firebase
+    // only for it - never a business record (lib/teamFirebase.ts)
+    const ensureTeam = async (storage: ReturnType<typeof browserLinkStorage>) => {
+      const c = loadLinkConfig(storage);
+      if (c && !c.enabled && teamFirebaseOn(storage)) await tracked("قائمة الفريق (Firebase)", () => refreshTeam(storage, timedFetch, new Date()));
+    };
     let sessionsBusy = false;
     let lastSessions = 0;
     const sessions = async (force = false) => {
@@ -187,7 +194,8 @@ export function DeviceLinkRunner() {
       if (sessionsBusy) return void skip("ما زال ينقل الجلسات - انتظر قليلًا ثم أعد");
       // 📶 weak internet: the sessions wait (they are the heaviest part of the link) unless he asked
       if (!force && lowNetOn()) return;
-      if (!config?.enabled) return void skip("الربط غير مفعّل");
+      if (!config || !teamLinkOn(storage)) return void skip("الربط غير مفعّل");
+      await ensureTeam(storage);
       const team = loadTeam(storage);
       if (team.length < 2) return void skip("لا يرى هذا الهاتف عضوًا آخر في الفريق بعد - اضغط «🔄 مزامنة الآن» ثم أعد");
       sessionsBusy = true;
@@ -228,7 +236,8 @@ export function DeviceLinkRunner() {
       }
       const storage = browserLinkStorage();
       const config = loadLinkConfig(storage);
-      if (!config?.enabled) return;
+      if (!config || !teamLinkOn(storage)) return;
+      await ensureTeam(storage);
       const team = loadTeam(storage);
       if (team.length < 2) return;
       fastBusy = true;
@@ -273,7 +282,7 @@ export function DeviceLinkRunner() {
     let sessionPulseTimer = 0;
     const startSessionsLive = () => {
       const config = loadLinkConfig(browserLinkStorage());
-      if (stopSessionPulse || !config?.enabled) return;
+      if (stopSessionPulse || !config || !teamLinkOn(browserLinkStorage())) return;
       stopSessionPulse = startSessionPulse(config, () => {
         window.clearTimeout(sessionPulseTimer);
         sessionPulseTimer = window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 1500);
@@ -308,9 +317,15 @@ export function DeviceLinkRunner() {
     startPulse();
     const onLinkEvent = () => {
       startPulse();
+      // the sessions' listener follows the switch (turned off = stopped at once)
+      if (stopSessionPulse && !teamLinkOn(browserLinkStorage())) {
+        stopSessionPulse();
+        stopSessionPulse = null;
+      }
       startSessionsLive();
     };
     window.addEventListener(DEVICE_LINK_EVENT, onLinkEvent);
+    window.addEventListener(TEAM_FIREBASE_EVENT, onLinkEvent);
     // 💾 a save on this phone goes out within a second
     let sendTimer = 0;
     const proto = Storage.prototype;
@@ -356,6 +371,7 @@ export function DeviceLinkRunner() {
       for (const e of touchEvents) document.removeEventListener(e, touched, { capture: true });
       window.clearTimeout(sendTimer);
       window.removeEventListener(DEVICE_LINK_EVENT, onLinkEvent);
+      window.removeEventListener(TEAM_FIREBASE_EVENT, onLinkEvent);
       stopPulse?.();
       proto.setItem = originalSetItem;
       proto.removeItem = originalRemoveItem;

@@ -11,6 +11,7 @@ import { isRepWorkspace } from "@/lib/repMode";
 import { loadRepCopy } from "@/lib/repCopy";
 import { browserLinkStorage, isMainMember, loadLinkConfig } from "@/lib/deviceLink";
 import { loadLiveSyncConfig } from "@/lib/liveSyncConfig";
+import { FLAG_VISIBLE_MIN_MS, flagPollGap } from "@/lib/pollGap";
 import { sendRepText, sendTelegramText } from "@/lib/telegram";
 import {
   addIncomingFlags,
@@ -62,10 +63,10 @@ export function useDeviceRepFlags(deviceId: string, enabled: boolean): OwnerFlag
   return flags;
 }
 
-/** The operator's check of the reps' channels: every 45 s, or every 5 min while the live listener works
- * (lib/linkPulse.ts startFlagPulse - a warning then comes in at once). */
+/** The operator's check of the reps' channels: every 5 min while the live listener works (lib/linkPulse.ts startFlagPulse -
+ * a warning then comes in at once); without it a gap that grows 2 → 10 min while nothing comes (lib/pollGap.ts, his Dec 13
+ * 2026 cut of Firebase's free reads - it was every 45 s). The timer below only wakes every 45 s to ask «is it time?». */
 const PULL_MS = 45_000;
-const PULL_LIVE_MS = 5 * 60_000;
 /** The rep's unsent warnings go again this soon (nothing to send = no network at all). */
 const PUSH_MS = 10_000;
 
@@ -76,6 +77,10 @@ const PUSH_MS = 10_000;
 export function RepFlagRunner() {
   useEffect(() => {
     let busy = false;
+    // looks in a row that found nothing new (the gap grows with it - lib/pollGap.ts)
+    let quiet = 0;
+    let live = false;
+    let lastRound = Date.now();
     const rep = isRepWorkspace();
     const round = async () => {
       if (busy || document.visibilityState !== "visible") return;
@@ -95,12 +100,17 @@ export function RepFlagRunner() {
         if (Object.keys(channels).length === 0) return;
         const firebase = ownerFirebase({ link: () => loadLinkConfig(browserLinkStorage()), live: loadLiveSyncConfig });
         if (!firebase) return;
+        lastRound = Date.now();
         const { flags, sentAt } = await pullFlags(firebase, channels);
-        if (flags.length === 0) return;
+        if (flags.length === 0) {
+          quiet += 1;
+          return;
+        }
         // 🔔 this phone rings for what it hasn't announced yet - even when another phone of the team read it first
         const before = loadOwnerFlags();
         const announce = flagsToAnnounce(flags, sentAt, loadAnnouncedFlags(), before);
         const { store, added } = addIncomingFlags(before, flags);
+        quiet = added.length > 0 || announce.length > 0 ? 0 : quiet + 1;
         if (added.length) saveOwnerFlags(store);
         if (announce.length) saveAnnouncedFlags(withAnnounced(loadAnnouncedFlags(), announce.map((f) => f.id)));
         const reps = loadRepresentativeStore();
@@ -118,8 +128,6 @@ export function RepFlagRunner() {
     // 🔴🟡 the background service watches the same channels (and the team's alerts) while the app is closed
     void pushAlertWatch(); // (a rep's phone: his chat with the operator)
     // ⚡ the operator listens to the reps' channels: a warning comes in the moment it is written
-    let live = false;
-    let lastRound = Date.now();
     let stopPulse: (() => void) | null = null;
     if (!rep) {
       const channels = Object.values(loadFlagChannels()).map((c) => c.spaceId);
@@ -127,16 +135,21 @@ export function RepFlagRunner() {
       if (firebase && channels.length > 0) {
         stopPulse = startFlagPulse(firebase, channels, () => {
           lastRound = Date.now();
+          quiet = 0;
           void tracked("تنبيهات المندوبين", round);
         }, (state) => (live = state));
       }
     }
     const timer = window.setInterval(() => {
-      if (!rep && live && Date.now() - lastRound < PULL_LIVE_MS) return;
+      if (!rep && Date.now() - lastRound < flagPollGap(live, quiet)) return;
       lastRound = Date.now();
       void tracked("تنبيهات المندوبين", round);
     }, rep ? PUSH_MS : PULL_MS);
-    const onVisible = () => void tracked("تنبيهات المندوبين", round);
+    // coming back to the app looks again - but not more than once a minute (the operator's phone; a rep's outbox goes at once)
+    const onVisible = () => {
+      if (!rep && Date.now() - lastRound < FLAG_VISIBLE_MIN_MS) return;
+      void tracked("تنبيهات المندوبين", round);
+    };
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(timer);

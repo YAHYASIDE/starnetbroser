@@ -18,6 +18,7 @@ import { mergeHandoverOps, moneyWords, opsToSend } from "./repOpMessage";
 import { loadOpLog } from "./repOpLog";
 import { applyRating, loadOpRatings, saveOpRatings } from "./repOpRatings";
 import { isRepWorkspace } from "./repMode";
+import { teamLinkOn } from "./teamFirebase";
 import { loadAccounts, repBotAccountsNow } from "./telegramCommands";
 
 const SEEN_KEY = "starnet.chatOpsSeen";
@@ -44,7 +45,7 @@ function saveSeen(seen: Record<string, string[]>): void {
 export function postsOpCards(): boolean {
   if (isRepWorkspace()) return false;
   const link = loadLinkConfig(browserLinkStorage());
-  return !link?.enabled || isMainMember(link.memberId);
+  return !link || !teamLinkOn(browserLinkStorage()) || isMainMember(link.memberId);
 }
 
 let running = false;

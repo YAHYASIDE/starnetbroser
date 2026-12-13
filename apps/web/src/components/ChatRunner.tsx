@@ -10,6 +10,8 @@ import { isRepWorkspace } from "@/lib/repMode";
 import { fullChatMessage, stashChatMedia } from "@/lib/chatMediaKeep";
 import { postNewOpCards, recordChatRating } from "@/lib/chatOpsSend";
 import { loadChatListPrefs } from "@/lib/chatList";
+import { pushAlertWatch } from "@/lib/alertWatchRun";
+import { TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
 import { teamMemberName } from "./TeamFlagSheet";
 import { CALL_INCOMING_EVENT, shouldRing } from "@/lib/callSignal";
 
@@ -154,6 +156,12 @@ export function ChatRunner() {
       ringMissed();
     };
     document.addEventListener("visibilitychange", onVisible);
+    // 👥 the sessions/chat switch (Cloudflare section): the team's conversation starts or stops listening
+    const onTeamSwitch = () => {
+      start();
+      void pushAlertWatch();
+    };
+    window.addEventListener(TEAM_FIREBASE_EVENT, onTeamSwitch);
     // 💾 pictures / voices / files move to their own store a moment after they're saved (nothing is ever dropped)
     let stashTimer = 0;
     const onChat = () => {
@@ -170,6 +178,7 @@ export function ChatRunner() {
       window.clearTimeout(stashTimer);
       window.removeEventListener(CHAT_EVENT, onChat);
       document.removeEventListener("visibilitychange", onVisible);
+      window.removeEventListener(TEAM_FIREBASE_EVENT, onTeamSwitch);
       for (const stop of stops.values()) stop();
     };
   }, []);

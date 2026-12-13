@@ -41,4 +41,17 @@ describe("🔴🟡 alerts while the app is closed", () => {
     const old = new Date(now - TEAM_ALERT_KEEP_MS - 1000).toISOString();
     expect(staleAlertIds([{ id: "a", createTime: old }, { id: "b", createTime: new Date(now).toISOString() }, { id: "c" }], now)).toEqual(["a"]);
   });
+
+  it("⏱️ asks the service for its own gap (3 min on a team phone, 2 on a rep's own chat) and leaves it out when not asked", () => {
+    const base = { firebase: { apiKey: "k", projectId: "p" }, channels: {}, repName: () => "", link: null, chats: [{ conv: "rep:r1", spaceId: "s", key: "k".repeat(64), mine: "rep" as const }] };
+    expect(JSON.parse(alertWatchConfig({ ...base, everyMs: 120_000 })).everyMs).toBe(120_000);
+    expect(JSON.parse(alertWatchConfig(base))).not.toHaveProperty("everyMs");
+  });
+
+  it("👥 the team's alerts are watched only while the team link is on (the full link or the sessions/chat switch)", () => {
+    const link = { spaceId: "s", key: "k".repeat(64), memberId: "m1" };
+    const base = { firebase: { apiKey: "k", projectId: "p" }, channels: {}, repName: () => "" };
+    expect(JSON.parse(alertWatchConfig({ ...base, link: { ...link, enabled: true } })).team).toEqual({ spaceId: "s", key: "k".repeat(64) });
+    expect(alertWatchConfig({ ...base, link: { ...link, enabled: false } })).toBe("");
+  });
 });

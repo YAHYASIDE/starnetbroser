@@ -37,6 +37,8 @@ final class AlertWatch {
     private static final String KEY_REFRESH = "refresh";
     private static final String KEY_EXPIRES = "expires";
     private static final int MAX_SEEN = 400;
+    private static final String KEY_READS_DAY = "readsDay";
+    private static final String KEY_READS = "readsToday";
 
     private AlertWatch() {}
 
@@ -71,6 +73,26 @@ final class AlertWatch {
         }
     }
 
+    /** ⏱️ The gap between two looks while the app is closed (the app asks it in the watch list: `everyMs`; default 3 min). */
+    static long everyMs(Context context) {
+        JSONObject c = config(context);
+        return AlertCrypto.everyMs(c == null ? 0 : c.optLong("everyMs", 0));
+    }
+
+    /** 📊 Firestore reads this service made today (listings and queries) - the app shows it next to its own count. */
+    static synchronized void addReads(Context context, int n) {
+        SharedPreferences p = prefs(context);
+        String today = AlertCrypto.dayKey(System.currentTimeMillis(), TimeZone.getDefault());
+        int have = today.equals(p.getString(KEY_READS_DAY, "")) ? p.getInt(KEY_READS, 0) : 0;
+        p.edit().putString(KEY_READS_DAY, today).putInt(KEY_READS, have + n).apply();
+    }
+
+    static int readsToday(Context context) {
+        SharedPreferences p = prefs(context);
+        String today = AlertCrypto.dayKey(System.currentTimeMillis(), TimeZone.getDefault());
+        return today.equals(p.getString(KEY_READS_DAY, "")) ? p.getInt(KEY_READS, 0) : 0;
+    }
+
     /** The app is in front: everything up to now it shows itself. */
     static void markAppSeen(Context context) {
         prefs(context).edit().putLong(KEY_APP_SEEN, System.currentTimeMillis()).apply();
@@ -89,7 +111,7 @@ final class AlertWatch {
         for (int i = 0; channels != null && i < channels.length(); i++) {
             JSONObject ch = channels.optJSONObject(i);
             if (ch == null) continue;
-            for (JSONObject doc : list(c.optString("projectId"), "starnet/" + ch.optString("spaceId") + "/flags", token)) {
+            for (JSONObject doc : list(context, c.optString("projectId"), "starnet/" + ch.optString("spaceId") + "/flags", token)) {
                 String id = "f:" + doc.optString("id");
                 if (seen.contains(id)) continue;
                 seen.add(id);
@@ -103,7 +125,7 @@ final class AlertWatch {
         JSONObject team = c.optJSONObject("team");
         if (team != null) {
             String me = c.optString("me");
-            for (JSONObject doc : list(c.optString("projectId"), "starnet/" + team.optString("spaceId") + "/alerts", token)) {
+            for (JSONObject doc : list(context, c.optString("projectId"), "starnet/" + team.optString("spaceId") + "/alerts", token)) {
                 String id = "t:" + doc.optString("id");
                 if (seen.contains(id)) continue;
                 seen.add(id);
@@ -120,7 +142,7 @@ final class AlertWatch {
         for (int i = 0; chats != null && i < chats.length(); i++) {
             JSONObject chat = chats.optJSONObject(i);
             if (chat == null) continue;
-            for (JSONObject doc : chatSince(c.optString("projectId"), chat.optString("spaceId"), AlertCrypto.atKey(appSeen - 60_000), token)) {
+            for (JSONObject doc : chatSince(context, c.optString("projectId"), chat.optString("spaceId"), AlertCrypto.atKey(appSeen - 60_000), token)) {
                 String id = "c:" + doc.optString("id");
                 if (seen.contains(id)) continue;
                 seen.add(id);
@@ -141,7 +163,7 @@ final class AlertWatch {
     }
 
     /** The chat documents of a space whose `at` is after `afterKey` (runQuery - only those are read). */
-    private static List<JSONObject> chatSince(String projectId, String spaceId, String afterKey, String token) {
+    private static List<JSONObject> chatSince(Context context, String projectId, String spaceId, String afterKey, String token) {
         List<JSONObject> out = new ArrayList<>();
         try {
             String url = "https://firestore.googleapis.com/v1/projects/" + enc(projectId) + "/databases/(default)/documents/starnet/" + enc(spaceId) + ":runQuery";
@@ -155,6 +177,9 @@ final class AlertWatch {
             String body = http("POST", url, token, new JSONObject().put("structuredQuery", query).toString(), "application/json");
             if (body == null) return out;
             JSONArray rows = new JSONArray(body);
+            int found = 0;
+            for (int i = 0; i < rows.length(); i++) if (rows.optJSONObject(i) != null && rows.optJSONObject(i).optJSONObject("document") != null) found++;
+            addReads(context, AlertCrypto.readsOf(found));
             for (int i = 0; i < rows.length(); i++) {
                 JSONObject d = rows.optJSONObject(i) == null ? null : rows.optJSONObject(i).optJSONObject("document");
                 if (d == null) continue;
@@ -185,7 +210,7 @@ final class AlertWatch {
 
     // ---- Firestore REST ----
 
-    private static List<JSONObject> list(String projectId, String path, String token) {
+    private static List<JSONObject> list(Context context, String projectId, String path, String token) {
         List<JSONObject> out = new ArrayList<>();
         try {
             StringBuilder url = new StringBuilder("https://firestore.googleapis.com/v1/projects/").append(enc(projectId)).append("/databases/(default)/documents");
@@ -194,6 +219,7 @@ final class AlertWatch {
             String body = http("GET", url.toString(), token, null, null);
             if (body == null) return out;
             JSONArray docs = new JSONObject(body).optJSONArray("documents");
+            addReads(context, AlertCrypto.readsOf(docs == null ? 0 : docs.length()));
             for (int i = 0; docs != null && i < docs.length(); i++) {
                 JSONObject d = docs.optJSONObject(i);
                 if (d == null) continue;

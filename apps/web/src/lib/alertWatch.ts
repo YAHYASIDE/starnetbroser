@@ -41,13 +41,15 @@ export function alertWatchConfig(input: {
   link: Pick<LinkConfig, "spaceId" | "key" | "memberId" | "enabled"> | null;
   /** 💬 The conversations to announce (lib/chat.ts): `mine` = this phone's side («owner» / «rep»). */
   chats?: { conv: string; spaceId: string; key: string; mine: "owner" | "rep" }[];
+  /** ⏱️ The gap between two looks while the app is closed (ms): the service default is 3 minutes. */
+  everyMs?: number;
 }): string {
   if (!input.firebase) return "";
   const channels = Object.entries(input.channels).map(([repId, c]) => ({ spaceId: c.spaceId, key: c.key, repName: input.repName(repId) }));
   const team = input.link && input.link.enabled !== false ? { spaceId: input.link.spaceId, key: input.link.key } : null;
   const chats = input.chats ?? [];
   if (channels.length === 0 && !team && chats.length === 0) return "";
-  return JSON.stringify({ apiKey: input.firebase.apiKey, projectId: input.firebase.projectId, me: input.link?.memberId ?? "", channels, team, chats });
+  return JSON.stringify({ apiKey: input.firebase.apiKey, projectId: input.firebase.projectId, me: input.link?.memberId ?? "", channels, team, chats, ...(input.everyMs ? { everyMs: input.everyMs } : {}) });
 }
 
 /** Older than this, a team alert's copy is removed (by the member who writes the next one). */

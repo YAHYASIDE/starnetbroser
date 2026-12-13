@@ -9,6 +9,7 @@
  */
 
 import type { LinkConfig } from "./deviceLink";
+import { countListened } from "./fbReads";
 
 /** The members whose head changed, mine left out (the first snapshot - what was already there - says nothing). */
 export function otherHeadsChanged(changes: { id: string; type: "added" | "modified" | "removed" }[], myId: string, first: boolean): boolean {
@@ -52,6 +53,7 @@ function pulse(config: LinkConfig, collectionName: string, onOther: () => void, 
         (snap) => {
           onState(true);
           const changes = snap.docChanges().map((c) => ({ id: c.doc.id, type: c.type }));
+          countListened(`starnet/${config.spaceId}/${collectionName}`, changes.length);
           if (otherHeadsChanged(changes, config.memberId, first)) onOther();
           first = false;
         },
@@ -95,6 +97,7 @@ export function startFlagPulse(config: { apiKey: string; projectId: string }, sp
             collection(getFirestore(app), "starnet", spaceId, "flags"),
             (snap) => {
               onState(true);
+              countListened(`starnet/${spaceId}/flags`, snap.docChanges().length);
               if (snap.docChanges().some((c) => c.type === "added")) onAdded();
             },
             () => onState(false),

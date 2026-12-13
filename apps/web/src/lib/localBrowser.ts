@@ -613,7 +613,7 @@ export async function saveChatMedia(dataUrl: string, fileName: string, open = fa
 
 /** 🔴🟡 What the background service watches while the app is closed (lib/alertWatch.ts) - null off the Android app;
  * `running` = the service «رد البوت والتطبيق مغلق» runs. */
-export async function setAlertWatch(config: string): Promise<{ running: boolean } | null> {
+export async function setAlertWatch(config: string): Promise<{ running: boolean; readsToday?: number } | null> {
   if (!isRunningInAndroidApp()) return null;
   try {
     return await LocalBrowser.setAlertWatch({ config });

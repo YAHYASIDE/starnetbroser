@@ -31,6 +31,27 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-13-firebase-light",
+    date: "2026-12-13",
+    title: "👥 جلسات ودردشة الفريق مع Cloudflare، وعدّاد Firebase",
+    steps: [
+      {
+        path: "/settings#backup",
+        target: "team-firebase",
+        title: "👥 مفتاح الجلسات والدردشة (Firebase)",
+        before: "الجلسات ودردشة الفريق كانتا تتوقفان ما دام «ربط الأجهزة» مطفأً، ولتشغيلهما كان يجب تشغيل الربط الكامل",
+        after: "تحت قسم Cloudflare مفتاح «👥 جلسات ودردشة الفريق (Firebase)»: يشغّلهما وحدهما، والبيانات تبقى على Cloudflare ولا يذهب منها شيء إلى Firebase أبدًا. يحتاج هاتفًا فيه إعداد Firebase القديم.",
+      },
+      {
+        path: "/settings#backup",
+        target: "fb-reads",
+        title: "📊 كم استهلك هذا الهاتف من Firebase اليوم",
+        before: "لا طريقة لمعرفة من يستهلك حصة Firebase المجانية",
+        after: "عدّاد تقريبي لقراءات وكتابات هذا الهاتف اليوم مقسوم على التحذيرات والدردشة والجلسات، مع ما تقرؤه الخدمة الخلفية، ونسبته من 50 ألفًا. وتنبيه عند 70٪.",
+      },
+    ],
+  },
+  {
     id: "2026-12-13-cf-key-backup",
     date: "2026-12-13",
     title: "🔑 مفتاح الفريق في النسخة الاحتياطية، و⚙️ متقدّم",
