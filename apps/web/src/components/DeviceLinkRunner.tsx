@@ -1,6 +1,7 @@
 "use client";
 
 import { tracked } from "@/lib/workSpans";
+import { namedInterval } from "@/lib/workSpans";
 import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
@@ -353,7 +354,7 @@ export function DeviceLinkRunner() {
         }, SEND_AFTER_MS);
       }
     };
-    const idleTimer = window.setInterval(() => waiting && isIdle() && void tick(), IDLE_CHECK_MS);
+    const idleTimer = namedInterval("ربط الفريق (عند الخمول)", () => waiting && isIdle() && void tick(), IDLE_CHECK_MS);
     // 📤 the app leaves the screen (a quick close after a save): what waits to go out is sent now, not in 800 ms
     let sendWaiting = false;
     const onVisible = () => {

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT } from "@/components/DeviceLinkRunner";
 import { requestDataReload } from "@/lib/dataReload";
 import { browserLinkStorage } from "@/lib/deviceLink";
@@ -36,7 +37,7 @@ export function CfSyncSection() {
   useEffect(() => {
     refresh();
     window.addEventListener(DEVICE_LINK_EVENT, refresh);
-    const t = window.setInterval(refresh, 5000);
+    const t = namedInterval("قسم Cloudflare", refresh, 5000);
     return () => {
       window.removeEventListener(DEVICE_LINK_EVENT, refresh);
       window.clearInterval(t);

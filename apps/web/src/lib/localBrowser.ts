@@ -24,6 +24,7 @@ import { CANCEL_SUBSCRIPTION_REASON } from "./subscriptionCancel";
 import { type CardDeposit, loadCardDeposits, loadPaymentCards, mergeCardDeposits, saveCardDeposits } from "./kastCards";
 import { fillItems, loadCardFillBook } from "./cardFill";
 import { isRepWorkspace } from "./repMode";
+import { tracked } from "./workSpans";
 import { forgetUnreadSeen, ingestBankNotices, loadBankInbox, saveBankInbox, type BankInbox } from "./bankNotices";
 import { SessionsByAccount } from "./accountBackup";
 import { markInternalLeave } from "./appLock";
@@ -970,7 +971,11 @@ export async function triggerImmediateSync(accountId?: string): Promise<OpenResu
  * (see accountBackup.ts) - the caller is responsible for encrypting this before it ever touches
  * disk. Empty on web/failure, never throws: an empty export is safe, just not useful.
  */
-export async function exportAccountSessions(accountIds: string[], includeMailbox = false): Promise<SessionsByAccount> {
+export async function exportAccountSessions(
+  accountIds: string[],
+  includeMailbox = false,
+  opts: { pause?: () => Promise<void>; onProgress?: (done: number, total: number) => void } = {},
+): Promise<SessionsByAccount> {
   const desktop = desktopBridge();
   if (desktop?.exportSessions) {
     try {
@@ -994,7 +999,9 @@ export async function exportAccountSessions(accountIds: string[], includeMailbox
             return {};
           }
         }),
-      () => new Promise<void>((resolve) => void setTimeout(resolve, 0)),
+      opts.pause ?? (() => new Promise<void>((resolve) => void setTimeout(resolve, 0))),
+      undefined,
+      opts.onProgress,
     );
   } catch {
     return {};
@@ -1163,7 +1170,12 @@ export async function drainKastDeposits(): Promise<CardDeposit[]> {
 
 /** 🏦 Moves the bank / wallet notifications kept on the phone into «حسابي»'s suggestions (saved
  * before they're forgotten there). `ownNumbers`: my numbers, to tell my own transfers apart. */
-export async function drainBankNotices(ownNumbers: string[]): Promise<{ inbox: BankInbox; added: number } | null> {
+export function drainBankNotices(ownNumbers: string[]): Promise<{ inbox: BankInbox; added: number } | null> {
+  // 🩺 named in the freeze report: «صندوق البنك» (his Dec 14 2026: no work may stay «لا عمل مُسمّى»)
+  return tracked("صندوق البنك", () => drainBankNoticesOnce(ownNumbers));
+}
+
+async function drainBankNoticesOnce(ownNumbers: string[]): Promise<{ inbox: BankInbox; added: number } | null> {
   if (!isRunningInAndroidApp()) return null;
   try {
     const { notices } = await LocalBrowser.bankPendingNotices();

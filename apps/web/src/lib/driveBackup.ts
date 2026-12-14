@@ -11,12 +11,12 @@
  */
 
 export const DRIVE_FOLDER_NAME = "STARNET";
-/** ⏰ Hourly (his Oct 12 2026 ask «كل ساعة نسخة»): the last 48 hourly copies are kept, and older days
- * keep their last copy for DRIVE_KEEP_DAYS - two days hour by hour, a month day by day. */
+/** ⏰ Every 6 hours, and only if the data changed (his Dec 14 2026: «Drive كل 6 ساعات بدل كل ساعة» - a build slows the whole
+ * app). The last 48 copies are kept, and older days keep their last copy for DRIVE_KEEP_DAYS. */
 export const DRIVE_KEEP = 48;
 export const DRIVE_KEEP_DAYS = 30;
-/** One automatic upload per hour at most. */
-export const DRIVE_UPLOAD_EVERY_MS = 60 * 60 * 1000;
+/** One automatic upload per 6 hours at most. */
+export const DRIVE_UPLOAD_EVERY_MS = 6 * 60 * 60 * 1000;
 const FILE_PREFIX = "starnet-drive-";
 const FILE_SUFFIX = ".starnetbackup";
 const FOLDER_MIME = "application/vnd.google-apps.folder";
@@ -287,8 +287,7 @@ export function getDriveLastUpload(): DriveUploadStatus | null {
   }
 }
 
-/** ⏰ Hourly: due an hour after the last successful upload (a failed try - offline - retries at the
- * next check instead of waiting an hour). */
+/** ⏰ Due 6 hours after the last successful upload (a failed try - offline - retries at the next check instead of waiting). */
 export function isDriveUploadDue(last: DriveUploadStatus | null, now: Date = new Date()): boolean {
   if (!last || !last.ok) return true;
   const at = new Date(last.at);

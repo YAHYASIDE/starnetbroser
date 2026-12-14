@@ -37,6 +37,32 @@ export async function tracked<T>(name: string, fn: () => T | Promise<T>): Promis
   }
 }
 
+/** A quick timer's work shorter than this leaves no span (a 5-second refresh would flood the list and push out the real ones). */
+export const QUICK_SPAN_MS = 20;
+
+/**
+ * Like `tracked`, for the many small periodic jobs (a section's 5-second refresh, a 10-second counter): the span is kept
+ * only when the job took at least QUICK_SPAN_MS, so a freeze always has its name (his Dec 14 2026: «لا عمل مُسمّى» must
+ * not happen) while the list keeps the long work, not the thousand quick ticks.
+ */
+export async function quickTracked<T>(name: string, fn: () => T | Promise<T>): Promise<T> {
+  const from = clock();
+  try {
+    return await fn();
+  } finally {
+    const to = clock();
+    if (to - from >= QUICK_SPAN_MS) {
+      spans.push({ name, from, to });
+      if (spans.length > SPAN_KEEP) spans = spans.slice(-SPAN_KEEP);
+    }
+  }
+}
+
+/** `setInterval` whose every tick is a named quick span (the page's timer id comes back, `clearInterval` works as usual). */
+export function namedInterval(name: string, fn: () => unknown, ms: number): number {
+  return window.setInterval(() => void quickTracked(name, async () => fn()), ms);
+}
+
 /** A span that ends by itself after `ms` (the page opening, a screen building: work with no single function to wrap). */
 export function markWork(name: string, ms: number): void {
   const end = beginWork(name);

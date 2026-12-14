@@ -40,3 +40,18 @@ describe("🍰 the sessions export in chunks", () => {
     await expect(exportInChunks(["a", "b", "c"], async (c) => { if (c[0] === "c") throw new Error("x"); return {}; }, async () => undefined, 2)).rejects.toThrow("x");
   });
 });
+
+describe("🍰 the progress of the export (his Dec 14 2026: «تجهيز الجلسات… 0%» must advance)", () => {
+  it("tells how many devices are done after each call, ending at the total", async () => {
+    const ids = Array.from({ length: 95 }, (_, i) => `d${i}`);
+    const seen: [number, number][] = [];
+    await exportInChunks(ids, async (c) => Object.fromEntries(c.map((id) => [id, 1])), async () => undefined, 40, (done, total) => seen.push([done, total]));
+    expect(seen).toEqual([[40, 95], [80, 95], [95, 95]]);
+  });
+
+  it("a short list reports once, complete", async () => {
+    const seen: [number, number][] = [];
+    await exportInChunks(["a", "b"], async () => ({}), async () => undefined, 40, (done, total) => seen.push([done, total]));
+    expect(seen).toEqual([[2, 2]]);
+  });
+});

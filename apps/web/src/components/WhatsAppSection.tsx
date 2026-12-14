@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { namedInterval } from "@/lib/workSpans";
 import { useEffect, useState } from "react";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
@@ -122,7 +123,7 @@ function WhatsAppAgentPart() {
         })
         .catch(() => undefined);
     read();
-    const timer = window.setInterval(read, 5000);
+    const timer = namedInterval("قسم واتساب", read, 5000);
     return () => {
       alive = false;
       window.clearInterval(timer);

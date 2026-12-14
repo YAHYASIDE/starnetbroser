@@ -230,6 +230,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { items: [] };
   }
 
+  async memoryInfo(): Promise<{ totalPssMb: number; javaHeapMb: number; nativeHeapMb: number; availMb: number; thresholdMb: number; lowMemory: boolean }> {
+    throw this.unavailable("memoryInfo is only available in the Android app");
+  }
+
   async saveIdentity(_options: { people: string }): Promise<void> {
     // nothing to keep off the Android app
   }

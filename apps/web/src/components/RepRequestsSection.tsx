@@ -1,6 +1,7 @@
 "use client";
 
 import { FrancHint } from "./FrancHint";
+import { namedInterval } from "@/lib/workSpans";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StarlinkAccountSummary } from "@starnet/shared";
@@ -107,7 +108,7 @@ export function RepRequestsSection({ representatives, accounts, clientStore, onC
     // records them (ACCOUNTS_CHANGED_EVENT), with a slow poll as a safety net.
     window.addEventListener(ACCOUNTS_CHANGED_EVENT, refresh);
     window.addEventListener(REP_REQUESTS_CHANGED, refresh);
-    const timer = window.setInterval(refresh, 5000);
+    const timer = namedInterval("طلبات المندوبين", refresh, 5000);
     return () => {
       window.removeEventListener(ACCOUNTS_CHANGED_EVENT, refresh);
       window.removeEventListener(REP_REQUESTS_CHANGED, refresh);

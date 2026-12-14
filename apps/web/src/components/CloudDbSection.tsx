@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT } from "@/components/DeviceLinkRunner";
 import { CLOUD_RULES, diagnoseFirebase } from "@/lib/cloudDb";
 import { browserLinkStorage, isMainMember, loadCloud, loadTeam, moveTeamToCloud, type CloudState, type LinkConfig } from "@/lib/deviceLink";
@@ -22,7 +23,7 @@ export function CloudDbSection({ config }: { config: LinkConfig }) {
     const load = () => setCloud(loadCloud(browserLinkStorage()));
     load();
     window.addEventListener(DEVICE_LINK_EVENT, load);
-    const t = window.setInterval(load, 5000);
+    const t = namedInterval("قسم قاعدة السحابة", load, 5000);
     return () => {
       window.removeEventListener(DEVICE_LINK_EVENT, load);
       window.clearInterval(t);

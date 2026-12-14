@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { namedInterval } from "@/lib/workSpans";
 import { useEffect, useState } from "react";
 import {
   addLesson,
@@ -63,7 +64,7 @@ export default function AgentTrainingPage() {
     window.addEventListener(DESK_EVENT, load);
     // what the team link brings (another phone answered / the agent asked)
     window.addEventListener("storage", load);
-    const timer = window.setInterval(load, 5000);
+    const timer = namedInterval("صفحة الوكيل", load, 5000);
     return () => {
       window.removeEventListener(TRAINING_EVENT, load);
       window.removeEventListener(AGENT_EVENT, load);

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import { LIVE_SYNC_NOW_EVENT } from "@/components/LiveSyncRunner";
 import { readDocument, writeDocument } from "@/lib/firestoreRest";
 import { LIVE_SYNC_STOPPED, loadLiveSyncStatus, LIVE_SYNC_EVENT, type LiveSyncStatus } from "@/lib/liveSync";
@@ -23,7 +24,7 @@ export function LiveSyncSection() {
     setProjectId(saved?.projectId ?? "");
     setStatus(loadLiveSyncStatus());
     const refresh = () => setStatus(loadLiveSyncStatus());
-    const timer = window.setInterval(refresh, 5000);
+    const timer = namedInterval("قسم المزامنة الحية", refresh, 5000);
     window.addEventListener(LIVE_SYNC_EVENT, refresh);
     return () => {
       window.clearInterval(timer);

@@ -1,6 +1,7 @@
 "use client";
 
 import { exitRepMode, isRepWorkspace, repCan } from "@/lib/repMode";
+import { namedInterval } from "@/lib/workSpans";
 import { isDesktopApp } from "@/lib/desktop";
 import { hasOwnRepProfile, setOwnRepProfile } from "@/lib/repWorkspace";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
@@ -127,6 +128,7 @@ import {
 } from "@/lib/morningNotifications";
 import { getAutoBackupLastRun, getAutoBackupPassword, setAutoBackupPassword } from "@/lib/autoBackup";
 import { runAutoBackup, shareLatestAutoBackup } from "@/lib/autoBackupRunner";
+import { BACKUP_DONE_EVENT, getBackupLog, recordBackupResult, type BackupLog } from "@/lib/backupLog";
 import { BackupProgressBar } from "@/components/BackupProgressBar";
 import { applyRestoredRepMode, backupRepName, withRepMode } from "@/lib/repBackup";
 import { REP_MODE_EVENT } from "@/lib/repDeviceTransfer";
@@ -910,6 +912,7 @@ function BackupSection() {
       if (saved.ok) {
         setExportWarning(sessionExportWarning(accounts.length, countSessions(sessions).starlink, isRunningInAndroidApp() || isDesktopApp()));
         recordBackupExported();
+        recordBackupResult({ kind: "file", auto: false, ok: true });
         setExportPassword("");
         setExportPasswordConfirm("");
       }
@@ -1115,6 +1118,10 @@ function DriveSection() {
   useEffect(() => {
     setAndroid(isRunningInAndroidApp());
     refresh();
+    // an automatic upload that finishes while this page is open shows at once
+    window.addEventListener(BACKUP_DONE_EVENT, refresh);
+    return () => window.removeEventListener(BACKUP_DONE_EVENT, refresh);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   async function uploadNow() {
@@ -1156,8 +1163,9 @@ function DriveSection() {
     <section className="section" id="drive">
       <h2 className="section-title">☁️ نسخة في Google Drive</h2>
       <p className="settings-hint">
-        كل ساعة (والتطبيق مفتوح) تُرفع نسخة كاملة مشفّرة إلى مجلد STARNET في حسابك على Google Drive. يُحتفظ بنسخ آخر 48 ساعة، ثم بآخر نسخة من كل يوم لمدة 30 يومًا - حتى لو ضاع
-        الهاتف أو تعطّل تستعيد كل شيء على هاتف جديد. التطبيق يرى ملفاته فقط، لا شيء آخر في Drive.
+        كل 6 ساعات (والتطبيق مفتوح) تُرفع نسخة كاملة مشفّرة إلى مجلد STARNET في حسابك على Google Drive - فقط إن تغيّرت البيانات منذ آخر رفع ناجح، وبعد 60 ثانية لا تلمس فيها الهاتف
+        (بناء النسخة يُبطّئ التطبيق). يُحتفظ بآخر 48 نسخة، ثم بآخر نسخة من كل يوم لمدة 30 يومًا - حتى لو ضاع الهاتف أو تعطّل تستعيد كل شيء على هاتف جديد. «رفع الآن» فوري.
+        التطبيق يرى ملفاته فقط، لا شيء آخر في Drive. والتطبيق مغلقًا لا يرفع (خدمة الخلفية صفحة بلا ملفات ولا Drive) - يرفع عند فتحه.
       </p>
       {!android && <p className="settings-hint">⚠️ يعمل داخل تطبيق Android فقط.</p>}
       {linked ? (
@@ -1506,6 +1514,32 @@ function AppUpdateSection() {
   );
 }
 
+/** 🧾 «آخر نسخة تلقائية» apart from «آخر نسخة يدوية» (his Dec 14 2026): so he can tell whether the automatic one works. */
+function BackupLogLines() {
+  const [log, setLog] = useState<BackupLog | null>(null);
+  useEffect(() => {
+    const read = () => setLog(getBackupLog());
+    read();
+    window.addEventListener(BACKUP_DONE_EVENT, read);
+    return () => window.removeEventListener(BACKUP_DONE_EVENT, read);
+  }, []);
+  if (!log) return null;
+  const at = (iso: string | null) => (iso ? <bdi dir="ltr">{formatLocalDateTime(new Date(iso))}</bdi> : "لم تُعمل بعد");
+  return (
+    <div data-tour="backup-log">
+      <p className="settings-hint">🤖 آخر نسخة تلقائية (يومية): {at(log.autoDaily)}</p>
+      <p className="settings-hint">☁️ آخر نسخة تلقائية إلى Drive: {at(log.autoDrive)}</p>
+      <p className="settings-hint">✋ آخر نسخة يدوية: {at(log.manual)}</p>
+      {log.lastTry && !log.lastTry.ok && (
+        <p className="account-card-alert">
+          ⚠️ فشلت آخر محاولة تلقائية ({log.lastTry.kind === "drive" ? "Drive" : "يومية"}) <bdi dir="ltr">{formatLocalDateTime(new Date(log.lastTry.at))}</bdi>
+          {log.lastTry.message ? ` - ${log.lastTry.message}` : ""}
+        </p>
+      )}
+    </div>
+  );
+}
+
 /** النسخ الاحتياطي التلقائي اليومي - see autoBackup.ts. */
 function AutoBackupSection() {
   const [enabled, setEnabled] = useState(false);
@@ -1520,6 +1554,9 @@ function AutoBackupSection() {
     setAndroid(isRunningInAndroidApp());
     setEnabled(getAutoBackupPassword() !== null);
     setLastRun(getAutoBackupLastRun());
+    const on = () => setLastRun(getAutoBackupLastRun());
+    window.addEventListener(BACKUP_DONE_EVENT, on);
+    return () => window.removeEventListener(BACKUP_DONE_EVENT, on);
   }, []);
 
   async function backupNow() {
@@ -1558,7 +1595,7 @@ function AutoBackupSection() {
     <section className="section">
       <h2 className="section-title">نسخ احتياطي تلقائي يومي</h2>
       <p className="settings-hint">
-        كل يوم عند فتح التطبيق تُحفظ نسخة كاملة مشفّرة في ملفات الهاتف (مجلد Documents/STARNET)، ويُحتفظ بآخر 7 نسخ.
+        كل يوم - في أي صفحة بعد دقيقتين من فتح التطبيق وبعد 60 ثانية لا تلمس فيها الهاتف - تُحفظ نسخة كاملة مشفّرة في ملفات الهاتف (مجلد Documents/STARNET)، ويُحتفظ بآخر 7 نسخ.
         هذه الملفات تبقى حتى لو حذفت التطبيق. احفظ كلمة المرور جيدًا - بدونها لا يمكن استرجاع النسخة.
       </p>
       {!android && <p className="settings-hint">⚠️ يعمل داخل تطبيق Android فقط.</p>}
@@ -1567,6 +1604,7 @@ function AutoBackupSection() {
           <p className="settings-hint">
             ✓ مفعّل{lastRun.date ? <> - آخر نسخة: <bdi dir="ltr">{lastRun.date}</bdi></> : " - لم تُحفظ نسخة بعد"}
           </p>
+          <BackupLogLines />
           <BackupProgressBar />
           <div className="settings-actions">
             <button type="button" className="dialog-primary" onClick={backupNow} disabled={busy}>
@@ -1730,7 +1768,7 @@ function TelegramInstantSection() {
       void telegramServiceState().then(setState);
     };
     refresh();
-    const timer = window.setInterval(refresh, 5000);
+    const timer = namedInterval("أقسام الإعدادات", refresh, 5000);
     return () => window.clearInterval(timer);
   }, []);
   if (!shown) return null;
@@ -1850,7 +1888,7 @@ function TelegramRepsSection() {
     };
     refresh();
     // New link requests arrive through the bot while this screen is open.
-    const timer = window.setInterval(refresh, 5000);
+    const timer = namedInterval("أقسام الإعدادات", refresh, 5000);
     return () => window.clearInterval(timer);
   }, []);
 
