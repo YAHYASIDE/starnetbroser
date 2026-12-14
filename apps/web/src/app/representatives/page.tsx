@@ -1647,7 +1647,7 @@ function RepCard({
 
       {sheet?.kind === "earnings" && (
         <PartySheet title="🔎 فحص أرباح المندوبين" onClose={() => setSheet(null)}>
-          <RepEarningsAuditSheet repName={rep.name} rows={allDeviceRows} accountName={accountName} onOpen={(row) => setSheet({ kind: "shipment", row })} />
+          <RepEarningsAuditSheet repName={rep.name} repPercent={rep.commissionPercent} rows={allDeviceRows} convert={fx.convert} profitBalance={nowStatement.profit.closing} statementShares={nowStatement.totals.repShare} list={fx.list} accountName={accountName} onOpen={(row) => setSheet({ kind: "shipment", row })} />
         </PartySheet>
       )}
 

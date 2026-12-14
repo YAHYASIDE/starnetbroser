@@ -4542,3 +4542,13 @@ is never pressed while a field is empty - it refills and saves on the next try (
   apart) and the two rules in the statement FROM 2026-12-15 (`RULES_FROM`): the past is never rewritten by itself.
   NOT built yet: «صحّح الكل» / per-line correction (each correction its own deletable record, nothing overwritten) - after
   he reads the report; and the reason «تكلفة فاتورة سابقة» (needs Starlink's reading on the device).
+- Dec 14 2026 (his report after reading the 169-line audit): contradiction - the audit said amar746815 (op 2026-11-17)
+  has locked percent **10%**, shown 1,418.05, while his statement «ربحه الآن» showed +7,090.27 (= 1,418.05 × 5 = 50%)
+  the day before. Facts from the code: a rep's percent is COPIED onto each operation when it is recorded (the rep's
+  `commissionPercent` of that moment, or set by hand on one shipment: «احسب حصته من ربح هذه الشحنة» / edit); «محروق» and
+  loss-sharing never change it. The statement and the audit read the same rows, so they cannot differ today: either the
+  percent of that operation changed after he saw 7,090.27 (no history of percent edits is kept; a team phone's change shows
+  as «👤 آخر تغيير من …» on the line) or the statement line was another operation (my 12-10 date in the previous test was a
+  fixture, not his data). Added to the audit: header «ربحه الآن» (his statement) vs statement's device-share total vs the
+  audit's total of all shown shares (✓/⚠️), ⚠️ percent-differs reason with «الصحيح بنسبته الآن», list of locked percents ≠ his
+  current, twins with both recording times (< 60 s = real duplicate). Nothing corrected.

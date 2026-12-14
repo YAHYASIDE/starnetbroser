@@ -21503,3 +21503,7 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .rep-earnings-reasons { font-size: 12px; color: var(--yellow); }
 .rep-earnings-figures { display: flex; flex-wrap: wrap; gap: 4px 12px; font-size: 13px; }
 .rep-earnings-base { color: var(--text-muted); line-height: 1.5; overflow-wrap: anywhere; }
+.rep-earnings-head-box { display: grid; gap: 4px; border: 1px solid var(--border); border-radius: 10px; padding: 8px 10px; background: var(--surface-alt); font-size: 13px; }
+.rep-earnings-ok { color: var(--green); }
+.rep-earnings-bad { color: var(--red, #c0392b); }
+.rep-earnings-extra { margin-top: 8px; }
