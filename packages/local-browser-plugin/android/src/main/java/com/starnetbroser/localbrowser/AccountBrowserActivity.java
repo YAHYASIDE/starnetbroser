@@ -93,6 +93,10 @@ public class AccountBrowserActivity extends AppCompatActivity {
     /** 🛑 «إلغاء الاشتراك»: cancel every subscription of this device on Starlink with this reason
      * (the operator pressed the card's button and confirmed). */
     public static final String EXTRA_CANCEL_REASON = "com.starnetbroser.localbrowser.CANCEL_REASON";
+    /** 🚨 The device's persistent alerts, JSON [{"id","text","by"}] (apps/web lib/deviceAlerts.ts alertsForBrowser): the 🚩 tab's red number and list. */
+    public static final String EXTRA_DEVICE_ALERTS = "com.starnetbroser.localbrowser.DEVICE_ALERTS";
+    /** A rep's phone: the alerts are read-only and the 🛑 STOP tab is hidden (his Dec 14 2026: admins only). */
+    public static final String EXTRA_REP_MODE = "com.starnetbroser.localbrowser.REP_MODE";
     /** 🔄 «تحديث من Starlink» / «مزامنة الآن»: sign in if needed, run «مزامنة» by itself, then close
      * and go back to the app (the same read as the manual button - it's the same code). */
     public static final String EXTRA_AUTO_SYNC = "com.starnetbroser.localbrowser.AUTO_SYNC";
@@ -253,6 +257,15 @@ public class AccountBrowserActivity extends AppCompatActivity {
     private static final long AUTO_SYNC_MAX_MS = 120_000;
     /** The sign-in page seen this many polls in a row (~3.5 s): the device isn't signed in - skipped. */
     private static final int AUTO_SYNC_SIGNED_OUT_POLLS = 5;
+    /** 🚨 The device's persistent alerts {id, text, by} and whether this is a rep's phone (read-only, no STOP). */
+    private final java.util.List<String[]> deviceAlerts = new java.util.ArrayList<>();
+    private boolean repMode;
+    /** 🛑 The fixed reason the card's button uses too (apps/web lib/subscriptionCancel.ts CANCEL_SUBSCRIPTION_REASON). */
+    private static final String STOP_REASON = "Service is too expensive";
+    private static final int MAX_DEVICE_ALERTS = 10;
+    /** The operator's own words for «Please describe your reason» (null = the reason itself). */
+    private String cancelDescribe;
+
     private enum CancelPhase { SIGN_IN, ENGLISH, LIST, ROW, CANCELLING }
     private final Runnable cancelPoll = this::cancelTick;
     /** Non-null only while a cancellation runs. */
@@ -309,6 +322,8 @@ public class AccountBrowserActivity extends AppCompatActivity {
         customerName = cn != null ? cn : "";
         customerPhone = cp != null ? cp : "";
         readCustomerMessages(getIntent().getStringExtra(EXTRA_CUSTOMER_MESSAGES));
+        repMode = getIntent().getBooleanExtra(EXTRA_REP_MODE, false);
+        readDeviceAlerts(getIntent().getStringExtra(EXTRA_DEVICE_ALERTS));
         homeUrl = getIntent().getStringExtra(EXTRA_URL);
         autofillScript = LoginAutofill.script(getIntent().getStringExtra(EXTRA_LOGIN_EMAIL), getIntent().getStringExtra(EXTRA_LOGIN_PASSWORD));
         savedLoginPassword = getIntent().getStringExtra(EXTRA_LOGIN_PASSWORD);
@@ -428,7 +443,11 @@ public class AccountBrowserActivity extends AppCompatActivity {
         ((Button) findViewById(R.id.starnet_error_retry)).setOnClickListener(v -> reload());
         findViewById(R.id.starnet_pin_handle).setOnClickListener(v -> askPinUnrecorded());
         findViewById(R.id.starnet_remind_handle).setOnClickListener(v -> askReminder());
-        findViewById(R.id.starnet_flag_handle).setOnClickListener(v -> askTeamFlag(null));
+        findViewById(R.id.starnet_flag_handle).setOnClickListener(v -> onFlagTab());
+        refreshFlagBadge();
+        // 🛑 STOP: cancel this device's subscription (admins only)
+        findViewById(R.id.starnet_stop_handle).setVisibility(repMode ? android.view.View.GONE : android.view.View.VISIBLE);
+        findViewById(R.id.starnet_stop_handle).setOnClickListener(v -> askStop());
         findViewById(R.id.starnet_shot_handle).setOnClickListener(v -> takeShot());
         findViewById(R.id.starnet_multishot_handle).setOnClickListener(v -> addMultiShot());
         findViewById(R.id.starnet_multishot_handle).setOnLongClickListener(v -> {
@@ -680,12 +699,17 @@ public class AccountBrowserActivity extends AppCompatActivity {
     // ---- 🛑 «إلغاء الاشتراك» ----
 
     private void startCancel(String reason) {
+        startCancel(reason, null);
+    }
+
+    private void startCancel(String reason, String describe) {
         if (reason == null || reason.trim().isEmpty() || webView == null) return;
         if (cancelReason != null) {
             Toast.makeText(this, "🛑 إلغاء الاشتراك يجري الآن", Toast.LENGTH_SHORT).show();
             return;
         }
         cancelReason = reason.trim();
+        cancelDescribe = describe == null || describe.trim().isEmpty() ? null : describe.trim();
         taskChanged("cancel", "🛑 إلغاء اشتراك " + deviceLabel);
         cancelPhase = CancelPhase.SIGN_IN;
         cancelPolls = 0;
@@ -794,7 +818,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
                     });
                     return;
                 case CANCELLING:
-                    script = StarlinkExtractorSupport.loadCancelStepScript(getApplicationContext(), cancelReason);
+                    script = StarlinkExtractorSupport.loadCancelStepScript(getApplicationContext(), cancelReason, cancelDescribe);
                     webView.evaluateJavascript(script, value -> {
                         if (cancelReason == null) return;
                         String answer = StarlinkExtractorSupport.parseStringResult(value);
@@ -1576,6 +1600,201 @@ public class AccountBrowserActivity extends AppCompatActivity {
             .setNegativeButton("إلغاء", null)
             .create();
         holder[0].show();
+    }
+
+    // ---- 🚨 «تنبيه ثابت على الجهاز» and 🛑 STOP (his Dec 14 2026) ----
+
+    private void readDeviceAlerts(String json) {
+        deviceAlerts.clear();
+        if (json == null || json.isEmpty()) return;
+        try {
+            org.json.JSONArray list = new org.json.JSONArray(json);
+            for (int i = 0; i < list.length(); i++) {
+                org.json.JSONObject item = list.optJSONObject(i);
+                if (item == null) continue;
+                String id = item.optString("id", "");
+                String text = item.optString("text", "");
+                if (!id.isEmpty() && !text.isEmpty()) deviceAlerts.add(new String[] {id, text, item.optString("by", "")});
+            }
+        } catch (org.json.JSONException e) {
+            deviceAlerts.clear(); // no alerts is safe; a broken list is never shown half
+        }
+    }
+
+    /** The red number on the 🚩 tab: how many persistent alerts this device has (hidden at 0). */
+    private void refreshFlagBadge() {
+        android.widget.TextView badge = findViewById(R.id.starnet_flag_badge);
+        if (badge == null) return;
+        badge.setVisibility(deviceAlerts.isEmpty() ? android.view.View.GONE : android.view.View.VISIBLE);
+        badge.setText(String.valueOf(deviceAlerts.size()));
+    }
+
+    /** 🚩: the persistent alerts (a sentence that stays until an admin deletes it) or the one-time «تنبيه للمسؤول» as before. */
+    private void onFlagTab() {
+        if (repMode && deviceAlerts.isEmpty()) {
+            askTeamFlag(null);
+            return;
+        }
+        String[] items = {
+            "🚨 تنبيهات ثابتة" + (deviceAlerts.isEmpty() ? "" : " (" + deviceAlerts.size() + ")"),
+            "🚩 تنبيه للمسؤول (مرة واحدة)",
+        };
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🚩 " + (deviceLabel.isEmpty() ? "هذا الجهاز" : deviceLabel))
+            .setItems(items, (d, which) -> {
+                if (which == 0) showDeviceAlerts();
+                else askTeamFlag(null);
+            })
+            .setNegativeButton("إلغاء", null)
+            .show();
+    }
+
+    /** The alerts as a list; an admin adds (a text box) and deletes (🗑️), a rep only reads. */
+    private void showDeviceAlerts() {
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        androidx.appcompat.app.AlertDialog.Builder builder = new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🚨 تنبيهات ثابتة - " + (deviceLabel.isEmpty() ? "هذا الجهاز" : deviceLabel));
+        if (deviceAlerts.isEmpty()) {
+            android.widget.TextView none = new android.widget.TextView(this);
+            none.setText("لا تنبيهات ثابتة على هذا الجهاز.");
+            box.addView(none);
+        }
+        final androidx.appcompat.app.AlertDialog[] holder = new androidx.appcompat.app.AlertDialog[1];
+        for (String[] alert : new java.util.ArrayList<>(deviceAlerts)) {
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setPadding(0, pad / 4, 0, pad / 4);
+            android.widget.TextView text = new android.widget.TextView(this);
+            text.setText("• " + alert[1] + (alert[2].isEmpty() ? "" : "  (" + alert[2] + ")"));
+            text.setTextSize(15);
+            row.addView(text, new android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            if (!repMode) {
+                android.widget.TextView delete = new android.widget.TextView(this);
+                delete.setText("🗑️");
+                delete.setTextSize(20);
+                delete.setPadding(pad / 2, 0, 0, 0);
+                delete.setOnClickListener(v -> new androidx.appcompat.app.AlertDialog.Builder(this)
+                    .setTitle("حذف التنبيه؟")
+                    .setMessage(alert[1])
+                    .setPositiveButton("🗑️ احذف", (d, w) -> {
+                        if (stageDeviceAlertRemove(alert[0])) {
+                            if (holder[0] != null) holder[0].dismiss();
+                            showDeviceAlerts();
+                        }
+                    })
+                    .setNegativeButton("تراجع", null)
+                    .show());
+                row.addView(delete);
+            }
+            box.addView(row);
+        }
+        android.widget.EditText input = null;
+        if (!repMode) {
+            input = new android.widget.EditText(this);
+            input.setHint("مثلًا: هذا الجهاز لا يمكن تغيير خدمته");
+            input.setMinLines(2);
+            input.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(200) });
+            box.addView(input);
+            builder.setPositiveButton("➕ أضف", null);
+        }
+        builder.setView(box).setNegativeButton("إغلاق", null);
+        androidx.appcompat.app.AlertDialog dialog = builder.create();
+        holder[0] = dialog;
+        final android.widget.EditText field = input;
+        dialog.setOnShowListener(d -> {
+            if (field == null) return;
+            dialog.getButton(androidx.appcompat.app.AlertDialog.BUTTON_POSITIVE).setOnClickListener(v -> {
+                if (stageDeviceAlert(field.getText().toString())) {
+                    dialog.dismiss();
+                    showDeviceAlerts();
+                }
+            });
+        });
+        dialog.show();
+    }
+
+    /** Staged like a read (PendingSyncStore, field «deviceAlert») - the app keeps it (lib/deviceAlerts.ts), never a Starlink read. */
+    private boolean stageDeviceAlert(String note) {
+        String text = note == null ? "" : note.trim();
+        if (text.isEmpty()) {
+            Toast.makeText(this, "اكتب التنبيه أولًا", Toast.LENGTH_SHORT).show();
+            return false;
+        }
+        if (accountId == null || deviceAlerts.size() >= MAX_DEVICE_ALERTS) {
+            Toast.makeText(this, "للجهاز أقصى عدد من التنبيهات - احذف قديمًا أولًا", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        JSObject alert = new JSObject();
+        alert.put("text", text);
+        alert.put("at", System.currentTimeMillis());
+        JSObject fields = new JSObject();
+        fields.put("deviceAlert", alert);
+        String syncId = PendingSyncStore.save(getApplicationContext(), accountId, fields);
+        if (syncId == null) {
+            Toast.makeText(this, "تعذّر الحفظ - حاول مرة أخرى", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        LocalBrowserPlugin.emitAccountDataSynced(syncId, accountId, fields);
+        deviceAlerts.add(new String[] {"browser-" + syncId, text, ""});
+        refreshFlagBadge();
+        Toast.makeText(this, "🚨 ثُبّت التنبيه على الجهاز - يصل لكل المسؤولين وللمندوب", Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
+    private boolean stageDeviceAlertRemove(String id) {
+        if (accountId == null) return false;
+        JSObject remove = new JSObject();
+        remove.put("id", id);
+        JSObject fields = new JSObject();
+        fields.put("deviceAlertRemove", remove);
+        String syncId = PendingSyncStore.save(getApplicationContext(), accountId, fields);
+        if (syncId == null) {
+            Toast.makeText(this, "تعذّر الحفظ - حاول مرة أخرى", Toast.LENGTH_LONG).show();
+            return false;
+        }
+        LocalBrowserPlugin.emitAccountDataSynced(syncId, accountId, fields);
+        for (java.util.Iterator<String[]> it = deviceAlerts.iterator(); it.hasNext();) {
+            if (it.next()[0].equals(id)) it.remove();
+        }
+        refreshFlagBadge();
+        Toast.makeText(this, "🗑️ حُذف التنبيه", Toast.LENGTH_SHORT).show();
+        return true;
+    }
+
+    /**
+     * 🛑 «STOP»: the card's cancel steps (cancelSubscriptionStep) on THIS device, after a clear question. The reason Starlink is
+     * told stays the confirmed one; the operator's own words (optional) go in «Please describe your reason».
+     */
+    private void askStop() {
+        if (repMode || webView == null) return;
+        if (cancelReason != null) {
+            Toast.makeText(this, "🛑 إلغاء الاشتراك يجري الآن", Toast.LENGTH_SHORT).show();
+            return;
+        }
+        float density = getResources().getDisplayMetrics().density;
+        int pad = (int) (20 * density);
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(pad, pad / 2, pad, 0);
+        android.widget.TextView note = new android.widget.TextView(this);
+        note.setText("سيضغط التطبيق وحده في Starlink: Manage ← Cancel service ← السبب «" + STOP_REASON + "» ← Continue To Cancel ← Continue To Cancel ← Confirm & Cancel Service. لا تلمس الصفحة أثناء ذلك. تنتهي الخدمة في آخر تاريخ مدفوع ولا يمكن التراجع من هنا.");
+        note.setTextSize(14);
+        box.addView(note);
+        android.widget.EditText words = new android.widget.EditText(this);
+        words.setHint("نص يُكتب في خانة Please describe (اختياري)");
+        words.setMinLines(2);
+        words.setFilters(new android.text.InputFilter[] { new android.text.InputFilter.LengthFilter(200) });
+        box.addView(words);
+        new androidx.appcompat.app.AlertDialog.Builder(this)
+            .setTitle("🛑 إلغاء اشتراك هذا الجهاز؟" + (deviceLabel.isEmpty() ? "" : " - " + deviceLabel))
+            .setView(box)
+            .setPositiveButton("🛑 نعم، ألغِ الاشتراك", (d, w) -> startCancel(STOP_REASON, words.getText().toString()))
+            .setNegativeButton("تراجع", null)
+            .show();
     }
 
     /**

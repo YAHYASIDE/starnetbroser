@@ -142,6 +142,34 @@ describe("scheduledEnd", () => {
   });
 });
 
+describe("🛑 the STOP button's own words and today's end-date lines (his Dec 14 2026 screenshots)", () => {
+  it("types the operator's words in «Please describe your reason», the reason stays Service is too expensive", () => {
+    document.body.innerHTML = SUBSCRIPTION_PAGE + `<div role="dialog"><h2>Keep your service?</h2>
+      <div role="combobox" aria-haspopup="listbox" id="reason">${REASON}</div>
+      <label>Please describe your reason</label><input type="text" id="describe" value="">
+      <button>Continue To Cancel</button></div>`;
+    expect(cancelSubscriptionStep(REASON, "  العميل طلب الإيقاف  ")).toBe("type-reason");
+    expect((document.getElementById("describe") as HTMLInputElement).value).toBe("العميل طلب الإيقاف");
+  });
+
+  it("reads «scheduled to end on 1/14/2027» and the Arabic-digits chip «Ending ٢٠٢٧/١/١٤»", () => {
+    document.body.innerHTML = `<p>Your service is scheduled to end on 1/14/2027.</p>`;
+    expect(scheduledEnd(document.body)).toBe("2027/01/14");
+    document.body.innerHTML = `<span>Ending ٢٠٢٧/١/١٤</span>`;
+    expect(scheduledEnd(document.body)).toBe("2027/01/14");
+  });
+
+  it("«Before you cancel» presses only «Continue To Cancel» (the Standby plan stays as chosen)", () => {
+    document.body.innerHTML = SUBSCRIPTION_PAGE + `<div role="dialog"><h2>Before you cancel, consider the following plans</h2>
+      <label><input type="radio" id="standby" checked> Standby</label><button id="go">Continue To Cancel</button></div>`;
+    const go = clicked("go");
+    const standby = clicked("standby");
+    expect(cancelSubscriptionStep(REASON)).toBe("continue-plans");
+    expect(go()).toBe(true);
+    expect(standby()).toBe(false);
+  });
+});
+
 describe("subscription rows", () => {
   it("counts and opens each subscription row, never «Add subscription»", () => {
     document.body.innerHTML = `<div><span>Subscription</span><button>Add subscription</button></div>

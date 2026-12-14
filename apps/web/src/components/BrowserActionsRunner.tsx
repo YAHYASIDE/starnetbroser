@@ -7,6 +7,7 @@ import { takeBrowserActions, type StagedRead } from "@/lib/browserActions";
 import { loadDeviceShots, saveDeviceShots } from "@/lib/deviceShots";
 import { ackPendingAccountSyncs, isRunningInAndroidApp, listPendingAccountSyncs, onAccountDataSynced } from "@/lib/localBrowser";
 import { putProof } from "@/lib/paymentProofStore";
+import { loadDeviceAlerts, saveDeviceAlerts } from "@/lib/deviceAlerts";
 import { isBrowserTeamFlag, loadOutbox, loadOwnerFlags, markFlagSent, queueFlag, repFlagsFromBrowser, saveOutbox, saveOwnerFlags } from "@/lib/repFlags";
 import { pushFlags } from "@/lib/repFlagLink";
 import { isRepWorkspace } from "@/lib/repMode";
@@ -51,7 +52,7 @@ export function BrowserActionsRunner() {
           }
         }
         if (syncs.length === 0) return;
-        const r = takeBrowserActions(syncs, { flags: loadOwnerFlags(), shots: loadDeviceShots(), devices, by: teamMemberName() });
+        const r = takeBrowserActions(syncs, { flags: loadOwnerFlags(), shots: loadDeviceShots(), devices, by: teamMemberName(), alerts: loadDeviceAlerts() });
         if (r.done.length === 0) return;
         for (const p of r.pictures) await putProof(p.key, p.dataUrl);
         if (r.added > 0) {
@@ -59,6 +60,8 @@ export function BrowserActionsRunner() {
           void announceTeamFlags(r.addedFlags); // 🔴🟡 the others see it even with their app closed
         }
         if (r.pictures.length > 0) saveDeviceShots(r.shots);
+        // (a rep's alerts come only from the operator's copy - never written here)
+        if (r.alertsChanged && !isRepWorkspace()) saveDeviceAlerts(r.alerts);
         await ackPendingAccountSyncs(r.done);
       } finally {
         busy = false;

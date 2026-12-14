@@ -6,6 +6,7 @@
  */
 
 import { addIncomingFlags, isBrowserTeamFlag, teamFlagsFromBrowser, type OwnerFlag, type OwnerFlagStore } from "./repFlags";
+import { applyBrowserAlerts, type DeviceAlertsStore } from "./deviceAlerts";
 import { addDeviceShot, isShotImage, shotKey, type DeviceShotStore } from "./deviceShots";
 
 export interface StagedRead {
@@ -21,8 +22,8 @@ export function isKeptShot(sync: StagedRead): boolean {
 /** The alerts and kept shots among the reads: the stores after them, the pictures to keep, the reads done. */
 export function takeBrowserActions(
   syncs: StagedRead[],
-  input: { flags: OwnerFlagStore; shots: DeviceShotStore; devices: { id: string; name: string; email?: string }[]; by: string },
-): { flags: OwnerFlagStore; shots: DeviceShotStore; pictures: { key: string; dataUrl: string }[]; done: string[]; added: number; addedFlags: OwnerFlag[] } {
+  input: { flags: OwnerFlagStore; shots: DeviceShotStore; devices: { id: string; name: string; email?: string }[]; by: string; alerts?: DeviceAlertsStore },
+): { flags: OwnerFlagStore; shots: DeviceShotStore; pictures: { key: string; dataUrl: string }[]; done: string[]; added: number; addedFlags: OwnerFlag[]; alerts: DeviceAlertsStore; alertsChanged: boolean } {
   const flagReads = syncs.filter((s) => isBrowserTeamFlag(s));
   const { flags: newFlags, syncIds } = teamFlagsFromBrowser(flagReads as never, input.devices, input.by);
   const merged = addIncomingFlags(input.flags, newFlags);
@@ -37,5 +38,8 @@ export function takeBrowserActions(
     pictures.push({ key: shotKey(s.accountId, at), dataUrl: shot.image });
     shots = addDeviceShot(shots, s.accountId, at);
   }
-  return { flags: merged.store, shots, pictures, done, added: merged.added.length, addedFlags: merged.added };
+  // 🚨 persistent alerts written / deleted in the browser (lib/deviceAlerts.ts)
+  const taken = applyBrowserAlerts(input.alerts ?? {}, syncs, input.by);
+  done.push(...taken.done);
+  return { flags: merged.store, shots, pictures, done, added: merged.added.length, addedFlags: merged.added, alerts: taken.store, alertsChanged: taken.added + taken.removed > 0 };
 }

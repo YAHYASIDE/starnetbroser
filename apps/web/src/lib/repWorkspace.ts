@@ -40,6 +40,8 @@ const REPS_KEY = "starnet_representatives_v1";
 const INVOICES_KEY = "starnet_store_invoices_v1";
 const SETTLEMENTS_KEY = "starnet_rep_settlements_v1";
 export const REP_BOOK_KEY = "starnet_rep_book_v1";
+/** 🚨 The persistent alerts on devices (lib/deviceAlerts.ts): {accountId: [alert]} - a copy carries those of the rep's own devices, read-only. */
+export const DEVICE_ALERTS_STORE_KEY = "starnet_device_alerts_v1";
 /** His share's operations on devices no longer his (moved, deleted): only the entries carrying
  * his share, with the device's name - so «تقاريري» matches the operator's statement of him. */
 export const PAST_LEDGER_KEY = "starnet_rep_past_ledger_v1";
@@ -62,6 +64,7 @@ export const REP_STORES: { key: string; shape: Shape }[] = [
   { key: SETTLEMENTS_KEY, shape: "value" },
   { key: REP_BOOK_KEY, shape: "value" },
   { key: PAST_LEDGER_KEY, shape: "value" },
+  { key: DEVICE_ALERTS_STORE_KEY, shape: "groups" },
 ];
 
 /**
@@ -88,7 +91,7 @@ const asMap = (v: unknown): Record<string, unknown> => (isRec(v) ? v : {});
  * ديونه»). A copy carries his devices and the shared settings only - never an operation, a debt, a D,
  * a store sale, a settlement or his book: what is on the rep's phone stays as he recorded it.
  */
-export const COPY_STORES = new Set([ACCOUNTS_KEY, CURRENCIES_KEY, TEMPLATES_KEY, PROFILE_KEY, REPS_KEY]);
+export const COPY_STORES = new Set([ACCOUNTS_KEY, CURRENCIES_KEY, TEMPLATES_KEY, PROFILE_KEY, REPS_KEY, DEVICE_ALERTS_STORE_KEY]);
 
 /**
  * 📤 What a rep's «تسجيلاتي» may change on the operator's phone (same rule, his choices «الاسم +
@@ -149,7 +152,11 @@ export function repStoreSlice(stores: StoreValues, repId: string): StoreValues {
       return device;
     }) as unknown as StarlinkAccountSummary[];
   const reps = asMap(stores[REPS_KEY]);
+  // 🚨 only the alerts of HIS devices (never another device's), read-only on his phone
+  const alerts = asMap(stores[DEVICE_ALERTS_STORE_KEY]);
+  const myAlerts = Object.fromEntries(accounts.filter((a) => asList(alerts[a.id]).length > 0).map((a) => [a.id, alerts[a.id]]));
   return {
+    [DEVICE_ALERTS_STORE_KEY]: myAlerts,
     [ACCOUNTS_KEY]: accounts,
     [CURRENCIES_KEY]: stores[CURRENCIES_KEY] ?? {},
     [TEMPLATES_KEY]: stores[TEMPLATES_KEY] ?? null,

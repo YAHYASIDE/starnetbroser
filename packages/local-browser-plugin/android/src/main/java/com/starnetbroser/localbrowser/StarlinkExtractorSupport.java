@@ -114,7 +114,12 @@ final class StarlinkExtractorSupport {
 
     /** One cancelling step on the open subscription (cancelSubscription.ts) - a string result. */
     static String loadCancelStepScript(Context context, String reason) throws IOException {
-        return loadBundle(context) + "\n__starnetCancelStep(" + LoginAutofill.literal(reason) + ");";
+        return loadCancelStepScript(context, reason, null);
+    }
+
+    /** `describe`: the operator's own words for «Please describe your reason» (null = the reason itself). */
+    static String loadCancelStepScript(Context context, String reason, String describe) throws IOException {
+        return loadBundle(context) + "\n__starnetCancelStep(" + LoginAutofill.literal(reason) + ", " + LoginAutofill.literal(describe == null ? "" : describe) + ");";
     }
 
     /** 🧪 The open page's masked structure + colors (snapshot.ts) - a JSON string result. */

@@ -48,74 +48,106 @@
             android:layout_width="match_parent"
             android:layout_height="match_parent" />
 
-        <!-- 📌 «تثبيت - لم يُسجَّل الشحن بعد»: a small tab on the right edge, half-way down. -->
+        <!-- 📌 «تثبيت - لم يُسجَّل الشحن بعد»: a small tab on the right edge, half-way down. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
         <TextView
             android:id="@+id/starnet_pin_handle"
-            android:layout_width="34dp"
-            android:layout_height="46dp"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
             android:layout_gravity="right|center_vertical"
             android:background="@drawable/starnet_pin_handle"
             android:contentDescription="تثبيت الجهاز"
             android:elevation="6dp"
             android:gravity="center"
             android:text="📌"
-            android:textSize="17sp" />
+            android:textSize="14sp" />
 
-        <!-- ⏰ «تذكير» (his Oct 30 2026 ask): the same kind of tab, just under 📌. -->
+        <!-- ⏰ «تذكير» (his Oct 30 2026 ask): the same kind of tab, just under 📌. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
         <TextView
             android:id="@+id/starnet_remind_handle"
-            android:layout_width="34dp"
-            android:layout_height="46dp"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
             android:layout_gravity="right|center_vertical"
-            android:layout_marginTop="56dp"
+            android:layout_marginTop="45dp"
             android:background="@drawable/starnet_remind_handle"
             android:contentDescription="تذكير بالجهاز"
             android:elevation="6dp"
             android:gravity="center"
             android:text="⏰"
-            android:textSize="17sp" />
+            android:textSize="14sp" />
 
-        <!-- 🚩 «تنبيه للمسؤول» (his Nov 7 2026 ask): the same kind of tab, under ⏰. -->
+        <!-- 🚩 «تنبيه ثابت / تنبيه للمسؤول» (his Nov 7 and Dec 14 2026): under ⏰; the red number = the device's persistent alerts. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
         <TextView
             android:id="@+id/starnet_flag_handle"
-            android:layout_width="34dp"
-            android:layout_height="46dp"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
             android:layout_gravity="right|center_vertical"
-            android:layout_marginTop="112dp"
+            android:layout_marginTop="90dp"
             android:background="@drawable/starnet_remind_handle"
-            android:contentDescription="تنبيه للمسؤول"
+            android:contentDescription="تنبيه للجهاز"
             android:elevation="6dp"
             android:gravity="center"
             android:text="🚩"
-            android:textSize="17sp" />
+            android:textSize="14sp" />
 
-        <!-- 📸 «لقطة ذكية» (his Nov 7 2026 ask): the same kind of tab, under 🚩. -->
+        <!-- 🔴 the number of the device's persistent alerts, on the corner of 🚩 (hidden at 0) -->
+        <TextView
+            android:id="@+id/starnet_flag_badge"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="61dp"
+            android:layout_marginRight="20dp"
+            android:background="@drawable/starnet_alert_badge"
+            android:elevation="8dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="0"
+            android:textColor="#FFFFFF"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- 📸 «لقطة ذكية» (his Nov 7 2026 ask): under 🚩. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
         <TextView
             android:id="@+id/starnet_shot_handle"
-            android:layout_width="34dp"
-            android:layout_height="46dp"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
             android:layout_gravity="right|center_vertical"
-            android:layout_marginTop="168dp"
+            android:layout_marginTop="135dp"
             android:background="@drawable/starnet_remind_handle"
             android:contentDescription="لقطة ذكية"
             android:elevation="6dp"
             android:gravity="center"
             android:text="📸"
-            android:textSize="17sp" />
+            android:textSize="14sp" />
 
-        <!-- 🗂️ «لقطات متعددة»: each press adds one shot to the batch (the count shows on the tab); a long press sends them all. -->
+        <!-- 🗂️ «لقطات متعددة»: each press adds one shot to the batch (the count shows on the tab); a long press sends them all. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
         <TextView
             android:id="@+id/starnet_multishot_handle"
-            android:layout_width="34dp"
-            android:layout_height="46dp"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
             android:layout_gravity="right|center_vertical"
-            android:layout_marginTop="224dp"
+            android:layout_marginTop="180dp"
             android:background="@drawable/starnet_remind_handle"
             android:contentDescription="لقطات متعددة"
             android:elevation="6dp"
             android:gravity="center"
             android:text="🗂️"
-            android:textSize="15sp" />
+            android:textSize="12sp" />
+
+        <!-- 🛑 «STOP» (his Dec 14 2026): cancels this device's subscription after a clear confirmation (admins only - hidden in a rep's app). (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_stop_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="225dp"
+            android:background="@drawable/starnet_stop_handle"
+            android:contentDescription="إلغاء اشتراك الجهاز"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="🛑"
+            android:textSize="14sp" />
 
         <LinearLayout
             android:id="@+id/starnet_error_overlay"

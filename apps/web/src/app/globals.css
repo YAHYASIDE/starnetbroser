@@ -20152,6 +20152,27 @@ html.has-rep-flags body { padding-top: calc(var(--safe-top) + 46px); }
   cursor: pointer;
 }
 
+/* 🚨 a persistent alert on a device's card (lib/deviceAlerts.ts): one line, the rest in the sheet */
+.device-alert-line {
+  display: block;
+  width: 100%;
+  min-width: 0;
+  margin: 0 0 8px;
+  padding: 5px 10px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--red) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: var(--red-bg);
+  color: var(--red);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-align: start;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  cursor: pointer;
+}
+
 /* 🚩 the rep's sheet */
 .rep-flag-option strong { color: var(--red); }
 .rep-flag-form {

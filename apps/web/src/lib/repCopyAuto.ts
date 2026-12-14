@@ -8,7 +8,8 @@
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { copyGaps, copySnapshot, loadRepCopySentDevices } from "./repCopy";
+import { copyGaps, copySnapshot, loadRepCopySentDevices, repCopyAccounts } from "./repCopy";
+import { alertsFingerprint, loadDeviceAlerts, type DeviceAlertsStore } from "./deviceAlerts";
 import type { CurrencyStore } from "./currencyStore";
 
 export const AUTO_COPY_QUIET_MS = 10 * 60_000;
@@ -46,6 +47,18 @@ export function ratesFingerprint(store: CurrencyStore): string {
     .map((c) => `${c.code}:${Number(c.rateFromUsd.toPrecision(4))}${c.pinnedAt ? "📌" : ""}`)
     .sort()
     .join(",");
+}
+
+/**
+ * What a rep's copy carries besides his devices, as one fingerprint: the rates, plus - only when one of HIS devices has a
+ * persistent alert (lib/deviceAlerts.ts) - the alerts' ids. An alert written or deleted on his device sends his copy again
+ * (his Dec 14 2026: «التنبيه يظهر ... لكل المندوبين الذين عندهم الجهاز»); a rep with no alert has exactly the old fingerprint,
+ * so nothing is re-sent to him because of this feature.
+ */
+export function copyExtrasFingerprint(store: CurrencyStore, accounts: StarlinkAccountSummary[], repId: string, alerts: DeviceAlertsStore = loadDeviceAlerts()): string {
+  const rates = ratesFingerprint(store);
+  const mine = alertsFingerprint(alerts, repCopyAccounts(accounts, repId).map((a) => a.id));
+  return mine ? `${rates}|🚨${mine}` : rates;
 }
 
 /**

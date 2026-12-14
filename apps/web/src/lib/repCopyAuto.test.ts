@@ -47,6 +47,28 @@ describe("📤 نسخة المندوب تلقائيًا - 10 minutes after the l
   });
 });
 
+describe("🚨📤 a persistent alert on a rep's device sends his copy again (his Dec 14 2026)", () => {
+  const accounts = [{ id: "d1", representativeId: "r1", clientId: "c1" }, { id: "d9", representativeId: "r2" }] as unknown as StarlinkAccountSummary[];
+  const rates = { EUR: { code: "EUR", rateFromUsd: 1.01, enabled: true } } as never;
+  const alerts = { d1: [{ id: "a1", text: "تنبيه", by: "demo-admin", at: "2026-12-14" }], d9: [{ id: "a9", text: "آخر", by: "demo-admin", at: "2026-12-14" }] };
+
+  it("a rep with no alert keeps exactly the old fingerprint (nothing is re-sent to him by this feature)", async () => {
+    const { copyExtrasFingerprint, ratesFingerprint } = await import("./repCopyAuto");
+    expect(copyExtrasFingerprint(rates, accounts, "r1", {})).toBe(ratesFingerprint(rates));
+    expect(copyExtrasFingerprint(rates, accounts, "r3", alerts)).toBe(ratesFingerprint(rates));
+  });
+
+  it("an alert on HIS device moves it (another rep's alert does not), and so makes the copy due", async () => {
+    const { copyExtrasFingerprint } = await import("./repCopyAuto");
+    const before = copyExtrasFingerprint(rates, accounts, "r1", {});
+    const after = copyExtrasFingerprint(rates, accounts, "r1", alerts);
+    expect(after).not.toBe(before);
+    expect(copyExtrasFingerprint(rates, accounts, "r1", { d9: alerts.d9 })).toBe(before);
+    expect(autoCopyKey(accounts, "r1", { r1: { d1: "c1" } }, after, before)).not.toBeNull();
+    expect(autoCopyKey(accounts, "r1", { r1: { d1: "c1" } }, after, after)).toBeNull();
+  });
+});
+
 describe("💱📤 أرسل العملات لكل المندوبين الآن (his Nov 27 2026)", () => {
   const cur = (code: string, rate: number, extra: object = {}) => ({ code, name: code, symbol: code, rateFromUsd: rate, updatedAt: "", enabled: true, ...extra });
 
