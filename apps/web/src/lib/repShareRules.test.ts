@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { LedgerEntry } from "./ledgerStore";
 import { listRepDeviceCommissions } from "./repStore";
-import { buildRepEarningsAudit, duplicateIds, repShareRates, RULES_FROM } from "./repShareRules";
+import { buildRepEarningsAudit, duplicateIds, percentMismatches, repShareRates, RULES_FROM, twinGroups } from "./repShareRules";
 
 /** His amar746815 case (Dec 14 2026): a burned device, sale 13,500 سيفا at 121.64, the dropped D 9,613 سيفا (75.23 $),
  * the 50% rep, the share converted at the payment day's 127.77. */
@@ -89,5 +89,27 @@ describe("🔎 فحص أرباح المندوبين - his amar746815 case", () =
   it("a pending D, or a share with nothing to compute, is not listed", () => {
     const pending = { ...burned(), starlinkCost: { status: "pending", currencyCode: "USD", amount: 50 } } as LedgerEntry;
     expect(buildRepEarningsAudit(rowsOf([pending])).lines).toEqual([]);
+  });
+
+  it("a locked percent that is not his percent now is flagged and listed, with the share at his current percent", () => {
+    const e = burned({ id: "p10", representativeCommissionPercent: 10 }, "2026-12-14");
+    const rows = rowsOf([e]);
+    const pl = buildRepEarningsAudit(rows, 1, 50).lines[0]!;
+    expect(pl.reasons).toContain("percent");
+    expect(pl.correctAtCurrent).toBeCloseTo(1943.5, 5);
+    const list = percentMismatches(rows, 50);
+    expect(list).toHaveLength(1);
+    expect(list[0]!.atCurrent!).toBeCloseTo(list[0]!.row.repShareUsd! * 127.77 * 5, 3);
+    expect(percentMismatches(rowsOf([burned()]), 50)).toEqual([]);
+  });
+
+  it("twins list both recording times; a duplicate line says which recording it repeats and the gap", () => {
+    const a = burned({ id: "a", createdAt: "2026-12-10T09:00:00.000Z" }, "2026-12-01");
+    const b = burned({ id: "b", createdAt: "2026-12-10T09:00:30.000Z" }, "2026-12-01");
+    const rows = rowsOf([a, b]);
+    expect(twinGroups(rows)).toHaveLength(1);
+    expect(twinGroups(rows)[0]!.gapMs).toBe(30_000);
+    const line = buildRepEarningsAudit(rows).lines.find((l) => l.row.entry.id === "b")!;
+    expect(line.twin).toEqual({ id: "a", createdAt: "2026-12-10T09:00:00.000Z", gapSeconds: 30 });
   });
 });

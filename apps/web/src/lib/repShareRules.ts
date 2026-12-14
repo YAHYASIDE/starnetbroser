@@ -70,7 +70,7 @@ export function burnedHisProfitUsd(entry: LedgerEntry, saleValueUsd: number): nu
   return rate === undefined ? undefined : (entry.amount - inSale * factor) / rate;
 }
 
-export type EarningsReason = "burned" | "fx" | "duplicate";
+export type EarningsReason = "burned" | "fx" | "duplicate" | "percent";
 
 export interface EarningsBase {
   /** The sale and the cost in the sale's currency (the cost: the dropped original for a burned device). */
@@ -149,6 +149,10 @@ export interface EarningsLine {
   diff: number;
   reasons: EarningsReason[];
   base: EarningsBase;
+  /** For a duplicate: the recording it repeats (the first one) and the gap between the two, seconds. */
+  twin?: { id: string; createdAt: string; gapSeconds: number };
+  /** The correct share at his percent NOW, when the locked percent is not it (for comparison only). */
+  correctAtCurrent?: number;
 }
 
 export interface RepEarningsAudit {
@@ -158,21 +162,41 @@ export interface RepEarningsAudit {
   totals: Record<string, number>;
 }
 
+const dupKey = (r: RepDeviceCommissionRow): string => {
+  const e = r.entry;
+  return [r.accountId, e.kind, e.amount, e.currency, e.date, r.percent, e.starlinkCost?.status, e.starlinkCost?.amount, e.starlinkCost?.currencyCode, e.starlinkCost?.waived?.amount, e.representativeId, e.note ?? ""].join("|");
+};
+
+/** Operations that are identical in everything, with the recording times of each (oldest first). */
+export interface TwinGroup {
+  accountId: string;
+  rows: RepDeviceCommissionRow[];
+  /** The gap between the first two recordings, ms - under DUPLICATE_WITHIN_MS = a real duplicate. */
+  gapMs: number;
+}
+
+export function twinGroups(rows: RepDeviceCommissionRow[]): TwinGroup[] {
+  const groups = new Map<string, RepDeviceCommissionRow[]>();
+  for (const r of rows) {
+    const list = groups.get(dupKey(r)) ?? [];
+    list.push(r);
+    groups.set(dupKey(r), list);
+  }
+  const out: TwinGroup[] = [];
+  for (const list of groups.values()) {
+    if (list.length < 2) continue;
+    list.sort((a, b) => (a.entry.createdAt < b.entry.createdAt ? -1 : a.entry.createdAt > b.entry.createdAt ? 1 : 0));
+    out.push({ accountId: list[0]!.accountId, rows: list, gapMs: Date.parse(list[1]!.entry.createdAt) - Date.parse(list[0]!.entry.createdAt) });
+  }
+  return out.sort((a, b) => (a.rows[0]!.entry.date < b.rows[0]!.entry.date ? 1 : -1));
+}
+
 /** Real duplicates: everything equal and recorded less than a minute apart - the later ones. */
 export function duplicateIds(rows: RepDeviceCommissionRow[]): Set<string> {
   const out = new Set<string>();
-  const groups = new Map<string, RepDeviceCommissionRow[]>();
-  for (const r of rows) {
-    const e = r.entry;
-    const key = [r.accountId, e.kind, e.amount, e.currency, e.date, r.percent, e.starlinkCost?.status, e.starlinkCost?.amount, e.starlinkCost?.currencyCode, e.starlinkCost?.waived?.amount, e.representativeId, e.note ?? ""].join("|");
-    const list = groups.get(key) ?? [];
-    list.push(r);
-    groups.set(key, list);
-  }
-  for (const list of groups.values()) {
-    list.sort((a, b) => (a.entry.createdAt < b.entry.createdAt ? -1 : a.entry.createdAt > b.entry.createdAt ? 1 : 0));
-    let keep = list[0]!;
-    for (const r of list.slice(1)) {
+  for (const g of twinGroups(rows)) {
+    let keep = g.rows[0]!;
+    for (const r of g.rows.slice(1)) {
       if (Date.parse(r.entry.createdAt) - Date.parse(keep.entry.createdAt) < DUPLICATE_WITHIN_MS) out.add(r.entry.id);
       else keep = r;
     }
@@ -180,10 +204,24 @@ export function duplicateIds(rows: RepDeviceCommissionRow[]): Set<string> {
   return out;
 }
 
+/** Shares whose LOCKED percent is not the rep's percent now (a rep's percent is copied onto each operation when it is
+ * recorded - or set by hand on one shipment - so an older operation keeps what it had). */
+export function percentMismatches(rows: RepDeviceCommissionRow[], currentPercent: number): { row: RepDeviceCommissionRow; atCurrent?: number }[] {
+  const out: { row: RepDeviceCommissionRow; atCurrent?: number }[] = [];
+  for (const row of rows) {
+    if (row.repShareUsd === undefined || Math.abs(row.repShareUsd) < EPS || row.percent === currentPercent) continue;
+    const shown = shownShare(row);
+    out.push({ row, atCurrent: shown !== undefined && row.percent > 0 ? (shown * currentPercent) / row.percent : undefined });
+  }
+  return out.sort((a, b) => (shipmentProfitDate(a.row.entry) < shipmentProfitDate(b.row.entry) ? 1 : -1));
+}
+
 /** The report for ONE rep's share rows: every landed share whose shown figure differs from the rules' (a difference
  * below `tolerance` in the sale's currency is rounding). */
-export function buildRepEarningsAudit(rows: RepDeviceCommissionRow[], tolerance = 1): RepEarningsAudit {
+export function buildRepEarningsAudit(rows: RepDeviceCommissionRow[], tolerance = 1, currentPercent?: number): RepEarningsAudit {
   const dups = duplicateIds(rows);
+  const firstOf = new Map<string, RepDeviceCommissionRow>();
+  for (const g of twinGroups(rows)) for (const r of g.rows) firstOf.set(r.entry.id, g.rows[0]!);
   const lines: EarningsLine[] = [];
   const totals: Record<string, number> = {};
   for (const row of rows) {
@@ -198,16 +236,19 @@ export function buildRepEarningsAudit(rows: RepDeviceCommissionRow[], tolerance 
     const reasons: EarningsReason[] = [];
     if (isDup) reasons.push("duplicate");
     if (rule.base.burned) reasons.push("burned");
-    if (!isDup && !rule.base.burned) reasons.push("fx");
-    else if (!isDup && rule.base.dayRate !== undefined && rule.base.saleRate !== undefined && Math.abs(rule.base.dayRate - rule.base.saleRate) > EPS) reasons.push("fx");
-    lines.push({ row, accountId: row.accountId, date: row.entry.date, shareDate: shipmentProfitDate(row.entry), currency: rule.base.currency, shown, correct, diff, reasons, base: rule.base });
+    const rateDiffers = rule.base.dayRate !== undefined && rule.base.saleRate !== undefined && Math.abs(rule.base.dayRate - rule.base.saleRate) > EPS;
+    if (!isDup && (!rule.base.burned || rateDiffers)) reasons.push("fx");
+    if (currentPercent !== undefined && row.percent !== currentPercent) reasons.push("percent");
+    const first = isDup ? firstOf.get(row.entry.id) : undefined;
+    const twin = first ? { id: first.entry.id, createdAt: first.entry.createdAt, gapSeconds: Math.round((Date.parse(row.entry.createdAt) - Date.parse(first.entry.createdAt)) / 1000) } : undefined;
+    lines.push({ row, accountId: row.accountId, date: row.entry.date, shareDate: shipmentProfitDate(row.entry), currency: rule.base.currency, shown, correct, diff, reasons, base: rule.base, twin, correctAtCurrent: reasons.includes("percent") && currentPercent !== undefined && row.percent > 0 ? (correct * currentPercent) / row.percent : undefined });
     totals[rule.base.currency] = (totals[rule.base.currency] ?? 0) + diff;
   }
   lines.sort((a, b) => (a.shareDate < b.shareDate ? 1 : a.shareDate > b.shareDate ? -1 : a.row.entry.createdAt < b.row.entry.createdAt ? 1 : -1));
   return { lines, totals };
 }
 
-export const REASON_LABEL: Record<EarningsReason, string> = { burned: "🔥 محروق", fx: "💱 سعر صرف", duplicate: "♊ مكرر" };
+export const REASON_LABEL: Record<EarningsReason, string> = { burned: "🔥 محروق", fx: "💱 سعر صرف", duplicate: "♊ مكرر", percent: "⚠️ نسبة مقفولة تختلف عن نسبته الآن" };
 
 const num = (n: number): string => (Math.round(n * 100) / 100).toLocaleString("en-US", { maximumFractionDigits: 2 });
 const label = (c: string): string => (c === "SIFA" ? "سيفا" : c === "MRU" ? "أوقية" : c === "USD" ? "$" : c);
@@ -225,14 +266,16 @@ export function baseText(b: EarningsBase): string {
 }
 
 /** «📋 نسخ التقرير». */
-export function earningsReportText(repName: string, audit: RepEarningsAudit, deviceName: (accountId: string) => string): string {
-  const out = [`🔎 فحص أرباح ${repName} - ${audit.lines.length} سطر`];
+export function earningsReportText(repName: string, audit: RepEarningsAudit, deviceName: (accountId: string) => string, header: string[] = []): string {
+  const out = [`🔎 فحص أرباح ${repName} - ${audit.lines.length} سطر`, ...header];
   for (const l of audit.lines) {
     out.push(
       "",
       `• ${deviceName(l.accountId)} | عملية ${l.date} | ظهر ${l.shareDate} | ${l.reasons.map((r) => REASON_LABEL[r]).join(" + ")}`,
       `  المعروض ${num(l.shown)} · الصحيح ${num(l.correct)} · الفرق ${num(l.diff)} ${label(l.currency)}`,
       `  ${baseText(l.base)}`,
+      ...(l.reasons.includes("percent") ? [`  ⚠️ النسبة المقفولة ${num(l.base.percent)}%${l.correctAtCurrent !== undefined ? ` - الصحيح بنسبته الآن ${num(l.correctAtCurrent)} ${label(l.currency)}` : ""}`] : []),
+      ...(l.twin ? [`  ♊ سُجّلت ${l.row.entry.createdAt} وتكرّر الأصل ${l.twin.createdAt} (${l.twin.gapSeconds} ثانية)`] : []),
     );
   }
   out.push("", `المجموع: ${Object.entries(audit.totals).map(([c, v]) => `${num(v)} ${label(c)}`).join(" · ") || "0"}`);
