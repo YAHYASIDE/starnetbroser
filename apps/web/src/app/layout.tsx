@@ -42,6 +42,8 @@ import { LongTaskWatch } from "@/components/LongTaskWatch";
 import { TapGuard } from "@/components/TapGuard";
 import { WhatsAppAppPicker } from "@/components/WhatsAppAppPicker";
 import { BackgroundPart } from "@/components/BackgroundParts";
+import { BackupRunner } from "@/components/BackupRunner";
+import { MemTraceRunner } from "@/components/MemTraceRunner";
 
 export const metadata: Metadata = {
   title: "STAR NET",
@@ -120,6 +122,10 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </BackgroundPart>
         <BackgroundPart part="chat" runner="chat"><ChatRunner /></BackgroundPart>
         <BackgroundPart part="chat" runner="call"><CallManager /></BackgroundPart>
+        {/* 🗓️ the automatic backups: any page, after 60 s of quiet (lib/backupSchedule.ts) */}
+        <BackupRunner />
+        {/* 📈 a memory sample a minute, for 🩺 (lib/memTrace.ts) */}
+        <MemTraceRunner />
         <PhoneShortcutLayer />
         <RecipeRunPanel />
         <StorageFullBanner />

@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from "vitest";
-import { beginWork, resetWork, tracked, workDuring } from "./workSpans";
+import { beginWork, quickTracked, QUICK_SPAN_MS, resetWork, tracked, workDuring } from "./workSpans";
 import { addLongTask, biggestStores, workLine } from "./longTasks";
 
 describe("🩺 which work was running", () => {
@@ -73,5 +73,22 @@ describe("🩺 the freeze line and the stores", () => {
       { key: "starnet.deviceLinkConflicts", chars: 700, shared: false },
       { key: "starnet.cfBase", chars: 400, shared: false },
     ]);
+  });
+});
+
+describe("🩺 quick periodic jobs are named only when they took time (his Dec 14 2026)", () => {
+  it("a fast tick leaves no span, a slow one is named with its real time", async () => {
+    let now = 1000;
+    resetWork(() => now);
+    await quickTracked("تحديث سريع", async () => void (now += 5));
+    expect(workDuring(0, 5000)).toEqual([]);
+    await quickTracked("فحص بطيء", async () => void (now += QUICK_SPAN_MS + 30));
+    expect(workDuring(1000, 5000)).toEqual(["فحص بطيء"]);
+  });
+  it("an error passes through and the slow span is still kept", async () => {
+    let now = 1000;
+    resetWork(() => now);
+    await expect(quickTracked("يفشل", async () => { now += 100; throw new Error("x"); })).rejects.toThrow("x");
+    expect(workDuring(1000, 5000)).toEqual(["يفشل"]);
   });
 });

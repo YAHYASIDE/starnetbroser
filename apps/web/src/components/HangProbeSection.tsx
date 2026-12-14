@@ -6,6 +6,7 @@ import { isLinkedKey } from "@/lib/deviceLink";
 import { idbUsages, type IdbUsage } from "@/lib/idbUsage";
 import { parseSlowParses, slowByStore, SLOW_PARSES_KEY } from "@/lib/slowParse";
 import { formatChars } from "@/lib/storageGuard";
+import { memoryLine, MEM_KEY, parseMemTrace, sampleBefore, type MemSample } from "@/lib/memTrace";
 
 interface Exit {
   at: number;
@@ -29,6 +30,7 @@ export function HangProbeSection() {
   const [stores, setStores] = useState<StoreSize[]>([]);
   const [idb, setIdb] = useState<IdbUsage[]>([]);
   const [slow, setSlow] = useState(() => slowByStore([]));
+  const [mem, setMem] = useState<MemSample[]>([]);
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -47,6 +49,7 @@ export function HangProbeSection() {
     }
     setTasks(worstTasks(parseLongTasks(window.localStorage.getItem(LONG_TASKS_KEY))));
     setSlow(slowByStore(parseSlowParses(window.localStorage.getItem(SLOW_PARSES_KEY))));
+    setMem(parseMemTrace(window.localStorage.getItem(MEM_KEY)));
     await Promise.all([
       idbUsages().then(setIdb).catch(() => undefined),
       import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined),
@@ -74,7 +77,12 @@ export function HangProbeSection() {
   const report = () =>
     [
       "== exits ==",
-      ...exits.map((e) => `${when(e.at)} ${e.reason} ${e.text}${e.stack ? `\n${e.stack}` : ""}`),
+      ...exits.map((e) => {
+        const m = sampleBefore(mem, e.at);
+        return `${when(e.at)} ${e.reason} ${e.text}${m ? `\n  memory before (${when(m.at)}): ${memoryLine(m)}` : ""}${e.stack ? `\n${e.stack}` : ""}`;
+      }),
+      "== memory, last samples (a minute apart) ==",
+      ...mem.slice(-12).map((m) => `${when(m.at)} ${memoryLine(m)}`),
       "== long tasks (ms) ==",
       ...tasks.map((t) => `${when(t.task.at)} ${t.task.ms} ${t.task.page} | ${workLine(t.task)}`),
       "== slow reads of big stores (key, count, total ms, worst ms, chars) ==",
@@ -108,7 +116,23 @@ export function HangProbeSection() {
           {exits.map((e) => (
             <li key={e.at}>
               <strong>{e.reason === "anr" ? "⛔ علّق" : e.reason}</strong> <small dir="ltr">{when(e.at)}</small>
+              {(() => {
+                const m = sampleBefore(mem, e.at);
+                return m ? <small className="settings-hint" style={{ display: "block" }}>📈 الذاكرة قبله (<bdi dir="ltr">{when(m.at)}</bdi>): {memoryLine(m)}</small> : null;
+              })()}
               {e.stack && <pre className="portal-rules-text" dir="ltr" style={{ maxHeight: 160, overflow: "auto" }}>{e.stack.split("\n").slice(0, 14).join("\n")}</pre>}
+            </li>
+          ))}
+        </ul>
+      )}
+      <h4 className="portal-list-title">📈 الذاكرة (قياس كل دقيقة)</h4>
+      {mem.length === 0 ? (
+        <p className="settings-hint">لم يُقَس بعد (أول قياس بعد دقيقة من فتح التطبيق). آخر قياس قبل كل إغلاق يظهر تحت الإغلاق.</p>
+      ) : (
+        <ul className="portal-log">
+          {mem.slice(-5).reverse().map((m) => (
+            <li key={m.at}>
+              <small dir="ltr">{when(m.at)}</small> {memoryLine(m)}
             </li>
           ))}
         </ul>

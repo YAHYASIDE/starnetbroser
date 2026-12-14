@@ -257,6 +257,31 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** 📈 The app's memory now (his Dec 14 2026: «8 خروج killedByOS» - what did the app hold before Android closed it?).
+     * totalPssMb = the app's real share of RAM (the number Android's low-memory killer weighs); javaHeapMb / nativeHeapMb its
+     * two heaps; availMb / thresholdMb / lowMemory = the phone's free RAM and the line where it starts killing. Numbers only. */
+    @PluginMethod
+    public void memoryInfo(PluginCall call) {
+        try {
+            android.os.Debug.MemoryInfo info = new android.os.Debug.MemoryInfo();
+            android.os.Debug.getMemoryInfo(info);
+            Runtime rt = Runtime.getRuntime();
+            android.app.ActivityManager.MemoryInfo system = new android.app.ActivityManager.MemoryInfo();
+            android.app.ActivityManager am = (android.app.ActivityManager) getContext().getSystemService(Context.ACTIVITY_SERVICE);
+            if (am != null) am.getMemoryInfo(system);
+            JSObject ret = new JSObject();
+            ret.put("totalPssMb", info.getTotalPss() / 1024);
+            ret.put("javaHeapMb", (rt.totalMemory() - rt.freeMemory()) / (1024 * 1024));
+            ret.put("nativeHeapMb", android.os.Debug.getNativeHeapAllocatedSize() / (1024 * 1024));
+            ret.put("availMb", system.availMem / (1024 * 1024));
+            ret.put("thresholdMb", system.threshold / (1024 * 1024));
+            ret.put("lowMemory", system.lowMemory);
+            call.resolve(ret);
+        } catch (Exception e) {
+            call.reject("تعذّر قراءة الذاكرة");
+        }
+    }
+
     /** 🪪 Every device's identity ({accountId: {name, nationality, birth, passport}} as JSON) - kept only here, for the identity form. */
     @PluginMethod
     public void saveIdentity(PluginCall call) {

@@ -7,6 +7,9 @@ import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { collectAppData, createEncryptedBackupFileSliced } from "./accountBackup";
 import { sharedBackup, writeInPieces } from "./backupShared";
 import { pagePace } from "./pacer";
+import { userPace } from "./userIdle";
+import { recordBackupResult } from "./backupLog";
+import { dataFingerprint, getDriveDataHash, setDriveDataHash } from "./dataFingerprint";
 import { tracked } from "./workSpans";
 import { withCfRecovery } from "./cfRecovery";
 import { withRepMode } from "./repBackup";
@@ -90,14 +93,14 @@ async function withDrive<T>(interactive: boolean, fn: (token: string) => Promise
 const CACHE_PART = "starnet-drive/backup.part";
 const WRITE_PIECE = 512 * 1024;
 
-async function writeCacheFile(path: string, text: string): Promise<void> {
+async function writeCacheFile(path: string, text: string, pause: () => Promise<void>): Promise<void> {
   await writeInPieces(
     text,
     (piece, first) =>
       first
         ? Filesystem.writeFile({ path, data: piece, directory: Directory.Cache, encoding: Encoding.UTF8, recursive: true }).then(() => undefined)
         : Filesystem.appendFile({ path, data: piece, directory: Directory.Cache, encoding: Encoding.UTF8 }),
-    pagePace().pause,
+    pause,
     WRITE_PIECE,
   );
 }
@@ -153,11 +156,18 @@ export async function unlinkGoogleDrive(): Promise<void> {
  * Encrypts a full backup (same file as the daily auto-backup, same password) and uploads it.
  * Automatic runs (`force` false) happen at most once an hour and never show a Google screen.
  */
-export type DriveBackupOutcome = { status: "skipped" } | { status: "uploaded"; fileName: string } | { status: "failed"; message: string };
+export type DriveBackupOutcome = { status: "skipped" } | { status: "unchanged" } | { status: "uploaded"; fileName: string } | { status: "failed"; message: string };
 
 /** One upload at a time: a second tap on «رفع الآن» or the hourly run beside a running one joins it, never a second copy. */
 export function runDriveBackup(accounts: StarlinkAccountSummary[], force = false): Promise<DriveBackupOutcome> {
-  return singleFlight("drive-backup", () => tracked("النسخ الاحتياطي (Drive)", () => runDriveBackupOnce(accounts, force)));
+  return singleFlight("drive-backup", () =>
+    tracked("النسخ الاحتياطي (Drive)", async () => {
+      const outcome = await runDriveBackupOnce(accounts, force);
+      // 🧾 the settings tell the scheduled upload from the tapped one (lib/backupLog.ts)
+      if (outcome.status === "uploaded" || outcome.status === "failed") recordBackupResult({ kind: "drive", auto: !force, ok: outcome.status === "uploaded", ...(outcome.status === "failed" ? { message: outcome.message } : {}) });
+      return outcome;
+    }),
+  );
 }
 
 async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<DriveBackupOutcome> {
@@ -171,17 +181,22 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
     if (force) return { status: "failed", message };
     return { status: "skipped" };
   }
+  // 🤚 a scheduled upload follows his hand (small slices while he touches the phone); «رفع الآن» is quick
+  const pace = force ? pagePace() : userPace();
+  // 🔎 6-hourly and only if the data changed since the last good upload (the fingerprint is taken BEFORE the build and kept only after the upload succeeds)
+  const fingerprint = await dataFingerprint(window.localStorage, [JSON.stringify(accounts)], pace);
+  if (!force && fingerprint === getDriveDataHash()) return { status: "unchanged" };
   reportBackupProgress("sessions", 0, true);
   try {
     // 🤝 the daily copy is the same file: a copy built in the last minutes (or being built now) is taken, not built again
     const { result: created } = await sharedBackup(`${password}|${accounts.length}`, force, async () => {
-      const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
+      const sessions = await exportAccountSessions(accounts.map((a) => a.id), true, { pause: pace.pause, onProgress: (done, total) => reportBackupProgress("sessions", done / total) });
       reportBackupProgress("build", 0);
-      return tracked("بناء النسخة (ضغط وتشفير)", async () => createEncryptedBackupFileSliced(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage), pagePace()));
+      return tracked("بناء النسخة (ضغط وتشفير)", async () => createEncryptedBackupFileSliced(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage), pace));
     });
     if (!created.ok) throw new Error(created.message);
     reportBackupProgress("cache", 0);
-    await writeCacheFile(CACHE_PART, created.fileContents);
+    await writeCacheFile(CACHE_PART, created.fileContents, pace.pause);
     reportBackupProgress("cache", 1);
     const file = await withDrive(force, async (token) => {
       const folderId = await ensureDriveFolder(nativeHttp, token);
@@ -191,6 +206,7 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
     });
     await Filesystem.deleteFile({ path: CACHE_PART, directory: Directory.Cache }).catch(() => undefined);
     recordDriveUpload({ at: new Date().toISOString(), ok: true, fileName: file.name });
+    setDriveDataHash(fingerprint);
     return { status: "uploaded", fileName: file.name };
   } catch (err) {
     await Filesystem.deleteFile({ path: CACHE_PART, directory: Directory.Cache }).catch(() => undefined);

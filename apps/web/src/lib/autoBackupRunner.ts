@@ -7,6 +7,8 @@ import { collectAppData, createEncryptedBackupFileSliced } from "./accountBackup
 import { forgetSharedBackup, sharedBackup, writeInPieces } from "./backupShared";
 import { isDriveLinked } from "./driveBackup";
 import { pagePace } from "./pacer";
+import { userPace } from "./userIdle";
+import { recordBackupResult } from "./backupLog";
 import { tracked } from "./workSpans";
 import { withCfRecovery } from "./cfRecovery";
 import { withRepMode } from "./repBackup";
@@ -37,7 +39,14 @@ const DATA_MARK = "data:";
  * `force` runs even if today's file already exists (the "نسخ الآن" button). */
 export function runAutoBackup(accounts: StarlinkAccountSummary[], force = false): Promise<AutoBackupOutcome> {
   // one copy at a time: a second tap on «نسخ الآن» or a return to the app joins the copy already running
-  return singleFlight("auto-backup", () => tracked("النسخ الاحتياطي (يومي)", () => runAutoBackupOnce(accounts, force)));
+  return singleFlight("auto-backup", () =>
+    tracked("النسخ الاحتياطي (يومي)", async () => {
+      const outcome = await runAutoBackupOnce(accounts, force);
+      // 🧾 the settings tell the scheduled copy from the tapped one (lib/backupLog.ts)
+      if (outcome.status !== "skipped") recordBackupResult({ kind: "daily", auto: !force, ok: outcome.status === "saved", ...(outcome.status === "failed" ? { message: outcome.message } : {}) });
+      return outcome;
+    }),
+  );
 }
 
 async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<AutoBackupOutcome> {
@@ -46,12 +55,14 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
   if (!password || !isRunningInAndroidApp()) return { status: "skipped" };
   if (!force && !isAutoBackupDue(getAutoBackupLastRun().date, today)) return { status: "skipped" };
   reportBackupProgress("sessions", 0, true);
+  // 🤚 a scheduled copy follows his hand (small slices while he touches the phone, never a restart); a tapped one is quick
+  const pace = force ? pagePace() : userPace();
   try {
     // 🤝 the Drive copy is the same file: whichever starts first builds it (lib/backupShared.ts)
     const { result: created } = await sharedBackup(`${password}|${accounts.length}`, force, async () => {
-      const sessions = await exportAccountSessions(accounts.map((a) => a.id), true);
+      const sessions = await exportAccountSessions(accounts.map((a) => a.id), true, { pause: pace.pause, onProgress: (done, total) => reportBackupProgress("sessions", done / total) });
       reportBackupProgress("build", 0);
-      return tracked("بناء النسخة (ضغط وتشفير)", async () => createEncryptedBackupFileSliced(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage), pagePace()));
+      return tracked("بناء النسخة (ضغط وتشفير)", async () => createEncryptedBackupFileSliced(accounts, sessions, password, withCfRecovery(withRepMode(await withProofsCapped(collectAppData(window.localStorage)), window.localStorage), window.localStorage), pace));
     });
     if (!created.ok) return { status: "failed", message: created.message };
     reportBackupProgress("cache", 0);
@@ -66,7 +77,7 @@ async function runAutoBackupOnce(accounts: StarlinkAccountSummary[], force: bool
           first
             ? Filesystem.writeFile({ path: file, data: piece, directory: dir, encoding: Encoding.UTF8, recursive: true }).then(() => undefined)
             : Filesystem.appendFile({ path: file, data: piece, directory: dir, encoding: Encoding.UTF8 }),
-        pagePace().pause,
+        pace.pause,
       );
     let directory = Directory.Documents;
     try {

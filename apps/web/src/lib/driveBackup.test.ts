@@ -151,11 +151,12 @@ describe("Drive link settings", () => {
 
 describe("isDriveUploadDue", () => {
   const now = new Date(2026, 8, 26, 15, 0);
-  it("⏰ is due an hour after the last successful upload", () => {
+  it("⏰ is due 6 hours after the last successful upload (his Dec 14 2026)", () => {
     expect(isDriveUploadDue(null, now)).toBe(true);
     expect(isDriveUploadDue({ at: new Date(2026, 8, 26, 14, 50).toISOString(), ok: false }, now)).toBe(true);
-    expect(isDriveUploadDue({ at: new Date(2026, 8, 26, 14, 0).toISOString(), ok: true }, now)).toBe(true);
-    expect(isDriveUploadDue({ at: new Date(2026, 8, 26, 14, 30).toISOString(), ok: true }, now)).toBe(false);
+    expect(isDriveUploadDue({ at: new Date(2026, 8, 26, 9, 0).toISOString(), ok: true }, now)).toBe(true);
+    expect(isDriveUploadDue({ at: new Date(2026, 8, 26, 14, 0).toISOString(), ok: true }, now)).toBe(false);
+    expect(isDriveUploadDue({ at: new Date(2026, 8, 26, 9, 30).toISOString(), ok: true }, now)).toBe(false);
     expect(isDriveUploadDue({ at: "garbage", ok: true }, now)).toBe(true);
   });
 });

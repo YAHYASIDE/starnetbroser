@@ -1,6 +1,5 @@
 "use client";
 
-import { BACKUP_AFTER_OPEN_MS } from "@/lib/backgroundParts";
 import { LowNetButton } from "@/components/LowNetButton";
 import { useKeptState } from "@/lib/dataReload";
 import { ensureStatementSent, loadStatementSent, STATEMENT_SENT_EVENT, unsentAccountIds, type StatementSentMarks } from "@/lib/statementSent";
@@ -72,8 +71,8 @@ import { RecipesSheet } from "@/components/RecipesSheet";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
-import { runAutoBackup } from "@/lib/autoBackupRunner";
-import { runDriveBackup } from "@/lib/driveBackupRunner";
+import { markWork, namedInterval, tracked } from "@/lib/workSpans";
+import { BACKUP_DONE_EVENT } from "@/lib/backupLog";
 import {
   getEveningSummaryHour,
   getMorningDigestHour,
@@ -590,7 +589,6 @@ export function HomeView({
   const [updateReady, setUpdateReady] = useState(false);
   const updateAvailable = updateCommit !== null;
   // النسخ الاحتياطي التلقائي (autoBackup.ts): once accounts are loaded, at most once a day.
-  const autoBackupStartedRef = useRef(false);
   useEffect(() => {
     if (!isRunningInAndroidApp()) return;
     let cancelled = false;
@@ -633,7 +631,7 @@ export function HomeView({
         refresh();
       });
     }
-    const timer = window.setInterval(refresh, 10000);
+    const timer = namedInterval("صندوق المندوبين (الرئيسية)", refresh, 10000);
     window.addEventListener(REP_INBOX_EVENT, refresh);
     return () => {
       window.clearInterval(timer);
@@ -693,7 +691,13 @@ export function HomeView({
     setStoreItems(loadStoreItems());
   }, []);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
-  useEffect(() => setLastBackupAt(getLastBackupAt()), []);
+  useEffect(() => {
+    const read = () => setLastBackupAt(getLastBackupAt());
+    read();
+    // a backup that finished anywhere (the layout's runner, the settings) refreshes the «النسخة قديمة» banner
+    window.addEventListener(BACKUP_DONE_EVENT, read);
+    return () => window.removeEventListener(BACKUP_DONE_EVENT, read);
+  }, []);
   const [remindersBadgeEnabled, setRemindersBadgeEnabled] = useState(true);
   useEffect(() => setRemindersBadgeEnabled(isRemindersBadgeEnabled()), []);
   const [ledgerAccount, setLedgerAccount] = useState<StarlinkAccountSummary | null>(null);
@@ -889,7 +893,13 @@ export function HomeView({
     pushToast(text.split("\n")[0]!);
   }
 
-  async function refreshSyncQueue() {
+  function refreshSyncQueue() {
+
+    return tracked("قائمة المزامنة", () => refreshSyncQueueInner());
+
+  }
+
+  async function refreshSyncQueueInner() {
     // How the devices' auto-syncs ended since last time (signed out, stuck, done...).
     // 🛂 A «كشف توثيق» in the background takes its own devices' outcomes first.
     const taken = await takeAutoSyncResults();
@@ -1425,7 +1435,10 @@ export function HomeView({
   sendRepChangesRef.current = sendRepChanges;
   useEffect(() => {
     if (!repWorkspace) return;
-    async function sendWhenSignedIn() {
+    function sendWhenSignedIn() {
+      return tracked("إرسال تغييرات المندوب", () => sendWhenSignedInInner());
+    }
+    async function sendWhenSignedInInner() {
       for (const id of [...repAwaitingLogin.current]) {
         if ((await checkAccountSession(id)) !== "loggedIn") continue;
         repAwaitingLogin.current.clear();
@@ -1545,7 +1558,13 @@ export function HomeView({
     sessionResultsRef.current = initial;
     setSessionResults(initial);
 
-    async function recheckFlagged() {
+    function recheckFlagged() {
+
+      return tracked("إعادة فحص الجلسات", () => recheckFlaggedInner());
+
+    }
+
+    async function recheckFlaggedInner() {
       if (recheckingSessionsRef.current || !isRunningInAndroidApp()) return;
       recheckingSessionsRef.current = true;
       try {
@@ -1678,7 +1697,13 @@ export function HomeView({
       // already merged/messaged, never re-applied, just not yet confirmed discarded natively.
     }
 
-    async function applyBatch(batch: PendingSyncLike[]) {
+    function applyBatch(batch: PendingSyncLike[]) {
+
+      return tracked("دمج نتائج المزامنة", () => applyBatchInner(batch));
+
+    }
+
+    async function applyBatchInner(batch: PendingSyncLike[]) {
       await accountsReadyGateRef.current.whenReady();
 
       // 🚩 The device browser's «تنبيه للمسؤول» (his Nov 7 2026 ask): a team alert, never a Starlink read.
@@ -1981,50 +2006,7 @@ export function HomeView({
     };
   }, [accounts, ledgerStore]);
 
-  const driveReadyRef = useRef(false);
-  useEffect(() => {
-    if (autoBackupStartedRef.current) return;
-    autoBackupStartedRef.current = true;
-    // Only after the real account list is loaded (same gate the sync drain waits on), so a backup
-    // never captures the placeholder list shown before loading finishes.
-    // 🧊 Never at the moment the app opens (his Nov 18 2026 report: the main phone froze on its home screen and Android
-    // closed it - the whole backup was built right then): 2 minutes later.
-    void accountsReadyGateRef.current.whenReady().then(() => {
-      window.setTimeout(async () => {
-        const outcome = await runAutoBackup(accountsRef.current);
-        if (outcome.status === "saved") setLastBackupAt(new Date().toISOString());
-        if (outcome.status === "failed") pushToast(`تعذر النسخ الاحتياطي التلقائي: ${outcome.message}`);
-        // The off-phone copy (Settings → Google Drive). Silent: a failure (offline) is retried on the
-        // next app open and shown in Settings, never a toast every time.
-        await runDriveBackup(accountsRef.current);
-        driveReadyRef.current = true;
-      }, BACKUP_AFTER_OPEN_MS);
-    });
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, []);
-
-  // ⏰ Google Drive every hour (his Oct 12 2026 ask «كل ساعة نسخة»): checked every 5 minutes while the
-  // app is open and when it comes back to the front; runDriveBackup uploads only once an hour is up.
-  useEffect(() => {
-    let busy = false;
-    const tick = () => {
-      // Only once the real list is loaded (after the first run above), never the placeholder list.
-      if (busy || !driveReadyRef.current) return;
-      busy = true;
-      void runDriveBackup(accountsRef.current).finally(() => {
-        busy = false;
-      });
-    };
-    const timer = window.setInterval(tick, 5 * 60 * 1000);
-    const onVisible = () => {
-      if (document.visibilityState === "visible") tick();
-    };
-    document.addEventListener("visibilitychange", onVisible);
-    return () => {
-      window.clearInterval(timer);
-      document.removeEventListener("visibilitychange", onVisible);
-    };
-  }, []);
+  // 🗓️ The automatic backups run from the layout (components/BackupRunner.tsx), on any page - not from this screen.
 
   useEffect(() => {
     // Each device's renewal date/status goes along - the phone uses them to check the important
@@ -2071,8 +2053,8 @@ export function HomeView({
     let handle: PluginListenerHandle | undefined;
     let cancelled = false;
     const check = () => {
-      void kastCheckNow();
-      void drainKastDeposits().then((added) => {
+      void tracked("بريد KAST", () => kastCheckNow());
+      void tracked("إيداعات KAST", () => drainKastDeposits()).then((added) => {
         for (const d of added) {
           const text = d.kind === "spent" ? `💳 ${depositLabel(d)} - سدّد D الجهاز من «ستارلينك والبطاقة»` : `💵 ${depositLabel(d)} إلى KAST - سجّله من «ستارلينك والبطاقة»`;
           pushToast(text);
@@ -2804,7 +2786,11 @@ export function HomeView({
   const runBackground = syncRun?.mode === "background";
   useEffect(() => {
     if (!syncRun) return;
-    const timer = window.setInterval(() => setRunNow(Date.now()), runActive ? 5000 : 30000);
+    const timer = window.setInterval(() => {
+      // the redraw this triggers runs after the callback: the name covers it too (🩺)
+      markWork("إعادة رسم الرئيسية (ساعة المزامنة)", 1500);
+      setRunNow(Date.now());
+    }, runActive ? 5000 : 30000);
     return () => window.clearInterval(timer);
   }, [syncRun, runActive]);
   useEffect(() => {

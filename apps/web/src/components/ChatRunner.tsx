@@ -1,6 +1,7 @@
 "use client";
 
 import { LOW_NET_CHAT_RETRY_MS, lowNetOn } from "@/lib/lowNet";
+import { namedInterval } from "@/lib/workSpans";
 import { useEffect } from "react";
 import { addChatMessages, CHAT_EVENT, saveChatSeen, chatNotification, isMine, loadChat, messagesOf, saveChat, type ChatMessage } from "@/lib/chat";
 import { chatTargets, listenChat, listenChatReads, sendChat, type ChatTarget } from "@/lib/chatTransport";
@@ -147,8 +148,8 @@ export function ChatRunner() {
     };
     const cards = () => !lowNetOn() && void postNewOpCards(postChat, by(), side.memberId || undefined).catch(() => undefined);
     const firstCards = window.setTimeout(cards, 20_000);
-    const cardsTimer = window.setInterval(cards, 60_000); // opened from the call notification: CallManager is listening by then
-    const timer = window.setInterval(() => void retry(), 15_000);
+    const cardsTimer = namedInterval("بطاقات العمليات (محادثة)", cards, 60_000); // opened from the call notification: CallManager is listening by then
+    const timer = namedInterval("محادثة الفريق (إعادة)", () => retry(), 15_000);
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
       start();

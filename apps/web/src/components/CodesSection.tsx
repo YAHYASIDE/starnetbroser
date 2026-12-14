@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useMemo, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { clearVerificationCodes, isRunningInAndroidApp, listVerificationCodes } from "@/lib/localBrowser";
 import { buildCodeRows, type StoredCode } from "@/lib/verificationCodes";
@@ -25,7 +26,7 @@ export function CodesSection({ accounts }: { accounts: StarlinkAccountSummary[] 
     refresh();
     // «🔑 الأكواد» from «المزيد» opens /mailboxes#codes: bring the section up once it's drawn.
     if (window.location.hash === "#codes") window.setTimeout(() => document.getElementById("codes")?.scrollIntoView({ block: "start" }), 120);
-    const timer = window.setInterval(refresh, 30_000);
+    const timer = namedInterval("قسم الأكواد", refresh, 30_000);
     const onVisible = () => document.visibilityState === "visible" && refresh();
     document.addEventListener("visibilitychange", onVisible);
     return () => {

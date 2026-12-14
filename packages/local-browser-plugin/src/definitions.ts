@@ -733,6 +733,8 @@ export interface LocalBrowserPlugin {
   uploadDriveFile(options: { accessToken: string; folderId: string; name: string; path: string }): Promise<{ id: string; name: string }>;
   /** 🩺 Why the app's last processes ended (Android 11+): hangs carry the main thread's stack. */
   exitReasons(): Promise<{ items: { at: number; reason: string; process?: string; text: string; stack?: string }[] }>;
+  /** 📈 The app's memory now (MB): its share of RAM (`totalPssMb`), its two heaps, and the phone's free RAM / killing line. */
+  memoryInfo(): Promise<{ totalPssMb: number; javaHeapMb: number; nativeHeapMb: number; availMb: number; thresholdMb: number; lowMemory: boolean }>;
   /** 🪪 Every device's identity ({accountId: {name, nationality, birth, passport}} as JSON) - kept only natively, for Starlink's identity form. */
   saveIdentity(options: { people: string }): Promise<void>;
   /** 🪪 The ONE passport photo / selfie (a JPEG data URL), replacing the last. */

@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import { DEVICE_LINK_EVENT } from "@/components/DeviceLinkRunner";
 import { pushAlertWatch } from "@/lib/alertWatchRun";
 import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
@@ -29,7 +30,7 @@ export function TeamFirebaseCard() {
     };
     read();
     void pushAlertWatch().then((r) => setNative(typeof r?.readsToday === "number" ? r.readsToday : null));
-    const timer = window.setInterval(read, 6000);
+    const timer = namedInterval("بطاقة Firebase للفريق", read, 6000);
     window.addEventListener(TEAM_FIREBASE_EVENT, read);
     return () => {
       window.clearInterval(timer);

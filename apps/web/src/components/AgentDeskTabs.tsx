@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import { closeHandoff, DESK_EVENT, loadEvents, loadHandoffs, menuStats, openHandoffs, saveHandoffs, takeHandoff, type AgentEvent, type Handoff } from "@/lib/agentDesk";
 import { loadMenus } from "@/lib/agentMenus";
 import { costOf, spendWords } from "@/lib/agentRefresh";
@@ -20,7 +21,7 @@ function useDesk(): { handoffs: Handoff[]; events: AgentEvent[] } {
     };
     load();
     window.addEventListener(DESK_EVENT, load);
-    const timer = window.setInterval(load, 5000);
+    const timer = namedInterval("مكتب الوكيل", load, 5000);
     return () => {
       window.removeEventListener(DESK_EVENT, load);
       window.clearInterval(timer);

@@ -5,6 +5,8 @@
 export interface Pace {
   pause(): Promise<void>;
   clock(): number;
+  /** ms of work before the screen may draw (default SLICE_MS); smaller while he touches the phone (lib/userIdle.ts). */
+  slice?(): number;
 }
 
 export const SLICE_MS = 12;
@@ -14,7 +16,7 @@ export function makePacer(pace?: Pace): { tick(): Promise<void>; now(): Promise<
   return {
     async tick() {
       if (!pace) return;
-      if (pace.clock() - from < SLICE_MS) return;
+      if (pace.clock() - from < (pace.slice?.() ?? SLICE_MS)) return;
       await pace.pause();
       from = pace.clock();
     },

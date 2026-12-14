@@ -1,6 +1,7 @@
 "use client";
 
 import { requestDataReload } from "@/lib/dataReload";
+import { namedInterval } from "@/lib/workSpans";
 import { CF_BASE_KEY, cfOn } from "@/lib/cfSync";
 
 import { useEffect, useState } from "react";
@@ -135,7 +136,7 @@ export function DeviceLinkSection() {
     window.addEventListener(TEAM_SESSIONS_EVENT, onSessions);
     window.addEventListener(TEAM_SESSIONS_PROGRESS_EVENT, onSessionsProgress);
     window.addEventListener(DEVICE_LINK_EVENT, refresh);
-    const timer = window.setInterval(refresh, 5000);
+    const timer = namedInterval("قسم ربط الفريق", refresh, 5000);
     return () => {
       window.removeEventListener(DEVICE_LINK_EVENT, refresh);
       window.removeEventListener(TEAM_SESSIONS_EVENT, onSessions);

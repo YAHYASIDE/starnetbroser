@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
+import { namedInterval } from "@/lib/workSpans";
 import { PartySheet } from "./AccountsSection";
 import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT } from "./DeviceLinkRunner";
 import { browserLinkStorage, loadLinkConfig, loadLinkState, loadTeam } from "@/lib/deviceLink";
@@ -41,7 +42,7 @@ export function TeamSyncLine() {
       setShown(lasting.ids);
     };
     read();
-    const timer = window.setInterval(read, 5000);
+    const timer = namedInterval("سطر مزامنة الفريق", read, 5000);
     window.addEventListener(DEVICE_LINK_EVENT, read);
     return () => {
       window.clearInterval(timer);

@@ -18,14 +18,23 @@ export async function exportInChunks<V>(
   ask: (chunk: string[]) => Promise<Record<string, V>>,
   pause: () => Promise<void>,
   size: number = EXPORT_CHUNK,
+  /** told after each call how many devices are done (the backup bar moves with it, never stuck at 0 %) */
+  onProgress?: (done: number, total: number) => void,
 ): Promise<Record<string, V>> {
-  if (ids.length <= size) return ask(ids);
+  if (ids.length <= size) {
+    const answer = await ask(ids);
+    onProgress?.(ids.length, ids.length);
+    return answer;
+  }
   const merged: Record<string, V> = {};
   let first = true;
+  let done = 0;
   for (const chunk of chunkIds(ids, size)) {
     if (!first) await pause();
     first = false;
     Object.assign(merged, await ask(chunk));
+    done += chunk.length;
+    onProgress?.(done, ids.length);
   }
   return merged;
 }
