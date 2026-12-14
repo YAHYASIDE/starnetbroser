@@ -3,6 +3,7 @@
 import { useKeptState } from "@/lib/dataReload";
 import { rowDeviceEmail, rowDeviceId, rowHasPhoto, rowProofPlan } from "@/lib/repRowExtras";
 import { loadOpLog, type OpLogStore } from "@/lib/repOpLog";
+import { RepEarningsAuditSheet } from "@/components/RepEarningsAuditSheet";
 import { RepProfitAuditSheet } from "@/components/RepProfitAuditSheet";
 import { RepStatementCompareSheet } from "@/components/RepStatementCompareSheet";
 import { accountEmail as deviceEmail } from "@/lib/dayActions";
@@ -775,6 +776,7 @@ type RepSheet =
   | { kind: "doubles" }
   | { kind: "audit" }
   | { kind: "compare" }
+  | { kind: "earnings" }
   | null;
 
 function RepCard({
@@ -1183,6 +1185,11 @@ function RepCard({
           {!readOnly && (
             <button type="button" className="text-action rep-audit-open" data-tour="rep-profit-audit" onClick={() => setSheet({ kind: "audit" })}>
               🔍 فحص حساب الربح
+            </button>
+          )}
+          {!readOnly && (
+            <button type="button" className="text-action rep-audit-open" data-tour="rep-earnings-audit" onClick={() => setSheet({ kind: "earnings" })}>
+              🔎 فحص أرباح المندوبين
             </button>
           )}
           <button type="button" className="text-action rep-compare-open" data-tour="rep-statement-compare" onClick={() => setSheet({ kind: "compare" })}>
@@ -1635,6 +1642,12 @@ function RepCard({
             }}
             onOpen={(row) => setSheet({ kind: "shipment", row })}
           />
+        </PartySheet>
+      )}
+
+      {sheet?.kind === "earnings" && (
+        <PartySheet title="🔎 فحص أرباح المندوبين" onClose={() => setSheet(null)}>
+          <RepEarningsAuditSheet repName={rep.name} rows={allDeviceRows} accountName={accountName} onOpen={(row) => setSheet({ kind: "shipment", row })} />
         </PartySheet>
       )}
 

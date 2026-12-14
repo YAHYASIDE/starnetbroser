@@ -15,6 +15,7 @@ import { deletedDay, noteDeletions, settlementDeletions, type DeletedOp } from "
 import { LedgerByAccount, LedgerCurrency, LedgerEntry } from "./ledgerStore";
 import { computeExpectedShipmentProfit, computeShipmentProfit, shipmentProfitDate, shipmentProfitMoment, ShipmentProfit } from "./accountingStore";
 import { repCostFactor, repCostUsd, repProfitUsd, type RepRatePlan } from "./repRates";
+import { burnedHisProfitUsd, rulesApply } from "./repShareRules";
 
 export interface Representative {
   id: string;
@@ -580,7 +581,10 @@ function expectedDeviceShare(entry: LedgerEntry, percent: number, sharesLosses =
  * the real profit minus his share. */
 function deviceShare(profit: ShipmentProfit, percent: number, sharesLosses = false, entry?: LedgerEntry): { repShareUsd?: number; ourShareUsd?: number } {
   if (profit.status !== "computed" || profit.profitUsd === undefined) return {};
-  const his = entry ? repProfitUsd(entry, profit.profitUsd) : profit.profitUsd;
+  let his = entry ? repProfitUsd(entry, profit.profitUsd) : profit.profitUsd;
+  // 🔥 his Dec 14 2026 rule 1: a device whose D was dropped pays him percent × (sale − the ORIGINAL cost) - never the whole sale
+  const burned = entry && rulesApply(entry) && profit.saleValueUsd !== undefined ? burnedHisProfitUsd(entry, profit.saleValueUsd) : undefined;
+  if (burned !== undefined) his = burned;
   const repShareUsd = his > 0 || sharesLosses ? (his * percent) / 100 : 0;
   return { repShareUsd, ourShareUsd: profit.profitUsd - repShareUsd };
 }

@@ -4529,3 +4529,16 @@ is never pressed while a field is empty - it refills and saves on the next try (
   shown figure is not any percent of 3,887 (7,090.27 / 3,887 = 1.824), so the cause is the profit BASE (the cost's
   currency/rate or his own rates), not the locked percent - the check must show the base, rates and percent of the line.
   (Open: waiting for that operation's record - «🔎 سجل الجهاز» of the device - to see which base the share used.)
+- Dec 14 2026, his decisions on the amar746815 case (cause: a device marked «🔥 محروق» + «لن أدفع D» drops its D → cost 0
+  → the whole sale is profit; and the share converted at the payment day's rate 127.77 instead of the sale's 121.64):
+  1. A burned device (D dropped, `starlinkCost.waived`): rep's share = percent × (sale − the ORIGINAL dropped cost). He
+     never earns from an invoice that is not paid. (Original cost is kept in `waived`.)
+  2. The rep's profit in the sale's currency uses the rate LOCKED ON THE SALE (`saleRate`), never the payment day's:
+     profit in سيفا = sale in سيفا − the cost at the operation's own rate.
+  3. Not paid by the customer + D waiting for the invoice: no change.
+  Case: sale 13,500 سيفا (110.98 $ at 121.64), dropped D 9,613 سيفا (75.23 $) → profit 3,887, share at 50% = 1,943.5;
+  shown was 7,090.27 (excess 5,146.77). Built `lib/repShareRules.ts`: «🔎 فحص أرباح المندوبين» (reps page, read only: shown /
+  correct / diff / reason + the base under each line + «📋 نسخ التقرير»; real duplicate = same everything, recorded < 1 minute
+  apart) and the two rules in the statement FROM 2026-12-15 (`RULES_FROM`): the past is never rewritten by itself.
+  NOT built yet: «صحّح الكل» / per-line correction (each correction its own deletable record, nothing overwritten) - after
+  he reads the report; and the reason «تكلفة فاتورة سابقة» (needs Starlink's reading on the device).
