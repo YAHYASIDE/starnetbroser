@@ -15,6 +15,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { Invoice } from "./invoiceStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import { computeExpectedShipmentProfit, shipmentProfitMoment } from "./accountingStore";
+import { repShareRates } from "./repShareRules";
 import type {
   RepDeviceCommissionRow,
   Representative,
@@ -127,7 +128,7 @@ export function repRowDelta(row: RepStatementRow, convert: RepConvert = keepCurr
   if (row.type === "deleted") return {}; // 🗑️ shown, never counted
   if (row.type === "device") {
     const share = row.row.repShareUsd;
-    return share !== undefined && Math.abs(share) > EPSILON ? convert(share, "USD", row.row.entry.profitCurrencyRates) : {};
+    return share !== undefined && Math.abs(share) > EPSILON ? convert(share, "USD", repShareRates(row.row.entry)) : {};
   }
   if (row.type === "customer") {
     // A renewal on his customer's device is his debt (−); a payment brings it back (+).
@@ -313,7 +314,7 @@ export function buildRepPeriodStatement(
           totals.repShareUsd += row.row.repShareUsd;
           totals.ourShareUsd += row.row.ourShareUsd;
           add(totals.deviceProfit, convert(row.row.profit.profitUsd ?? 0, "USD", locked));
-          add(totals.repShare, convert(row.row.repShareUsd, "USD", locked));
+          add(totals.repShare, convert(row.row.repShareUsd, "USD", repShareRates(row.row.entry)));
           add(totals.ourShare, convert(row.row.ourShareUsd, "USD", locked));
         } else if (row.row.profit.status === "pending") {
           totals.pendingCount += 1;
@@ -408,7 +409,7 @@ export function repProfitBreakdown(rows: RepDeviceCommissionRow[], convert: RepC
       const item: RepProfitItem = { ...base, saleUsd: profit.saleValueUsd, costUsd: profit.starlinkCostUsd, profitUsd: profit.profitUsd ?? 0, shareUsd: row.repShareUsd };
       result.confirmed.push(item);
       add(result.confirmedProfit, convert(item.profitUsd, "USD", rates));
-      add(result.confirmedShare, convert(item.shareUsd, "USD", rates));
+      add(result.confirmedShare, convert(item.shareUsd, "USD", repShareRates(entry)));
       continue;
     }
     if (profit.status !== "pending") continue;

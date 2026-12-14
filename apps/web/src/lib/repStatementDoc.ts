@@ -4,6 +4,7 @@
  * يُرسل له هذا الكشف بآخر 10 عمليات»). Pure: stores in, document out.
  */
 
+import { repShareRates } from "./repShareRules";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { ClientStore } from "./clientStore";
 import { formatAmount } from "./formatAmount";
@@ -106,7 +107,7 @@ export function repRowCells(
       const expected = row.row.expectedRepShareUsd;
       return [row.date, title, `⏳ D - حصته المتوقعة ${expected !== undefined ? fx.usd(expected) : ""} (${percent}%)`, delta, balance];
     }
-    return [row.date, title, `ربح ${fx.usd(profit.profitUsd ?? 0, entry)} · حصته ${fx.usd(repShareUsd ?? 0, entry)} (${percent}%)`, delta, balance];
+    return [row.date, title, `ربح ${fx.usd(profit.profitUsd ?? 0, entry)} · حصته ${fx.usd(repShareUsd ?? 0, entry ? { ...entry, profitCurrencyRates: repShareRates(entry) } : entry)} (${percent}%)`, delta, balance];
   }
   if (row.type === "customer") {
     const { op } = row;
