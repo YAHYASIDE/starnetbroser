@@ -108,6 +108,7 @@ const KEY_LABELS: Record<string, string> = {
   "starnet.eventLog": "سجل الإشعارات",
   starnet_chat_v1: "الدردشة",
   starnet_device_shots_v1: "لقطات الأجهزة",
+  starnet_device_alerts_v1: "تنبيهات الأجهزة الثابتة",
   starnet_agent_menus_v1: "قوائم وكيل واتساب (مع الصور)",
   starnet_agent_events_v1: "إحصائيات وكيل واتساب",
   starnet_agent_questions_v1: "أسئلة وكيل واتساب",

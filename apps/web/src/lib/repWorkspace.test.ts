@@ -19,12 +19,15 @@ describe("rep slice (operator side)", () => {
         starnet_rep_book_v1: [{ id: "b1", repId: "r1" }],
         starnet_store_invoices_v1: [{ id: "i1", representativeId: "r1" }],
         starnet_previous_debts_v1: [{ id: "d1", accountId: "a1" }],
+        // 🚨 persistent alerts: his device's one goes with the copy, another device's never
+        starnet_device_alerts_v1: { a1: [{ id: "x1", text: "تنبيه", by: "demo-admin", at: "2026-12-14" }], a2: [{ id: "x2", text: "آخر", by: "demo-admin", at: "2026-12-14" }] },
       },
       "r1",
     );
+    expect(slice.starnet_device_alerts_v1).toEqual({ a1: [{ id: "x1", text: "تنبيه", by: "demo-admin", at: "2026-12-14" }] });
     expect(slice[ACCOUNTS_KEY]).toEqual([acc("a1", { representativeId: "r1" })]);
     expect(Object.keys(slice).sort()).toEqual(
-      [ACCOUNTS_KEY, "starnet_business_profile_v1", "starnet_currencies_v1", "starnet_message_templates_v1", "starnet_representatives_v1"].sort(),
+      [ACCOUNTS_KEY, "starnet_business_profile_v1", "starnet_currencies_v1", "starnet_device_alerts_v1", "starnet_message_templates_v1", "starnet_representatives_v1"].sort(),
     );
     expect(Object.keys(slice.starnet_representatives_v1 as object)).toEqual(["r1"]);
     expect(slice.starnet_currencies_v1).toEqual({ MRU: { code: "MRU", rateFromUsd: 400 } });

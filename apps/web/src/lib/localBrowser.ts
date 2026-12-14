@@ -31,6 +31,7 @@ import { markInternalLeave } from "./appLock";
 import { loadCurrencyStore } from "./currencyStore";
 import { getAccountEntries, loadLedgerStore } from "./ledgerStore";
 import { lastChargePrice } from "./chargeDefault";
+import { alertsForBrowser, loadDeviceAlerts } from "./deviceAlerts";
 import { DESKTOP_SYNC_LATER_MESSAGE, desktopBridge } from "./desktop";
 
 export interface AutoSyncAccountRef {
@@ -207,7 +208,7 @@ export async function openIsolatedAccountBrowser(accountId: string, accountName:
     // The device browser is its own Activity - STAR NET going to the background for it must not
     // count as "left the app" for the PIN re-lock.
     markInternalLeave();
-    await LocalBrowser.openAccountBrowser({ accountId, accountName, url: STARLINK_ACCOUNT_HOME_URL, ...login, ...balanceRatesOption(), ...customerMessagesOption(), ...chargeDefaultOption(accountId) });
+    await LocalBrowser.openAccountBrowser({ accountId, accountName, url: STARLINK_ACCOUNT_HOME_URL, ...login, ...balanceRatesOption(), ...customerMessagesOption(), ...chargeDefaultOption(accountId), ...deviceAlertsOption(accountId) });
     return { ok: true };
   } catch (err) {
     return { ok: false, message: err instanceof Error ? err.message : "تعذر فتح المتصفح المحلي" };
@@ -218,6 +219,16 @@ export async function openIsolatedAccountBrowser(accountId: string, accountName:
 export function customerMessagesOption(): { customerMessages?: string } {
   try {
     return { customerMessages: messagesForBrowser(customerMessages(loadMessageEdits())) };
+  } catch {
+    return {};
+  }
+}
+
+/** 🚨 The device's persistent alerts (lib/deviceAlerts.ts) for the 🚩 tab's red number and list; in a rep's app they are read-only
+ * and the 🛑 STOP tab is hidden (his Dec 14 2026: admins only). */
+export function deviceAlertsOption(accountId: string): { deviceAlerts?: string; repMode?: boolean } {
+  try {
+    return { deviceAlerts: alertsForBrowser(loadDeviceAlerts(), accountId), ...(isRepWorkspace() ? { repMode: true } : {}) };
   } catch {
     return {};
   }

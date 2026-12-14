@@ -71,6 +71,7 @@ import { RecipesSheet } from "@/components/RecipesSheet";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
+import { isBrowserDeviceAlert } from "@/lib/deviceAlerts";
 import { markWork, namedInterval, tracked } from "@/lib/workSpans";
 import { BACKUP_DONE_EVENT } from "@/lib/backupLog";
 import {
@@ -1853,7 +1854,7 @@ export function HomeView({
           }
         }
       }
-      const syncs = batch.filter((sync) => !isBrowserPin(sync) && !isBrowserTeamFlag(sync as never) && !isShotAction(sync) && !isBrowserCustomerMessage(sync));
+      const syncs = batch.filter((sync) => !isBrowserPin(sync) && !isBrowserTeamFlag(sync as never) && !isShotAction(sync) && !isBrowserCustomerMessage(sync) && !isBrowserDeviceAlert(sync));
       if (syncs.length === 0) {
         await retryAcks();
         return;

@@ -9,7 +9,7 @@ import { tellOwner } from "@/lib/appEvents";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { demoAccounts } from "@/lib/demoData";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
-import { AUTO_COPY_QUIET_MS, RATES_QUIET_MS, autoCopyKey, decideAutoCopy, loadAutoCopyStates, loadSentRates, markSentRates, ratesFingerprint, saveAutoCopyStates } from "@/lib/repCopyAuto";
+import { AUTO_COPY_QUIET_MS, RATES_QUIET_MS, autoCopyKey, decideAutoCopy, loadAutoCopyStates, loadSentRates, markSentRates, copyExtrasFingerprint, saveAutoCopyStates } from "@/lib/repCopyAuto";
 import { flagFirebase, sendRepCopy } from "@/lib/repCopySend";
 import { repNeedsFlagLink } from "@/lib/repFlags";
 import { repPhoneKey } from "@/lib/repDeviceTransfer";
@@ -72,7 +72,7 @@ export function RepCopyAutoRunner() {
           }
           // 💱 a rate he changed goes out too (his Nov 18 2026 ask); the first time, today's rates are only recorded
           const sentRates = loadSentRates();
-          const rates = ratesFingerprint(loadCurrencyStore());
+          const rates = copyExtrasFingerprint(loadCurrencyStore(), accounts, rep.id);
           if (sentRates[rep.id] === undefined) markSentRates(rep.id, rates);
           // 💱 a rate / pin change goes out within seconds, a device change after 10 quiet minutes
           const ratesMoved = sentRates[rep.id] !== undefined && sentRates[rep.id] !== rates;

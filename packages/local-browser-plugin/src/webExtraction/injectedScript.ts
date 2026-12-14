@@ -60,4 +60,4 @@ starnetGlobal.__starnetEnsureEnglish = (menuOpened: boolean) => ensureEnglishSte
  * subscription rows, and one cancelling step on the open subscription (cancelSubscription.ts). */
 starnetGlobal.__starnetSubscriptionRowCount = subscriptionRowCount;
 starnetGlobal.__starnetClickSubscriptionRow = clickSubscriptionRow;
-starnetGlobal.__starnetCancelStep = (reason: string) => cancelSubscriptionStep(reason);
+starnetGlobal.__starnetCancelStep = (reason: string, words?: string) => cancelSubscriptionStep(reason, words);

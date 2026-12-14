@@ -55,6 +55,7 @@ import { DeviceNoteSheet, type DeviceNoteSheetMode } from "./DeviceNoteSheet";
 import { RepFlagSheet } from "./RepFlagSheet";
 import { OPEN_REP_FLAGS, useDeviceRepFlags } from "./RepFlagsBanner";
 import { TeamFlagSheet } from "./TeamFlagSheet";
+import { DeviceAlertsSheet, useDeviceAlerts } from "./DeviceAlertsSheet";
 import { customerExtrasFor } from "@/lib/deviceCustomer";
 import { loadDeviceShots } from "@/lib/deviceShots";
 import { DeviceShotsSheet } from "./DeviceShotsSheet";
@@ -596,6 +597,9 @@ export function AccountCard({
   // 🔗 «⚠️ مكرّر · دمج» opens both registrations, to choose which one stays.
   const [mergeSheet, setMergeSheet] = useState(false);
   const openFlags = useDeviceRepFlags(account.id, !repApp);
+  // 🚨 persistent alerts (lib/deviceAlerts.ts): one line, the sheet has the rest
+  const deviceAlerts = useDeviceAlerts(account.id);
+  const [showAlerts, setShowAlerts] = useState(false);
   const gestures = useCardGestures((gesture) => {
     if (gesture === "menu") {
       if (onSaveNote && onSetPinned) setNoteSheet("menu");
@@ -721,6 +725,12 @@ export function AccountCard({
         <button type="button" className="rep-flag-line" onClick={() => window.dispatchEvent(new Event(OPEN_REP_FLAGS))} title={openFlags[0]!.note}>
           🚩 <strong>{openFlags[0]!.repId ? "تحذير المندوب:" : `${openFlags[0]!.level === "urgent" ? "🔴 " : ""}تنبيه من ${openFlags[0]!.by ?? "مسؤول"}:`}</strong> <span dir="auto">{openFlags[0]!.note}</span>
           {openFlags.length > 1 && <small> (+{openFlags.length - 1})</small>}
+        </button>
+      )}
+      {deviceAlerts.length > 0 && (
+        <button type="button" className="device-alert-line" onClick={() => setShowAlerts(true)} title={deviceAlerts[0]!.text} data-tour="device-alert-line">
+          🚨 <span dir="auto">{deviceAlerts[0]!.text}</span>
+          {deviceAlerts.length > 1 && <small> (+{deviceAlerts.length - 1})</small>}
         </button>
       )}
       {(deviceNote?.text || notePinned) && (
@@ -1477,6 +1487,7 @@ export function AccountCard({
         />
       )}
       {showShots && <DeviceShotsSheet accountId={account.id} name={account.name} onClose={() => setShowShots(false)} />}
+      {showAlerts && <DeviceAlertsSheet device={{ id: account.id, name: account.name }} onClose={() => setShowAlerts(false)} />}
       {showTeamFlag && <TeamFlagSheet device={{ id: account.id, name: account.name, email: account.starlinkAccountEmail || account.expectedEmail }} onClose={() => setShowTeamFlag(false)} />}
 
       {showActivation && (
@@ -1513,6 +1524,8 @@ export function AccountCard({
                 ...(onCustomerMessage ? [{ icon: "💬", label: "رسالة للزبون", run: () => setShowMessages(true) }] : []),
                 // 🚩 a team member's alert on this device (his Nov 7 2026 ask) - not in a rep's own app (he has his own 🚩)
                 ...(!repApp ? [{ icon: "🚩", label: "تنبيه للمسؤول", run: () => setShowTeamFlag(true) }] : []),
+                // 🚨 a sentence that stays on the device until an admin deletes it (his Dec 14 2026) - a rep only reads it (the card line)
+                ...(!repApp ? [{ icon: "🚨", label: deviceAlerts.length > 0 ? `تنبيهات ثابتة (${deviceAlerts.length})` : "تنبيه ثابت", run: () => setShowAlerts(true) }] : []),
                 // 📎 the screenshots kept from its browser («📸 لقطة ذكية»)
                 ...(shotCount > 0 ? [{ icon: "📎", label: `لقطات الجهاز (${shotCount})`, run: () => setShowShots(true) }] : []),
                 { icon: "📋", label: expanded ? "إخفاء التفاصيل" : "التفاصيل", run: () => setExpanded((v) => !v) },

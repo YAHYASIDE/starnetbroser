@@ -18,8 +18,10 @@ import { typeValue } from "./formInput";
  * Answers: "done:<date>" | "manage" | "cancel-service" | "open-reason" | "pick-reason" |
  * "type-reason" | "continue" | "continue-plans" | "confirm" | "wait" | "unknown".
  */
-export function cancelSubscriptionStep(reason: string): string {
+export function cancelSubscriptionStep(reason: string, words?: string): string {
   const reasonText = reason.trim();
+  // «Please describe your reason»: the operator's own words from the 🛑 STOP button (his Dec 14 2026), else the reason itself
+  const describeText = (words ?? "").trim() || reasonText;
   const dialog = topDialog();
   const listbox = visibleListbox();
 
@@ -47,7 +49,7 @@ export function cancelSubscriptionStep(reason: string): string {
       }
       const describe = describeField(dialog);
       if (describe && !describe.value.trim()) {
-        typeInto(describe, reasonText);
+        typeInto(describe, describeText);
         return "type-reason";
       }
       if (!select && !describe) return "wait";

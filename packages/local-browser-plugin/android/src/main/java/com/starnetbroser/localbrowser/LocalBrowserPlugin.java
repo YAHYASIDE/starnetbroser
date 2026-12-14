@@ -1123,6 +1123,10 @@ public class LocalBrowserPlugin extends Plugin {
         // 📨 his ready messages as edited in Settings (the browser falls back to ShotMessages)
         String customerMessages = options.getString("customerMessages");
         if (customerMessages != null && customerMessages.length() < 60000) intent.putExtra(AccountBrowserActivity.EXTRA_CUSTOMER_MESSAGES, customerMessages);
+        // 🚨 the device's persistent alerts (ids, texts, authors) and a rep's phone (read-only, no 🛑 STOP)
+        String deviceAlerts = options.getString("deviceAlerts");
+        if (deviceAlerts != null && !deviceAlerts.isEmpty() && deviceAlerts.length() < 20000) intent.putExtra(AccountBrowserActivity.EXTRA_DEVICE_ALERTS, deviceAlerts);
+        if (Boolean.TRUE.equals(options.getBoolean("repMode", false))) intent.putExtra(AccountBrowserActivity.EXTRA_REP_MODE, true);
         String mailRecovery = options.getString("mailRecoveryEmail");
         if (mailRecovery != null && !mailRecovery.trim().isEmpty()) intent.putExtra(AccountBrowserActivity.EXTRA_MAIL_RECOVERY, mailRecovery.trim());
         // A distinct Uri per account (never loaded/navigated to - AccountBrowserActivity only

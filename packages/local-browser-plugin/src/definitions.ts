@@ -54,6 +54,10 @@ export interface OpenAccountBrowserOptions {
   customerPhone?: string;
   /** 📨 His ready messages as edited in Settings (JSON, apps/web lib/customerMessages.ts messagesForBrowser). */
   customerMessages?: string;
+  /** 🚨 The device's persistent alerts (JSON [{id, text, by}], apps/web lib/deviceAlerts.ts): the 🚩 tab's red number and list. */
+  deviceAlerts?: string;
+  /** A rep's phone: the alerts are read-only and the 🛑 STOP tab is hidden. */
+  repMode?: boolean;
   /** 🆕 «إنشاء حساب جديد»: «تفعيل Starlink» is filled with the KIT (then «متابعة»), and
    * «معلومات الاتصال» with the name, email and phone - the rest is done by hand. */
   activation?: StarlinkActivationFill;
