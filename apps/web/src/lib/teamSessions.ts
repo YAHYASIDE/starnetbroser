@@ -61,7 +61,9 @@ export function ticketFingerprint(cookies: Record<string, string> | undefined): 
       if (v && (SIGN_IN_COOKIE.test(name) || v.length >= TICKET_CHARS)) parts.push(`${name}=${v}`);
     }
   }
-  return parts.length ? sessionFingerprint(Object.fromEntries(parts.sort().map((p, i) => [String(i), p]))) : "";
+  // the same cookie seen at several addresses (or restored in another shape) is ONE: only the set of name=value counts
+  const unique = [...new Set(parts)].sort();
+  return unique.length ? sessionFingerprint(Object.fromEntries(unique.map((p, i) => [String(i), p]))) : "";
 }
 
 export { isSignedInSession } from "./sessionTicket";
@@ -174,6 +176,11 @@ export interface SessionDeps {
   /** `onError`: told once per export chunk the phone's native side refused (its devices come back empty). */
   exportSessions(ids: string[], onError?: (message: string) => void): Promise<SessionsByAccount>;
   importSessions(sessions: SessionsByAccount): Promise<{ ok: boolean; importedCount: number }>;
+  /** 🔎 Whether a device's browser here is REALLY signed in to Starlink (the hidden page the card's «فحص الجلسة» opens). Absent = never asked. */
+  checkSession?(id: string): Promise<"loggedIn" | "loginRequired" | "none" | "unknown">;
+  /** A session never sent from here goes out only for a device known fresh: opened here lately or read by the sync lately (an old
+   * restored session still carries a ticket by name - his Dec 15 2026). Absent = every signed-in-looking session may go. */
+  isFresh?(id: string): boolean;
   getSetting(key: string): string | null;
   setSetting(key: string, value: string | null): void;
   fetchFn?: FetchFn;
@@ -252,6 +259,37 @@ export function sessionsNoteText(r: SessionRoundResult): string {
   return parts.join(" | ");
 }
 
+/** Devices asked about per round with the check (each opens a hidden page) - the rest fall back to the older rule. */
+export const MAX_SESSION_CHECKS = 5;
+/** A check's answer is reused this long. */
+const CHECK_KEEP_MS = 15 * 60_000;
+const PROBES = "starnet.teamSessionsProbe";
+
+/**
+ * What to do with the offers of the other members (his Dec 15 2026: «الجلسة تصل ولا تُثبَّت»):
+ * - a device with no sign-in ticket here takes the newest offer (every offer with `force`);
+ * - a device that LOOKS signed in here (a ticket by name - but a restored ticket lives a year in the phone, Starlink may have ended it)
+ *   and has an offer newer than what I took goes to `ask`: the round checks the device's own browser, then installs over a dead
+ *   session and never over a live one.
+ */
+export function planTakes(
+  candidates: Record<string, { member: string; at: number }[]>,
+  taken: TakenSessions,
+  local: SessionsByAccount,
+  force: boolean,
+): { take: Record<string, { member: string; at: number }[]>; ask: Record<string, { member: string; at: number }[]> } {
+  const take: Record<string, { member: string; at: number }[]> = {};
+  const ask: Record<string, { member: string; at: number }[]> = {};
+  for (const [id, list] of Object.entries(candidates)) {
+    const newer = list.filter((c) => c.at > (taken[id] ?? 0));
+    if (!isSignedInSession(local[id])) {
+      const kept = force ? list : newer;
+      if (kept.length > 0) take[id] = kept;
+    } else if (newer.length > 0) ask[id] = newer;
+  }
+  return { take, ask };
+}
+
 /** One sessions round. `force` = «📥 خذ جلسات الفريق». Never throws. */
 export async function runSessionRound(d: SessionDeps, force = false): Promise<SessionRoundResult> {
   const fetchFn = d.fetchFn ?? fetch;
@@ -271,25 +309,98 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
     const local = await d.exportSessions(d.accountIds, () => {
       stats.chunksFailed += 1;
     });
-    for (const [id, cookies] of Object.entries(local)) {
+    for (const cookies of Object.values(local)) {
       if (!cookies || Object.keys(cookies).length === 0) continue;
       stats.withCookies += 1;
       if (isSignedInSession(cookies)) stats.withTicket += 1;
       else {
         stats.noTicket += 1;
         stats.noTicketSample ??= cookieNameSample(cookies) || undefined;
-        void id;
       }
     }
-    stage = "send";
     await pacer.now();
     // a partial round sees a few devices only: never drop what was sent for the others
     const cleaned = d.partial ? { sent: parse<SentSessions>(d.getSetting(SENT), {}), dropped: 0 } : cleanSent(parse<SentSessions>(d.getSetting(SENT), {}), local);
     const sent = cleaned.sent;
     const taken = parse<TakenSessions>(d.getSetting(TAKEN), {});
 
-    // 1. Mine out (and my index again when it offered sessions that aren't signed in here).
-    const out = sessionsToSend(local, sent, now);
+    // 1. Theirs: what the other members offer (read first - what I take is decided BEFORE what I send)
+    stage = "read";
+    const indexes: { member: string; index: Record<string, number> }[] = [];
+    for (const m of d.team) {
+      if (m.id === config.memberId) continue;
+      await pacer.now();
+      const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
+      if (!doc.ok) {
+        readProblems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
+        continue;
+      }
+      if (!doc.value?.iv) {
+        readProblems.push(`${m.name} لم يعرض أي جلسة على الخادم`);
+        continue;
+      }
+      try {
+        indexes.push({ member: m.id, index: JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number> });
+      } catch {
+        // a member's index sealed with an older key - skipped
+        readProblems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
+      }
+    }
+    await pacer.now();
+    const wanted = new Set(d.accountIds);
+    const candidates = sessionCandidates(indexes);
+    // offers for devices this phone does not have under that id (told on the card: a device with another id never gets its session)
+    const foreign = d.partial ? 0 : Object.keys(candidates).filter((id) => !wanted.has(id)).length;
+    await pacer.tick();
+    const mine = Object.fromEntries(Object.entries(candidates).filter(([id]) => wanted.has(id)));
+    const plan = planTakes(mine, taken, local, force);
+    const failures: TakeFailure[] = [];
+    const take: { id: string; list: { member: string; at: number }[] }[] = Object.entries(plan.take).map(([id, list]) => ({ id, list }));
+
+    // 2. A device that looks signed in here and is offered a newer session: ask its own browser (never write over a live one)
+    stage = "take";
+    if (Object.keys(plan.ask).length > 0) {
+      const probes = parse<Record<string, { at: number; status: string }>>(d.getSetting(PROBES), {});
+      let budget = MAX_SESSION_CHECKS;
+      let declined = false;
+      for (const [id, list] of Object.entries(plan.ask)) {
+        let status = probes[id] && now - probes[id]!.at < CHECK_KEEP_MS ? probes[id]!.status : "";
+        if (!status && d.checkSession && budget > 0) {
+          budget -= 1;
+          await pacer.now();
+          try {
+            status = await d.checkSession(id);
+          } catch {
+            status = "unknown";
+          }
+          probes[id] = { at: now, status };
+        }
+        if (status === "loggedIn") {
+          failures.push({ id, reason: "keptSignedIn" });
+          // declined: not asked again until a NEWER offer comes
+          taken[id] = Math.max(...list.map((c) => c.at));
+          declined = true;
+        } else if (status === "loginRequired") {
+          take.push({ id, list });
+        } else {
+          // not asked (the round's few checks are used) or no answer: my copy stays, as it did before this check existed - it is
+          // asked in a later round (an answer is kept 15 minutes, «no answer» never is)
+          failures.push({ id, reason: "unverified" });
+          delete probes[id];
+        }
+      }
+      if (declined) d.setSetting(TAKEN, JSON.stringify(taken));
+      try {
+        d.setSetting(PROBES, JSON.stringify(Object.fromEntries(Object.entries(probes).filter(([, v]) => now - v.at < 24 * 60 * 60_000))));
+      } catch {
+        // only a cache
+      }
+    }
+    const taking = new Set(take.map((t) => t.id));
+
+    // 3. Mine out - never a device I am about to take, and a session never sent from here only when the device is known fresh
+    stage = "send";
+    const out = sessionsToSend(local, sent, now).filter((id) => !taking.has(id) && (sent[id] !== undefined || !d.isFresh || d.isFresh(id)));
     await pacer.tick();
     if (out.length > 0 || cleaned.dropped > 0) {
       for (const id of out) {
@@ -312,43 +423,14 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       d.setSetting(SENT, JSON.stringify(sent));
       if (out.length > 0) writeStatus(d, { send: { at: Date.now(), count: out.length } });
     }
-    stage = "read";
 
-    // 2. Theirs in.
-    const indexes: { member: string; index: Record<string, number> }[] = [];
-    for (const m of d.team) {
-      if (m.id === config.memberId) continue;
-      await pacer.now();
-      const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
-      if (!doc.ok) {
-        readProblems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
-        continue;
-      }
-      if (!doc.value?.iv) {
-        readProblems.push(`${m.name} لم يعرض أي جلسة على الخادم`);
-        continue;
-      }
-      try {
-        indexes.push({ member: m.id, index: JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number> });
-      } catch {
-        // a member's index sealed with an older key - skipped
-        readProblems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
-      }
-    }
+    // 4. Theirs in: fetched a few at a time - a full team's sessions come in a minute, not ten
     stage = "take";
-    await pacer.now();
-    const wanted = new Set(d.accountIds);
-    const candidates = sessionCandidates(indexes);
-    await pacer.tick();
-    const take = Object.entries(candidatesToTake(candidates, taken, local, sent, force))
-      .filter(([id]) => wanted.has(id))
-      .map(([id, list]) => ({ id, list }));
     const incoming: SessionsByAccount = {};
     let empty = 0;
     const why: Record<string, MissingReason> = {};
     let done = 0;
     d.onProgress?.(0, take.length);
-    // a few at a time - a full team's sessions come in a minute, not ten
     for (let i = 0; i < take.length; i += 6) {
       await pacer.tick();
       await Promise.all(
@@ -387,26 +469,39 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
         }),
       );
     }
+    for (const [id, reason] of Object.entries(why)) failures.push({ id, reason: reason === "empty" ? "empty" : "failed" });
     let imported = 0;
     stage = "import";
     await pacer.now();
     const incomingCount = Object.keys(incoming).length;
-    const failures: TakeFailure[] = Object.entries(why).map(([id, reason]) => ({ id, reason: reason === "empty" ? "empty" : "failed" }));
     if (incomingCount > 0) {
+      // the same restore «📋 لصق جلسة» uses - over what the device holds here (a dead copy included)
       const r = await d.importSessions(incoming);
       await pacer.now();
       imported = r.importedCount;
       if (!r.ok) for (const id of Object.keys(incoming)) failures.push({ id, reason: "notImported" });
       if (r.ok) {
         d.setSetting(TAKEN, JSON.stringify(taken));
-        // what came in is not sent back as mine (until it changes here and 6 hours pass)
-        for (const [id, cookies] of Object.entries(incoming)) sent[id] = { h: sessionFingerprint(cookies), at: taken[id]!, t: ticketFingerprint(cookies) };
+        // what came in is not sent back as mine: remembered as the phone will report it from now on (its own shape after the
+        // restore), so the next round finds nothing "changed" (his Dec 15 2026: 1,226 writes from one phone in a day)
+        let after: SessionsByAccount = {};
+        try {
+          after = await d.exportSessions(Object.keys(incoming));
+        } catch {
+          after = {};
+        }
+        for (const [id, cookies] of Object.entries(incoming)) {
+          const seen = after[id] && Object.keys(after[id]!).length > 0 ? after[id]! : cookies;
+          sent[id] = { h: sessionFingerprint(seen), at: taken[id]!, t: ticketFingerprint(isSignedInSession(seen) ? seen : cookies) };
+        }
         d.setSetting(SENT, JSON.stringify(sent));
       }
     }
     // what this phone has now - the ones just put in count as signed in
-    if (take.length > 0) {
-      writeStatus(d, { take: { at: Date.now(), offered: take.length, fetched: incomingCount, imported, notKept: Math.max(0, incomingCount - imported), failures } });
+    if (take.length > 0 || failures.length > 0) {
+      writeStatus(d, {
+        take: { at: Date.now(), offered: Object.keys(plan.take).length + Object.keys(plan.ask).length, fetched: incomingCount, imported, notKept: Math.max(0, incomingCount - imported), foreign, failures },
+      });
     }
     const now_ = { ...local, ...(imported > 0 ? incoming : {}) };
     const signedIn = d.accountIds.filter((id) => isSignedInSession(now_[id])).length;

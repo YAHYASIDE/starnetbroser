@@ -103,7 +103,7 @@ describe("🔐 «آخر إرسال / آخر استقبال» (his Dec 15 2026)",
     await runSessionRound(b.deps(firebase, 2000));
     const t = parseSessionsStatus(b.settings.get(SESSIONS_STATUS_KEY) ?? null).take;
     expect(t).toMatchObject({ fetched: 2, imported: 1, notKept: 1 });
-    expect(statusLines(parseSessionsStatus(b.settings.get(SESSIONS_STATUS_KEY) ?? null), 3000).join("\n")).toContain("1 لم يثبّتها الهاتف");
+    expect(statusLines(parseSessionsStatus(b.settings.get(SESSIONS_STATUS_KEY) ?? null), 3000).join("\n")).toContain("رُفض 1 (1: الهاتف لم يثبّتها في متصفح الجهاز)");
   });
 
   it("a skipped round and a member whose index is missing leave a reason", async () => {

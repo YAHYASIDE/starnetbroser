@@ -12,8 +12,8 @@ import { useEffect } from "react";
 import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, refreshTeam, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
 import { isLinkedWrite, startLinkPulse, startSessionPulse } from "@/lib/linkPulse";
 import { demoAccounts } from "@/lib/demoData";
-import { loadLiveAccountIds } from "@/lib/demoAccountStore";
-import { exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
+import { loadAccountScanTimes, loadLiveAccountIds } from "@/lib/demoAccountStore";
+import { checkAccountSession, exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
 import { teamLinkOn, teamFirebaseOn, TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
 import { FAST_RECENT_MS, noteSessionsSkipped, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
 import { loadRecentLog } from "@/lib/recentDevices";
@@ -187,6 +187,18 @@ export function DeviceLinkRunner() {
       const c = loadLinkConfig(storage);
       if (c && !c.enabled && teamFirebaseOn(storage)) await tracked("قائمة الفريق (Firebase)", () => refreshTeam(storage, timedFetch, new Date()));
     };
+    // 🔐 his Dec 15 2026: a session never sent from here goes out only for a device opened or read by the sync in the last day (an old
+    // restored session still carries a ticket by name); a device that looks signed in here is checked in its own browser before
+    // an incoming session is put over it (lib/teamSessions.ts planTakes)
+    const FRESH_MS = 24 * 60 * 60_000;
+    const sessionFreshness = () => {
+      const log = loadRecentLog();
+      const scans = loadAccountScanTimes(demoAccounts);
+      return (id: string) => {
+        const opened = log[id] ? new Date(log[id]!).getTime() : NaN;
+        return (Number.isFinite(opened) && Date.now() - opened < FRESH_MS) || Date.now() - (scans[id] ?? 0) < FRESH_MS;
+      };
+    };
     let sessionsBusy = false;
     let lastSessions = 0;
     const sessions = async (force = false) => {
@@ -222,6 +234,8 @@ export function DeviceLinkRunner() {
             accountIds: loadLiveAccountIds(demoAccounts),
             pace: sessionPace,
             exportSessions: (ids, onError) => exportAccountSessions(ids, false, { onError }),
+            checkSession: (id: string) => checkAccountSession(id),
+            isFresh: sessionFreshness(),
             importSessions: (s) => importAccountSessions(s),
             getSetting: (k) => storage.getSetting(k),
             setSetting: (k, v) => storage.setSetting(k, v),
@@ -264,6 +278,8 @@ export function DeviceLinkRunner() {
             accountIds,
             pace: sessionPace,
             exportSessions: (ids, onError) => exportAccountSessions(ids, false, { onError }),
+            checkSession: (id: string) => checkAccountSession(id),
+            isFresh: sessionFreshness(),
             importSessions: (s) => importAccountSessions(s),
             getSetting: (k) => storage.getSetting(k),
             setSetting: (k, v) => storage.setSetting(k, v),
