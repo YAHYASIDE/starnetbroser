@@ -15,6 +15,7 @@ import { openText, sealText } from "./deviceSyncCrypto";
 import type { LinkConfig, TeamMember } from "./deviceLink";
 import { readDocument, writeDocument, type FetchFn } from "./firestoreRest";
 import { timedFetch } from "./lowNet";
+import { cookieNameSample, mergeSessionsStatus, SESSIONS_STATUS_KEY, type RoundNote, type RoundStage, type TakeFailure } from "./sessionsStatus";
 
 export const SESSION_ROUND_MS = 30 * 60_000;
 const RESEND_MS = 6 * 60 * 60_000;
@@ -170,7 +171,8 @@ export interface SessionDeps {
   team: TeamMember[];
   /** The devices to look at (not deleted). */
   accountIds: string[];
-  exportSessions(ids: string[]): Promise<SessionsByAccount>;
+  /** `onError`: told once per export chunk the phone's native side refused (its devices come back empty). */
+  exportSessions(ids: string[], onError?: (message: string) => void): Promise<SessionsByAccount>;
   importSessions(sessions: SessionsByAccount): Promise<{ ok: boolean; importedCount: number }>;
   getSetting(key: string): string | null;
   setSetting(key: string, value: string | null): void;
@@ -256,8 +258,30 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
   const now = d.now ?? Date.now();
   const { config } = d;
   const pacer = sessionPacer(d);
+  // 🔐 where this round got to (lib/sessionsStatus.ts: shown under «👥 جلسات ودردشة الفريق»)
+  const started = Date.now();
+  let stage: RoundStage = "export";
+  const stats = { asked: d.accountIds.length, withCookies: 0, withTicket: 0, noTicket: 0, chunksFailed: 0, noTicketSample: undefined as string | undefined };
+  const readProblems: string[] = [];
+  const note = (at: RoundStage, message: string) =>
+    writeStatus(d, {
+      round: { at: Date.now(), kind: d.partial ? "fast" : "full", stage: at, message, ...stats, ms: Date.now() - started } satisfies RoundNote,
+    });
   try {
-    const local = await d.exportSessions(d.accountIds);
+    const local = await d.exportSessions(d.accountIds, () => {
+      stats.chunksFailed += 1;
+    });
+    for (const [id, cookies] of Object.entries(local)) {
+      if (!cookies || Object.keys(cookies).length === 0) continue;
+      stats.withCookies += 1;
+      if (isSignedInSession(cookies)) stats.withTicket += 1;
+      else {
+        stats.noTicket += 1;
+        stats.noTicketSample ??= cookieNameSample(cookies) || undefined;
+        void id;
+      }
+    }
+    stage = "send";
     await pacer.now();
     // a partial round sees a few devices only: never drop what was sent for the others
     const cleaned = d.partial ? { sent: parse<SentSessions>(d.getSetting(SENT), {}), dropped: 0 } : cleanSent(parse<SentSessions>(d.getSetting(SENT), {}), local);
@@ -272,15 +296,23 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
         await pacer.tick();
         const sealed = await sealText(JSON.stringify(local[id]), config.key);
         const w = await writeDocument(config, sessionPath(config, config.memberId, id), { iv: sealed.iv, data: sealed.data }, fetchFn);
-        if (!w.ok) return { ok: false, sent: 0, taken: 0, message: w.message };
+        if (!w.ok) {
+          note("send", `رفض الخادم كتابة جلسة: ${w.message}`);
+          return { ok: false, sent: 0, taken: 0, message: w.message };
+        }
         sent[id] = { h: sessionFingerprint(local[id]!), at: now, t: ticketFingerprint(local[id]) };
       }
       const index = Object.fromEntries(Object.entries(sent).map(([id, s]) => [id, s.at]));
       const sealedIndex = await sealText(JSON.stringify(index), config.key);
       const w = await writeDocument(config, indexPath(config, config.memberId), { iv: sealedIndex.iv, data: sealedIndex.data }, fetchFn);
-      if (!w.ok) return { ok: false, sent: 0, taken: 0, message: w.message };
+      if (!w.ok) {
+        note("send", `رفض الخادم كتابة فهرس جلساتي: ${w.message}`);
+        return { ok: false, sent: 0, taken: 0, message: w.message };
+      }
       d.setSetting(SENT, JSON.stringify(sent));
+      if (out.length > 0) writeStatus(d, { send: { at: Date.now(), count: out.length } });
     }
+    stage = "read";
 
     // 2. Theirs in.
     const indexes: { member: string; index: Record<string, number> }[] = [];
@@ -288,13 +320,22 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       if (m.id === config.memberId) continue;
       await pacer.now();
       const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
-      if (!doc.ok || !doc.value?.iv) continue;
+      if (!doc.ok) {
+        readProblems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
+        continue;
+      }
+      if (!doc.value?.iv) {
+        readProblems.push(`${m.name} لم يعرض أي جلسة على الخادم`);
+        continue;
+      }
       try {
         indexes.push({ member: m.id, index: JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number> });
       } catch {
         // a member's index sealed with an older key - skipped
+        readProblems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
       }
     }
+    stage = "take";
     await pacer.now();
     const wanted = new Set(d.accountIds);
     const candidates = sessionCandidates(indexes);
@@ -347,11 +388,15 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       );
     }
     let imported = 0;
+    stage = "import";
     await pacer.now();
-    if (Object.keys(incoming).length > 0) {
+    const incomingCount = Object.keys(incoming).length;
+    const failures: TakeFailure[] = Object.entries(why).map(([id, reason]) => ({ id, reason: reason === "empty" ? "empty" : "failed" }));
+    if (incomingCount > 0) {
       const r = await d.importSessions(incoming);
       await pacer.now();
       imported = r.importedCount;
+      if (!r.ok) for (const id of Object.keys(incoming)) failures.push({ id, reason: "notImported" });
       if (r.ok) {
         d.setSetting(TAKEN, JSON.stringify(taken));
         // what came in is not sent back as mine (until it changes here and 6 hours pass)
@@ -360,11 +405,24 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       }
     }
     // what this phone has now - the ones just put in count as signed in
+    if (take.length > 0) {
+      writeStatus(d, { take: { at: Date.now(), offered: take.length, fetched: incomingCount, imported, notKept: Math.max(0, incomingCount - imported), failures } });
+    }
     const now_ = { ...local, ...(imported > 0 ? incoming : {}) };
     const signedIn = d.accountIds.filter((id) => isSignedInSession(now_[id])).length;
     const missing = d.accountIds
       .filter((id) => !isSignedInSession(now_[id]))
       .map((id) => ({ id, reason: why[id] ?? (candidates[id] ? "stale" : "none") }) as { id: string; reason: MissingReason });
+    stage = "done";
+    note(
+      "done",
+      [
+        `أُرسل ${out.length}`,
+        `أُخذ ${imported}`,
+        ...(readProblems.length > 0 ? [readProblems.slice(0, 2).join("؛ ")] : []),
+        ...(stats.noTicket > 0 && out.length === 0 ? [`${stats.noTicket} جهاز فيه كوكيز لكن لم تُعرف تذكرة دخوله فلم يُرسل`] : []),
+      ].join(" · "),
+    );
     return {
       ok: true,
       sent: out.length,
@@ -376,8 +434,24 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       missing,
     };
   } catch (e) {
-    return { ok: false, sent: 0, taken: 0, message: e instanceof Error ? e.message : "تعذّر نقل الجلسات" };
+    const message = e instanceof Error ? e.message : "تعذّر نقل الجلسات";
+    note(stage === "done" ? "error" : stage, `خطأ: ${message}`);
+    return { ok: false, sent: 0, taken: 0, message };
   }
+}
+
+/** Keeps a part of the last rounds' status on this phone (never throws; never a cookie value). */
+function writeStatus(d: Pick<SessionDeps, "getSetting" | "setSetting">, part: Parameters<typeof mergeSessionsStatus>[1]): void {
+  try {
+    d.setSetting(SESSIONS_STATUS_KEY, mergeSessionsStatus(d.getSetting(SESSIONS_STATUS_KEY), part));
+  } catch {
+    // the status is only a note
+  }
+}
+
+/** A round that did not run, and why (a skipped periodic round used to leave no trace at all). */
+export function noteSessionsSkipped(d: Pick<SessionDeps, "getSetting" | "setSetting">, kind: "full" | "fast", message: string, now: number = Date.now()): void {
+  writeStatus(d, { round: { at: now, kind, stage: "skipped", message, asked: 0, withCookies: 0, withTicket: 0, noTicket: 0, chunksFailed: 0, ms: 0 } });
 }
 
 /** How long a device he opened stays «recent» for the fast send. */
@@ -399,18 +473,26 @@ export async function runFastSessionRound(d: SessionDeps, touched: string[]): Pr
     const ids = new Set(touched.filter((id) => wanted.has(id)));
     const taken = parse<TakenSessions>(d.getSetting(TAKEN), {});
     const indexes: { member: string; index: Record<string, number> }[] = [];
+    const problems: string[] = [];
     await pacer.now();
     for (const m of d.team) {
       if (m.id === config.memberId) continue;
       await pacer.now();
       const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
-      if (!doc.ok || !doc.value?.iv) continue;
+      if (!doc.ok) {
+        problems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
+        continue;
+      }
+      if (!doc.value?.iv) continue;
       try {
         indexes.push({ member: m.id, index: JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number> });
       } catch {
         // sealed with an older key - skipped
+        problems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
       }
     }
+    // a look that could not read the team's offers is worth a line (a quiet look leaves none)
+    if (problems.length > 0) noteSessionsSkipped(d, "fast", problems.slice(0, 2).join("؛ "));
     await pacer.now();
     for (const [id, n] of Object.entries(newestSessions(indexes))) if (wanted.has(id) && n.at > (taken[id] ?? 0)) ids.add(id);
     await pacer.tick();

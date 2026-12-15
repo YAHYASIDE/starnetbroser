@@ -985,7 +985,7 @@ export async function triggerImmediateSync(accountId?: string): Promise<OpenResu
 export async function exportAccountSessions(
   accountIds: string[],
   includeMailbox = false,
-  opts: { pause?: () => Promise<void>; onProgress?: (done: number, total: number) => void } = {},
+  opts: { pause?: () => Promise<void>; onProgress?: (done: number, total: number) => void; onError?: (message: string) => void } = {},
 ): Promise<SessionsByAccount> {
   const desktop = desktopBridge();
   if (desktop?.exportSessions) {
@@ -1006,7 +1006,9 @@ export async function exportAccountSessions(
           try {
             const { sessions } = await LocalBrowser.exportSessionCookies({ accountIds: chunk, ...(includeMailbox ? { mailbox: true } : {}) });
             return sessions;
-          } catch {
+          } catch (e) {
+            // told, not hidden: the sessions round shows how many chunks the phone refused (lib/sessionsStatus.ts)
+            opts.onError?.(e instanceof Error ? e.message : "رفض الهاتف تصدير دفعة");
             return {};
           }
         }),

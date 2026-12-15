@@ -4552,3 +4552,23 @@ is never pressed while a field is empty - it refills and saves on the next try (
   fixture, not his data). Added to the audit: header «ربحه الآن» (his statement) vs statement's device-share total vs the
   audit's total of all shown shares (✓/⚠️), ⚠️ percent-differs reason with «الصحيح بنسبته الآن», list of locked percents ≠ his
   current, twins with both recording times (< 60 s = real duplicate). Nothing corrected.
+
+
+## 🔐 الجلسات تصل خارج الجلسة بين الهاتفين: المقارنة وسطر الحالة (Dec 15 2026)
+
+- His report (urgent): devices move between YAHYA 1 and phone 2 (data on Cloudflare, sessions over Firebase through «👥 جلسات ودردشة الفريق»
+  on both phones) but the device always arrives signed out. **Decisive fact he gave:** the manual «⋯ ← 📤 نسخ الجلسة» on one phone and «📋 لصق جلسة» on the
+  other works and the device opens signed in - so the cookies are enough; Starlink's page storage (followups 8's worry) is NOT needed.
+- Compared by the code: the manual path and the automatic round call the SAME two native functions (`exportAccountSessions` /
+  `importAccountSessions`, the same cookie lines per address, the same `CookieStringUtil` restore). What differs is everything around them:
+  (1) the round sends/takes a session only when `isSignedInSession` finds a sign-in ticket by NAME (`Starlink.Com.Access` / `Starlink.Com.Sso`) or a ≥1,000-character
+  cookie - the manual copy has no such test, so a session whose ticket is named otherwise works by hand and is never sent; (2) a session goes out only in the FULL round,
+  which first exports every device (943) before the first write, and is cut at 4 minutes; (3) a skipped round (weak-internet mode, switch off, team of 1) and a refused export chunk
+  left no trace (the chunk's error was swallowed into «{}») - that is why the counter showed only 5 reads.
+- The cause is NOT confirmed yet - it needs the new line below (or his «🔍 تقرير الجلسة») from the two phones. Not changed: the ticket test, the timing, the format.
+- Built (reading only, no change to what is sent): under «👥 جلسات ودردشة الفريق» a block «🔐 حالة جلسات الأجهزة بين الهواتف»: last send (how many devices, when), last take (offered /
+  fetched / kept by the phone / which failed and why), last round (full or fast, where it stopped, a stated reason when skipped) with how many devices have cookies, how many carry a
+  ticket, how many have cookies but no ticket (never sent) + the cookie NAMES and lengths of one of them. Phone-only `starnet.teamSessionsStatus` (never in a backup or the link).
+  `lib/sessionsStatus.ts`, `teamSessions.ts` (`runSessionRound`), `DeviceLinkRunner.tsx`.
+- Next, by what the line shows: «بلا تذكرة» > 0 with names → add that ticket's name to `SIGN_IN_COOKIE`; rounds always «تخطّتها» → fix that gate; «دفعة تصدير رفضها الهاتف» → smaller chunks;
+  «لم يثبّتها الهاتف» → look at the native import; a full round that never ends → send the signed-in devices as soon as each export chunk returns.
