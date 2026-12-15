@@ -17,7 +17,7 @@
  * Everything the phone decides is pure and tested (cfSync.test.ts runs the real Worker over sqlite).
  */
 
-import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, merge, nextBaseline, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type FlatData, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
+import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, hashText, merge, nextBaseline, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type FlatData, type FlatKey, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
 import { openText, sealText } from "./deviceSyncCrypto";
 import { CF_CONFIG_KEY, clearCfRecovered, loadCfRecovered } from "./cfRecovery";
 import { bytesToBase64 } from "./base64";
@@ -91,6 +91,31 @@ export interface CfState {
   usageAt?: string;
   /** Records too big to store (kept here only): `store|record`. */
   tooBig?: string[];
+  /** The server refused our version of these (it held a newer one): the next full round compares everything with the server. */
+  rejected?: string[];
+  /** 🔎 The last self-check against the server (lib/cfSync.ts `auditRecords`). */
+  audit?: CfAudit;
+}
+
+/** 🔎 «مزامنة الآن» compares every record of this phone with the server's copy (his Dec 15 2026 report: an operation was
+ * «✓ متزامن» here and never reached the others). */
+export interface CfAudit {
+  at: string;
+  /** Records here / live records at the server. */
+  local: number;
+  server: number;
+  /** Records the server lacked (or held older) that were sent now. */
+  sent: number;
+  /** Of those, the server refused (it holds a newer version) - not sent. */
+  refused: number;
+  /** Records the server holds newer than this phone's - applied here now. */
+  pulled: number;
+  /** Differ from the server and no way to tell which is newer: left as they are. */
+  unresolved: number;
+  /** Live at the server, absent here (left alone: it may be a deletion made here). */
+  serverOnly: number;
+  /** The stores that had a difference (the first ones). */
+  stores: { k: string; local: number; server: number; sent: number; pulled: number }[];
 }
 
 function parse<T>(text: string | null, fallback: T): T {
@@ -562,10 +587,110 @@ export interface CfRoundOptions {
   keys?: string[];
   /** The round wrote this store itself (it is agreed, not a local change) - the runner stops counting it as written. */
   onWrote?: (key: string) => void;
+  /** 🔎 «مزامنة الآن»: read the server's whole copy and compare it with this phone's, record by record (needs a full scan). */
+  audit?: boolean;
+}
+
+/** The self-check is asked again after this long (a quiet daily safety net on top of «مزامنة الآن»). */
+export const AUDIT_EVERY_MS = 24 * 60 * 60_000;
+/** A second «مزامنة الآن» within this time does not read the whole server copy again. */
+export const AUDIT_MIN_GAP_MS = 30_000;
+const AUDIT_PAGES = 80;
+
+/** Should this round also compare everything with the server? «مزامنة الآن» always (not twice within half a minute), and once a day by itself. */
+export function auditWanted(s: LinkStorage, force: boolean, nowMs: number = Date.now()): boolean {
+  const last = loadCfState(s).audit?.at;
+  const age = last ? nowMs - Date.parse(last) : Infinity;
+  return force ? age >= AUDIT_MIN_GAP_MS : age >= AUDIT_EVERY_MS;
+}
+
+/** The server's whole copy (one row per record), opened. */
+async function pullAll(cfg: CfConfig, fetchFn: FetchFn): Promise<CfResult<{ ops: OpenOp[]; rows: number }>> {
+  const got = await pull(cfg, 0, fetchFn, AUDIT_PAGES);
+  if (!got.ok) return got;
+  if (got.value.more || got.value.epoch !== cfg.epoch) return { ok: false, code: "too_many", status: 200, message: "نسخة الخادم أكبر من أن تُقارَن دفعة واحدة" };
+  return { ok: true, value: { ops: got.value.ops, rows: got.value.rows } };
+}
+
+const recKey = (k: string, r: string) => `${k}\u0000${r}`;
+
+/**
+ * 🔎 Compares this phone's records with the server's copy (his Dec 15 2026): a record the server lacks (or holds a different
+ * version of) is sent even when the agreed copy says «متفق». Which side is newer is decided by what the phone KNOWS, never
+ * by guessing: the server refused our version earlier (`rejected`) → the server's wins; the record's time here (`stamps`)
+ * is older than the server's row → the server's is applied; not older → ours is sent; no time known and different → left
+ * alone and counted. Records only the server has are not pulled back (a deletion made here would come back). Pure.
+ */
+export function auditRecords(
+  flat: FlatData,
+  serverOps: OpenOp[],
+  inFlight: ReadonlySet<string>,
+  stamps: Stamps,
+  rejected: ReadonlySet<string>,
+  at: string,
+): { send: SyncOp[]; pull: OpenOp[]; report: CfAudit } {
+  const server = new Map<string, OpenOp>();
+  for (const op of serverOps) server.set(recKey(op.k, op.r), op);
+  const send: SyncOp[] = [];
+  const pulled: OpenOp[] = [];
+  const perStore = new Map<string, { local: number; server: number; sent: number; pulled: number }>();
+  const store = (k: string) => perStore.get(k) ?? perStore.set(k, { local: 0, server: 0, sent: 0, pulled: 0 }).get(k)!;
+  let local = 0;
+  let live = 0;
+  let unresolved = 0;
+  let serverOnly = 0;
+  for (const op of serverOps) if (server.get(recKey(op.k, op.r)) === op && op.v !== null) {
+    live += 1;
+    store(op.k).server += 1;
+  }
+  for (const [k, f] of Object.entries(flat)) {
+    for (const [r, v] of Object.entries(f.records)) {
+      local += 1;
+      store(k).local += 1;
+      const id = recKey(k, r);
+      if (inFlight.has(id)) continue;
+      const row = server.get(id);
+      if (row && row.v === v) continue;
+      const stamp = stamps[k]?.[r];
+      const rowAt = row ? stampOf(row.at) : undefined;
+      let side: "send" | "pull" | "unknown";
+      if (rejected.has(`${k}|${r}`) && row && row.v !== null) side = "pull";
+      else if (!row) side = "send";
+      else if (stamp === undefined) side = "unknown";
+      else side = rowAt! > stamp ? "pull" : "send";
+      if (side === "send") {
+        send.push({ k, s: f.shape, r, v, at });
+        store(k).sent += 1;
+      } else if (side === "pull" && row) {
+        pulled.push(row);
+        store(k).pulled += 1;
+      } else unresolved += 1;
+    }
+  }
+  for (const [id, row] of server) {
+    if (row.v === null || inFlight.has(id)) continue;
+    if (!(flat[row.k]?.records[row.r] !== undefined)) serverOnly += 1;
+  }
+  const stores = [...perStore.entries()]
+    .filter(([, c]) => c.sent > 0 || c.pulled > 0 || c.local !== c.server)
+    .map(([k, c]) => ({ k, ...c }))
+    .slice(0, 12);
+  return { send, pull: pulled, report: { at, local, server: live, sent: send.length, refused: 0, pulled: pulled.length, unresolved, serverOnly, stores } };
+}
+
+/** The round's message after a self-check (his words: «⚠️ X سجل كان ناقصًا وأُرسل الآن»). */
+export function auditLine(a: CfAudit): string {
+  const parts: string[] = [];
+  if (a.sent > 0) parts.push(`⚠️ ${a.sent} سجل كان ناقصًا عند الخادم وأُرسل الآن`);
+  if (a.pulled > 0) parts.push(`⬇️ ${a.pulled} سجل كان أقدم من الخادم وحُدّث هنا`);
+  if (a.refused > 0) parts.push(`⛔ ${a.refused} رفضه الخادم (عنده أحدث)`);
+  if (a.unresolved > 0) parts.push(`❔ ${a.unresolved} سجل يختلف ولا يُعرف أيهما الأحدث (لم يُغيَّر)`);
+  if (parts.length === 0) return `✓ تطابق: ${a.local.toLocaleString("en")} سجل هنا و${a.server.toLocaleString("en")} عند الخادم`;
+  return parts.join(" · ");
 }
 
 /** One round of the Cloudflare link. Never throws. */
-export async function runCfRound(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date(), opts: CfRoundOptions = {}): Promise<RoundResult> {
+export async function runCfRound(s: LinkStorage, fetchFn: FetchFn = timedFetch, now: Date = new Date(), opts: CfRoundOptions = {}): Promise<RoundResult & { audit?: CfAudit }> {
   try {
     return await cfRound(s, fetchFn, now, opts);
   } catch (err) {
@@ -668,7 +793,7 @@ function nextBaselineFor(data: FlatData, previous: Baseline, held: HeldDeletion[
   return out;
 }
 
-async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoundOptions): Promise<RoundResult> {
+async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoundOptions): Promise<RoundResult & { audit?: CfAudit }> {
   const cfg = loadCfConfig(s);
   if (!cfg || !cfg.enabled || !cfg.ready) return ROUND_FAIL("ربط Cloudflare غير مفعّل");
   const at = now.toISOString();
@@ -717,10 +842,48 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   } else if (localOps.length === 0) {
     return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
   }
+  // 🕳️ a change from the server may land in a store that was not looked at: it is read AND compared with the agreed copy now.
+  // (Before, it was only read for the merge - a record written here and never marked was then taken for «agreed» and never sent.)
+  if (scope !== null && remote.length > 0) {
+    const extra: Record<string, string> = {};
+    for (const op of remote) {
+      if (!(op.k in flat) && !(op.k in extra)) {
+        const v = s.read(op.k);
+        if (v !== null) extra[op.k] = v;
+      }
+    }
+    if (Object.keys(extra).length > 0) {
+      const more = flattenSome(extra, baseline);
+      Object.assign(flat, more);
+      Object.assign(snapshot, extra);
+      const scopedBase = Object.fromEntries(Object.keys(extra).filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
+      const found = diff(scopedBase, more, at, confirmedKeys(s));
+      localOps = [...localOps, ...found.ops];
+      held = [...held, ...found.held];
+    }
+  }
+  // 🔎 the self-check: «مزامنة الآن» (or a record the server refused) reads the server's whole copy and compares it record by record
+  let audit: CfAudit | undefined;
+  const auditSent = new Set<string>();
+  const wasRejected = new Set(state.rejected ?? []);
+  if (scope === null && !opts.sendOnly && (opts.audit || wasRejected.size > 0)) {
+    const all = await pullAll(cfg, fetchFn);
+    if (all.ok) {
+      rowsRead += all.value.rows;
+      const inFlight = new Set([...localOps.map((o) => recKey(o.k, o.r)), ...remote.map((o) => recKey(o.k, o.r))]);
+      const found = auditRecords(flat, all.value.ops, inFlight, cachedStamps(s), wasRejected, at);
+      localOps = [...localOps, ...found.send];
+      remote = [...remote, ...found.pull];
+      for (const op of found.send) auditSent.add(`${op.k}|${op.r}`);
+      audit = found.report;
+    }
+  }
   // 😴 nothing written here, nothing new from the server: the round never touches the data (only the cursor is kept)
   if (localOps.length === 0 && held.length === 0 && remote.length === 0 && !behind) {
-    const quiet: RoundResult = { ok: true, message: state.lastOk === false || !state.lastMessage ? "✓ متزامن (Cloudflare)" : state.lastMessage, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
-    if (state.lastOk === false || !state.lastMessage) {
+    const quiet: RoundResult & { audit?: CfAudit } = { ok: true, message: audit ? auditLine(audit) : state.lastOk === false || !state.lastMessage ? "✓ متزامن (Cloudflare)" : state.lastMessage, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [], ...(audit ? { audit } : {}) };
+    if (audit) {
+      saveCfState(s, { ...state, cursor, readsPending: state.readsPending + rowsRead, lastAt: at, lastOk: true, lastMessage: quiet.message, audit, rejected: [] });
+    } else if (state.lastOk === false || !state.lastMessage) {
       saveCfState(s, { ...state, cursor, readsPending: state.readsPending + rowsRead, lastAt: at, lastOk: true, lastMessage: quiet.message });
     } else {
       // the small state is written only when something in it moved (the reads counter, the cursor) - nothing else
@@ -732,18 +895,6 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   const names = new Map(remote.map((o) => [o.by, o.name]));
   const nameOf = (id: string) => names.get(id) ?? "عضو";
 
-  // a change from the server may land in a store that was not looked at: it is read too (the merge needs it as it is)
-  if (scope !== null) {
-    const extra: Record<string, string> = {};
-    for (const op of remote) {
-      if (!(op.k in flat) && !(op.k in extra)) {
-        const v = s.read(op.k);
-        if (v !== null) extra[op.k] = v;
-      }
-    }
-    Object.assign(flat, flattenSome(extra, baseline));
-    Object.assign(snapshot, extra);
-  }
   if (localOps.length > 0 || remote.length > 0) await yieldToUi();
 
   // 2. theirs onto ours - the same rules as the old link: a paid D wins, a pinned rate is guarded, and a version older
@@ -752,20 +903,31 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   const merged = merge(flat, localOps, remote, { prefer: preferPaidD, guard: guardPinnedOp, now: at, stamps });
   if (merged.refused.length) addRefusedChanges(merged.refused.map((op) => refusedChange(op, nameOf((op as OpenOp).by ?? ""))));
   // a change made here while this round ran is never written over: the key is re-read and theirs re-applied
+  // 🕳️ … and what was written meanwhile is NOT agreed: it was never compared with the baseline, so it is kept apart (`late`) and
+  // taken out of the agreed copy below - the next round sends it (before, it was absorbed into the agreed copy and never sent)
+  const late = new Map<string, FlatKey>();
   for (const k of merged.changedKeys) {
     const fresh = s.read(k);
+    let wroteMeanwhile = false;
     if (fresh !== (snapshot[k] ?? null)) {
-      const again = merge({ [k]: flattenKey(fresh ?? "null", merged.data[k]?.shape) }, [], remote.filter((op) => op.k === k && !merged.stale.includes(op)), { guard: guardPinnedOp, now: at });
+      wroteMeanwhile = true;
+      const freshFlat = flattenKey(fresh ?? "null", merged.data[k]?.shape);
+      late.set(k, freshFlat);
+      const again = merge({ [k]: freshFlat }, [], remote.filter((op) => op.k === k && !merged.stale.includes(op)), { guard: guardPinnedOp, now: at });
       merged.data[k] = again.data[k] ?? merged.data[k]!;
     }
     s.write(k, unflattenKey(merged.data[k]!));
-    opts.onWrote?.(k);
+    // a store written meanwhile stays marked: it still has something to send
+    if (!wroteMeanwhile) opts.onWrote?.(k);
   }
 
   // 3. ours to the server: sealed, in chunks; what fails waits (it is still different from the baseline)
   let sent = 0;
   let sendError: string | null = null;
   const unsent: SyncOp[] = [];
+  const rejectedNow = new Set(audit ? [] : state.rejected ?? []);
+  let auditApplied = 0;
+  let auditRefused = 0;
   const tooBig: string[] = [];
   if (merged.outgoing.length > 0) {
     const sealed: { op: SyncOp; wire: SealedOp }[] = [];
@@ -796,7 +958,16 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       // comes down at the next read, and the line is in «⚖️ تعارضات»
       r.value.applied.forEach((ok, i) => {
         const op = byId.get(chunk[i]!.id)!;
-        if (!ok) merged.conflicts.push({ k: op.k, r: op.r, kept: "remote", lost: op.v, at: op.at });
+        const key = `${op.k}|${op.r}`;
+        if (ok) {
+          rejectedNow.delete(key);
+          if (auditSent.has(key)) auditApplied += 1;
+          return;
+        }
+        // the server refused it: its row is newer. The next full round compares everything with the server and takes its version.
+        if (auditSent.has(key)) auditRefused += 1;
+        if (!wasRejected.has(key)) merged.conflicts.push({ k: op.k, r: op.r, kept: "remote", lost: op.v, at: op.at });
+        rejectedNow.add(key);
       });
     }
     state.readsPending = reads;
@@ -807,6 +978,16 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   // 4. remember what is agreed: everything as it stands, except what is still to send or still held
   if (localOps.length > 0 || merged.changedKeys.length > 0 || held.length > 0 || s.getSetting(BASE) === null) {
     const base = scope === null || s.getSetting(BASE) === null ? nextBaseline(merged.data, baseline, held) : nextBaselineFor(merged.data, baseline, held, new Set([...Object.keys(snapshot), ...scope, ...merged.changedKeys]));
+    for (const [k, freshFlat] of late) {
+      const looked = flat[k];
+      for (const r of new Set([...Object.keys(looked?.records ?? {}), ...Object.keys(freshFlat.records)])) {
+        if (looked?.records[r] === freshFlat.records[r]) continue;
+        const prev = baseline[k]?.hashes[r] ?? (looked?.records[r] !== undefined && freshFlat.records[r] === undefined ? hashText(looked.records[r]!) : undefined);
+        const entry = (base[k] ??= { shape: freshFlat.shape, hashes: {} });
+        if (prev === undefined) delete entry.hashes[r];
+        else entry.hashes[r] = prev;
+      }
+    }
     for (const op of [...unsent, ...tooBig.map((id) => ({ k: id.split("|")[0]!, r: id.slice(id.indexOf("|") + 1) }))]) {
       const prev = baseline[op.k]?.hashes[op.r];
       const entry = base[op.k];
@@ -830,10 +1011,15 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   const level = usage ? usageLine(usage).level : "ok";
 
   const applied = remote.length - merged.conflicts.filter((c) => c.kept === "local").length - merged.stale.length;
-  const message =
+  if (audit) {
+    audit.sent = auditApplied;
+    audit.refused = auditRefused;
+  }
+  const base0 =
     sendError ?? (behind ? "⏳ يستلم البيانات…" : tooBig.length ? `⚠️ ${tooBig.length} سجل أكبر من أن يُخزَّن (يبقى في هذا الهاتف)` : level === "full" ? "⛔ بلغ الحد المجاني اليومي في Cloudflare - يتوقف حتى منتصف الليل (UTC)" : level === "warn" ? "⚠️ اقترب من الحد المجاني اليومي في Cloudflare" : "✓ متزامن (Cloudflare)");
+  const message = audit && !sendError ? (base0.startsWith("✓") ? auditLine(audit) : `${auditLine(audit)} · ${base0}`) : base0;
   const incoming = recordCfRound(s, { at, flat, merged, localCount: localOps.length, applyOps: remote, stamps, held, nameOf, ok: !sendError, message });
-  const result: RoundResult = {
+  const result: RoundResult & { audit?: CfAudit } = {
     ok: !sendError,
     message,
     sent,
@@ -843,8 +1029,9 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     held,
     incoming,
     refused: merged.refused.length,
+    ...(audit ? { audit } : {}),
   };
-  saveCfState(s, { ...state, cursor, lastAt: at, lastOk: result.ok, lastMessage: message, ...(usage ? { usage, usageAt } : {}), ...(tooBig.length ? { tooBig: [...new Set([...(state.tooBig ?? []), ...tooBig])].slice(-50) } : {}) });
+  saveCfState(s, { ...state, cursor, lastAt: at, lastOk: result.ok, lastMessage: message, rejected: [...rejectedNow].slice(-200), ...(audit && !sendError ? { audit } : {}), ...(usage ? { usage, usageAt } : {}), ...(tooBig.length ? { tooBig: [...new Set([...(state.tooBig ?? []), ...tooBig])].slice(-50) } : {}) });
   return result;
 }
 

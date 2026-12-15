@@ -216,6 +216,29 @@ export function CfSyncSection() {
               🔄 مزامنة الآن
             </button>
           </div>
+          {state?.audit && (
+            <div className={state.audit.sent + state.audit.pulled + state.audit.unresolved + state.audit.refused > 0 ? "account-card-alert" : "settings-hint"} data-tour="cf-audit">
+              <p>
+                🔎 آخر فحص ذاتي ({new Date(state.audit.at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}): هنا <bdi dir="ltr">{state.audit.local.toLocaleString("en")}</bdi> سجل · عند الخادم <bdi dir="ltr">{state.audit.server.toLocaleString("en")}</bdi>
+              </p>
+              {state.audit.sent > 0 && <p>⚠️ {state.audit.sent} سجل كان ناقصًا عند الخادم وأُرسل الآن</p>}
+              {state.audit.pulled > 0 && <p>⬇️ {state.audit.pulled} سجل كان أقدم من الخادم وحُدّث هنا</p>}
+              {state.audit.refused > 0 && <p>⛔ {state.audit.refused} سجل رفضه الخادم (عنده نسخة أحدث) - يُحسم في الفحص التالي</p>}
+              {state.audit.unresolved > 0 && <p>❔ {state.audit.unresolved} سجل يختلف عن الخادم ولا يُعرف أيهما الأحدث - لم يُغيَّر شيء</p>}
+              {state.audit.serverOnly > 0 && <p>ℹ️ {state.audit.serverOnly} سجل عند الخادم وليس هنا (قد يكون حذفًا هنا) - لم يُلمس</p>}
+              {state.audit.stores.length > 0 && (
+                <ul>
+                  {state.audit.stores.map((st) => (
+                    <li key={st.k}>
+                      <bdi dir="ltr">{st.k.replace(/^starnet_|_v1$/g, "")}</bdi>: هنا {st.local} · الخادم {st.server}
+                      {st.sent ? ` · أُرسل ${st.sent}` : ""}
+                      {st.pulled ? ` · حُدّث ${st.pulled}` : ""}
+                    </li>
+                  ))}
+                </ul>
+              )}
+            </div>
+          )}
           {meter && (
             <p className={meter.level === "ok" ? "settings-hint" : "account-card-alert"} data-tour="cf-usage">
               📊 اليوم: {meter.text}

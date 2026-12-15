@@ -5,7 +5,7 @@ import { namedInterval } from "@/lib/workSpans";
 import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
-import { cfOn, runCfRound } from "@/lib/cfSync";
+import { auditWanted, cfOn, runCfRound } from "@/lib/cfSync";
 import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
 import { useEffect } from "react";
@@ -144,7 +144,7 @@ export function DeviceLinkRunner() {
       try {
         result = await tracked(onCf ? (scan?.all ? "ربط Cloudflare (فحص كامل)" : "ربط Cloudflare") : "ربط Firebase", () =>
           onCf
-            ? runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty })
+            ? runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty, audit: auditWanted(storage, force) })
             : runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full }),
         );
         pausedUntil = result.storageFull ? Date.now() + STORAGE_FULL_PAUSE_MS : 0;
