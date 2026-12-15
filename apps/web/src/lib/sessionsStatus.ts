@@ -35,7 +35,7 @@ export interface SendNote {
 
 export interface TakeFailure {
   id: string;
-  reason: "failed" | "empty" | "notImported";
+  reason: "failed" | "empty" | "notImported" | "keptSignedIn" | "unverified";
 }
 
 export interface TakeNote {
@@ -46,6 +46,8 @@ export interface TakeNote {
   imported: number;
   /** Fetched and handed to the native side, but it kept fewer devices than it was given. */
   notKept: number;
+  /** Sessions offered for devices this phone does not have under that id (a full round only). */
+  foreign?: number;
   failures: TakeFailure[];
 }
 
@@ -59,6 +61,8 @@ export const FAILURE_TEXT: Record<TakeFailure["reason"], string> = {
   failed: "تعذّر جلب جلسته من الخادم",
   empty: "وصلت بلا تذكرة دخول",
   notImported: "الهاتف لم يثبّتها في متصفح الجهاز",
+  keptSignedIn: "الجهاز مسجّل الدخول هنا فعلًا فلم أكتب فوقه",
+  unverified: "عنده هنا كوكيز لم يُتحقق بعد أنها منتهية (يُفحص 5 أجهزة في كل جولة)",
 };
 
 const MAX_FAILURES = 20;
@@ -111,8 +115,15 @@ export function statusLines(status: SessionsStatus, now: number = Date.now(), na
   lines.push(status.send ? `📤 آخر إرسال: ${status.send.count} جهاز · ${ago(status.send.at, now)}` : "📤 آخر إرسال: لم يُرسل هذا الهاتف أي جلسة بعد");
   if (status.take) {
     const t = status.take;
-    lines.push(`📥 آخر استقبال: ${ago(t.at, now)} · عُرضت لي ${t.offered} · جُلبت ${t.fetched} · ثُبّتت ${t.imported}${t.notKept > 0 ? ` · ⚠️ ${t.notKept} لم يثبّتها الهاتف` : ""}${t.failures.length ? ` · فشل ${t.failures.length}` : ""}`);
+    // «وصل X، ثُبّت Y، رُفض Z (والسبب)» - his Dec 15 2026 wording
+    const rejected = t.failures.length + t.notKept;
+    const counts = new Map<string, number>();
+    for (const f of t.failures) counts.set(FAILURE_TEXT[f.reason], (counts.get(FAILURE_TEXT[f.reason]) ?? 0) + 1);
+    if (t.notKept > 0) counts.set("الهاتف لم يثبّتها في متصفح الجهاز", (counts.get("الهاتف لم يثبّتها في متصفح الجهاز") ?? 0) + t.notKept);
+    const because = [...counts].map(([text, n]) => `${n}: ${text}`).join("، ");
+    lines.push(`📥 آخر استقبال ${ago(t.at, now)}: وصل ${t.fetched}، ثُبّت ${t.imported}، رُفض ${rejected}${because ? ` (${because})` : ""}`);
     for (const f of t.failures.slice(0, 6)) lines.push(`   ✖ ${name(f.id)}: ${FAILURE_TEXT[f.reason]}`);
+    if (t.foreign && t.foreign > 0) lines.push(`   ⚠️ ${t.foreign} جلسة عُرضت لأجهزة ليست عند هذا الهاتف بهذا الرقم (جهاز مكرر بمعرّف آخر؟)`);
   } else {
     lines.push("📥 آخر استقبال: لم يأخذ هذا الهاتف أي جلسة بعد");
   }

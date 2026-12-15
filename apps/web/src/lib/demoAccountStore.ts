@@ -31,6 +31,27 @@ export function loadDemoAccounts(fallback: StarlinkAccountSummary[]): StarlinkAc
  * is the biggest store (a parse of megabytes each time - his Dec 13 2026 «جلسات الفريق (سريعة) 1790ms»). */
 let idsCache: { raw: string | null; ids: string[] } | null = null;
 
+/** When each device's Starlink page was last read with its session (ms; the sync proves the session worked then) - cached like the ids:
+ * the sessions round asks every few minutes and the devices' text is the biggest store. */
+let scanCache: { raw: string | null; at: Record<string, number> } | null = null;
+export function loadAccountScanTimes(fallback: StarlinkAccountSummary[]): Record<string, number> {
+  if (typeof window === "undefined") return {};
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(STORAGE_KEY);
+  } catch {
+    raw = null;
+  }
+  if (scanCache && scanCache.raw === raw) return scanCache.at;
+  const at: Record<string, number> = {};
+  for (const a of loadDemoAccounts(fallback)) {
+    const t = a.lastSuccessfulScanAt ? Date.parse(a.lastSuccessfulScanAt) : NaN;
+    if (Number.isFinite(t)) at[a.id] = t;
+  }
+  scanCache = { raw, at };
+  return at;
+}
+
 /** The ids of the devices not in the trash - what the rounds of the team link look at. */
 export function loadLiveAccountIds(fallback: StarlinkAccountSummary[]): string[] {
   if (typeof window === "undefined") return fallback.filter((a) => !a.deletedAt).map((a) => a.id);
