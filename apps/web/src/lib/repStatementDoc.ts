@@ -26,6 +26,7 @@ import {
 } from "./repAccount";
 import { replayRepClients, repOperations, type RepBookEntry } from "./repClients";
 import { customerOpLabel, repRowText, SETTLEMENT_LABELS } from "./repRowText";
+import { handoverGroupOf } from "./repHandoverGroups";
 import { buildRepDailyStatement, listRepDeviceCommissions, repDeletedRows, type Representative, type RepSettlementList, type RepStatementRow } from "./repStore";
 import type { DeletedOp } from "./deletedOps";
 import { deletedNow } from "./deletedOpsStore";
@@ -172,8 +173,9 @@ export function buildRepStatementPdf(
   const rows: string[][] = [];
   const cellTones: ("due" | "clear" | undefined)[][] = [];
   for (const line of lines) {
-    const title = repRowCells(line.row, undefined, accountName, clientNameFor, storeItems, fx)[1] ?? "";
-    const note = rowNote(line.row);
+    const merged = line.merged;
+    const title = merged ? "🤲 سلّمها المندوب" : repRowCells(line.row, undefined, accountName, clientNameFor, storeItems, fx)[1] ?? "";
+    const note = merged ? handoverBreakdown(merged, accountName).join(" · ") : rowNote(line.row);
     rows.push([dateTime(line.row), plainList(line.delta), note ? `${title} · ${note}` : title, plainList(line.after)]);
     cellTones.push([undefined, toneOf(line.delta), undefined, toneOf(line.after)]);
   }
@@ -366,6 +368,84 @@ export interface RepTableLine {
   before: Record<string, number>;
   delta: Record<string, number>;
   after: Record<string, number>;
+  /** 🤲 One sum the rep handed over in one go, shown as ONE line (his Dec 15 2026 decision): the lines that were its
+   * parts, newest first. Display only - every part is still its own record. */
+  merged?: RepHandoverMerge;
+}
+
+export interface RepHandoverMerge {
+  /** The parts' shared `handoverId`. */
+  id: string;
+  currency: string;
+  /** The whole sum he handed over. */
+  total: number;
+  parts: RepTableLine[];
+}
+
+/** What one part of a handed-over sum was: a payment he brought for a device of his customers, or the rest that
+ * went (as cash) into his account. null = not a plain handover part. */
+export function handoverPartOf(row: RepStatementRow): { kind: "device"; accountId: string; amount: number; currency: string } | { kind: "cash"; amount: number; currency: string } | null {
+  if (row.type === "customer" && row.op.byRep && row.op.amount < 0) return { kind: "device", accountId: row.op.accountId, amount: -row.op.amount, currency: row.op.currency };
+  if (row.type === "settlement" && row.settlement.kind === "cashHandover") return { kind: "cash", amount: row.settlement.amount, currency: row.settlement.currencyCode };
+  return null;
+}
+
+const round2 = (n: number) => Math.round(n * 100) / 100;
+
+/**
+ * 🤲 The parts of one handed-over sum (same `handoverId`) in one table = ONE line with the whole amount (his Dec 15
+ * 2026 decision: 1,800 handed over once showed as +600 and +1,200). «قبل / بعد» are on the total: «بعد» is the
+ * newest part's balance, «قبل» is that minus the whole sum. Display only - a group is joined only when every part
+ * is a plain handover part (a payment for his device or cash into his account) in one currency, and the sum of the
+ * parts' movements is exactly the merged line's movement, so no balance changes. Placed where its newest part was.
+ */
+export function mergeHandoverLines(lines: RepTableLine[]): RepTableLine[] {
+  const groups = new Map<string, RepTableLine[]>();
+  for (const line of lines) {
+    const id = handoverGroupOf(line.row);
+    if (id) groups.set(id, [...(groups.get(id) ?? []), line]);
+  }
+  const mergeable = new Map<string, RepTableLine[]>();
+  for (const [id, parts] of groups) {
+    if (parts.length < 2) continue;
+    const kinds = parts.map((l) => handoverPartOf(l.row));
+    if (kinds.some((k) => !k)) continue;
+    if (new Set(kinds.map((k) => k!.currency)).size !== 1) continue;
+    const codes = new Set(parts.flatMap((l) => Object.keys(l.delta)));
+    if (codes.size !== 1) continue;
+    mergeable.set(id, parts);
+  }
+  if (mergeable.size === 0) return lines;
+  const out: RepTableLine[] = [];
+  const done = new Set<string>();
+  for (const line of lines) {
+    const id = handoverGroupOf(line.row);
+    const parts = id ? mergeable.get(id) : undefined;
+    if (!id || !parts) {
+      out.push(line);
+      continue;
+    }
+    if (done.has(id)) continue;
+    done.add(id);
+    const delta: Record<string, number> = {};
+    for (const part of parts) for (const [code, v] of Object.entries(part.delta)) delta[code] = round2((delta[code] ?? 0) + v);
+    const after = parts[0]!.after;
+    const before: Record<string, number> = { ...after };
+    for (const [code, v] of Object.entries(delta)) before[code] = round2((before[code] ?? 0) - v);
+    const currency = handoverPartOf(parts[0]!.row)!.currency;
+    const total = round2(parts.reduce((t, p) => t + handoverPartOf(p.row)!.amount, 0));
+    out.push({ key: `handover:${id}`, row: parts[0]!.row, before, delta, after, merged: { id, currency, total, parts } });
+  }
+  return out;
+}
+
+/** «🛰️ جهاز X: 600 · 💵 نقدًا في حسابه: 1,200» - where each part of a merged sum went. */
+export function handoverBreakdown(merged: RepHandoverMerge, accountName: (accountId: string) => string): string[] {
+  return merged.parts.flatMap((part) => {
+    const p = handoverPartOf(part.row);
+    if (!p) return [];
+    return [p.kind === "device" ? `🛰️ ${accountName(p.accountId)}: ${formatAmount(p.amount)} ${currencyLabel(p.currency)}` : `💵 نقدًا في حسابه: ${formatAmount(p.amount)} ${currencyLabel(p.currency)}`];
+  });
 }
 
 /** The rows that move one of his two accounts, newest first, each with the balance before and after it -
@@ -405,7 +485,7 @@ export function repStatementTable(
   // 🕒 the «الآن» panels (`since`): whatever was recorded last is on top, even an old-dated operation added just now (his Dec 1 2026
   // «أي عملية مضافة الآن تضاف على آخر عملية فوق حتى لو كانت من قديم»). The balances before / after stay in date order.
   if (since) lines.sort((a, b) => (a.row.createdAt < b.row.createdAt ? 1 : a.row.createdAt > b.row.createdAt ? -1 : 0));
-  return lines;
+  return mergeHandoverLines(lines);
 }
 
 /** 24 hours before `now`, as ISO. */

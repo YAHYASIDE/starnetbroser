@@ -174,6 +174,40 @@ function keyboard(rows: Button[][]): string {
   return JSON.stringify({ inline_keyboard: rows.filter((r) => r.length) });
 }
 
+/**
+ * 🤲 The parts of one handed-over sum in one account = ONE line in the statement the rep reads (his Dec 15 2026
+ * decision: «+1,800 سلّمها المندوب», not +600 and +1,200): the amounts added, «بعد» of the newest part. Display only -
+ * the account's own lines stay as they are (each part is still its own record, marked sent on its own). Parts are
+ * joined only when they are all the same sign and one currency; a group of one, or a 💱 swap's mixed records, stay.
+ */
+export function foldHandoverLines(lines: BotLine[]): BotLine[] {
+  const groups = new Map<string, BotLine[]>();
+  for (const l of lines) if (l.group) groups.set(l.group, [...(groups.get(l.group) ?? []), l]);
+  const joinable = new Map<string, BotLine[]>();
+  for (const [id, parts] of groups) {
+    if (parts.length < 2) continue;
+    const codes = new Set(parts.flatMap((l) => Object.keys(l.amount)));
+    const signs = new Set(parts.flatMap((l) => Object.values(l.amount).map((v) => Math.sign(v))));
+    if (codes.size === 1 && signs.size === 1) joinable.set(id, parts);
+  }
+  if (!joinable.size) return lines;
+  const out: BotLine[] = [];
+  const done = new Set<string>();
+  for (const l of lines) {
+    const parts = l.group ? joinable.get(l.group) : undefined;
+    if (!l.group || !parts) {
+      out.push(l);
+      continue;
+    }
+    if (done.has(l.group)) continue;
+    done.add(l.group);
+    const amount: Record<string, number> = {};
+    for (const part of parts) addTo(amount, part.amount);
+    out.push({ ...l, text: "🤲 سلّمها المندوب", amount });
+  }
+  return out;
+}
+
 function lineText(l: BotLine): string {
   return `• ${shortDay(l.date)} ${l.text}: ${signedWords(l.amount)} ← ${botBalanceWords(l.after)}`;
 }
@@ -199,13 +233,14 @@ export function repBotPages(repName: string, accounts: BotAccount[], since?: str
   const pages: Record<string, string> = { "ks:l": summary, "ks:l#kb": summaryKb };
 
   for (const a of accounts) {
-    const count = Math.max(1, Math.min(MAX_PAGES, Math.ceil(a.lines.length / BOT_PAGE_SIZE)));
+    const shownLines = foldHandoverLines(a.lines);
+    const count = Math.max(1, Math.min(MAX_PAGES, Math.ceil(shownLines.length / BOT_PAGE_SIZE)));
     for (let p = 0; p < count; p++) {
-      const chunk = a.lines.slice(p * BOT_PAGE_SIZE, (p + 1) * BOT_PAGE_SIZE);
+      const chunk = shownLines.slice(p * BOT_PAGE_SIZE, (p + 1) * BOT_PAGE_SIZE);
       const head = [`${a.title}`, `الرصيد: ${botBalanceWords(a.balance)}`, ""];
       const body = chunk.length ? chunk.map(lineText) : ["لا عمليات في هذا الحساب بعد."];
       const from = p * BOT_PAGE_SIZE + 1;
-      const foot = a.lines.length > BOT_PAGE_SIZE ? ["", `العمليات ${from}-${from + chunk.length - 1} من ${a.lines.length}`] : [];
+      const foot = shownLines.length > BOT_PAGE_SIZE ? ["", `العمليات ${from}-${from + chunk.length - 1} من ${shownLines.length}`] : [];
       pages[`ks:${a.key}:${p}`] = [...head, ...body, ...foot].join("\n");
       const nav: Button[] = [];
       if (p + 1 < count) nav.push({ text: "⬅️ أقدم", callback_data: `ks:${a.key}:${p + 1}` });
@@ -216,7 +251,7 @@ export function repBotPages(repName: string, accounts: BotAccount[], since?: str
 
   // 🔎 Search: every operation of every account, newest first.
   const all = accounts
-    .flatMap((a) => a.lines.map((l) => ({ a, l })))
+    .flatMap((a) => foldHandoverLines(a.lines).map((l) => ({ a, l })))
     .sort((x, y) => y.l.date.localeCompare(x.l.date))
     .slice(0, MAX_OPS);
   const shown = (x: { a: BotAccount; l: BotLine }) => `• ${shortDay(x.l.date)} · ${x.a.title} · ${x.l.text}: ${signedWords(x.l.amount)}`;
@@ -303,8 +338,8 @@ export function repBotAccountPdf(repName: string, account: BotAccount, since?: s
     ...(since ? { subtitle: `منذ ${since}` } : {}),
     summary: [{ label: "الرصيد", value: botBalanceWords(account.balance), tone: tone(account.balance) }],
     columns: ["التاريخ", "العملية", "المبلغ", "الرصيد بعدها"],
-    rows: account.lines.map((l) => [l.date, l.text, signedWords(l.amount), botBalanceWords(l.after)]),
-    rowTones: account.lines.map((l) => tone(l.after)),
+    rows: foldHandoverLines(account.lines).map((l) => [l.date, l.text, signedWords(l.amount), botBalanceWords(l.after)]),
+    rowTones: foldHandoverLines(account.lines).map((l) => tone(l.after)),
     footerNote: "«+» = لك، «-» = عليك. كل عملة وحدها - لا تُحوَّل ولا تُخلط.",
   };
 }
@@ -346,15 +381,15 @@ export function repChatStatement(repName: string, accounts: BotAccount[], since?
       { label: "بعد خصم كل شيء", value: botBalanceWords(afterAll), tone: tone(afterAll) },
     ],
     columns: ["الحساب", "الرصيد", "العمليات"],
-    rows: accounts.map((a) => [a.title, botBalanceWords(a.balance), String(a.lines.length)]),
+    rows: accounts.map((a) => [a.title, botBalanceWords(a.balance), String(foldHandoverLines(a.lines).length)]),
     rowTones: accounts.map((a) => tone(a.balance)),
     sections: accounts
       .filter((a) => a.lines.length > 0)
       .map((a) => ({
         title: `${a.title} · ${botBalanceWords(a.balance)}`,
         columns: ["التاريخ", "العملية", "المبلغ", "الرصيد بعدها"],
-        rows: a.lines.slice(0, CHAT_STATEMENT_LINES).map((l) => [l.date, l.text, signedWords(l.amount), botBalanceWords(l.after)]),
-        ...(a.lines.length > CHAT_STATEMENT_LINES ? { note: `آخر ${CHAT_STATEMENT_LINES} عملية من ${a.lines.length}` } : {}),
+        rows: foldHandoverLines(a.lines).slice(0, CHAT_STATEMENT_LINES).map((l) => [l.date, l.text, signedWords(l.amount), botBalanceWords(l.after)]),
+        ...(foldHandoverLines(a.lines).length > CHAT_STATEMENT_LINES ? { note: `آخر ${CHAT_STATEMENT_LINES} عملية من ${foldHandoverLines(a.lines).length}` } : {}),
       })),
     footerNote: "«+» = لك، «-» = عليك. كل عملة وحدها - لا تُحوَّل ولا تُخلط.",
   };

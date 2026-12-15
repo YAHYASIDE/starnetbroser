@@ -143,7 +143,7 @@ import { repPosition } from "@/lib/repPosition";
 import { splitTableByCurrency } from "@/lib/repStatementDoc";
 import { handoverGroupOf } from "@/lib/repHandoverGroups";
 import { RepOpLogSheet } from "@/components/RepOpLogSheet";
-import { balanceParts, balanceText, buildRepStatementPdf, last24h, makeFx, nonZero, repRowCells, repStatementTable, rowBalance, type Fx, type RepTableLine } from "@/lib/repStatementDoc";
+import { balanceParts, balanceText, buildRepStatementPdf, handoverPartOf, last24h, makeFx, nonZero, repRowCells, repStatementTable, rowBalance, type Fx, type RepTableLine } from "@/lib/repStatementDoc";
 
 const EPSILON = 0.0001;
 
@@ -1210,7 +1210,7 @@ function RepCard({
                 values={b.values}
                 lines={b.lines}
                 describe={describeRow} wrong={wrongRow} extras={rowExtras}
-                onOpen={readOnly ? undefined : (line) => setRowSheet(line)}
+                onOpen={(line) => setRowSheet(line)} onlyMerged={readOnly}
                 empty="لا عمليات بهذه العملة في آخر 24 ساعة."
               />
             ));
@@ -1220,7 +1220,7 @@ function RepCard({
             values={nowStatement.profit.closing}
             lines={repStatementTable(nowStatement, nowNative, "profit", fx.convert, since)}
             describe={describeRow} wrong={wrongRow} extras={rowExtras}
-            onOpen={readOnly ? undefined : (line) => setRowSheet(line)}
+            onOpen={(line) => setRowSheet(line)} onlyMerged={readOnly}
             empty="لا عمليات على ربحه في آخر 24 ساعة."
             tone="profit"
           />
@@ -1317,9 +1317,9 @@ function RepCard({
             ) : (
               <>
                 <h4 className="rep-older-title">📡 ما عليه</h4>
-                <RepStatementTable lines={repStatementTable(statement, nativeStatement, "debt", fx.convert)} describe={describeRow} wrong={wrongRow} extras={rowExtras} onOpen={readOnly ? undefined : (line) => setRowSheet(line)} />
+                <RepStatementTable lines={repStatementTable(statement, nativeStatement, "debt", fx.convert)} describe={describeRow} wrong={wrongRow} extras={rowExtras} onOpen={(line) => setRowSheet(line)} onlyMerged={readOnly} />
                 <h4 className="rep-older-title">📈 ربحه</h4>
-                <RepStatementTable lines={repStatementTable(statement, nativeStatement, "profit", fx.convert)} describe={describeRow} wrong={wrongRow} extras={rowExtras} onOpen={readOnly ? undefined : (line) => setRowSheet(line)} />
+                <RepStatementTable lines={repStatementTable(statement, nativeStatement, "profit", fx.convert)} describe={describeRow} wrong={wrongRow} extras={rowExtras} onOpen={(line) => setRowSheet(line)} onlyMerged={readOnly} />
               </>
             )}
             <RepProfitList breakdown={profits} accountName={accountName} />
@@ -1331,19 +1331,57 @@ function RepCard({
         <PartySheet title="العملية" onClose={() => setRowSheet(null)}>
           <div className="rep-row-info">
             <div><span>التاريخ</span><strong dir="ltr">{rowSheet.row.date}</strong></div>
-            <div><span>العملية</span><strong>{describeRow(rowSheet.row)}</strong></div>
-            {rowDeviceEmail(rowSheet.row, accounts) && (
+            <div><span>العملية</span><strong>{rowSheet.merged ? "🤲 سلّمها المندوب (مبلغ واحد)" : describeRow(rowSheet.row)}</strong></div>
+            {!rowSheet.merged && rowDeviceEmail(rowSheet.row, accounts) && (
               <div><span>الإيميل</span><strong dir="ltr">{rowDeviceEmail(rowSheet.row, accounts)}</strong></div>
             )}
             <div><span>قبل العملية</span><strong>{balanceText(rowSheet.before)}</strong></div>
             <div><span>الحركة</span><strong><bdi dir="ltr">{rowSheet.row.type === "deleted" ? `🗑️ ${formatAmount(rowSheet.row.amount)} ${currencyLabel(rowSheet.row.currency)} - لا تُحسب` : signedList(rowSheet.delta)}</bdi></strong></div>
             <div><span>بعد العملية</span><strong>{balanceText(rowSheet.after)}</strong></div>
           </div>
+          {rowSheet.merged && (
+            <div className="rep-handover-parts" data-testid="handover-parts">
+              <p className="settings-hint">
+                🤲 سلّم <bdi dir="ltr">{formatAmount(rowSheet.merged.total)}</bdi> {currencyLabel(rowSheet.merged.currency)} مرة واحدة - وهكذا توزّعت:
+              </p>
+              <ul className="today-lines">
+                {rowSheet.merged.parts.map((part) => {
+                  const p = handoverPartOf(part.row);
+                  if (!p) return null;
+                  const label = p.kind === "device" ? `🛰️ على جهاز ${accountName(p.accountId)}` : "💵 بقي نقدًا في حسابه";
+                  return (
+                    <li key={part.key} className="today-line">
+                      {readOnly ? (
+                        <span className="today-line-main"><strong>{label}</strong></span>
+                      ) : (
+                        <button
+                          type="button"
+                          className="text-action"
+                          onClick={() => {
+                            const row = part.row;
+                            setRowSheet(null);
+                            openRow(row);
+                          }}
+                        >
+                          {label} ✎
+                        </button>
+                      )}
+                      <strong className="today-line-amount"><bdi dir="ltr">{formatAmount(p.amount)}</bdi> {currencyLabel(p.currency)}</strong>
+                    </li>
+                  );
+                })}
+              </ul>
+              {!readOnly && <p className="settings-hint">كل جزء سجلّ مستقل - اضغط جزءًا لتعديله أو حذفه. هذا السطر للعرض فقط ولا يغيّر أي رصيد.</p>}
+            </div>
+          )}
+          {!rowSheet.merged && handoverPartOf(rowSheet.row) && !handoverGroupOf(rowSheet.row) && (
+            <p className="settings-hint">🤲 دفعة مستقلة - ليست جزءًا من مبلغ أكبر سلّمه المندوب.</p>
+          )}
           {rowSheet.row.type === "device" && !readOnly && (
             <RepRemoveDButton accountId={rowSheet.row.row.accountId} repId={rep.id} entry={rowSheet.row.row.entry} />
           )}
-          <RowPhoto plan={rowProofPlan(rowSheet.row, opLog, rep.id, keptProofs)} />
-          {rowSheet.row.type === "deleted" ? (
+          {!rowSheet.merged && <RowPhoto plan={rowProofPlan(rowSheet.row, opLog, rep.id, keptProofs)} />}
+          {rowSheet.merged || readOnly ? null : rowSheet.row.type === "deleted" ? (
             <div className="party-sheet-options">
               <button
                 type="button"
@@ -1621,7 +1659,7 @@ function RepCard({
             email={rowExtras.email}
             onOpen={readOnly ? undefined : (row) => {
               setSheet(null);
-              const line = repStatementTable(nowStatement, nowNative, "debt", fx.convert).find((l) => l.row.id === row.id);
+              const line = repStatementTable(nowStatement, nowNative, "debt", fx.convert).find((l) => l.row.id === row.id || l.merged?.parts.some((p) => p.row.id === row.id));
               if (line) setRowSheet(line);
             }}
           />
@@ -2994,10 +3032,13 @@ function RepStatementTable({
   empty,
   wrong,
   extras,
+  onlyMerged,
 }: {
   lines: RepTableLine[];
   describe: (row: RepStatementRow) => string;
   onOpen?: (line: RepTableLine) => void;
+  /** The rep's own app: only a merged 🤲 line opens (its details), nothing can be edited there. */
+  onlyMerged?: boolean;
   empty?: string;
   wrong?: (row: RepStatementRow) => boolean;
   /** 🧾 the device's email under its name, 📸 when the payment came with a photo (his Nov 8 2026 ask) */
@@ -3043,20 +3084,23 @@ function RepStatementTable({
           </tr>
         </thead>
         <tbody>
-          {lines.map((line) => (
-            <tr key={line.key} className={`${onOpen ? "is-tappable" : ""}${extras?.dup?.(line.row) ? " rep-table-dup-row" : ""}`.trim() || undefined} onClick={onOpen ? () => onOpen(line) : undefined}>
+          {lines.map((line) => {
+            const open = onOpen && (!onlyMerged || line.merged) ? () => onOpen(line) : undefined;
+            return (
+            <tr key={line.key} className={`${open ? "is-tappable" : ""}${!line.merged && extras?.dup?.(line.row) ? " rep-table-dup-row" : ""}`.trim() || undefined} onClick={open} data-tour={line.merged ? "rep-handover-merged" : undefined}>
               <td>
                 <span className="rep-table-date" dir="ltr">{line.row.date}</span>
                 {wrong?.(line.row) && <span className="rep-table-wrong">⚠️ عملة مختلفة · </span>}
-                {describe(line.row)}
-                {extras?.hasPhoto(line.row) && <span className="rep-table-photo" aria-label="معها صورة"> 📸</span>}
-                {handoverTag(line.row)}
+                {line.merged ? "🤲 سلّمها المندوب" : describe(line.row)}
+                {!line.merged && extras?.hasPhoto(line.row) && <span className="rep-table-photo" aria-label="معها صورة"> 📸</span>}
+                {line.merged && <small className="rep-table-handover">مبلغ واحد · {line.merged.parts.length} أجزاء · اضغط للتفاصيل</small>}
+                {!line.merged && handoverTag(line.row)}
                 {(() => {
-                  const mark = extras?.dup?.(line.row);
+                  const mark = line.merged ? undefined : extras?.dup?.(line.row);
                   return mark ? <small className="rep-table-dup">{mark}</small> : null;
                 })()}
                 {(() => {
-                  const email = extras?.email(line.row);
+                  const email = line.merged ? undefined : extras?.email(line.row);
                   return email ? <small className="rep-table-email" dir="ltr">{email}</small> : null;
                 })()}
               </td>
@@ -3077,7 +3121,8 @@ function RepStatementTable({
               </td>
               <td className={fillOf(line.after)}><BalanceCell values={line.after} /></td>
             </tr>
-          ))}
+            );
+          })}
         </tbody>
       </table>
     </div>
@@ -3097,8 +3142,10 @@ function RepNowBlock({
   wrong,
   tone = "debt",
   extras,
+  onlyMerged,
 }: {
   extras?: RowExtras;
+  onlyMerged?: boolean;
   title: string;
   /** 💱 the block's currency, when he has more than one */
   currencyLabel?: string;
@@ -3131,7 +3178,7 @@ function RepNowBlock({
       <button type="button" className="rep-now-sub rep-now-toggle" aria-expanded={open} onClick={() => setOpen((v) => !v)}>
         {open ? "▴" : "▾"} 🕒 عمليات آخر 24 ساعة ({lines.length})
       </button>
-      {open && <RepStatementTable lines={lines} describe={describe} onOpen={onOpen} empty={empty} wrong={wrong} extras={extras} />}
+      {open && <RepStatementTable lines={lines} describe={describe} onOpen={onOpen} onlyMerged={onlyMerged} empty={empty} wrong={wrong} extras={extras} />}
     </section>
   );
 }

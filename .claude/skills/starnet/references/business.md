@@ -4580,3 +4580,23 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - **Writes (1,226):** the same ping-pong: each phone re-sent sessions it had only just taken (its own export after the restore is shaped differently from the incoming one, so the ticket fingerprint looked «changed»; the fingerprint also counted duplicates across addresses), and old never-sent sessions went out as new.
 - **Fix (`lib/teamSessions.ts`):** the offers are read FIRST and the take is decided BEFORE the send (`planTakes`); a device with no ticket takes the offer as before; a device that LOOKS signed in and has a newer offer is checked in its own browser (`checkAccountSession`, ≤5 per round, an answer kept 15 min): **loginRequired → the incoming session is installed over the dead one with the same import «📋 لصق جلسة» uses; loggedIn → never written over (declined, not asked again until a newer offer); no answer → the copy stays and the card says «لم يُتحقق بعد»** (the older Nov 9 «the newest sign-in follows» rule survives only when the check is not available). A device being taken is never sent. A session never sent from here goes out only for a device opened or read by the sync in the last day (`isFresh`, `loadAccountScanTimes`). After an install the phone's own re-export is stored as what it holds (`sent[id]`), the fingerprint ignores duplicates - so nothing taken is sent back.
 - Card: «📥 آخر استقبال: وصل X، ثُبّت Y، رُفض Z (والسبب)» with the devices named. NOT tried on a real phone; the check opens a hidden Starlink page per device (≤5 per round), so on the first rounds ~5 devices a round resolve (devices with no old cookies at all install at once).
+
+## 🤲 المبلغ الذي يسلّمه المندوب مرة واحدة = سطر واحد في الكشف (Dec 15 2026)
+
+- His decision: a sum the rep hands over in ONE go shows as ONE line with the whole amount in his statement, not scattered lines.
+  His example (the «الحسين» statement, 2026-12-15): he handed 1,800 once and it showed «+600» (a payment for a device, tagged «جزء من مبلغ واحد
+  سلّمه: 1,800») and «+1,200» («استلمت منه نقدًا») → now ONE line «🤲 سلّمها المندوب +1,800».
+- **Rule:** the parts that share one `handoverId` (a payment he brought for his customer's device + the rest as cash into his account) are joined
+  into one line: movement = the sum, «بعد» = the newest part's balance, «قبل» = that minus the whole sum. Tapping it opens the details: how much went
+  to each device and how much stayed cash (each part still opens on its own to edit/delete: they remain separate records).
+- **Everywhere the same:** the in-app statement («ما عليه الآن» 24 h table + the period tables), the PDF («🖨️ تصدير الكشف» and «📄 كشف بعد كل
+  عملية»: «🤲 سلّمها المندوب» + «🛰️ جهاز X: 600 · 💵 نقدًا في حسابه: 1,200»), the rep's own app (the line opens read-only, nothing editable), the money
+  bot's statement pages / search / PDFs / chat statement (`foldHandoverLines`). The single-operation bot message «🔔 عملية جديدة» was already one
+  message per sum (Nov 5 `mergeHandoverOps`).
+- **Display only:** no record, distribution, rate or balance changes; the closing balance is the same number (test `repHandoverMerge.test.ts`
+  compares the closing with and without the ids). Parts are joined only when all are plain handover parts in ONE currency; a 💱 swap's mixed records,
+  two currencies, a lone part, and records WITHOUT a `handoverId` are never joined (no guessing by time on the screen).
+- «+13,400 (inteldin457)»: by the code's rule it is a separate payment unless it carries the same `handoverId` as the 1,800 (his data is only on his
+  phone). Its sheet now says «🤲 دفعة مستقلة - ليست جزءًا من مبلغ أكبر» when it has no id. If he says it was part of a bigger sum, the records must be
+  fixed (a shared id), not the display.
+
