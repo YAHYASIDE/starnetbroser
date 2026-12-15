@@ -15,7 +15,7 @@ import { demoAccounts } from "@/lib/demoData";
 import { loadLiveAccountIds } from "@/lib/demoAccountStore";
 import { exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
 import { teamLinkOn, teamFirebaseOn, TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
-import { FAST_RECENT_MS, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
+import { FAST_RECENT_MS, noteSessionsSkipped, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
 import { loadRecentLog } from "@/lib/recentDevices";
 import { notifyPhone } from "@/lib/appEvents";
 import { claimLinkOwner } from "@/lib/linkOwner";
@@ -193,19 +193,27 @@ export function DeviceLinkRunner() {
       lastSessions = Date.now();
       const storage = browserLinkStorage();
       const config = loadLinkConfig(storage);
-      const skip = (message: string) => force && window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_EVENT, { detail: { ok: false, sent: 0, taken: 0, message } }));
+      const skip = (message: string) => {
+        // 🔐 a skipped round used to leave no trace (his Dec 15 2026: «5 قراءات فقط») - it is written under «👥 جلسات ودردشة الفريق»
+        noteSessionsSkipped({ getSetting: (k) => storage.getSetting(k), setSetting: (k, v) => storage.setSetting(k, v) }, "full", message);
+        if (force) window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_EVENT, { detail: { ok: false, sent: 0, taken: 0, message } }));
+      };
       if (sessionsBusy) return void skip("ما زال ينقل الجلسات - انتظر قليلًا ثم أعد");
       // 📶 weak internet: the sessions wait (they are the heaviest part of the link) unless he asked
-      if (!force && lowNetOn()) return;
-      if (!config || !teamLinkOn(storage)) return void skip("الربط غير مفعّل");
+      if (!force && lowNetOn()) return void skip("وضع الإنترنت الضعيف مفعّل - الجلسات تنتظر (اضغط «📥 خذ جلسات الفريق» لتأخذها الآن)");
+      if (!config) return void skip("لا يوجد إعداد Firebase للفريق على هذا الهاتف");
+      if (!teamLinkOn(storage)) return void skip("مفتاح «تشغيل الجلسات والدردشة» مطفأ على هذا الهاتف");
       await ensureTeam(storage);
       const team = loadTeam(storage);
-      if (team.length < 2) return void skip("لا يرى هذا الهاتف عضوًا آخر في الفريق بعد - اضغط «🔄 مزامنة الآن» ثم أعد");
+      if (team.length < 2) return void skip("لا يرى هذا الهاتف عضوًا آخر في قائمة فريق Firebase - اضغط «🔄 مزامنة الآن» على الهاتفين ثم أعد");
       sessionsBusy = true;
       try {
         let timer = 0;
         const limit = new Promise<{ ok: false; sent: 0; taken: 0; message: string }>((resolve) => {
-          timer = window.setTimeout(() => resolve({ ok: false, sent: 0, taken: 0, message: "توقف نقل الجلسات (أكثر من 4 دقائق) - أعد «📥»" }), SESSION_ROUND_LIMIT_MS);
+          timer = window.setTimeout(() => {
+            noteSessionsSkipped({ getSetting: (k) => storage.getSetting(k), setSetting: (k, v) => storage.setSetting(k, v) }, "full", "الجولة الكاملة لم تنتهِ خلال 4 دقائق (غالبًا قراءة جلسات كل الأجهزة بطيئة) - تتابع في الخلفية");
+            resolve({ ok: false, sent: 0, taken: 0, message: "توقف نقل الجلسات (أكثر من 4 دقائق) - أعد «📥»" });
+          }, SESSION_ROUND_LIMIT_MS);
         });
         const round = runSessionRound(
           {
@@ -213,7 +221,7 @@ export function DeviceLinkRunner() {
             team,
             accountIds: loadLiveAccountIds(demoAccounts),
             pace: sessionPace,
-            exportSessions: (ids) => exportAccountSessions(ids),
+            exportSessions: (ids, onError) => exportAccountSessions(ids, false, { onError }),
             importSessions: (s) => importAccountSessions(s),
             getSetting: (k) => storage.getSetting(k),
             setSetting: (k, v) => storage.setSetting(k, v),
@@ -255,7 +263,7 @@ export function DeviceLinkRunner() {
             team,
             accountIds,
             pace: sessionPace,
-            exportSessions: (ids) => exportAccountSessions(ids),
+            exportSessions: (ids, onError) => exportAccountSessions(ids, false, { onError }),
             importSessions: (s) => importAccountSessions(s),
             getSetting: (k) => storage.getSetting(k),
             setSetting: (k, v) => storage.setSetting(k, v),

@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import { namedInterval } from "@/lib/workSpans";
-import { DEVICE_LINK_EVENT } from "@/components/DeviceLinkRunner";
+import { DEVICE_LINK_EVENT, TEAM_SESSIONS_EVENT } from "@/components/DeviceLinkRunner";
 import { pushAlertWatch } from "@/lib/alertWatchRun";
 import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
 import { COUNT_PART_LABELS, FREE_READS_PER_DAY, FREE_WRITES_PER_DAY, loadFbCounts, MOVE_AT, pacificDay, partsOf, shareOf, totalOf } from "@/lib/fbReads";
+import { loadDemoAccounts } from "@/lib/demoAccountStore";
+import { parseSessionsStatus, SESSIONS_STATUS_KEY, statusLines, type SessionsStatus } from "@/lib/sessionsStatus";
 import { setTeamFirebase, TEAM_FIREBASE_EVENT, teamFirebaseOn } from "@/lib/teamFirebase";
 
 /**
@@ -19,6 +21,8 @@ export function TeamFirebaseCard() {
   const [on, setOn] = useState(false);
   const [counts, setCounts] = useState(() => ({ r: 0, w: 0, parts: [] as { part: keyof typeof COUNT_PART_LABELS; n: number }[] }));
   const [native, setNative] = useState<number | null>(null);
+  // 🔐 what the last sessions rounds did (lib/sessionsStatus.ts) - lines ready to show
+  const [sessionLines, setSessionLines] = useState<string[]>([]);
 
   useEffect(() => {
     const s = browserLinkStorage();
@@ -27,14 +31,24 @@ export function TeamFirebaseCard() {
       setOn(teamFirebaseOn(s));
       const day = loadFbCounts()[pacificDay(Date.now())];
       setCounts({ r: totalOf(day, "r"), w: totalOf(day, "w"), parts: partsOf(day, "r") });
+      const status: SessionsStatus = parseSessionsStatus(s.getSetting(SESSIONS_STATUS_KEY));
+      // device names only when a take failed (the devices' text is big - never parsed for nothing)
+      let names: Record<string, string> | null = null;
+      const name = (id: string) => {
+        names ??= Object.fromEntries(loadDemoAccounts([]).map((a) => [a.id, a.name || a.id]));
+        return names[id] ?? id;
+      };
+      setSessionLines(statusLines(status, Date.now(), (status.take?.failures.length ?? 0) > 0 ? name : (id) => id));
     };
     read();
     void pushAlertWatch().then((r) => setNative(typeof r?.readsToday === "number" ? r.readsToday : null));
     const timer = namedInterval("بطاقة Firebase للفريق", read, 6000);
     window.addEventListener(TEAM_FIREBASE_EVENT, read);
+    window.addEventListener(TEAM_SESSIONS_EVENT, read);
     return () => {
       window.clearInterval(timer);
       window.removeEventListener(TEAM_FIREBASE_EVENT, read);
+      window.removeEventListener(TEAM_SESSIONS_EVENT, read);
     };
   }, []);
 
@@ -60,6 +74,14 @@ export function TeamFirebaseCard() {
           <span className="toggle-switch-thumb" />
         </span>
       </label>
+      <div className="sessions-status" data-tour="sessions-status">
+        <strong>🔐 حالة جلسات الأجهزة بين الهواتف</strong>
+        <ul className="fb-reads-list">
+          {sessionLines.map((line, i) => (
+            <li key={i}>{line}</li>
+          ))}
+        </ul>
+      </div>
       {!has && <p className="settings-hint">لا يوجد إعداد Firebase للفريق على هذا الهاتف (انضمّ قبل ذلك برمز Cloudflare فقط)، فلا يعمل المفتاح هنا.</p>}
       <div data-tour="fb-reads">
         <p className="settings-hint">

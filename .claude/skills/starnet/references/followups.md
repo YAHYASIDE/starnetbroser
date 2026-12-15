@@ -79,10 +79,9 @@ into the working session) and whenever a task closes - short, the open lines onl
    ceiling per rep, «استلمت لحساب المندوب».
 7. 🌍 Opening the app to customers: the first step is built («🌐 رابط الزبائن» + «حسابي», Nov 18 2026); more (paying
    from the page, renewal requests) only after he tries it.
-8. 🔑 Sessions from the team / reps arriving signed out (Nov 15 2026): two causes fixed (ticket test for reps' files,
-   more cookie addresses). Waiting for his «🔍 تقرير الجلسة» from the phone that signed in and the one that received
-   it - if the 🔑 ticket travels and the device is still signed out, Starlink keeps the sign-in outside the cookies
-   (page storage) and the session copy must carry it too.
+8. 🔑 Sessions from the team / reps arriving signed out (Nov 15 → Dec 15 2026): the manual copy/paste works (Dec 15), so cookies are enough and Starlink's page
+   storage is NOT needed. The automatic round still fails; the new «🔐 حالة جلسات الأجهزة بين الهواتف» line (under «👥 جلسات ودردشة الفريق») shows where. Waiting for it (and «🔍 تقرير الجلسة») from both
+   phones, then fix by what it says (business.md «الجلسات تصل خارج الجلسة»).
 9. 🌍 Outside-the-country devices: offered (not chosen yet) a daily check of the devices outside their country, bot
    alerts 5 and 2 days before the restriction, «⚠️ مشبوه» when the days left jump back up, «🎯 فرص التجوال العالمي»,
    and the account's country («🇺🇦») read from «موقع الخدمة» on each card.
