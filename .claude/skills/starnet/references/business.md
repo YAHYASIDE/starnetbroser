@@ -4600,3 +4600,25 @@ is never pressed while a field is empty - it refills and saves on the next try (
   phone). Its sheet now says «🤲 دفعة مستقلة - ليست جزءًا من مبلغ أكبر» when it has no id. If he says it was part of a bigger sum, the records must be
   fixed (a shared id), not the display.
 
+## 🔎 عملية لا تصل والهاتف يقول «متزامن» (Dec 15 2026، YOUBE → YAHYA 1)
+
+- His report: YOUBE (Cloudflare «✓ متزامن») recorded 3 operations on الحسين; two arrived, the third (a 13,500 «browser-charge-…» created by the device's
+  browser, D pending) never reached YAHYA 1, though the device update of the same read did. No conflict, no deletion. «ما عليه» differed by exactly 13,500.
+- **Causes found in `cfSync.ts` `cfRound` (reproduced by `cfSyncGap.test.ts` before the fix):** a record could enter the agreed copy (`cfBase`) without being
+  sent in two ways. (1) The store was WRITTEN WHILE THE ROUND RAN and the round also brought a change to the same store: the round re-read the store «fresh»,
+  merged the server's change into it and then took the whole result as the new agreed copy - the late record was never in `outgoing` - and `onWrote` also
+  cleared its «dirty» mark. (2) A change from the server landing in a store the round was told not to look at (an unmarked write: the background page has its own
+  marks) - the store was read only for the merge, never compared with the agreed copy. The 5-minute full scan could not find it afterwards because the
+  agreed copy already contained it («no difference»). The device drain (`HomeView` → `saveLedgerStore`) does mark the store via `Storage.setItem`; it is
+  the timing (a round in flight, another phone changing the same ledger) that absorbed it.
+- **Fixed (no merge rule touched):** what was written meanwhile is taken OUT of the agreed copy (the next round sends it) and its mark is kept; a store the
+  server touched is compared with the agreed copy in the same round. A record the server REFUSES (it holds a newer `at`) is remembered (`rejected`), told once
+  in «⚖️ تعارضات», and the next full round takes the server's version instead of staying different for good.
+- **The self-check (his ask):** «🔄 مزامنة الآن» (and once a day by itself) reads the server's whole copy and compares every record with this phone's: a record
+  the server lacks (or a different one whose time here is not older) is SENT - «⚠️ X سجل كان ناقصًا وأُرسل الآن»; one the server holds newer is applied;
+  different with no way to know which is newer is only counted; records only the server has are counted and NEVER pulled back or deleted by it (a deletion
+  made here would come back). Shown under «☁️ مزامنة Cloudflare» (`state.audit`). Cost: one read of all rows (~6,000) per press, not twice within 30 s.
+- **YOUBE's «خطأ من Firebase (429)»:** not the business data (that is Cloudflare). A Cloudflare phone still talks to Firebase for the team list and the
+  sessions / chat (`refreshTeam`, `teamSessions`, the live listener); 429 = Firestore's free daily quota for reads/writes is used up. It stops by itself after
+  midnight Pacific; nothing of the data is lost by it.
+
