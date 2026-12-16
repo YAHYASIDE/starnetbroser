@@ -1,0 +1,250 @@
+{
+ "id": "ad-referral2",
+ "format": "vertical",
+ "lang": "ar",
+ "duration": 30.9,
+ "chrome": true,
+ "chromeStyle": "plain",
+ "chromeContrast": false,
+ "style": "ad-gold-tech",
+ "bg": {
+  "motion": "bg.aurora",
+  "params": {
+   "a": "#4a3508",
+   "b": "#0a0a0a",
+   "c": "#b8892b"
+  }
+ },
+ "bgColor": "#050505",
+ "approved": {
+  "prices": [
+   "50%"
+  ],
+  "currencies": [],
+  "claims": [
+   "خصم 50%",
+   "خصم على خطتك",
+   "مبلغ مالي",
+   "كل زبون جديد",
+   "مكافأة",
+   "شحن",
+   "شراء جهاز",
+   "STAR NET"
+  ],
+  "phrases": [
+   "بدون سقف"
+  ]
+ },
+ "rhythm": [
+  {
+   "at": 0.1,
+   "role": "attention",
+   "note": "reward surprise hook"
+  },
+  {
+   "at": 3.8,
+   "role": "build",
+   "note": "choose reward"
+  },
+  {
+   "at": 6.3,
+   "role": "peak",
+   "note": "50%"
+  },
+  {
+   "at": 15.7,
+   "role": "calm",
+   "note": "steps"
+  },
+  {
+   "at": 28,
+   "role": "close",
+   "note": "signature"
+  }
+ ],
+ "scenes": [
+  {
+   "at": 0,
+   "dur": 28.0,
+   "motion": "combo.layers",
+   "params": {
+    "layers": [
+     {
+      "motion": "prod.floatHero",
+      "at": 0,
+      "dur": 28.0,
+      "params": {
+       "width": 1100,
+       "light": "#ffd54a"
+      },
+      "y": 700,
+      "z": 1
+     },
+     {
+      "motion": "fx.particles",
+      "at": 0,
+      "dur": 28.0,
+      "params": {
+       "n": 34,
+       "color": "#FFD54A",
+       "power": 520,
+       "size": 14
+      },
+      "y": 0,
+      "z": 2
+     },
+     {
+      "motion": "fx.lightTrails",
+      "at": 0,
+      "dur": 3.4,
+      "params": {},
+      "y": 0,
+      "z": 2
+     },
+     {
+      "motion": "text.kineticStack",
+      "at": 0.1,
+      "dur": 3.4,
+      "params": {
+       "lines": "مكافأة|مفاجأة|عروض",
+       "size": 190,
+       "colors": "#FFD54A|#fff|#26d0ff"
+      },
+      "y": -260,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 3.8,
+      "dur": 2.5,
+      "params": {
+       "text": "جيبه لنا… واختر مكافأتك",
+       "size": 92,
+       "accent": "مكافأتك",
+       "accentColor": "#FFD54A"
+      },
+      "y": -330,
+      "z": 6
+     },
+     {
+      "motion": "price.stamp",
+      "at": 6.3,
+      "dur": 2.6,
+      "params": {
+       "value": "50%",
+       "badge": "",
+       "size": 260,
+       "tag": "خصم على خطتك",
+       "tagColor": "#b8892b"
+      },
+      "y": -300,
+      "z": 7
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 8.9,
+      "dur": 1.6,
+      "params": {
+       "text": "أو مبلغ مالي",
+       "size": 130,
+       "accent": "مبلغ",
+       "accentColor": "#FFD54A"
+      },
+      "y": -300,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 10.7,
+      "dur": 4.4,
+      "params": {
+       "text": "كل زبون جديد = مكافأة جديدة",
+       "size": 92,
+       "accent": "مكافأة",
+       "accentColor": "#FFD54A"
+      },
+      "y": -330,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 13.0,
+      "dur": 2.1,
+      "params": {
+       "text": "بدون سقف",
+       "size": 170,
+       "accent": "سقف",
+       "accentColor": "#FFD54A"
+      },
+      "y": -100,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 15.7,
+      "dur": 9.7,
+      "params": {
+       "text": "1 · صاحبك يتصل بنا ويذكر اسمك",
+       "size": 58,
+       "bar": "#088744"
+      },
+      "y": -330,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 18.8,
+      "dur": 6.6,
+      "params": {
+       "text": "2 · يشحن أو يشتري جهازاً",
+       "size": 58,
+       "bar": "#088744"
+      },
+      "y": -170,
+      "z": 6
+     },
+     {
+      "motion": "text.maskWipe",
+      "at": 21.8,
+      "dur": 3.6,
+      "params": {
+       "text": "3 · تكتمل العملية، فتأخذ مكافأتك",
+       "size": 58,
+       "bar": "#088744"
+      },
+      "y": -10,
+      "z": 6
+     },
+     {
+      "motion": "text.wordRise",
+      "at": 25.7,
+      "dur": 2.2,
+      "params": {
+       "text": "تواصل معنا الآن",
+       "size": 120,
+       "accent": "الآن",
+       "accentColor": "#FFD54A"
+      },
+      "y": -250,
+      "z": 6
+     }
+    ]
+   }
+  },
+  {
+   "at": 27.9,
+   "dur": 0.2,
+   "motion": "tr.flash",
+   "params": {}
+  },
+  {
+   "at": 28.0,
+   "dur": 2.9,
+   "motion": "sig.close",
+   "params": {
+    "claims": "شحن · أجهزة · مكافآت",
+    "ink": "#ffd24a"
+   }
+  }
+ ]
+}
