@@ -22,7 +22,9 @@ import {
   type SaleUnit,
   returnedQuantityForLine,
 } from "@/lib/invoiceStore";
-import { buildInvoiceMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { buildInvoiceMessage } from "@/lib/whatsapp";
+import { isRepWorkspace } from "@/lib/repMode";
+import { noLinkText, resolveClientTarget, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 import { PdfButton } from "./PdfButton";
 import { PartySheet } from "./AccountsSection";
 import { InvoiceEditSheet } from "./InvoiceEditSheet";
@@ -238,8 +240,10 @@ export function InvoiceSection({
               const representative = getRepresentative(representativeStore, invoice.representativeId);
               const counterpartyName = client?.name ?? supplier?.name;
               const kindLabel = invoice.kind === "sale" ? "بيع" : "شراء";
-              const waLink = client?.phone
-                ? buildWhatsAppLink(client.phone, buildInvoiceMessage(invoice, items, client.name))
+              // 🤝 A rep's customer: his invoice goes to the rep's WhatsApp (his Dec 16 2026 decision), never to the customer's number.
+              const target: MessageTarget = client && !isRepWorkspace() ? resolveClientTarget(client, [], representativeStore) : { kind: "customer" };
+              const waLink = client && (client.phone || target.kind !== "customer")
+                ? routeLink(target, client.phone, buildInvoiceMessage(invoice, items, client.name))
                 : null;
 
               return (
@@ -276,9 +280,10 @@ export function InvoiceSection({
                     )}
                     {invoice.kind === "sale" && waLink && (
                       <a className="text-action" href={waLink} target="_blank" rel="noreferrer">
-                        إرسال عبر واتساب
+                        {target.kind === "customer" ? "إرسال عبر واتساب" : `إرسال ${targetLabel(target, "")}`}
                       </a>
                     )}
+                    {invoice.kind === "sale" && target.kind === "repNoPhone" && <span className="settings-hint">{noLinkText(target, "")}</span>}
                     <PdfButton
                       className="text-action"
                       label="🖨️ PDF"

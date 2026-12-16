@@ -8,6 +8,7 @@ import { isRepWorkspace } from "@/lib/repMode";
 import { lowNetOn } from "@/lib/lowNet";
 import { shareText } from "@/lib/shareText";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { openRepChat, targetForClient } from "@/lib/repMessageTarget";
 import { demoAccounts } from "@/lib/demoData";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import type { Client } from "@/lib/clientStore";
@@ -403,9 +404,13 @@ export function PortalClientButton({ client }: { client: Client }) {
     if (!r.ok) return setNote({ ok: false, text: r.message });
     setLink(r.value);
     const text = clientLinkMessage(client.name, r.value, portalBusinessName());
-    const wa = buildWhatsAppLink(client.phone, text);
-    if (wa) window.open(wa, "_blank", "noopener,noreferrer");
-    else void shareText(text, "رابط حسابه");
+    // 🤝 A rep's customer: his account link goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+    const target = targetForClient(client, []);
+    if (!openRepChat(target, text)) {
+      const wa = buildWhatsAppLink(client.phone, text);
+      if (wa) window.open(wa, "_blank", "noopener,noreferrer");
+      else void shareText(text, "رابط حسابه");
+    }
     setNote({ ok: true, text: "✓ صفحته محدَّثة الآن - وتتحدّث وحدها كل نصف ساعة" });
   };
 

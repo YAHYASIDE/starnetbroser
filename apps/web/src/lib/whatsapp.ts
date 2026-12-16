@@ -16,6 +16,7 @@ import {
 } from "./ledgerStore";
 import { computeShipmentPaymentStatus, PaymentAllocation } from "./paymentAllocationStore";
 import { formatAmount } from "./formatAmount";
+import { isOwnMailAddress, OWN_MAIL_NOTE } from "./ownMail";
 import { Invoice, invoiceBalanceDue, invoicePaymentStatus, invoiceSubtotal, invoiceTotal } from "./invoiceStore";
 import { getStoreItem, StoreItemRegistry } from "./storeStore";
 
@@ -367,18 +368,20 @@ export function buildDeviceInfoMessage(account: StarlinkAccountSummary): string 
   if (account.wifiPassword) lines.push(`كلمة سر Wi-Fi: ${account.wifiPassword}`, "");
 
   const emailLines: string[] = [];
+  let ownMail = false;
   if (account.expectedEmail) {
-    emailLines.push(
-      `• البريد الرئيسي: ${account.expectedEmail}${
-        account.expectedEmailPassword ? ` - كلمة السر: ${account.expectedEmailPassword}` : ""
-      }`,
-    );
+    const own = isOwnMailAddress(account.expectedEmail);
+    ownMail ||= own;
+    emailLines.push(`• البريد الرئيسي: ${account.expectedEmail}${!own && account.expectedEmailPassword ? ` - كلمة السر: ${account.expectedEmailPassword}` : ""}`);
   }
   (account.extraEmails ?? []).forEach((entry, index) => {
     if (!entry.address) return;
-    emailLines.push(`• بريد إضافي ${index + 1}: ${entry.address}${entry.password ? ` - كلمة السر: ${entry.password}` : ""}`);
+    const own = isOwnMailAddress(entry.address);
+    ownMail ||= own;
+    emailLines.push(`• بريد إضافي ${index + 1}: ${entry.address}${!own && entry.password ? ` - كلمة السر: ${entry.password}` : ""}`);
   });
-  if (emailLines.length > 0) lines.push("البريد الإلكتروني:", ...emailLines, "");
+  // 📮 his own domain: no mailbox password in a customer's message - the forwarding note instead (Dec 16 2026)
+  if (emailLines.length > 0) lines.push("البريد الإلكتروني:", ...emailLines, ...(ownMail ? [OWN_MAIL_NOTE] : []), "");
 
   if (identifiers.length === 0 && !account.wifiPassword && emailLines.length === 0) {
     lines.push("لا توجد معلومات إضافية مسجلة لهذا الجهاز.", "");
@@ -392,9 +395,11 @@ export function buildDeviceInfoMessage(account: StarlinkAccountSummary): string 
 export function buildFullDeviceMessage(account: StarlinkAccountSummary, client?: { name: string; phone?: string }): string {
   const line = (label: string, value: string | undefined) => (value && value.trim() ? [`${label}: ${value.trim()}`] : []);
   const emails = [
-    ...(account.expectedEmail ? [`• ${account.expectedEmail}${account.expectedEmailPassword ? ` - كلمة السر: ${account.expectedEmailPassword}` : ""}`] : []),
-    ...(account.extraEmails ?? []).filter((e) => e.address).map((e) => `• ${e.address}${e.password ? ` - كلمة السر: ${e.password}` : ""}`),
+    ...(account.expectedEmail ? [`• ${account.expectedEmail}${!isOwnMailAddress(account.expectedEmail) && account.expectedEmailPassword ? ` - كلمة السر: ${account.expectedEmailPassword}` : ""}`] : []),
+    ...(account.extraEmails ?? []).filter((e) => e.address).map((e) => `• ${e.address}${!isOwnMailAddress(e.address) && e.password ? ` - كلمة السر: ${e.password}` : ""}`),
   ];
+  // 📮 his own domain: no mailbox password in a customer's message - the forwarding note instead (Dec 16 2026)
+  const ownMail = [account.expectedEmail, ...(account.extraEmails ?? []).map((e) => e.address)].some((a) => isOwnMailAddress(a));
   return [
     `📋 بيانات الجهاز - ${account.name}`,
     "",
@@ -409,7 +414,7 @@ export function buildFullDeviceMessage(account: StarlinkAccountSummary, client?:
     ...line("🧾 رقم الاشتراك", account.subscriptionId),
     ...line("🧾 رقم الحساب", account.accountNumber),
     ...line("🪪 الاسم في Starlink", account.starlinkAccountHolderName),
-    ...(emails.length > 0 ? ["", "📧 البريد:", ...emails] : []),
+    ...(emails.length > 0 ? ["", "📧 البريد:", ...emails, ...(ownMail ? [OWN_MAIL_NOTE] : [])] : []),
     ...line("📶 كود الواي فاي", account.wifiPassword),
     ...line("📝 ملاحظة", account.alertReason),
     "",

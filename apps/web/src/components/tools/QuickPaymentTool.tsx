@@ -10,7 +10,7 @@ import { computeBalanceByCurrency, LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS, ty
 import { fitPayMethod, methodLabel, francNote, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
 import { buildReceiptWhatsAppMessage } from "@/lib/receipt";
 import { notifyPaymentTelegram } from "@/lib/telegram";
-import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { missingRepPhoneAlert, resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import type { ToolsData } from "./useToolsData";
 import { CurrencyBanner, useCurrencyGuard } from "../CurrencyGuard";
 import { expectedCurrencyFor } from "@/lib/partyCurrency";
@@ -40,7 +40,7 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
   const [chosenMethod, setMethod] = useState<PaymentMethod>("cash");
   const method = fitPayMethod(currency, chosenMethod);
   const [error, setError] = useState<string | null>(null);
-  const [done, setDone] = useState<{ text: string; receipt?: string } | null>(null);
+  const [done, setDone] = useState<{ text: string; receipt?: string; receiptLabel?: string; receiptNote?: string } | null>(null);
   const [ledger, setLedger] = useState(data.ledger);
   // 💱 His rep's / customer's currency - another one is stopped by a window before saving.
   const expected = useMemo(
@@ -96,10 +96,14 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
       date,
       representativeId: device.representativeId,
     });
-    const receipt = buildWhatsAppLink(device.phone || client?.phone, buildReceiptWhatsAppMessage({ payment, entries, deviceName: device.name, clientName: client?.name }));
+    // 🤝 A rep's customer: the receipt goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+    const target = isRepWorkspace() ? ({ kind: "customer" } as const) : resolveMessageTarget(device, client, data.reps);
+    const receipt = routeLink(target, device.phone || client?.phone, buildReceiptWhatsAppMessage({ payment, entries, deviceName: device.name, clientName: client?.name }));
     setDone({
       text: `✓ سُجّلت ${stored.amount.toLocaleString("en-US")} ${LEDGER_CURRENCY_LABELS[stored.currency]}${currency === "FRANC" ? ` (${francNote(currency, value)})` : ""} على ${device.name}${balanceAfter > 0.005 ? ` - المتبقي ${Math.round(balanceAfter).toLocaleString("en-US")}` : " - لا شيء متبقٍّ ✓"}`,
       receipt: receipt ?? undefined,
+      receiptLabel: target.kind === "customer" ? undefined : targetLabel(target, ""),
+      receiptNote: target.kind === "repNoPhone" ? missingRepPhoneAlert(target) : undefined,
     });
     setAmount("");
   }
@@ -173,9 +177,10 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
           <strong className="telegram-running">{done.text}</strong>
           {done.receipt && (
             <a className="tool-wa" href={done.receipt} target="_blank" rel="noreferrer">
-              🧾 إرسال سند القبض واتساب
+              {done.receiptLabel ? `🧾 سند القبض ${done.receiptLabel}` : "🧾 إرسال سند القبض واتساب"}
             </a>
           )}
+          {done.receiptNote && <span className="settings-hint">{done.receiptNote}</span>}
         </div>
       )}
     </div>

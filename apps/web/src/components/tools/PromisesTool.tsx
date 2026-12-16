@@ -16,7 +16,8 @@ import {
   savePromises,
   validatePromise,
 } from "@/lib/paymentPromises";
-import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { isRepWorkspace } from "@/lib/repMode";
+import { noLinkText, resolveClientTarget, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 import { QUICK_PAY_QUERY_KEY } from "./QuickPaymentTool";
 import { currencyLabelFor, currencyOptions, todayIso, type ToolsData } from "./useToolsData";
 
@@ -57,9 +58,15 @@ export function PromisesTool({ data }: { data: ToolsData }) {
     setError(null);
   }
 
+  // 🤝 A rep's customer: the reminder goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+  const targetOfPromise = (p: PaymentPromise): MessageTarget => {
+    const client = p.clientId ? data.clients[p.clientId] : undefined;
+    return client && !isRepWorkspace() ? resolveClientTarget(client, data.accounts.filter((a) => a.clientId === client.id), data.reps) : { kind: "customer" };
+  };
   function row(p: PaymentPromise, tone: "overdue" | "today" | "upcoming") {
     const r = reliability[p.clientId ?? p.name];
-    const link = buildWhatsAppLink(p.phone, buildPromiseReminder(p, label(p.currency), today));
+    const target = targetOfPromise(p);
+    const link = routeLink(target, p.phone, buildPromiseReminder(p, label(p.currency), today));
     return (
       <li key={p.id} className={`tool-promise tool-promise-${tone}`}>
         <div className="tool-promise-head">
@@ -95,9 +102,10 @@ export function PromisesTool({ data }: { data: ToolsData }) {
           <button type="button" className="text-action" onClick={() => update(resolvePromise(list, p.id, "broken"))}>
             ❌ لم يفِ
           </button>
+          {!link && target.kind === "repNoPhone" && <small className="settings-hint">{noLinkText(target, "")}</small>}
           {link && (
             <a className="tool-wa" href={link} target="_blank" rel="noreferrer">
-              تذكير
+              {target.kind === "customer" ? "تذكير" : targetLabel(target, "")}
             </a>
           )}
           <button type="button" className="text-action" aria-label="حذف" onClick={() => window.confirm("حذف هذا الوعد؟") && update(deletePromise(list, p.id))}>
@@ -152,8 +160,9 @@ export function PromisesTool({ data }: { data: ToolsData }) {
       {buckets.overdue.length + buckets.today.length + buckets.upcoming.length === 0 && <p className="settings-hint">لا توجد وعود مفتوحة.</p>}
       <BulkWhatsAppSender
         targets={[...buckets.overdue, ...buckets.today].flatMap((p) => {
-          const link = buildWhatsAppLink(p.phone, buildPromiseReminder(p, label(p.currency), today));
-          return link ? [{ id: p.id, name: p.name, link }] : [];
+          const target = targetOfPromise(p);
+          const link = routeLink(target, p.phone, buildPromiseReminder(p, label(p.currency), today));
+          return link ? [{ id: p.id, name: target.kind === "customer" ? p.name : `${p.name} ← ${target.repName}`, link }] : [];
         })}
         label="تذكير كل المستحقين"
       />

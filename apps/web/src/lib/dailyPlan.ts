@@ -33,6 +33,8 @@ export interface PlanTask {
   accountId?: string;
   /** 🩺 The data problem behind a «بيانات» task - tapping it lists its devices (and the proof). */
   issueKind?: HealthIssueKind;
+  /** 🤝 Whose message it is, so a rep's customer's reminder goes to the rep (lib/repMessageTarget.ts). A win-back has none: it stays direct. */
+  route?: { kind: "device" | "client"; id: string };
   /** Lower first. */
   priority: number;
 }
@@ -107,6 +109,7 @@ export function buildDailyPlan(input: DailyPlanInput): PlanTask[] {
       message: buildExpiryReminderMessage(deviceEmail(account)),
       search: account.name,
       accountId: account.id,
+      route: { kind: "device", id: account.id },
       priority: days <= 0 ? 1 : days === 1 ? 2 : 4,
     });
   }
@@ -121,6 +124,7 @@ export function buildDailyPlan(input: DailyPlanInput): PlanTask[] {
       phone: p.phone,
       message: buildPromiseReminder(p, input.currencyLabel(p.currency), input.today),
       search: p.name,
+      ...(p.clientId ? { route: { kind: "client" as const, id: p.clientId } } : {}),
       priority: p.dueDate < input.today ? 1 : 3,
     });
   }
@@ -135,6 +139,7 @@ export function buildDailyPlan(input: DailyPlanInput): PlanTask[] {
       phone: d.phone,
       message: buildStoreDebtReminderMessage(d.name, { [d.currencyCode]: d.total }),
       search: d.name,
+      route: { kind: d.kind, id: d.id },
       priority: 5,
     });
   }

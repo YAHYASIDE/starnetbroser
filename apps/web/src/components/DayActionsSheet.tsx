@@ -8,6 +8,7 @@ import type { RepresentativeStore } from "@/lib/repStore";
 import { isRepsBotConnected, loadRepChats, sendRepText } from "@/lib/telegram";
 import { needsTravelRegistration } from "@/lib/travelRegistration";
 import { buildExpiryReminderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { accountTargetResolver, noLinkText, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import { deviceEmail } from "@/lib/mailboxes";
 
 type View = "menu" | "reps" | "remind" | "summary" | "pickSync" | "pickTravel";
@@ -32,6 +33,7 @@ export function DayActionsSheet({
   onClose: () => void;
 }) {
   const [view, setView] = useState<View>("menu");
+  const targetOf = useMemo(() => accountTargetResolver(), []);
   const { messages, withoutRep } = useMemo(() => repDayMessages(dayAccounts, day, reps), [dayAccounts, day, reps]);
   const linked = useMemo(() => (isRepsBotConnected() ? loadRepChats() : {}), []);
   const [sent, setSent] = useState<Record<string, boolean>>({});
@@ -156,16 +158,18 @@ export function DayActionsSheet({
         {view === "remind" && (
           <div className="day-sheet-rows">
             {dayAccounts.map((account) => {
-              const wa = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
+              // 🤝 A rep's customer: his reminder goes to the rep's WhatsApp (his Dec 16 2026 decision).
+              const target = targetOf(account);
+              const wa = routeLink(target, phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
               return (
                 <div key={account.id} className="day-sheet-row">
                   <span>{account.name}</span>
                   {wa ? (
                     <a className="day-sheet-wa" href={wa} target="_blank" rel="noopener noreferrer">
-                      واتساب
+                      {target.kind === "customer" ? "واتساب" : targetLabel(target, "")}
                     </a>
                   ) : (
-                    <span className="day-sheet-muted">بلا هاتف</span>
+                    <span className="day-sheet-muted">{noLinkText(target, "بلا هاتف")}</span>
                   )}
                 </div>
               );

@@ -7,6 +7,7 @@ import { UnsentStatementRows } from "./UnsentStatementRows";
 import { readClipboardText } from "@/lib/clipboard";
 import { isRepDevice } from "@/lib/repSeparation";
 import { isRepWorkspace, repCan } from "@/lib/repMode";
+import { noLinkText, resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
 import { currentRepPending } from "@/lib/repWorkspace";
 import { loadRepChangesSent, shareRepChanges, type RepChangesSent } from "@/lib/repChangesSend";
@@ -220,7 +221,7 @@ import { TravelCheckSheet } from "./TravelCheckSheet";
 import { NotificationsBell } from "./NotificationsBell";
 import { hiddenRepIds, isHiddenRepDevice, repContact, visibleClients } from "@/lib/repSeparation";
 import { absorbTravelResults, applyTravelFee, buildTravelCheckReport, isTravelVerified, loadTravelBgRun, markTravelDone, needsTravelRegistration, saveTravelBgRun, setTravelPrice, travelDoneRepMessage, travelEarnings, travelUncheckedCount, type TravelBgRun } from "@/lib/travelRegistration";
-import { buildAccountStatementMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { buildAccountStatementMessage } from "@/lib/whatsapp";
 import { accountsForDay, accountsOfOwner, type DayOwner } from "@/lib/dayActions";
 import { applyOutcomes, buildSyncReport, outcomeLabel, signedOutAlert, QUEUE_GAP_SECONDS, RATE_LIMIT_NOTE } from "@/lib/syncReport";
 import { depositLabel, kastDevicesSnapshot } from "@/lib/kastCards";
@@ -4080,8 +4081,10 @@ export function HomeView({
         const owner = hiddenRep ? repContact(device, representativeStore)?.name : visibleClientOf(device)?.name;
         const message = buildAccountStatementMessage(device.name, getAccountEntries(ledgerStore, device.id), allAllocations);
         const phone = messagePhoneOf(device);
+        // 🤝 A rep's customer: his statement goes to the rep's WhatsApp (his Dec 16 2026 decision).
+        const target = isRepWorkspace() ? ({ kind: "customer" } as const) : resolveMessageTarget(device, getClient(clientStore, device.clientId), representativeStore);
         // No number → WhatsApp opens on the statement and he picks the contact (as the travel message does).
-        const link = buildWhatsAppLink(phone, message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`;
+        const link = routeLink(target, phone, message) ?? (target.kind === "repNoPhone" ? null : `https://wa.me/?text=${encodeURIComponent(message)}`);
         return (
           <PartySheet title={`🛂 ${device.name}`} onClose={() => setTravelFeeSent(null)}>
             <p className="settings-hint">
@@ -4089,15 +4092,19 @@ export function HomeView({
               {owner ? ` على «${owner}»` : ""} - في كشف الجهاز.
             </p>
             <div className="party-sheet-options">
-              <a
-                className="dialog-primary travel-fee-send"
-                href={link}
-                target="_blank"
-                rel="noopener noreferrer"
-                onClick={() => setTravelFeeSent(null)}
-              >
-                💬 أرسل له كشفه{phone ? "" : " (اختر الرقم)"}
-              </a>
+              {link ? (
+                <a
+                  className="dialog-primary travel-fee-send"
+                  href={link}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  onClick={() => setTravelFeeSent(null)}
+                >
+                  💬 {target.kind === "customer" ? `أرسل له كشفه${phone ? "" : " (اختر الرقم)"}` : `كشفه ${targetLabel(target, "")}`}
+                </a>
+              ) : (
+                <p className="settings-hint">{noLinkText(target, "")}</p>
+              )}
               <button type="button" className="dialog-secondary" onClick={() => setTravelFeeSent(null)}>
                 لاحقًا
               </button>
@@ -4201,6 +4208,7 @@ export function HomeView({
           }}
           clientName={visibleClientOf(ledgerAccount)?.name ?? (isHiddenRepDevice(ledgerAccount, hiddenReps) ? repContact(ledgerAccount, representativeStore)?.name : undefined)}
           clientPhone={messagePhoneOf(ledgerAccount)}
+          messageTarget={isRepWorkspace() ? undefined : resolveMessageTarget(ledgerAccount, getClient(clientStore, ledgerAccount.clientId), representativeStore)}
           representative={(() => {
             const rep = getRepresentative(representativeStore, shipmentRepId(ledgerAccount, getClient(clientStore, ledgerAccount.clientId)));
             return rep ? { id: rep.id, commissionPercent: rep.commissionPercent, sharesLosses: rep.sharesLosses, ratePlan: rep.usdRates } : undefined;

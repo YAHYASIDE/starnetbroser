@@ -513,6 +513,15 @@ select.search-input {
   cursor: pointer;
 }
 
+.whatsapp-menu-note {
+  padding: 6px 10px;
+  font-size: 0.72rem;
+  font-weight: 700;
+  color: var(--accent, var(--text));
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 2px;
+}
+
 .whatsapp-menu button:hover {
   background: var(--surface-alt);
 }

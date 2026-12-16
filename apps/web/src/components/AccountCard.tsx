@@ -60,12 +60,16 @@ import { customerExtrasFor } from "@/lib/deviceCustomer";
 import { loadDeviceShots } from "@/lib/deviceShots";
 import { DeviceShotsSheet } from "./DeviceShotsSheet";
 import { CustomerMessageSheet } from "./CustomerMessageSheet";
+import { MailForwardSheet } from "./MailForwardSheet";
+import { forwardMenuLabel, loadMailForwards } from "@/lib/mailForward";
+import { isOwnMailAddress } from "@/lib/ownMail";
+import { goesToRep, noLinkText, openRepChat, targetForDevice, targetLabel } from "@/lib/repMessageTarget";
 import type { CustomerMessage } from "@/lib/customerMessages";
 import { isRepWorkspace } from "@/lib/repMode";
 import { pinAgeText, type DeviceNote } from "@/lib/deviceNotes";
 import { reminderWhenLabel, type DeviceReminder } from "@/lib/deviceReminders";
 import type { Origin } from "@/lib/teamActivity";
-import { isTravelPending, isTravelVerified, needsTravelRegistration, setTravelPrice, travelDueArabic, travelWhatsAppLink, undoTravelDone } from "@/lib/travelRegistration";
+import { isTravelPending, isTravelVerified, needsTravelRegistration, setTravelPrice, travelDueArabic, travelRouteLink, undoTravelDone } from "@/lib/travelRegistration";
 import { TravelPriceSheet } from "./TravelPriceSheet";
 import { describeDishAlerts } from "@/lib/dishAlerts";
 import { CopySessionSheet } from "./CopySessionSheet";
@@ -566,7 +570,14 @@ export function AccountCard({
   const whatsappAvailable = true;
   const [showWhatsAppMenu, setShowWhatsAppMenu] = useState(false);
 
+  const menuTarget = showWhatsAppMenu ? targetForDevice(account, client) : ({ kind: "customer" } as const);
+
   function openWhatsApp(message?: string) {
+    // 🤝 A rep's customer: the message goes to the rep's WhatsApp (his Dec 16 2026 decision), never to the customer.
+    if (openRepChat(targetForDevice(account, client), message)) {
+      setShowWhatsAppMenu(false);
+      return;
+    }
     // The registered customer's number first (as the card's name and the edit sheet use it), then the device's own number;
     // no customer or no number: his own WhatsApp gets the device's email and «الزبون غير معروف لنضيفهم».
     const link = buildCardWhatsAppLink({
@@ -612,6 +623,7 @@ export function AccountCard({
   const [showRenewalDialog, setShowRenewalDialog] = useState(false);
   const [showPromise, setShowPromise] = useState(false);
   const [showActivation, setShowActivation] = useState(false);
+  const [showMailForward, setShowMailForward] = useState(false);
   const [showTeamFlag, setShowTeamFlag] = useState(false);
   const [showShots, setShowShots] = useState(false);
   const shotCount = useMemo(() => (showMore ? (loadDeviceShots()[account.id] ?? []).length : 0), [showMore, account.id]);
@@ -677,6 +689,11 @@ export function AccountCard({
         <>
           <div className="whatsapp-menu-backdrop" onClick={() => setShowWhatsAppMenu(false)} />
           <div className="whatsapp-menu" role="menu">
+            {goesToRep(menuTarget) && (
+              <div className="whatsapp-menu-note" data-tour="rep-target">
+                {targetLabel(menuTarget, "")}
+              </div>
+            )}
             <button type="button" role="menuitem" onClick={() => openWhatsApp(buildExpiryReminderMessage(deviceEmail(account)))}>
               تذكير بانتهاء الشحن الليلة
             </button>
@@ -843,9 +860,18 @@ export function AccountCard({
           {context === "active" && (
             <span className="account-card-travel-actions">
               {!travelPending && (
-                <a href={travelWhatsAppLink(account, client?.phone ?? account.phone)} target="_blank" rel="noopener noreferrer">
-                  💬 واتساب
-                </a>
+                (() => {
+                  // 🤝 A rep's customer: the travel message goes to the rep's WhatsApp (his Dec 16 2026 decision).
+                  const target = targetForDevice(account, client);
+                  const link = travelRouteLink(account, client?.phone ?? account.phone, target);
+                  return link ? (
+                    <a href={link} target="_blank" rel="noopener noreferrer">
+                      💬 {target.kind === "customer" ? "واتساب" : targetLabel(target, "")}
+                    </a>
+                  ) : (
+                    <span>{noLinkText(target, "")}</span>
+                  );
+                })()
               )}
               {!travelPending && onTravelDone && (
                 <button type="button" onClick={() => onTravelDone(account)}>
@@ -1482,6 +1508,7 @@ export function AccountCard({
           deviceName={account.name}
           customerName={client?.name}
           phone={client?.phone || account.phone}
+          target={targetForDevice(account, client)}
           onSent={(message) => onCustomerMessage(account, message)}
           onClose={() => setShowMessages(false)}
         />
@@ -1490,11 +1517,13 @@ export function AccountCard({
       {showAlerts && <DeviceAlertsSheet device={{ id: account.id, name: account.name }} onClose={() => setShowAlerts(false)} />}
       {showTeamFlag && <TeamFlagSheet device={{ id: account.id, name: account.name, email: account.starlinkAccountEmail || account.expectedEmail }} onClose={() => setShowTeamFlag(false)} />}
 
+      {showMailForward && <MailForwardSheet device={{ id: account.id, name: account.name }} deviceMail={deviceEmail(account)} onClose={() => setShowMailForward(false)} />}
       {showActivation && (
         <ActivationMessageSheet
           account={account}
           clientName={client?.name}
           phone={client?.phone || account.phone}
+          target={targetForDevice(account, client)}
           canSync={isAndroidApp || isDesktopApp()}
           syncing={syncingCard}
           onSync={handleQuickSync}
@@ -1520,6 +1549,8 @@ export function AccountCard({
                   : []),
                 { icon: "📅", label: "تجديد", run: () => setShowRenewalDialog(true) },
                 { icon: "📨", label: "رسالة التفعيل", run: () => setShowActivation(true) },
+                // 📨 the device's mail is on his own domain: keep the customer's personal address and remind him of the Cloudflare rule (his Dec 16 2026)
+                ...(!repApp && isOwnMailAddress(deviceEmail(account)) ? [{ icon: "📨", label: forwardMenuLabel(loadMailForwards()[account.id]), run: () => setShowMailForward(true) }] : []),
                 // 💬 his ready messages (state / activation / travel) straight to the customer's WhatsApp + what was sent
                 ...(onCustomerMessage ? [{ icon: "💬", label: "رسالة للزبون", run: () => setShowMessages(true) }] : []),
                 // 🚩 a team member's alert on this device (his Nov 7 2026 ask) - not in a rep's own app (he has his own 🚩)

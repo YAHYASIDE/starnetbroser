@@ -7,13 +7,14 @@ import { isTelegramConnected, sendTelegramPdf } from "@/lib/telegram";
 
 /** "📄 PDF" - builds the document only when tapped (never on every render). With Telegram
  * connected, it first asks: share/save as before, or send it to the Telegram chat. */
-export function PdfButton({ build, className = "party-action", label = "🖨️ PDF" }: { build: () => PrintableDocument; className?: string; label?: string }) {
+export function PdfButton({ build, className = "party-action", label = "🖨️ PDF", guard }: { build: () => PrintableDocument; className?: string; label?: string; /** 🤝 false = stop before anything is built (a rep's customer whose rep has no WhatsApp number). */ guard?: () => boolean }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<string | null>(null);
   const [choosing, setChoosing] = useState(false);
 
   async function share() {
+    if (guard && !guard()) return;
     setChoosing(false);
     setBusy(true);
     setError(null);

@@ -4,7 +4,8 @@ import { useMemo, useState } from "react";
 import { daysAgoLabel, DebtorAging, totalAgingByCurrency } from "@/lib/debtAging";
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS, LedgerCurrency } from "@/lib/ledgerStore";
-import { buildStoreDebtReminderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { buildStoreDebtReminderMessage } from "@/lib/whatsapp";
+import { noLinkText, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 
 function currencyLabel(code: string): string {
   return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
@@ -18,7 +19,7 @@ const PREVIEW_COUNT = 8;
 
 /** أعمار الديون - per-currency bucket totals, then "من أطالب أولًا": every debtor, oldest debt
  * first, each with a one-tap WhatsApp reminder. */
-export function DebtAgingSection({ debtors }: { debtors: DebtorAging[] }) {
+export function DebtAgingSection({ debtors, targetOf }: { debtors: DebtorAging[]; /** 🤝 A rep's customer: his reminder goes to the rep (lib/repMessageTarget.ts). */ targetOf?: (debtor: DebtorAging) => MessageTarget }) {
   const [showAll, setShowAll] = useState(false);
   const totals = useMemo(() => totalAgingByCurrency(debtors), [debtors]);
   const visible = showAll ? debtors : debtors.slice(0, PREVIEW_COUNT);
@@ -49,7 +50,8 @@ export function DebtAgingSection({ debtors }: { debtors: DebtorAging[] }) {
           ))}
           <ul className="aging-list">
             {visible.map((d) => {
-              const link = buildWhatsAppLink(d.phone, buildStoreDebtReminderMessage(d.name, { [d.currencyCode]: d.total }));
+              const target: MessageTarget = targetOf?.(d) ?? { kind: "customer" };
+              const link = routeLink(target, d.phone, buildStoreDebtReminderMessage(d.name, { [d.currencyCode]: d.total }));
               return (
                 <li key={`${d.kind}-${d.id}-${d.currencyCode}`} className={`aging-row ${ageClass(d.oldestDays)}`}>
                   <div className="aging-row-main">
@@ -61,11 +63,11 @@ export function DebtAgingSection({ debtors }: { debtors: DebtorAging[] }) {
                     </span>
                   </div>
                   {link ? (
-                    <a className="aging-wa" href={link} target="_blank" rel="noreferrer" aria-label={`مطالبة ${d.name} عبر واتساب`}>
-                      💬
+                    <a className="aging-wa" href={link} target="_blank" rel="noreferrer" aria-label={`مطالبة ${d.name} عبر واتساب`} title={target.kind === "customer" ? undefined : targetLabel(target, "")}>
+                      {target.kind === "customer" ? "💬" : "💬🤝"}
                     </a>
                   ) : (
-                    <span className="aging-no-phone" title="لا يوجد رقم">—</span>
+                    <span className="aging-no-phone" title={noLinkText(target, "لا يوجد رقم")}>{target.kind === "repNoPhone" ? "🤝⚠️" : "—"}</span>
                   )}
                 </li>
               );

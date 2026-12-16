@@ -46,6 +46,7 @@ import { invoiceLockReason, type InvoiceEditInput } from "@/lib/invoiceEdit";
 import { buildPartyStatementPdf, statementKindLabel } from "@/lib/partyStatementPdf";
 import { buildStatementData, statementNetView } from "@/lib/statementDocument";
 import { StatementImageButton } from "./StatementImageButton";
+import { goesToRep, missingRepPhoneAlert, openRepChat, targetForClient, targetLabel } from "@/lib/repMessageTarget";
 import { PortalClientButton } from "./PortalLink";
 import { filterMovements, MOVEMENT_FILTERS, movementView, type MovementFilter } from "@/lib/partyMovements";
 import {
@@ -935,7 +936,9 @@ function PartyCard({
     setCopiedId(id);
     window.setTimeout(() => setCopiedId((c) => (c === id ? null : c)), 1500);
   }
-  const canWhatsApp = buildWhatsAppLink(party.phone) !== null;
+  // 🤝 A rep's customer: the account messages go to the rep's WhatsApp (his Dec 16 2026 decision), so the button stays even with no number of his own.
+  const msgTarget = isClient ? targetForClient(party as Client, devices) : ({ kind: "customer" } as const);
+  const canWhatsApp = goesToRep(msgTarget) || buildWhatsAppLink(party.phone) !== null;
   const deviceNames = devices.map((d) => d.name.trim()).filter(Boolean);
 
   const detailRow = detailRowId ? statement.find((r) => r.id === detailRowId) : undefined;
@@ -968,6 +971,10 @@ function PartyCard({
   }
 
   function openWhatsApp(message?: string) {
+    if (openRepChat(msgTarget, message)) {
+      setSheet(null);
+      return;
+    }
     const link = buildWhatsAppLink(party.phone, message);
     if (link) window.open(link, "_blank", "noopener,noreferrer");
     setSheet(null);
@@ -1237,8 +1244,8 @@ function PartyCard({
       {sheet === "export" && (
         <PartySheet title={`تصدير كشف ${party.name}`} onClose={() => setSheet(null)}>
           <div className="party-export-options">
-            <StatementImageButton phone={party.phone} build={() => buildStatementData(party, isClient, totals, fullStatement(), deviceNames, net)} />
-            <PdfButton className="party-action party-action-pdf" label="📄 PDF" build={() => buildPartyStatementPdf(party, isClient, totals, fullStatement(), deviceNames, net)} />
+            <StatementImageButton phone={party.phone} target={msgTarget} build={() => buildStatementData(party, isClient, totals, fullStatement(), deviceNames, net)} />
+            <PdfButton className="party-action party-action-pdf" label={msgTarget.kind === "customer" ? "📄 PDF" : `📄 PDF (اختر المندوب ${msgTarget.repName} من القائمة)`} guard={() => (msgTarget.kind === "repNoPhone" ? (window.alert(missingRepPhoneAlert(msgTarget)), false) : true)} build={() => buildPartyStatementPdf(party, isClient, totals, fullStatement(), deviceNames, net)} />
           </div>
           {isClient && <PortalClientButton client={party as Client} />}
         </PartySheet>
@@ -1459,6 +1466,11 @@ function PartyCard({
 
       {sheet === "whatsapp" && (
         <PartySheet title={`واتساب - ${party.name}`} onClose={() => setSheet(null)}>
+          {goesToRep(msgTarget) && (
+            <p className="settings-hint" data-tour="rep-target-party">
+              {targetLabel(msgTarget, "")} - زبونه مربوط به، فكل رسالة تفتح محادثة المندوب{msgTarget.kind === "repNoPhone" ? " (أضف رقم واتساب له أولًا)" : ""}.
+            </p>
+          )}
           <div className="party-sheet-options">
             <button type="button" className="party-sheet-option" onClick={() => openWhatsApp()}>
               <span aria-hidden="true">💬</span>
