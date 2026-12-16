@@ -1,10 +1,11 @@
 "use client";
 
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { PartySheet } from "./AccountsSection";
 import type { RepresentativeStore } from "@/lib/repStore";
-import { groupTravelByOwner, loadTravelSent, markTravelSent, needsTravelRegistration, travelDueArabic, travelWhatsAppLink } from "@/lib/travelRegistration";
+import { accountTargetResolver, noLinkText, targetLabel } from "@/lib/repMessageTarget";
+import { groupTravelByOwner, loadTravelSent, markTravelSent, needsTravelRegistration, travelDueArabic, travelRouteLink } from "@/lib/travelRegistration";
 
 /** 🛂 The devices that need the travel registration, each with its WhatsApp message ready - after
  * a «كشف توثيق» (`checked`: how many were checked) or from the home «🛂 تحتاج توثيق» button (all of
@@ -33,6 +34,8 @@ export function TravelCheckSheet({
   onDone?: (account: StarlinkAccountSummary) => void;
   onClose: () => void;
 }) {
+  // 🤝 A rep's customer: the travel message goes to the rep's WhatsApp (his Dec 16 2026 decision).
+  const targetOf = useMemo(() => accountTargetResolver(), []);
   const [sent, setSent] = useState<Record<string, string>>(() => loadTravelSent());
   const found = ids
     .map((id) => accounts.find((a) => a.id === id))
@@ -54,6 +57,8 @@ export function TravelCheckSheet({
             <div className="day-sheet-rows">
               {group.accounts.map((account) => {
                 const phone = phoneFor(account);
+                const target = targetOf(account);
+                const link = travelRouteLink(account, phone, target);
                 return (
                   <div key={account.id} className={`day-sheet-row${account.representativeId ? " travel-row-rep" : ""}`}>
                     <span>
@@ -65,15 +70,19 @@ export function TravelCheckSheet({
                       {!phone && <small> · بلا رقم - تختار الزبون في واتساب</small>}
                     </span>
                     <span className="travel-row-actions">
-                      <a
-                        className="day-sheet-wa"
-                        href={travelWhatsAppLink(account, phone)}
-                        target="_blank"
-                        rel="noopener noreferrer"
-                        onClick={() => setSent(markTravelSent(account.id))}
-                      >
-                        واتساب
-                      </a>
+                      {link ? (
+                        <a
+                          className="day-sheet-wa"
+                          href={link}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          onClick={() => setSent(markTravelSent(account.id))}
+                        >
+                          {target.kind === "customer" ? "واتساب" : targetLabel(target, "")}
+                        </a>
+                      ) : (
+                        <small className="day-sheet-muted">{noLinkText(target, "")}</small>
+                      )}
                       {onDone && (
                         <button
                           type="button"

@@ -4,6 +4,7 @@ import { useEffect, useRef, useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { buildActivationMessage, missingActivationFields, SYNCED_FIELD_LABELS } from "@/lib/activationMessage";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { openRepChat, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 
 /** 📨 «رسالة التفعيل» (his Oct 22 2026 ask): his own activation message filled from the device, sent
  * to the customer's WhatsApp or copied. KIT / subscription / ACC come from Starlink, so when one is
@@ -12,6 +13,7 @@ export function ActivationMessageSheet({
   account,
   clientName,
   phone,
+  target,
   canSync,
   syncing,
   onSync,
@@ -20,6 +22,8 @@ export function ActivationMessageSheet({
   account: StarlinkAccountSummary;
   clientName?: string;
   phone?: string;
+  /** 🤝 A rep's customer: the message goes to the rep (lib/repMessageTarget.ts). */
+  target?: MessageTarget;
   canSync: boolean;
   syncing: boolean;
   onSync: () => Promise<void>;
@@ -57,6 +61,7 @@ export function ActivationMessageSheet({
   }
 
   function sendWhatsApp() {
+    if (target && openRepChat(target, message)) return;
     window.open(whatsappLink ?? `https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   }
 
@@ -91,13 +96,14 @@ export function ActivationMessageSheet({
         </pre>
         <div className="activation-actions">
           <button type="button" className="dialog-primary" onClick={sendWhatsApp}>
-            💬 {whatsappLink ? "واتساب الزبون" : "واتساب"}
+            {target && target.kind !== "customer" ? `💬 ${targetLabel(target, "")}` : `💬 ${whatsappLink ? "واتساب الزبون" : "واتساب"}`}
           </button>
           <button type="button" className="dialog-secondary" onClick={() => void copy()}>
             {copied ? "✓ نُسخت" : "📋 نسخ"}
           </button>
         </div>
-        {!whatsappLink && <p className="settings-hint">لا رقم واتساب لهذا الزبون - تختار المحادثة في واتساب.</p>}
+        {target?.kind === "repNoPhone" && <p className="settings-hint">أضف رقم واتساب للمندوب {target.repName} - لا يُرسل للزبون بدلًا منه.</p>}
+        {target?.kind !== "rep" && target?.kind !== "repNoPhone" && !whatsappLink && <p className="settings-hint">لا رقم واتساب لهذا الزبون - تختار المحادثة في واتساب.</p>}
       </div>
     </div>
   );

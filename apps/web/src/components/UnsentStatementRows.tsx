@@ -9,6 +9,7 @@ import { useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { buildDeviceStatementData } from "@/lib/deviceStatementImage";
 import { exportStatementImage } from "@/lib/imageExport";
+import { goesToRep, missingRepPhoneAlert, openRepChat, targetForAccount, targetLabel } from "@/lib/repMessageTarget";
 import { getAccountEntries, type LedgerByAccount, type LedgerEntry, sortEntriesNewestFirst } from "@/lib/ledgerStore";
 import type { PaymentAllocation } from "@/lib/paymentAllocationStore";
 import { markStatementSent, operationsSinceSent, type StatementSentMarks } from "@/lib/statementSent";
@@ -54,17 +55,27 @@ function UnsentStatementRow({
   const pending = operationsSinceSent(entries, sentAt);
   const lastDate = sortEntriesNewestFirst(entries)[0]?.date;
 
+  // 🤝 A rep's customer: the statement goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+  const target = targetForAccount(account);
   function sendText() {
     const message = buildAccountStatementMessage(account.name, entries, allocations);
+    if (openRepChat(target, message)) {
+      if (target.kind === "rep") markStatementSent(account.id);
+      return;
+    }
     const link = buildWhatsAppLink(account.phone, message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`;
     window.open(link, "_blank", "noopener,noreferrer");
     markStatementSent(account.id);
   }
 
   async function sendImage() {
+    if (target.kind === "repNoPhone") {
+      window.alert(missingRepPhoneAlert(target));
+      return;
+    }
     setBusy(true);
     setError(null);
-    const result = await exportStatementImage(buildDeviceStatementData(account.name, account.phone, entries), account.phone);
+    const result = await exportStatementImage(buildDeviceStatementData(account.name, account.phone, entries), target.kind === "rep" ? target.number : account.phone);
     setBusy(false);
     if (result.ok) markStatementSent(account.id);
     else setError(result.message);
@@ -81,7 +92,7 @@ function UnsentStatementRow({
       </div>
       <div className="unsent-row-actions">
         <button type="button" className="card-action card-action-primary" onClick={sendText}>
-          💬 واتساب
+          {goesToRep(target) ? targetLabel(target, "") : "💬 واتساب"}
         </button>
         <button type="button" className="card-action" onClick={sendImage} disabled={busy}>
           {busy ? "⏳ جارِ التجهيز…" : "🖼️ صورة"}

@@ -1,5 +1,6 @@
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { deviceEmail } from "./mailboxes";
+import { isOwnMailAddress, OWN_MAIL_NOTE } from "./ownMail";
 
 /** STAR NET's support contacts printed at the end of «رسالة التفعيل» (his own message, Oct 22 2026). The WhatsApp is
  * his Mauritanian number +222 22227268 since Nov 7 2026 (was the Mali one, +223 74646158). */
@@ -68,7 +69,8 @@ export function buildActivationMessage(account: ActivationAccount, clientName: s
     "*بيانات الحساب*",
     ...line("اسم العميل", clientName || account.starlinkAccountHolderName || account.name),
     ...line("البريد الإلكتروني", deviceEmail(account)),
-    ...line("كلمة مرور البريد الإلكتروني", account.expectedEmailPassword),
+    // 📮 an address on his own domain: no mailbox password, ever - the forwarding note instead (his Dec 16 2026 rule)
+    ...(isOwnMailAddress(deviceEmail(account)) ? [OWN_MAIL_NOTE] : line("كلمة مرور البريد الإلكتروني", account.expectedEmailPassword)),
     ...line("كلمة مرور شبكة Wi-Fi", account.wifiPassword),
     `- *الرقم التسلسلي KIT*: ${synced.kit || PLACEHOLDERS.kit}`,
     `- *رقم الاشتراك*: ${synced.subscription || PLACEHOLDERS.subscription}`,

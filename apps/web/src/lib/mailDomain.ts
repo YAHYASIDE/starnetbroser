@@ -8,6 +8,7 @@
 
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { isRunningInAndroidApp } from "./localBrowser";
+import { OWN_MAIL_DOMAIN } from "./ownMail";
 
 const KEY = "starnet.mailDomain";
 
@@ -23,7 +24,7 @@ export function isOnMailDomain(email: string | undefined, domain: string): boole
 
 /** 📮 His domain (his Nov 22 2026 rule «لا تُظهر لي أوتلوك أبدًا، اجعله تلقائيًا starnet-om.com»): a phone of the
  * team that never saved one uses it - Outlook is never offered for a new device. */
-export const DEFAULT_MAIL_DOMAIN = "starnet-om.com";
+export const DEFAULT_MAIL_DOMAIN = OWN_MAIL_DOMAIN;
 
 export function loadMailDomain(): string {
   try {

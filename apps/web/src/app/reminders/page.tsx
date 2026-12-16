@@ -14,9 +14,10 @@ import { getLastBackupAt, isDemoMode, isLoggedIn } from "@/lib/settingsStore";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { listAccounts } from "@/lib/apiClient";
 import { LEDGER_CURRENCY_LABELS, LedgerByAccount, LedgerCurrency, loadLedgerStore } from "@/lib/ledgerStore";
-import { ClientStore, loadClientStore } from "@/lib/clientStore";
+import { Client, ClientStore, loadClientStore } from "@/lib/clientStore";
 import { hiddenRepIds, isHiddenRepDevice, ownerOnly, repContact } from "@/lib/repSeparation";
 import { loadRepresentativeStore, type RepresentativeStore } from "@/lib/repStore";
+import { noLinkText, resolveClientTarget, resolveMessageTarget, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 import { InvoiceList, loadInvoices } from "@/lib/invoiceStore";
 import { loadPartyAdjustments, PartyAdjustmentList } from "@/lib/partyBalanceStore";
 import { loadStoreItems, loadStoreTransactions, StoreItemRegistry, StoreTransactionList } from "@/lib/storeStore";
@@ -34,7 +35,7 @@ import { BulkWhatsAppSender } from "@/components/BulkWhatsAppSender";
 import { bucketPromises, loadPromises, type PaymentPromise } from "@/lib/paymentPromises";
 import { DebtAgingSection } from "@/components/DebtAgingSection";
 import { computeDebtAging } from "@/lib/debtAging";
-import { buildBalanceReminderMessage, buildExpiryReminderMessage, buildStoreDebtReminderMessage, buildWhatsAppLink } from "@/lib/whatsapp";
+import { buildBalanceReminderMessage, buildExpiryReminderMessage, buildStoreDebtReminderMessage } from "@/lib/whatsapp";
 import { deviceEmail } from "@/lib/mailboxes";
 
 function currencyLabel(code: string): string {
@@ -132,17 +133,26 @@ export default function RemindersPage() {
   const phoneFor = (account: StarlinkAccountSummary) =>
     isHiddenRepDevice(account, hiddenReps) ? repContact(account, repStore)?.phone : account.phone || (account.clientId ? clientStore[account.clientId]?.phone : undefined);
 
+  // 🤝 A rep's customer: every reminder goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+  const targetOfDevice = (account: StarlinkAccountSummary): MessageTarget =>
+    isRepWorkspace() ? { kind: "customer" } : resolveMessageTarget(account, account.clientId ? clientStore[account.clientId] : undefined, repStore);
+  const targetOfClient = (client: Client): MessageTarget =>
+    isRepWorkspace() ? { kind: "customer" } : resolveClientTarget(client, accounts.filter((a) => a.clientId === client.id), repStore);
+  const deviceLink = (account: StarlinkAccountSummary, text: string) => routeLink(targetOfDevice(account), phoneFor(account), text);
+  const toRepName = (target: MessageTarget, name: string) => (target.kind === "customer" ? name : `${name} ← ${target.repName}`);
+
   const renewalTargets = renewalReminders.flatMap(({ account }) => {
-    const link = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
-    return link ? [{ id: account.id, name: account.name, link }] : [];
+    const link = deviceLink(account, buildExpiryReminderMessage(deviceEmail(account)));
+    return link ? [{ id: account.id, name: toRepName(targetOfDevice(account), account.name), link }] : [];
   });
   const deviceDebtTargets = deviceDebtReminders.flatMap(({ account }) => {
-    const link = buildWhatsAppLink(phoneFor(account), buildBalanceReminderMessage(account.name, ledgerStore[account.id] ?? []));
-    return link ? [{ id: account.id, name: account.name, link }] : [];
+    const link = deviceLink(account, buildBalanceReminderMessage(account.name, ledgerStore[account.id] ?? []));
+    return link ? [{ id: account.id, name: toRepName(targetOfDevice(account), account.name), link }] : [];
   });
   const storeDebtTargets = storeDebtReminders.flatMap(({ client, balances }) => {
-    const link = buildWhatsAppLink(client.phone, buildStoreDebtReminderMessage(client.name, balances));
-    return link ? [{ id: client.id, name: client.name, link }] : [];
+    const target = targetOfClient(client);
+    const link = routeLink(target, client.phone, buildStoreDebtReminderMessage(client.name, balances));
+    return link ? [{ id: client.id, name: toRepName(target, client.name), link }] : [];
   });
 
   return (
@@ -252,7 +262,17 @@ export default function RemindersPage() {
         </section>
       )}
 
-      <DebtAgingSection debtors={debtors} />
+      <DebtAgingSection
+        debtors={debtors}
+        targetOf={(d) => {
+          if (d.kind === "device") {
+            const account = accounts.find((a) => a.id === d.id);
+            return account ? targetOfDevice(account) : { kind: "customer" };
+          }
+          const client = clientStore[d.id];
+          return client ? targetOfClient(client) : { kind: "customer" };
+        }}
+      />
 
       <section className="section">
         <h2 className="report-section-title">تجديدات مستحقة ({renewalReminders.length})</h2>
@@ -263,7 +283,8 @@ export default function RemindersPage() {
           <BulkWhatsAppSender targets={renewalTargets} label="إرسال تذكير التجديد للكل" />
           <ul className="ledger-entry-list">
             {renewalReminders.map(({ account, daysRemaining }) => {
-              const waLink = buildWhatsAppLink(phoneFor(account), buildExpiryReminderMessage(deviceEmail(account)));
+              const target = targetOfDevice(account);
+              const waLink = deviceLink(account, buildExpiryReminderMessage(deviceEmail(account)));
               const label = daysRemainingLabel(account.rechargeDate || account.standbyDate || "");
               return (
                 <li key={account.id} className="ledger-entry-row">
@@ -274,10 +295,10 @@ export default function RemindersPage() {
                   <div className="ledger-entry-row-bottom">
                     {waLink ? (
                       <a className="text-action" href={waLink} target="_blank" rel="noreferrer">
-                        إرسال تذكير عبر واتساب
+                        {target.kind === "customer" ? "إرسال تذكير عبر واتساب" : `${targetLabel(target, "")} - إرسال تذكير`}
                       </a>
                     ) : (
-                      <span className="settings-hint">لا يوجد رقم واتساب مسجّل لهذا الحساب</span>
+                      <span className="settings-hint">{noLinkText(target, "لا يوجد رقم واتساب مسجّل لهذا الحساب")}</span>
                     )}
                   </div>
                 </li>
@@ -297,7 +318,8 @@ export default function RemindersPage() {
           <BulkWhatsAppSender targets={deviceDebtTargets} label="إرسال مطالبة للكل" />
           <ul className="ledger-entry-list">
             {deviceDebtReminders.map(({ account, balances }) => {
-              const waLink = buildWhatsAppLink(phoneFor(account), buildBalanceReminderMessage(account.name, ledgerStore[account.id] ?? []));
+              const target = targetOfDevice(account);
+              const waLink = deviceLink(account, buildBalanceReminderMessage(account.name, ledgerStore[account.id] ?? []));
               const currencies = Object.keys(balances);
               return (
                 <li key={account.id} className="ledger-entry-row">
@@ -314,10 +336,10 @@ export default function RemindersPage() {
                   <div className="ledger-entry-row-bottom">
                     {waLink ? (
                       <a className="text-action" href={waLink} target="_blank" rel="noreferrer">
-                        إرسال مطالبة عبر واتساب
+                        {target.kind === "customer" ? "إرسال مطالبة عبر واتساب" : `${targetLabel(target, "")} - إرسال مطالبة`}
                       </a>
                     ) : (
-                      <span className="settings-hint">لا يوجد رقم واتساب مسجّل لهذا الحساب</span>
+                      <span className="settings-hint">{noLinkText(target, "لا يوجد رقم واتساب مسجّل لهذا الحساب")}</span>
                     )}
                   </div>
                 </li>
@@ -337,7 +359,8 @@ export default function RemindersPage() {
           <BulkWhatsAppSender targets={storeDebtTargets} label="إرسال مطالبة للكل" />
           <ul className="ledger-entry-list">
             {storeDebtReminders.map(({ client, balances }) => {
-              const waLink = buildWhatsAppLink(client.phone, buildStoreDebtReminderMessage(client.name, balances));
+              const target = targetOfClient(client);
+              const waLink = routeLink(target, client.phone, buildStoreDebtReminderMessage(client.name, balances));
               const currencies = Object.keys(balances);
               return (
                 <li key={client.id} className="ledger-entry-row">
@@ -354,10 +377,10 @@ export default function RemindersPage() {
                   <div className="ledger-entry-row-bottom">
                     {waLink ? (
                       <a className="text-action" href={waLink} target="_blank" rel="noreferrer">
-                        إرسال مطالبة عبر واتساب
+                        {target.kind === "customer" ? "إرسال مطالبة عبر واتساب" : `${targetLabel(target, "")} - إرسال مطالبة`}
                       </a>
                     ) : (
-                      <span className="settings-hint">لا يوجد رقم واتساب مسجّل لهذا الزبون</span>
+                      <span className="settings-hint">{noLinkText(target, "لا يوجد رقم واتساب مسجّل لهذا الزبون")}</span>
                     )}
                   </div>
                 </li>

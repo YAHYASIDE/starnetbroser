@@ -10,6 +10,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import { LEDGER_CURRENCIES, type LedgerCurrency, type LedgerEntry } from "./ledgerStore";
 import type { RepresentativeStore } from "./repStore";
 import { buildWhatsAppLink } from "./whatsapp";
+import { routeLink, type MessageTarget } from "./repMessageTarget";
 
 const MONTHS: Record<string, string> = {
   jan: "يناير", feb: "فبراير", mar: "مارس", apr: "أبريل", may: "مايو", jun: "يونيو",
@@ -49,9 +50,20 @@ export function buildTravelRegistrationMessage(deviceName: string, due: string |
 /** The customer's WhatsApp with the message ready; with no number, WhatsApp opens on the message
  * and he picks the contact himself (his request: a WhatsApp button even without a number). */
 export function travelWhatsAppLink(account: StarlinkAccountSummary, phone: string | undefined): string {
-  // His rule (Oct 7): the Starlink email names the device for the customer - «أهم شيء في الرسالة».
-  const message = buildTravelRegistrationMessage(account.expectedEmail || account.starlinkAccountEmail || account.name, account.travelRegistrationDue);
+  const message = travelMessageText(account);
   return buildWhatsAppLink(phone, message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`;
+}
+
+/** His rule (Oct 7): the Starlink email names the device for the customer - «أهم شيء في الرسالة». */
+export function travelMessageText(account: StarlinkAccountSummary): string {
+  return buildTravelRegistrationMessage(account.expectedEmail || account.starlinkAccountEmail || account.name, account.travelRegistrationDue);
+}
+
+/** The travel message's link for the one who gets it: a rep's customer → the rep's WhatsApp (his Dec 16 2026 decision), `null` when
+ * the rep has no saved number; a customer with no rep → as `travelWhatsAppLink`. */
+export function travelRouteLink(account: StarlinkAccountSummary, phone: string | undefined, target: MessageTarget): string | null {
+  if (target.kind === "customer") return travelWhatsAppLink(account, phone);
+  return routeLink(target, phone, travelMessageText(account));
 }
 
 /** The deadline a «اكتمل» is matched against ("" when Starlink printed none). */

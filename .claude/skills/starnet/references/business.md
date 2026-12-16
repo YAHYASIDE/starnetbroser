@@ -4622,3 +4622,35 @@ is never pressed while a field is empty - it refills and saves on the next try (
   sessions / chat (`refreshTeam`, `teamSessions`, the live listener); 429 = Firestore's free daily quota for reads/writes is used up. It stops by itself after
   midnight Pacific; nothing of the data is lost by it.
 
+## 📧 بريد نطاقه بلا كلمة سر في رسالة الزبون (Dec 16 2026)
+
+- His decision (change to «تم تفعيل جهاز Starlink»): when the device's email is on his own domain (**@starnet-om.com**) the line «كلمة مرور البريد
+  الإلكتروني» is NEVER written; in its place: «📧 هذا بريد على نطاق STAR NET الخاص. إن أردت أن تصلك رسائله، أرسل لنا بريدك الشخصي (Gmail أو غيره)
+  ونحوّلها إليه.» (`lib/ownMail.ts` `OWN_MAIL_NOTE`). Any other domain (gmail / outlook…) is exactly as before.
+- Same rule in EVERY message that carries the account's data: the activation message (`buildActivationMessage`), «📋 معلومات الجهاز»
+  (`buildDeviceInfoMessage`, the card's WhatsApp menu) and «إرسال البيانات» (`buildFullDeviceMessage`), extra emails included. The rep's own
+  bot/app views of the device (`repDeviceMenu`) are not customer messages and keep the code. Only the fixed domain `starnet-om.com` counts (not a
+  domain typed in settings).
+- **«📨 حوّل بريده إلى…» (he said «ابنه الآن»):** in the card's ⋯ list, only for a device on `@starnet-om.com` (not in a rep's own app): saves the
+  customer's personal address on the device (`starnet_mail_forwards_v1`, backed up; an address on his own domain or a non-address is refused) and
+  shows the rule to add in Cloudflare → Email → Email Routing → Routes («device@starnet-om.com ← personal@…», the destination needs the customer's
+  one-time confirmation), with «📋 انسخ السطر» and a «✅ أضفته» tick. The routing itself is done in Cloudflare by hand - the app never talks to
+  Cloudflare for it and never stores a password or token (`lib/mailForward.ts`, `MailForwardSheet`).
+
+## 🤝 زبون مربوط بمندوب ← رسائله تذهب إلى المندوب (Dec 16 2026)
+
+- His decision: a customer linked to a rep (the device's rep, else the customer's current rep - `shipmentRepId`) gets nothing directly: «أرسل كشف
+  الحساب» (image / PDF / text), «رسالة تفعيل Starlink» and the resent account data open a WhatsApp chat with the REP's number (from the rep's record)
+  with the message / file ready; the customer's number is not used. The button says to whom: «📤 إلى المندوب الحسين» (not «إلى الزبون»). A rep with
+  no saved WhatsApp number: the alert «أضف رقم واتساب للمندوب X» - and NEVER a fallback to the customer. A customer with no rep: no change. Applies
+  everywhere these are sent: the device card, the customer's page, «📄 كشف غير مرسلة», the ready messages.
+- **Scope (his answer «كل ما فيه حساب الزبون أو بياناته»):** to the REP: account statement (text / picture / PDF), activation, resent data, expiry /
+  balance / debt reminders (cards, «التذكيرات», «خطة اليوم», ديون الأعمار), payment receipts, store invoices, payment-promise reminders, the ready
+  messages («رسائل جاهزة» from the card and the bulk tool), travel-registration messages, the «حسابي» link. They stay DIRECT to the customer (promotion
+  only): «استرجاع الزبائن» (win-back), «شكرًا لثقتك» (Leaders), quote / price offers. The rep's OWN app is the sender, so nothing is rerouted there.
+- How it is built: `lib/repMessageTarget.ts` (`resolveMessageTarget` / `resolveClientTarget` → customer | rep | repNoPhone; `routeLink`,
+  `openRepChat`, `targetLabel`, `missingRepPhoneAlert`). A customer whose rep was deleted is treated as no rep. A customer's own page uses his
+  current rep, else the rep of the first of his devices that has one.
+- **Files / pictures:** the statement PICTURE opens the rep's chat directly (the existing share to a number, with the rep's number). A **PDF** can
+  only go through Android's share list (a PDF can't be addressed to a number without native work) - the button says «📄 PDF (اختر المندوب X من القائمة)»,
+  and a rep with no number is the alert before anything is built. Not done: addressing a PDF to the rep's chat (needs a native change).

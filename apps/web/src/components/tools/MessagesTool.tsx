@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { BulkWhatsAppSender } from "@/components/BulkWhatsAppSender";
 import { type Audience, buildAudience, fillTemplate, loadTemplates, type MessageTemplate, saveTemplates } from "@/lib/messageTemplates";
-import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { isRepWorkspace } from "@/lib/repMode";
+import { resolveClientTarget, resolveMessageTarget, routeLink, type MessageTarget } from "@/lib/repMessageTarget";
 import { currencyLabelFor, type ToolsData } from "./useToolsData";
 
 const AUDIENCES: { id: Audience; label: string }[] = [
@@ -31,10 +32,20 @@ export function MessagesTool({ data }: { data: ToolsData }) {
     () => buildAudience(audience, { accounts: data.accounts, clients: data.clients, ledger: data.ledger, today: new Date(), days, repId, currencyLabel: currencyLabelFor(data.currencies) }),
     [audience, data, days, repId],
   );
+  // 🤝 A rep's customer: his message goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+  const targetOf = (t: { id: string }): MessageTarget => {
+    if (isRepWorkspace()) return { kind: "customer" };
+    const account = data.accounts.find((a) => a.id === t.id);
+    if (account) return resolveMessageTarget(account, account.clientId ? data.clients[account.clientId] : undefined, data.reps);
+    const client = data.clients[t.id];
+    return client ? resolveClientTarget(client, data.accounts.filter((a) => a.clientId === client.id), data.reps) : { kind: "customer" };
+  };
   const withPhone = targets.flatMap((t) => {
-    const link = template ? buildWhatsAppLink(t.phone, fillTemplate(template.body, t.vars)) : null;
-    return link ? [{ id: t.id, name: t.label, link }] : [];
+    const target = targetOf(t);
+    const link = template ? routeLink(target, t.phone, fillTemplate(template.body, t.vars)) : null;
+    return link ? [{ id: t.id, name: target.kind === "customer" ? t.label : `${t.label} ← ${target.repName}`, link }] : [];
   });
+  const noRepPhone = targets.filter((t) => targetOf(t).kind === "repNoPhone").length;
 
   function update(list: MessageTemplate[]) {
     saveTemplates(list);
@@ -138,7 +149,7 @@ export function MessagesTool({ data }: { data: ToolsData }) {
         </select>
       )}
       <p className="settings-hint">
-        {targets.length} مستلم · {withPhone.length} لديهم واتساب
+        {targets.length} مستلم · {withPhone.length} لديهم واتساب{noRepPhone > 0 ? ` · ⚠️ ${noRepPhone} زبون مندوبه بلا رقم واتساب (أضف رقمه)` : ""}
       </p>
       {template && targets[0] && <pre className="tool-preview">{fillTemplate(template.body, targets[0].vars)}</pre>}
       {withPhone.length === 1 ? (

@@ -17,7 +17,7 @@ import { computeDebtAging } from "@/lib/debtAging";
 import { listClients } from "@/lib/clientStore";
 import { homeSearchHref } from "@/lib/homeActions";
 import { loadPromises } from "@/lib/paymentPromises";
-import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { noLinkText, resolveClientTarget, resolveMessageTarget, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 import { currencyLabelFor, todayIso, type ToolsData } from "./useToolsData";
 
 const DONE_KEY = "starnet.dailyPlanDone";
@@ -42,6 +42,18 @@ const KIND_LABEL: Record<PlanTask["kind"], string> = {
 };
 
 /** ✅ Today's checklist - ticks are remembered for the day on this phone only. */
+/** 🤝 Whose message a plan task is: a rep's customer's goes to the rep (his Dec 16 2026 decision); a task with no route (win-back) stays direct. */
+function targetOfTask(task: PlanTask | undefined, data: ToolsData): MessageTarget {
+  if (!task?.route || isRepWorkspace()) return { kind: "customer" };
+  const devices = data.accounts;
+  if (task.route.kind === "device") {
+    const account = devices.find((a) => a.id === task.route!.id);
+    return account ? resolveMessageTarget(account, account.clientId ? data.clients[account.clientId] : undefined, data.reps) : { kind: "customer" };
+  }
+  const client = data.clients[task.route.id];
+  return client ? resolveClientTarget(client, devices.filter((a) => a.clientId === client.id), data.reps) : { kind: "customer" };
+}
+
 export function TodayPlanTool({ data }: { data: ToolsData }) {
   const today = todayIso();
   const [done, setDone] = useState<Set<string>>(() => (typeof window === "undefined" ? new Set() : loadDone(today)));
@@ -114,7 +126,8 @@ export function TodayPlanTool({ data }: { data: ToolsData }) {
       </div>
       <ul className="tool-list">
         {visible.map((task) => {
-          const link = task.message ? buildWhatsAppLink(task.phone, task.message) : null;
+          const target = targetOfTask(task, data);
+          const link = task.message ? routeLink(target, task.phone, task.message) : null;
           const isDone = done.has(task.id);
           return (
             <li key={task.id} className={`plan-task${isDone ? " plan-task-done" : ""}`}>
@@ -143,9 +156,10 @@ export function TodayPlanTool({ data }: { data: ToolsData }) {
               </div>
               {link && (
                 <a className="tool-wa" href={link} target="_blank" rel="noreferrer" onClick={() => !isDone && toggle(task.id)}>
-                  واتساب
+                  {target.kind === "customer" ? "واتساب" : targetLabel(target, "")}
                 </a>
               )}
+              {!link && task.message && target.kind === "repNoPhone" && <small className="settings-hint">{noLinkText(target, "")}</small>}
             </li>
           );
         })}
@@ -183,7 +197,8 @@ function DeviceSheet({ account, data, task, onClose }: { account?: StarlinkAccou
   const client = account.clientId ? data.clients[account.clientId] : undefined;
   const owed = Object.entries(computeBalanceByCurrency(data.ledger[account.id] ?? [])).filter(([, v]) => (v ?? 0) > 0.005);
   const phone = account.phone || client?.phone;
-  const link = task?.message ? buildWhatsAppLink(task.phone ?? phone, task.message) : null;
+  const target = targetOfTask(task, data);
+  const link = task?.message ? routeLink(target, task.phone ?? phone, task.message) : null;
   const rows: [string, string | undefined][] = [
     ["👤 الزبون", client?.name],
     ["📞 الهاتف", phone],
@@ -210,9 +225,10 @@ function DeviceSheet({ account, data, task, onClose }: { account?: StarlinkAccou
         </Link>
         {link && (
           <a className="tool-wa" href={link} target="_blank" rel="noreferrer">
-            واتساب
+            {target.kind === "customer" ? "واتساب" : targetLabel(target, "")}
           </a>
         )}
+        {!link && task?.message && target.kind === "repNoPhone" && <small className="settings-hint">{noLinkText(target, "")}</small>}
       </div>
     </PartySheet>
   );

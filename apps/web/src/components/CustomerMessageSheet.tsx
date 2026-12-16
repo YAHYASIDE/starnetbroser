@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PartySheet } from "./AccountsSection";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
+import { goesToRep, openRepChat, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
 import {
   customerMessages,
   customerMessageText,
@@ -32,6 +33,7 @@ export function CustomerMessageSheet({
   deviceName,
   customerName,
   phone,
+  target,
   onSent,
   onClose,
 }: {
@@ -39,6 +41,8 @@ export function CustomerMessageSheet({
   deviceName: string;
   customerName?: string;
   phone?: string;
+  /** 🤝 A rep's customer: his messages go to the rep (lib/repMessageTarget.ts). */
+  target?: MessageTarget;
   onSent: (message: CustomerMessage) => void;
   onClose: () => void;
 }) {
@@ -53,6 +57,11 @@ export function CustomerMessageSheet({
 
   function send(message: CustomerMessage) {
     const text = customerMessageText(message.body, customerName, deviceName);
+    // 🤝 a rep's customer: the rep's WhatsApp (or the missing-number alert), never the customer's number
+    if (target && openRepChat(target, text)) {
+      if (target.kind === "rep") onSent(message);
+      return;
+    }
     // no number on the device: WhatsApp opens with the text and he picks the chat
     const link = buildWhatsAppLink(phone, text) ?? `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(link, "_blank", "noopener,noreferrer");
@@ -63,8 +72,17 @@ export function CustomerMessageSheet({
   return (
     <PartySheet title={`📨 رسالة لزبون ${deviceName}`} onClose={onClose}>
       <p className="settings-hint">
-        {customerName ? `إلى ${customerName}` : "الجهاز بلا زبون مربوط"}
-        {phone ? " - تفتح محادثته في واتساب جاهزة" : " - بلا رقم: اختر المحادثة في واتساب"}
+        {target && goesToRep(target) ? (
+          <>
+            {targetLabel(target, "")} (زبونه {customerName || deviceName})
+            {target.kind === "rep" ? " - تفتح محادثة المندوب جاهزة" : " - أضف رقم واتساب للمندوب أولًا"}
+          </>
+        ) : (
+          <>
+            {customerName ? `إلى ${customerName}` : "الجهاز بلا زبون مربوط"}
+            {phone ? " - تفتح محادثته في واتساب جاهزة" : " - بلا رقم: اختر المحادثة في واتساب"}
+          </>
+        )}
       </p>
       <div className="msg-kind-tabs" role="tablist">
         {KINDS.map((k) => (
