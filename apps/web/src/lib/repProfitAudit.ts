@@ -15,7 +15,7 @@ import type { LedgerEntry } from "./ledgerStore";
 import type { RepConvert } from "./repAccount";
 import { doubleShareGroups, type DoubleShareGroup } from "./repDoubleShares";
 import type { LoggedOp } from "./repOpLog";
-import { repProfitUsd } from "./repRates";
+import { repPriceOf, repProfitUsd } from "./repRates";
 import type { RepDeviceCommissionRow } from "./repStore";
 import { entryOrigin, type Origin } from "./teamActivity";
 
@@ -66,15 +66,18 @@ function landed(row: RepDeviceCommissionRow): boolean {
 
 export function shareMakeup(row: RepDeviceCommissionRow): ShareMakeup {
   const cost = row.entry.starlinkCost;
+  const price = repPriceOf(row.entry);
+  // 💼 with «السعر للمندوب» the makeup shows that price as the cost - never the real cost's amount, currency or rate
   const profitUsd = row.profit.profitUsd;
   return {
     saleUsd: row.profit.saleValueUsd,
-    costUsd: starlinkCostUsd(row.entry),
-    costCurrency: cost?.currencyCode,
-    costAmount: cost?.amount,
-    costRate: cost?.rate?.rateFromUsd,
+    costUsd: price ?? starlinkCostUsd(row.entry),
+    costCurrency: price !== undefined ? undefined : cost?.currencyCode,
+    costAmount: price !== undefined ? undefined : cost?.amount,
+    costRate: price !== undefined ? undefined : cost?.rate?.rateFromUsd,
     profitUsd,
-    hisProfitUsd: profitUsd === undefined ? undefined : repProfitUsd(row.entry, profitUsd),
+    // (a priced row's profit is already HIS - sale − the price - so it is not converted twice and no real profit is shown)
+    hisProfitUsd: profitUsd === undefined ? undefined : price !== undefined ? profitUsd : repProfitUsd(row.entry, profitUsd),
     percent: row.percent,
     repRates: row.entry.representativeRates,
   };

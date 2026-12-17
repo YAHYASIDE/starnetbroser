@@ -12,7 +12,7 @@
 
 import { shipmentProfitDate } from "./accountingStore";
 import type { LedgerEntry } from "./ledgerStore";
-import { repCostFactor } from "./repRates";
+import { repCostFactor, repPriceOf } from "./repRates";
 import type { RepDeviceCommissionRow } from "./repStore";
 
 /** The first profit day the rules count on (the past stays as it was until he corrects it). */
@@ -62,6 +62,9 @@ function costInSale(entry: LedgerEntry, cost: { currencyCode?: string; amount?: 
 export function burnedHisProfitUsd(entry: LedgerEntry, saleValueUsd: number): number | undefined {
   const cost = entry.starlinkCost;
   if (!cost?.waived || cost.dropped) return undefined;
+  // 💼 his Dec 17 2026 answer: a burned device with «السعر للمندوب» → his share is percent × (sale − that price), and no tax
+  const price = repPriceOf(entry);
+  if (price !== undefined) return saleValueUsd - price;
   const inSale = costInSale(entry, cost.waived, waivedCostUsd(entry));
   if (inSale === undefined) return undefined;
   const factor = repCostFactor(entry);
@@ -89,6 +92,8 @@ export interface EarningsBase {
   /** The rep's own rate factor on the cost (1 = none). */
   factor: number;
   burned: boolean;
+  /** 💼 The cost shown is «السعر للمندوب», not the real one. */
+  priced?: boolean;
 }
 
 /** The correct share by the two rules, in the sale's currency (undefined = cannot be computed). */
@@ -107,23 +112,29 @@ export function ruleShare(row: RepDeviceCommissionRow): { share: number; base: E
   const currency = entry.currency;
   const sale = currency === "USD" ? saleUsd : entry.amount;
   const dropped = Boolean(cost.dropped);
-  const profit = dropped ? 0 : sale - inSale * factor;
+  // 💼 «السعر للمندوب» replaces the cost for him whole (in the sale's currency at the sale's locked rate) - not «تكلفة أقل من المعتاد»
+  const price = repPriceOf(entry);
+  const priceInSale = price === undefined ? undefined : currency === "USD" ? price : saleRateOf(entry) !== undefined ? price * saleRateOf(entry)! : undefined;
+  if (price !== undefined && priceInSale === undefined) return undefined;
+  const profit = dropped ? 0 : sale - (priceInSale ?? inSale * factor);
   const share = profit > 0 || entry.representativeSharesLosses ? (profit * row.percent) / 100 : 0;
   return {
     share,
     base: {
       sale,
-      cost: inSale,
+      cost: priceInSale ?? inSale,
       profit,
       currency,
-      costCurrency: original.currencyCode,
-      costAmount: original.amount,
+      // 💼 with a price for him the real cost's currency / amount / rate are NOT part of what the line shows
+      costCurrency: price !== undefined ? undefined : original.currencyCode,
+      costAmount: price !== undefined ? undefined : original.amount,
       saleRate: saleRateOf(entry),
-      costRate: original.rate?.rateFromUsd,
+      costRate: price !== undefined ? undefined : original.rate?.rateFromUsd,
       dayRate: currency === "USD" ? undefined : entry.profitCurrencyRates?.[currency as "MRU" | "SIFA"],
       percent: row.percent,
-      factor,
-      burned,
+      factor: price !== undefined ? 1 : factor,
+      burned: price !== undefined ? false : burned,
+      priced: price !== undefined ? true : undefined,
     },
   };
 }
@@ -257,7 +268,7 @@ const label = (c: string): string => (c === "SIFA" ? "سيفا" : c === "MRU" ? 
 export function baseText(b: EarningsBase): string {
   const parts = [`البيع ${num(b.sale)} ${label(b.currency)}${b.saleRate ? ` (سعر البيع 1$ = ${num(b.saleRate)})` : ""}`];
   const costRate = b.costRate ? ` بسعر 1$ = ${num(b.costRate)}` : "";
-  parts.push(`${b.burned ? "الفاتورة التي أُسقطت" : "التكلفة"} ${num(b.cost)} ${label(b.currency)}${b.costCurrency && b.costCurrency !== b.currency && b.costAmount !== undefined ? ` (${num(b.costAmount)} ${label(b.costCurrency)}${costRate})` : ""}`);
+  parts.push(`${b.burned ? "الفاتورة التي أُسقطت" : b.priced ? "السعر للمندوب" : "التكلفة"} ${num(b.cost)} ${label(b.currency)}${b.costCurrency && b.costCurrency !== b.currency && b.costAmount !== undefined ? ` (${num(b.costAmount)} ${label(b.costCurrency)}${costRate})` : ""}`);
   parts.push(`الربح ${num(b.profit)}`);
   if (b.factor !== 1) parts.push(`سعره الخاص ×${num(b.factor)}`);
   parts.push(`النسبة المقفولة ${num(b.percent)}%`);

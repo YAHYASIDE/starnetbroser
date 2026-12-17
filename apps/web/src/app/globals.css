@@ -11712,6 +11712,10 @@ a[href],
   background: var(--violet-bg);
 }
 
+.profit-detail-tax {
+  background: var(--amber-bg, var(--surface));
+}
+
 .profit-detail-ours {
   border: 1px solid color-mix(in srgb, var(--green) 35%, var(--border));
   background: var(--surface);
@@ -21516,3 +21520,21 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .rep-earnings-ok { color: var(--green); }
 .rep-earnings-bad { color: var(--red, #c0392b); }
 .rep-earnings-extra { margin-top: 8px; }
+
+/* 💼 «السعر للمندوب» - per-shipment price the rep sees as his cost (LedgerDialog). */
+.ledger-rep-price {
+  grid-column: 1 / -1;
+  display: grid;
+  gap: 4px;
+  font-size: 0.82rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.ledger-rep-price small {
+  font-weight: 500;
+  color: var(--text-muted);
+}
+.ledger-shipment-tax {
+  font-size: 0.78rem;
+  font-weight: 700;
+}

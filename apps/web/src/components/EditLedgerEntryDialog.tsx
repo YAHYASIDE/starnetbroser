@@ -18,6 +18,7 @@ import { Currency, CurrencyStore, getCurrency, UpsertCurrencyInput } from "@/lib
 import { COUNTRY_CURRENCIES, CountryCurrencyOption } from "@/lib/countryCurrencies";
 import { formatAmount } from "@/lib/formatAmount";
 import type { ExpectedCurrency } from "@/lib/partyCurrency";
+import { priceBelowCost } from "@/lib/repPrice";
 import { CurrencyBanner, useCurrencyGuard } from "./CurrencyGuard";
 
 interface Props {
@@ -69,6 +70,8 @@ export function EditLedgerEntryDialog({ entry, currencyStore, hasAllocations, on
 
   const [markD, setMarkD] = useState(entry.starlinkCost?.status === "pending");
   const [costCurrencyCode, setCostCurrencyCode] = useState(entry.starlinkCost?.currencyCode ?? "");
+  // 💼 «السعر للمندوب» of this shipment - changes only when he edits it here, never by itself.
+  const [repPriceInput, setRepPriceInput] = useState(entry.representativePriceUsd !== undefined ? String(entry.representativePriceUsd) : "");
   const [costAmount, setCostAmount] = useState(entry.starlinkCost?.amount !== undefined ? String(entry.starlinkCost.amount) : "");
   const [costRate, setCostRate] = useState(entry.starlinkCost?.rate ? String(entry.starlinkCost.rate.rateFromUsd) : "");
   const [costQuery, setCostQuery] = useState("");
@@ -232,6 +235,10 @@ export function EditLedgerEntryDialog({ entry, currencyStore, hasAllocations, on
     const rateSnapshot = needsRate ? { rateFromUsd: parsedRate, usdValue: stored.amount / parsedRate } : undefined;
 
     const changedCurrency = stored.currency !== entry.currency;
+    const newRepPrice = entry.representativeId && isDebit && Number(repPriceInput) > 0 && Number.isFinite(Number(repPriceInput)) ? Number(repPriceInput) : undefined;
+    if (priceBelowCost(newRepPrice, costUsdValue)) {
+      if (!window.confirm(`⚠️ «السعر للمندوب» (${formatAmount(newRepPrice!)}$) أقل من التكلفة الحقيقية (${formatAmount(costUsdValue!)}$). ستكون «الضريبة» بالسالب. هل تريد الحفظ؟`)) return;
+    }
     guard.ask(
       stored.currency,
       stored.amount,
@@ -246,6 +253,7 @@ export function EditLedgerEntryDialog({ entry, currencyStore, hasAllocations, on
           saleRate: isDebit ? rateSnapshot : entry.saleRate,
           paymentRate: !isDebit ? rateSnapshot : entry.paymentRate,
           starlinkCost: starlinkCostPatch,
+          representativePriceUsd: newRepPrice,
           profitCurrencyRates,
           currencyConfirmed: confirmed || (!changedCurrency && entry.currencyConfirmed) || undefined,
         }),
@@ -407,6 +415,24 @@ export function EditLedgerEntryDialog({ entry, currencyStore, hasAllocations, on
                     <span dir="ltr">{costSifaPreview !== undefined ? `${formatAmount(costSifaPreview)} سيفا` : "سيفا: — (سجّل سعر السيفا في الإعدادات)"}</span>
                   </div>
                 </div>
+              )}
+
+              {entry.representativeId && (
+                <label className="ledger-rep-price" data-tour="rep-price">
+                  <span>💼 السعر للمندوب <bdi dir="ltr">(USD)</bdi></span>
+                  <input
+                    className="search-input"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    dir="ltr"
+                    value={repPriceInput}
+                    onChange={(e) => setRepPriceInput(e.target.value)}
+                    placeholder="فارغ = التكلفة الحقيقية"
+                    aria-label="السعر للمندوب بالدولار"
+                  />
+                </label>
               )}
 
               <label className="ledger-d-toggle">

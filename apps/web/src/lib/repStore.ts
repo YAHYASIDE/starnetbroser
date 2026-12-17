@@ -14,7 +14,8 @@ import { Invoice, invoiceRepCommission } from "./invoiceStore";
 import { deletedDay, noteDeletions, settlementDeletions, type DeletedOp } from "./deletedOps";
 import { LedgerByAccount, LedgerCurrency, LedgerEntry } from "./ledgerStore";
 import { computeExpectedShipmentProfit, computeShipmentProfit, shipmentProfitDate, shipmentProfitMoment, ShipmentProfit } from "./accountingStore";
-import { repCostFactor, repCostUsd, repProfitUsd, type RepRatePlan } from "./repRates";
+import { repCostFactor, repCostUsd, repPriceOf, repProfitUsd, type RepRatePlan } from "./repRates";
+import { shipmentTax } from "./repPrice";
 import { burnedHisProfitUsd, rulesApply } from "./repShareRules";
 
 export interface Representative {
@@ -566,6 +567,10 @@ export interface RepDeviceCommissionRow {
   /** Only while the shipment is still D: the rep's share of its EXPECTED profit (see
    * accountingStore.ts's computeExpectedShipmentProfit) - shown, never counted as owed. */
   expectedRepShareUsd?: number;
+  /** 🧾 «الضريبة» of this shipment (lib/repPrice.ts): OURS alone, inside `ourShareUsd` - OPERATOR SIDE ONLY, never in anything the rep gets. */
+  taxUsd?: number;
+  /** The same while the D is still unpaid (expected, not confirmed). */
+  expectedTaxUsd?: number;
 }
 
 /** The rep's share of a still-D shipment's expected profit, same percent/loss rules. */
@@ -591,8 +596,15 @@ function deviceShare(profit: ShipmentProfit, percent: number, sharesLosses = fal
 
 /** The shipment's profit as HE sees it (cost at his rate) - for his statement. */
 function repProfitView(entry: LedgerEntry, profit: ShipmentProfit): ShipmentProfit {
-  if (profit.status !== "computed" || profit.profitUsd === undefined || profit.starlinkCostUsd === undefined || repCostFactor(entry) === 1) return profit;
+  if (profit.status !== "computed" || profit.profitUsd === undefined || profit.starlinkCostUsd === undefined || (repCostFactor(entry) === 1 && repPriceOf(entry) === undefined)) return profit;
   return { ...profit, starlinkCostUsd: repCostUsd(entry, profit.starlinkCostUsd), profitUsd: repProfitUsd(entry, profit.profitUsd), profitMru: undefined };
+}
+
+function taxFields(entry: LedgerEntry): { taxUsd?: number; expectedTaxUsd?: number } {
+  const tax = shipmentTax(entry);
+  if (tax.status === "confirmed") return { taxUsd: tax.usd };
+  if (tax.status === "pending") return { expectedTaxUsd: tax.usd };
+  return {};
 }
 
 /** Every shipment (debit entry) on any device that was linked to this representative when it was
@@ -612,6 +624,7 @@ export function listRepDeviceCommissions(representativeId: string, ledgerStore: 
         percent,
         ...deviceShare(profit, percent, entry.representativeSharesLosses, entry),
         expectedRepShareUsd: expectedDeviceShare(entry, percent, entry.representativeSharesLosses),
+        ...taxFields(entry),
       });
     }
   }
@@ -638,10 +651,12 @@ export interface RepDeviceTotals {
   pendingCount: number;
   /** The rep's expected share across those D shipments (informational, not owed yet). */
   expectedRepShareUsd: number;
+  /** 🧾 The confirmed tax inside `ourShareUsd` (operator side only). */
+  taxUsd: number;
 }
 
 export function totalRepDeviceCommissions(rows: RepDeviceCommissionRow[]): RepDeviceTotals {
-  const totals: RepDeviceTotals = { profitUsd: 0, repShareUsd: 0, ourShareUsd: 0, pendingCount: 0, expectedRepShareUsd: 0 };
+  const totals: RepDeviceTotals = { profitUsd: 0, repShareUsd: 0, ourShareUsd: 0, pendingCount: 0, expectedRepShareUsd: 0, taxUsd: 0 };
   for (const row of rows) {
     if (row.repShareUsd === undefined || row.ourShareUsd === undefined) {
       if (row.profit.status === "pending") totals.pendingCount += 1;
@@ -651,6 +666,7 @@ export function totalRepDeviceCommissions(rows: RepDeviceCommissionRow[]): RepDe
     totals.profitUsd += row.profit.profitUsd ?? 0;
     totals.repShareUsd += row.repShareUsd;
     totals.ourShareUsd += row.ourShareUsd;
+    totals.taxUsd += row.taxUsd ?? 0;
   }
   return totals;
 }

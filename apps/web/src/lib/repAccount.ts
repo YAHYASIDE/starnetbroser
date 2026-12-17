@@ -16,6 +16,7 @@ import type { Invoice } from "./invoiceStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import { computeExpectedShipmentProfit, shipmentProfitMoment } from "./accountingStore";
 import { repShareRates } from "./repShareRules";
+import { repPriceOf, repProfitUsd } from "./repRates";
 import type {
   RepDeviceCommissionRow,
   Representative,
@@ -418,7 +419,9 @@ export function repProfitBreakdown(rows: RepDeviceCommissionRow[], convert: RepC
       result.unknownCount += 1;
       continue;
     }
-    const item: RepProfitItem = { ...base, profitUsd: expected.profitUsd, shareUsd: row.expectedRepShareUsd };
+    // 💼 with «السعر للمندوب» the expected profit is HIS (sale − that price), never the real one
+    const hisExpected = repPriceOf(entry) !== undefined ? repProfitUsd(entry, expected.profitUsd) : expected.profitUsd;
+    const item: RepProfitItem = { ...base, profitUsd: hisExpected, shareUsd: row.expectedRepShareUsd };
     result.expected.push(item);
     add(result.expectedProfit, convert(item.profitUsd, "USD"));
     add(result.expectedShare, convert(item.shareUsd, "USD"));
@@ -453,12 +456,16 @@ export function setShipmentRepShare(
     return { ok: false, message: "النسبة يجب أن تكون بين 0 و 100" };
   }
   // 💱 his own rates (repRates.ts) stay only while the shipment stays his
-  const { representativeRates: rates, ...base } = entry;
-  const keepRates = rates && patch.representativeId === entry.representativeId ? { representativeRates: rates } : {};
+  // 💼 «السعر للمندوب» is the same: it belongs to that rep alone
+  const { representativeRates: rates, representativePriceUsd: price, ...base } = entry;
+  const sameRep = patch.representativeId === entry.representativeId;
+  const keepRates = rates && sameRep ? { representativeRates: rates } : {};
+  const keepPrice = price !== undefined && sameRep ? { representativePriceUsd: price } : {};
   const updated = patch.representativeId
     ? {
         ...base,
         ...keepRates,
+        ...keepPrice,
         representativeId: patch.representativeId,
         representativeCommissionPercent: patch.percent,
         representativeSharesLosses: patch.sharesLosses || undefined,
@@ -493,7 +500,7 @@ export function planRepDeletion(
     ledgerStore[accountId] = entries.map((entry) => {
       if (entry.representativeId !== repId) return entry;
       shipments += 1;
-      const { representativeRates: _rates, ...rest } = entry;
+      const { representativeRates: _rates, representativePriceUsd: _price, ...rest } = entry;
       return { ...rest, representativeId: undefined, representativeCommissionPercent: undefined, representativeSharesLosses: undefined };
     });
   }

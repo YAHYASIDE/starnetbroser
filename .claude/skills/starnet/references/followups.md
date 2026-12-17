@@ -202,3 +202,5 @@ into the working session) and whenever a task closes - short, the open lines onl
 ## 🗓️ Open after the Dec 14 2026 backup-timing request (YAHYA 1, 1.0.849)
 - Drive with the app CLOSED: not possible from `/linkbg` (no Capacitor bridge there) - would need a native (Java) backup builder in the same format; asked of nobody yet. Only build it if he insists, after a real-phone test of the new schedule.
 - Next 🩺 report must say: (a) did `/` still freeze with «لا عمل مُسمّى» (now most periodic jobs have names); (b) the «📈 الذاكرة» line under each exit (`killedByOS`/`reason0`) - read PSS vs «القتل عند»; (c) «آخر نسخة تلقائية» in Settings filled by itself (the schedule works from any page, after 60 s without a touch); (d) «تجهيز الجلسات…» advancing. `memoryInfo` (Java) is compiled only in CI - never tried.
+
+- 💼 «السعر للمندوب»/🧾 «الضريبة» (Dec 17 2026): BUILT, not tried on a real phone. Ask him to try: a shipment with a price, then open the rep's copy / statement PDF / bot and confirm only the price shows. Not built: the price on the 🛒 store invoice flow and a D settled from the Starlink sync path was only covered by unit tests.
