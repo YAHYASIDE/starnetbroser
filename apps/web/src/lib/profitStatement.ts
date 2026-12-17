@@ -11,6 +11,7 @@
 import { computeExpectedShipmentProfit, shipmentProfitDate } from "./accountingStore";
 import { computeBalanceByCurrency, LedgerByAccount, LedgerEntry } from "./ledgerStore";
 import { computeShipmentPaymentStatus, PaymentAllocation } from "./paymentAllocationStore";
+import { shipmentTax } from "./repPrice";
 import { repProfitUsd } from "./repRates";
 
 export type ClientPayment = "paid" | "partial" | "unpaid";
@@ -31,6 +32,8 @@ export interface ProfitRow {
   rep?: { id: string; percent: number; sharesLosses: boolean; shareUsd: number; shareMru?: number };
   /** What stays with the business after the representative's share. */
   ourMru?: number;
+  /** 🧾 «الضريبة» (repPrice.ts): the price for the rep − the real cost - mine alone, already inside `ourMru`. Operator side only. */
+  tax?: { usd: number; mru?: number };
   clientPayment: ClientPayment;
   note: string;
 }
@@ -74,6 +77,8 @@ export function buildProfitRows(
       const shareUsd =
         entry.representativeId && percent !== undefined ? (hisProfit > 0 || sharesLosses ? (hisProfit * percent) / 100 : 0) : undefined;
       const profitMru = toMru(p.profitUsd);
+      const tax = shipmentTax(entry);
+      const taxUsd = tax.status === "none" ? undefined : tax.usd;
       rows.push({
         entryId: entry.id,
         accountId,
@@ -103,6 +108,7 @@ export function buildProfitRows(
             ? { id: entry.representativeId, percent, sharesLosses, shareUsd, shareMru: toMru(shareUsd) }
             : undefined,
         ourMru: profitMru !== undefined ? profitMru - (shareUsd !== undefined ? (toMru(shareUsd) ?? 0) : 0) : undefined,
+        ...(taxUsd !== undefined ? { tax: { usd: taxUsd, mru: toMru(taxUsd) } } : {}),
         clientPayment: clientPayment(entry, entries, allocations[accountId] ?? []),
         note: entry.note,
       });

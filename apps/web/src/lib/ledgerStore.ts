@@ -142,6 +142,10 @@ export interface LedgerEntry {
   /** 💱 «سعر المندوب» locked on this shipment (lib/repRates.ts): his own dollar rate in أوقية / سيفا -
    * his profit counts Starlink's cost at it. Absent = the real rate. */
   representativeRates?: { MRU?: number; SIFA?: number; base?: { MRU?: number; SIFA?: number } };
+  /** 💼 «السعر للمندوب» (his Dec 17 2026 decision, lib/repPrice.ts): what this shipment costs HIM, in USD, written on this
+   * shipment only and locked when it is recorded. Empty = the real cost. His share is percent × (sale − this price); the
+   * difference to the real cost is «🧾 الضريبة» - ours alone. NEVER sent to the rep in any form except as his «التكلفة». */
+  representativePriceUsd?: number;
   /** Money a representative handed over for his own customers' devices (repClients.ts): this
    * payment settles HIS debt to us, whoever the device's customer belongs to by the time it's read. */
   heldByRepId?: string;
@@ -327,6 +331,8 @@ export interface CreateLedgerEntryInput {
   /** Ignored for a "credit" entry - the device's current representative and their current rate,
    * locked onto the new shipment (see LedgerEntry.representativeId). */
   representative?: { id: string; commissionPercent: number; sharesLosses?: boolean; ratePlan?: RepRatePlanInput };
+  /** 💼 «السعر للمندوب» in USD - kept only on a shipment that has a rep (see LedgerEntry.representativePriceUsd). */
+  representativePriceUsd?: number;
 }
 
 /** A rep's «سعر المندوب» (lib/repRates.ts RepRatePlan) as the ledger needs it. */
@@ -373,6 +379,9 @@ export function createLedgerEntry(input: CreateLedgerEntryInput): LedgerEntry {
       const rates = isDebit ? lockedRepRates(input.representative?.ratePlan, input.date) : undefined;
       return rates ? { representativeRates: rates } : {};
     })(),
+    ...(isDebit && input.representative && Number.isFinite(input.representativePriceUsd) && input.representativePriceUsd! > 0
+      ? { representativePriceUsd: input.representativePriceUsd }
+      : {}),
   };
 }
 

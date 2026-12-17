@@ -155,6 +155,18 @@ function ProfitDetail({ row, names, onClose }: { row: ProfitRow; names: Names; o
             </dd>
           </div>
         )}
+        {row.tax && (
+          <div className="profit-detail-block profit-detail-tax" data-tour="profit-tax">
+            <dt>🧾 الضريبة{row.status === "expected" ? " (متوقعة)" : ""}</dt>
+            <dd>
+              <span>
+                <bdi dir="ltr">{formatAmount(Math.round(row.tax.usd * 100) / 100)} USD</bdi>
+                {row.tax.mru !== undefined && <> = <bdi dir="ltr">{mru(row.tax.mru, !row.mruExact)}</bdi> أوقية</>}
+              </span>
+              <small>السعر للمندوب − التكلفة الحقيقية · لك وحدك</small>
+            </dd>
+          </div>
+        )}
         <div className="profit-detail-block profit-detail-ours">
           <dt>✅ صافي ربحك</dt>
           <dd>

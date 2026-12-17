@@ -1,5 +1,6 @@
 "use client";
 
+import { repPriceOf, shipmentTax } from "@/lib/repPrice";
 import { useKeptState } from "@/lib/dataReload";
 import { rowDeviceEmail, rowDeviceId, rowHasPhoto, rowProofPlan } from "@/lib/repRowExtras";
 import { loadOpLog, type OpLogStore } from "@/lib/repOpLog";
@@ -28,7 +29,7 @@ import { requestDataReload } from "@/lib/dataReload";
 import { shipmentProfitMoment } from "@/lib/accountingStore";
 import { loadProfitReset } from "@/lib/profitReset";
 import { applyRepReset, inRepVersion, pickRepReset, repResetPoints, repVersions, seedRepResetHistory, undoRepReset, type RepVersion } from "@/lib/repResets";
-import { applyRepRatePlans, stampRepRates, withBaseRates, type RepRatePlan } from "@/lib/repRates";
+import { applyRepRatePlans, repProfitUsd, stampRepRates, withBaseRates, type RepRatePlan } from "@/lib/repRates";
 import { RepRequestsSection } from "@/components/RepRequestsSection";
 import { DuplicatesButton } from "@/components/DuplicatesButton";
 import { RepDuplicateOpsButton } from "@/components/RepDuplicateOpsButton";
@@ -2242,8 +2243,11 @@ function ShipmentShareForm({
   }
 
   const profitUsd = profit.status === "computed" ? profit.profitUsd : undefined;
+  // 💼 with a «السعر للمندوب» his profit is sale − the price (repPrice.ts)
+  const hisProfitUsd = profitUsd !== undefined && repPriceOf(entry) !== undefined ? repProfitUsd(entry, profitUsd) : profitUsd;
   const previewShare =
-    profitUsd !== undefined && repId ? (profitUsd > 0 || sharesLosses ? (profitUsd * (Number(pct) || 0)) / 100 : 0) : undefined;
+    hisProfitUsd !== undefined && repId ? (hisProfitUsd > 0 || sharesLosses ? (hisProfitUsd * (Number(pct) || 0)) / 100 : 0) : undefined;
+  const sheetTax = shipmentTax(entry);
 
   return (
     <form className="party-balance-form" onSubmit={submit}>
@@ -2255,6 +2259,11 @@ function ShipmentShareForm({
         <span>
           {profitUsd !== undefined ? `ربح الشحنة ${fx.usd(profitUsd, entry)}` : "⏳ بانتظار تسديد تكلفة Starlink (D)"}
         </span>
+        {sheetTax.status !== "none" && sheetTax.usd !== undefined && (
+          <span>
+            💼 السعر للمندوب {fx.usd(repPriceOf(entry)!, entry)} · 🧾 الضريبة{sheetTax.status === "pending" ? " (متوقعة)" : ""} {fx.usd(sheetTax.usd, entry)}
+          </span>
+        )}
         <button type="button" className="rep-edit-shipment" onClick={onEditShipment}>
           ✎ تعديل الشحنة نفسها (المبلغ، التكلفة، التاريخ، D)
         </button>

@@ -7,6 +7,7 @@ import { computeDeviceAccountingSummary, computeShipmentProfit } from "@/lib/acc
 import { computeShipmentPaymentStatus, paidTowardShipment, PaymentAllocation, ShipmentPaymentStatus } from "@/lib/paymentAllocationStore";
 import { isLegacyShipmentEntry, isTravelFeeEntry, LEDGER_CURRENCY_LABELS, LedgerCurrency, LedgerEntry, sortEntriesNewestFirst } from "@/lib/ledgerStore";
 import { formatAmount } from "@/lib/formatAmount";
+import { shipmentTax } from "@/lib/repPrice";
 
 interface Props {
   accountName: string;
@@ -179,6 +180,14 @@ export function DeviceStatementDialog({ accountName, entries, allocations, allEn
                     {formatProfitMru(profit.profitUsd!, mruRate, profit.profitMru)}
                   </div>
                 )}
+                {(() => {
+                  const tax = shipmentTax(entry);
+                  return tax.status !== "none" && tax.usd !== undefined ? (
+                    <div className="ledger-shipment-tax" data-tour="entry-tax">
+                      🧾 الضريبة{tax.status === "pending" ? " (متوقعة)" : ""}: <bdi dir="ltr">{formatAmount(Math.round(tax.usd * 100) / 100)} USD</bdi>
+                    </div>
+                  ) : null;
+                })()}
                 <div className="statement-shipment-payments" dir="ltr">
                   <span>المدفوع: {formatAmount(paidAmount)} {entry.currency}</span>
                   <span>المتبقي: {formatAmount(remainingAmount)} {entry.currency}</span>

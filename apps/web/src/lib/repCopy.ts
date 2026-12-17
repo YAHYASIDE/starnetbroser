@@ -17,6 +17,7 @@ import { decryptBackup, encryptBackup, WrongPasswordError, type EncryptedBackup 
 import { boundCopyKey } from "./repDeviceTransfer";
 import { computeBalanceByCurrency, type LedgerByAccount, type LedgerEntry } from "./ledgerStore";
 import { buildProfitRows, type ProfitRow } from "./profitStatement";
+import { entryForRep } from "./repPrice";
 import type { LiveSyncShare } from "./liveSyncConfig";
 import type { FlagLink } from "./repFlags";
 
@@ -84,7 +85,8 @@ export function buildRepCopy(input: RepCopyInput): RepCopy {
     const { clientId: _client, ...account } = full;
     return {
       account,
-      entries: input.ledger[account.id] ?? [],
+      // 🔒 a priced shipment travels with the price as its cost - never the real cost / tax (repPrice.ts)
+      entries: (input.ledger[account.id] ?? []).map(entryForRep),
       ...(client?.name ? { clientName: client.name } : {}),
       ...(client?.phone ? { clientPhone: client.phone } : {}),
     };

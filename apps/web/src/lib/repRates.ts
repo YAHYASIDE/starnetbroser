@@ -64,8 +64,18 @@ export function repCostFactor(entry: Pick<LedgerEntry, "currency" | "saleRate" |
   return 1;
 }
 
-/** His view of a shipment's profit (USD): the cost counted at his rate. `profitUsd` is the real one. */
+/** 💼 «السعر للمندوب» locked on the shipment (USD), when it has one (lib/repPrice.ts). */
+export function repPriceOf(entry: Pick<LedgerEntry, "representativePriceUsd">): number | undefined {
+  const p = entry.representativePriceUsd;
+  return p !== undefined && Number.isFinite(p) && p > 0 ? p : undefined;
+}
+
+/** His view of a shipment's profit (USD): the cost counted at his rate - or at «السعر للمندوب» when the shipment has one
+ * (that price replaces the cost for him whole, and wins over his own rates). `profitUsd` is the real one. A removed D
+ * (`dropped`) earns nothing for anyone, price or not. */
 export function repProfitUsd(entry: LedgerEntry, profitUsd: number): number {
+  const price = repPriceOf(entry);
+  if (price !== undefined) return entry.starlinkCost?.dropped ? profitUsd : profitUsd - (price - (starlinkCostUsd(entry) ?? 0));
   const factor = repCostFactor(entry);
   if (factor === 1) return profitUsd;
   const cost = starlinkCostUsd(entry) ?? 0;
@@ -74,6 +84,8 @@ export function repProfitUsd(entry: LedgerEntry, profitUsd: number): number {
 
 /** His view of Starlink's cost (USD) - shown in his statement. */
 export function repCostUsd(entry: LedgerEntry, costUsd: number): number {
+  const price = repPriceOf(entry);
+  if (price !== undefined) return price;
   return costUsd * repCostFactor(entry);
 }
 

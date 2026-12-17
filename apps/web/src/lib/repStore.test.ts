@@ -313,7 +313,7 @@ describe("device profit shares", () => {
     });
     expect(rows[0].repShareUsd).toBeUndefined();
     expect(rows[0].expectedRepShareUsd).toBe(20); // expected profit (100 sale - 60 D cost) x 50% - shown, not owed
-    expect(totalRepDeviceCommissions(rows)).toEqual({ profitUsd: 0, repShareUsd: 0, ourShareUsd: 0, pendingCount: 1, expectedRepShareUsd: 20 });
+    expect(totalRepDeviceCommissions(rows)).toEqual({ profitUsd: 0, repShareUsd: 0, ourShareUsd: 0, taxUsd: 0, pendingCount: 1, expectedRepShareUsd: 20 });
   });
 
   it("a loss earns the rep nothing - we carry it", () => {

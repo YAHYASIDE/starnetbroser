@@ -241,6 +241,9 @@ export default function ReportsPage() {
   // 📒 The statement: the period's paid shipments day by day, and every open D as expected profit.
   const statementDays = useMemo(() => groupProfitDays(buildProfitRows(profitByAccount, allocations, mruRate, "confirmed")), [profitByAccount, allocations, mruRate]);
   const expectedDays = useMemo(() => groupProfitDays(buildProfitRows(ledgerStore, allocations, mruRate, "expected")), [ledgerStore, allocations, mruRate]);
+  // 🧾 «الضريبة» (repPrice.ts): the period's confirmed tax, mine alone - already inside «صافي ربحك».
+  const taxMru = useMemo(() => statementDays.flatMap((d) => d.rows).reduce((sum, r) => sum + (r.tax?.mru ?? 0), 0), [statementDays]);
+  const hasTax = useMemo(() => statementDays.some((d) => d.rows.some((r) => r.tax)), [statementDays]);
   const statementNames = useMemo(
     () => ({
       device: (id: string) => accounts.find((a) => a.id === id)?.name ?? "جهاز محذوف",
@@ -570,6 +573,11 @@ export default function ReportsPage() {
               <span>
                 حصص المندوبين <bdi dir="ltr">{mru(repShares)}</bdi>
               </span>
+              {hasTax && (
+                <span data-tour="profit-tax-total">
+                  🧾 الضريبة <bdi dir="ltr">{mru(taxMru)}</bdi>
+                </span>
+              )}
               <span>{shipments(profit?.confirmedCount ?? 0)}</span>
             </div>
             <small className="profit-hero-hint">الربح يُحسب يوم دفع تكلفة Starlink. اضغط أي شحنة لترى تفاصيلها.</small>

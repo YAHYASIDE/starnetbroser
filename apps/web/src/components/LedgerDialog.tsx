@@ -46,6 +46,7 @@ import { parseSifaMruRate } from "@/lib/sifaMru";
 import { moneyWritesConfirmed } from "@/lib/bigStorage";
 import { COUNTRY_CURRENCIES, CountryCurrencyOption, countryFlag, COUNTRY_BY_ISO2 } from "@/lib/countryCurrencies";
 import { starlinkCostDefaults } from "@/lib/starlinkCostDefaults";
+import { priceBelowCost, shipmentTax } from "@/lib/repPrice";
 import { formatAmount } from "@/lib/formatAmount";
 import {
   allocatedFromPayment,
@@ -265,6 +266,8 @@ export function LedgerDialog({
   );
   const [costCurrencyCode, setCostCurrencyCode] = useState(costDefaults.currencyCode);
   const [costAmount, setCostAmount] = useState(costDefaults.amount !== undefined ? String(costDefaults.amount) : "");
+  // 💼 «السعر للمندوب» - per shipment only, USD. Empty = his cost is the real cost (as before).
+  const [repPriceInput, setRepPriceInput] = useState("");
   const [costRate, setCostRate] = useState(() => {
     const known = costDefaults.currencyCode ? getCurrency(currencyStore, costDefaults.currencyCode)?.rateFromUsd : undefined;
     return known !== undefined ? String(known) : "";
@@ -430,6 +433,13 @@ export function LedgerDialog({
   const costSifaPreview = costUsdValue !== undefined && sifaRateKnown !== undefined ? costUsdValue * sifaRateKnown : undefined;
 
   const previewProfitUsd = costUsdValue !== undefined && saleUsdValue !== undefined ? saleUsdValue - costUsdValue : undefined;
+  const parsedRepPrice = Number(repPriceInput);
+  const repPriceUsd =
+    kind === "debit" && representative && repShare && repPriceInput.trim() !== "" && Number.isFinite(parsedRepPrice) && parsedRepPrice > 0 ? parsedRepPrice : undefined;
+  // his share is on (sale − his price); the difference with the real cost is my 🧾 tax (100%, mine alone)
+  const previewRepProfitUsd =
+    repPriceUsd !== undefined && saleUsdValue !== undefined ? saleUsdValue - repPriceUsd : previewProfitUsd;
+  const previewTaxUsd = repPriceUsd !== undefined && costUsdValue !== undefined ? repPriceUsd - costUsdValue : undefined;
   const previewProfitMru = previewProfitUsd !== undefined && mruRateKnown !== undefined ? previewProfitUsd * mruRateKnown : undefined;
   const previewProfitSifa = previewProfitUsd !== undefined && sifaRateKnown !== undefined ? previewProfitUsd * sifaRateKnown : undefined;
 
@@ -514,6 +524,10 @@ export function LedgerDialog({
         : { status: "settled", currencyCode: costCurrencyCode, amount: parsedCostAmount, rate: costRateSnapshot, paidAt: date, ...(payFromCard ? { paidVia: "card" as const } : {}) };
       profitCurrencyRates = markD ? undefined : { MRU: mruRateKnown, SIFA: sifaRateKnown };
     }
+    // 💼 price for the rep lower than the real cost → warn before saving (his point 7)
+    if (priceBelowCost(repPriceUsd, costUsdValue)) {
+      if (!window.confirm(`⚠️ «السعر للمندوب» (${formatAmount(repPriceUsd!)}$) أقل من التكلفة الحقيقية (${formatAmount(costUsdValue!)}$). ستكون «الضريبة» بالسالب. هل تريد الحفظ؟`)) return;
+    }
     // 🔄 «هل هذا تجديد؟» only for a charge with a Starlink cost (➕ إضافة) - a 🛂 توثيق / plain balance is never one.
     const asksRenewal = kind === "debit" && mode === "add" && costShown;
     guard.ask(stored.currency, stored.amount, (confirmed) => (asksRenewal ? setRenewalAsk(() => (renewal: boolean) => finishSubmit(confirmed, renewal)) : finishSubmit(confirmed, kind === "debit" ? false : undefined)), (next) => {
@@ -552,6 +566,7 @@ export function LedgerDialog({
         starlinkCost: starlinkCostInput,
         profitCurrencyRates,
         representative: representative && kind === "debit" && !repShare ? { ...representative, commissionPercent: 0, sharesLosses: false } : representative,
+        representativePriceUsd: starlinkCostInput?.status === "pending" || starlinkCostInput?.status === "settled" ? repPriceUsd : undefined,
       });
       if (currencyConfirmed) entry.currencyConfirmed = true;
       if (renewal !== undefined) entry.renewal = renewal;
@@ -568,6 +583,7 @@ export function LedgerDialog({
       setEmail(accountEmail ?? "");
       setMarkD(false);
       setRepShare(true);
+      setRepPriceInput("");
       setPayFromCard(false);
       setCostAmount("");
       setAwaitBill(false);
@@ -921,6 +937,32 @@ export function LedgerDialog({
                 </div>
               )}
 
+              {representative && repShare && (
+                <label className="ledger-rep-price" data-tour="rep-price">
+                  <span>💼 السعر للمندوب <bdi dir="ltr">(USD)</bdi></span>
+                  <input
+                    className="search-input"
+                    type="number"
+                    inputMode="decimal"
+                    min="0"
+                    step="any"
+                    dir="ltr"
+                    value={repPriceInput}
+                    onChange={(e) => setRepPriceInput(e.target.value)}
+                    placeholder="فارغ = التكلفة الحقيقية"
+                    aria-label="السعر للمندوب بالدولار"
+                  />
+                  {repPriceUsd !== undefined && (
+                    <small>
+                      حصته من (البيع − السعر)
+                      {previewTaxUsd !== undefined && (
+                        <> · 🧾 الضريبة لي: <bdi dir="ltr">{formatAmount(Math.round(previewTaxUsd * 100) / 100)} $</bdi></>
+                      )}
+                    </small>
+                  )}
+                </label>
+              )}
+
               <div className="ledger-pay-choice" role="radiogroup" aria-label="دفع تكلفة Starlink" data-tour="ledger-pay-choice">
                 <button type="button" role="radio" aria-checked={markD} className={markD ? "is-on" : ""} onClick={() => setMarkD(true)}>
                   ⏳ D - لم أدفع بعد
@@ -1003,8 +1045,8 @@ export function LedgerDialog({
                 <div className="ledger-rep-share" data-tour="rep-share">
                   <span className="ledger-rep-share-title">
                     🤝 حصة {loadRepresentativeStore()[representative.id]?.name ?? "المندوب"} من ربح هذا الشحن
-                    {repShare && previewProfitUsd !== undefined && previewProfitUsd > 0 && representative.commissionPercent > 0 ? (
-                      <> · <bdi dir="ltr">≈ {formatAmount(Math.round(((previewProfitUsd * representative.commissionPercent) / 100) * 100) / 100)} $</bdi> ({representative.commissionPercent}%)</>
+                    {repShare && previewRepProfitUsd !== undefined && previewRepProfitUsd > 0 && representative.commissionPercent > 0 ? (
+                      <> · <bdi dir="ltr">≈ {formatAmount(Math.round(((previewRepProfitUsd * representative.commissionPercent) / 100) * 100) / 100)} $</bdi> ({representative.commissionPercent}%)</>
                     ) : null}
                   </span>
                   <div className="ledger-pay-choice ledger-rep-share-choice" role="radiogroup" aria-label="حصة المندوب">
@@ -1444,6 +1486,7 @@ function ShipmentStatusRow({
             <span className="ledger-profit-pending-hint">الربح معلّق حتى تسديد تكلفة Starlink</span>
           );
         })()}
+        <TaxBadge entry={entry} />
       </div>
     );
   }
@@ -1471,7 +1514,19 @@ function ShipmentStatusRow({
         {formatAmount(profit.profitUsd!)} USD
         {profit.profitSifa !== undefined && ` / ${formatAmount(profit.profitSifa)} سيفا`}
       </span>
+      <TaxBadge entry={entry} />
     </div>
+  );
+}
+
+/** 🧾 «الضريبة» of a priced shipment (repPrice.ts) - mine alone; shown only on the operator's phone. */
+function TaxBadge({ entry }: { entry: LedgerEntry }) {
+  const tax = shipmentTax(entry);
+  if (tax.status === "none" || tax.usd === undefined) return null;
+  return (
+    <span className="badge badge-yellow ledger-shipment-tax" data-tour="entry-tax">
+      🧾 الضريبة{tax.status === "pending" ? " (متوقعة)" : ""} <bdi dir="ltr">{formatAmount(Math.round(tax.usd * 100) / 100)} USD</bdi>
+    </span>
   );
 }
 
