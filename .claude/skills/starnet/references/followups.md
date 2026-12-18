@@ -204,3 +204,5 @@ into the working session) and whenever a task closes - short, the open lines onl
 - Next 🩺 report must say: (a) did `/` still freeze with «لا عمل مُسمّى» (now most periodic jobs have names); (b) the «📈 الذاكرة» line under each exit (`killedByOS`/`reason0`) - read PSS vs «القتل عند»; (c) «آخر نسخة تلقائية» in Settings filled by itself (the schedule works from any page, after 60 s without a touch); (d) «تجهيز الجلسات…» advancing. `memoryInfo` (Java) is compiled only in CI - never tried.
 
 - 💼 «السعر للمندوب»/🧾 «الضريبة» (Dec 17 2026): BUILT, not tried on a real phone. Ask him to try: a shipment with a price, then open the rep's copy / statement PDF / bot and confirm only the price shows. Not built: the price on the 🛒 store invoice flow and a D settled from the Starlink sync path was only covered by unit tests.
+
+- 💱🟠 «سعر سيفا للزبائن» و«الفرنك يظهر فرنكًا» (Dec 18 2026): BUILT, not tried on a real phone. Not covered yet: the lock on payments recorded by the money bot / rep requests / bank suggestions (no rate field there), store invoices in سيفا, and the دفعة's أوقية equivalent only appears when the operation carries a locked rate.

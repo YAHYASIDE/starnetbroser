@@ -1,5 +1,10 @@
 "use client";
 
+import { getCurrency, loadCurrencyStore } from "@/lib/currencyStore";
+import { customerSifaRateForForm } from "@/lib/customerSifaRate";
+import { mruQuoteFor } from "@/lib/partyNet";
+import { isUsableSifaRate } from "@/lib/sifaMru";
+import { CustomerSifaRateLine } from "../CustomerSifaRateLine";
 import { FrancHint } from "../FrancHint";
 import { useMemo, useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
@@ -38,6 +43,12 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
   // أوقية / سيفا (كاش) / دولار / 🟠 فرانك (أورانج / نيتا) - فرانك is saved as سيفا ÷5 (payCurrency.ts).
   const [currency, setCurrency] = useState<PayCurrency>("MRU");
   const [chosenMethod, setMethod] = useState<PaymentMethod>("cash");
+  // 💱 «1,000 سيفا = X أوقية» of the customers - locked on the payment (customerSifaRate.ts)
+  const [sifaRateInput, setSifaRateInput] = useState(() => {
+    const quote = mruQuoteFor("SIFA", getCurrency(loadCurrencyStore(), "SIFA")?.rateFromUsd, getCurrency(loadCurrencyStore(), "MRU")?.rateFromUsd);
+    const rate = customerSifaRateForForm(quote?.mru);
+    return rate !== undefined ? String(rate) : "";
+  });
   const method = fitPayMethod(currency, chosenMethod);
   const [error, setError] = useState<string | null>(null);
   const [done, setDone] = useState<{ text: string; receipt?: string; receiptLabel?: string; receiptNote?: string } | null>(null);
@@ -78,7 +89,7 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
     const result = saveClientDevicePayment(
       ledger,
       { id: device.id, name: device.name, email: device.expectedEmail || device.starlinkAccountEmail || undefined },
-      { amount: stored.amount, currencyCode: stored.currency, date, paymentMethod: method, cashMoved: method === "cash", currencyConfirmed },
+      { amount: stored.amount, currencyCode: stored.currency, date, paymentMethod: method, cashMoved: method === "cash", currencyConfirmed, ...(stored.currency === "SIFA" && isUsableSifaRate(Number(sifaRateInput.replace(/[\s,]/g, ""))) ? { sifaMruPer1000: Number(sifaRateInput.replace(/[\s,]/g, "")) } : {}) },
     );
     if (!result.ok) return setError(result.message);
     setLedger(result.ledgerStore);
@@ -156,6 +167,7 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
             </select>
           </div>
           {currency === "FRANC" && <FrancHint amount={amount} />}
+          {(currency === "SIFA" || currency === "FRANC") && <CustomerSifaRateLine value={sifaRateInput} onChange={setSifaRateInput} />}
           <CurrencyBanner expected={expected} chosen={currency === "FRANC" ? "SIFA" : currency} amount={Number(amount) > 0 ? toLedgerPayment(currency, Number(amount)).amount : undefined} />
           <div className="tool-chips">
             {payMethodsFor(currency).map((m) => (

@@ -1,5 +1,6 @@
 "use client";
 
+import { dealsInFranc, francBeside } from "@/lib/opMoney";
 import { DeviceTraceSheet } from "@/components/DeviceTraceSheet";
 import { ActivationMessageSheet } from "@/components/ActivationMessageSheet";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
@@ -1222,9 +1223,9 @@ export function AccountCard({
             const balance = ledgerBalances[c];
             if (!balance) return null;
             return balance > 0 ? (
-              <span key={c} className="badge badge-red">{formatAmount(balance)} {LEDGER_CURRENCY_LABELS[c]}</span>
+              <span key={c} className="badge badge-red">{formatAmount(balance)} {LEDGER_CURRENCY_LABELS[c]}{c === "SIFA" && dealsInFranc(ledgerEntries) ? ` ${francBeside(balance)}` : ""}</span>
             ) : (
-              <span key={c} className="badge badge-green">للزبون: {formatAmount(-balance)} {LEDGER_CURRENCY_LABELS[c]}</span>
+              <span key={c} className="badge badge-green">للزبون: {formatAmount(-balance)} {LEDGER_CURRENCY_LABELS[c]}{c === "SIFA" && dealsInFranc(ledgerEntries) ? ` ${francBeside(-balance)}` : ""}</span>
             );
           })
         )}

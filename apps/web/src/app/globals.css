@@ -21538,3 +21538,22 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   font-size: 0.78rem;
   font-weight: 700;
 }
+
+/* 💱 «1,000 سيفا = X أوقية» of a customer's operation (CustomerSifaRateLine). */
+.customer-sifa-rate {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  font-size: 0.85rem;
+  font-weight: 700;
+  color: var(--text);
+}
+.customer-sifa-rate .search-input {
+  width: 6.5rem;
+  min-width: 0;
+}
+.customer-sifa-rate-note {
+  flex-basis: 100%;
+  margin: 0;
+}

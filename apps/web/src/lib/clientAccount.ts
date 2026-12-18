@@ -113,6 +113,8 @@ export function buildClientCombinedStatement(
         deviceName: device.name,
         accountId: device.id,
         note: entry.note || undefined,
+        ...(entry.kind === "credit" && entry.paymentMethod ? { paymentMethod: entry.paymentMethod } : {}),
+        ...(entry.sifaMruPer1000 ? { sifaMruPer1000: entry.sifaMruPer1000 } : {}),
         amount: entry.amount,
         paid: entry.kind === "credit" ? entry.amount : 0,
         delta: entry.kind === "debit" ? entry.amount : -entry.amount,

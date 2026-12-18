@@ -5,8 +5,9 @@
  * change an already-issued receipt's figure.
  */
 
+import { francBeside, opMoney, opMoneyLine } from "./opMoney";
 import { methodLabel } from "./payCurrency";
-import { LEDGER_CURRENCY_LABELS, LedgerEntry } from "./ledgerStore";
+import { LEDGER_CURRENCY_LABELS, LedgerEntry, PAYMENT_METHOD_LABELS } from "./ledgerStore";
 import { formatAmount } from "./formatAmount";
 import { ltr, type PrintableDocument } from "./pdfDocument";
 
@@ -41,16 +42,20 @@ export function buildPaymentReceipt(input: {
   const { payment } = input;
   const currency = LEDGER_CURRENCY_LABELS[payment.currency] ?? payment.currency;
   const balance = balanceAfterPayment(input.entries, payment);
+  // 🟠 a فرانك payment reads «15,000F ≈ 10,800 أوقية»; the balance stays in سيفا with its فرانك beside it (display only)
+  const shown = opMoney(payment);
+  const paidText = shown.franc ? opMoneyLine(payment) : `${formatAmount(payment.amount)} ${currency}`;
+  const balanceText = `${formatAmount(Math.abs(balance))} ${currency}${shown.franc ? ` ${francBeside(Math.abs(balance))}` : ""}`;
   return {
     title: "سند قبض",
     partyName: input.clientName || input.deviceName,
     partyPhone: input.clientPhone,
     subtitle: `رقم السند: ${ltr(receiptNumber(payment))} · التاريخ: ${ltr(payment.date)}`,
     summary: [
-      { label: "المبلغ المستلم", value: `${formatAmount(payment.amount)} ${currency}`, tone: "clear" },
+      { label: "المبلغ المستلم", value: paidText, tone: "clear" },
       {
         label: balance > 0.0001 ? "المتبقي عليه بعد الدفعة" : balance < -0.0001 ? "رصيد له بعد الدفعة" : "الرصيد بعد الدفعة",
-        value: `${formatAmount(Math.abs(balance))} ${currency}`,
+        value: balanceText,
         tone: balance > 0.0001 ? "due" : "clear",
       },
     ],
@@ -59,8 +64,8 @@ export function buildPaymentReceipt(input: {
       [
         payment.note || "دفعة اشتراك Starlink",
         input.deviceName,
-        payment.paymentMethod ? methodLabel(payment.paymentMethod, payment.currency, payment.amount) : "-",
-        `${formatAmount(payment.amount)} ${currency}`,
+        payment.paymentMethod ? (shown.franc ? PAYMENT_METHOD_LABELS[payment.paymentMethod] : methodLabel(payment.paymentMethod, payment.currency, payment.amount)) : "-",
+        paidText,
       ],
     ],
     footerNote: "استلمنا المبلغ أعلاه، وشكرًا لتعاملكم معنا.",
@@ -78,7 +83,8 @@ export function buildReceiptWhatsAppMessage(input: {
   const { payment } = input;
   const currency = LEDGER_CURRENCY_LABELS[payment.currency] ?? payment.currency;
   const balance = balanceAfterPayment(input.entries, payment);
-  const method = payment.paymentMethod ? ` (${methodLabel(payment.paymentMethod, payment.currency, payment.amount)})` : "";
+  const franc = opMoney(payment).franc;
+  const method = payment.paymentMethod ? ` (${franc ? PAYMENT_METHOD_LABELS[payment.paymentMethod] : methodLabel(payment.paymentMethod, payment.currency, payment.amount)})` : "";
   const after =
     balance > 0.0001
       ? `المتبقي عليك: ${formatAmount(balance)} ${currency}`
@@ -90,7 +96,7 @@ export function buildReceiptWhatsAppMessage(input: {
     `رقم السند: ${receiptNumber(payment)}`,
     `التاريخ: ${payment.date}`,
     `استلمنا من: ${input.clientName || input.deviceName}`,
-    `المبلغ: ${formatAmount(payment.amount)} ${currency}${method}`,
+    `المبلغ: ${franc ? opMoneyLine(payment) : `${formatAmount(payment.amount)} ${currency}`}${method}`,
     `الجهاز: ${input.deviceName}`,
     after,
     "",

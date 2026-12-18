@@ -425,6 +425,9 @@ export interface PartyStatementRow {
   deviceName?: string;
   /** The device of a "device-*" row (its email, its shipment's profit - lib/partyMovements.ts). */
   accountId?: string;
+  /** A "device-payment" row: how it was paid / the customers' سيفا rate locked on it - for «15,000F» (opMoney.ts). */
+  paymentMethod?: string;
+  sifaMruPer1000?: number;
   note?: string;
   amount: number;
   paid: number;

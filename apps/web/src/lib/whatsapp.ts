@@ -4,6 +4,7 @@
  * directly testable.
  */
 
+import { opMoney, opMoneyLine } from "./opMoney";
 import { francPayLine, methodLabel, sifaToFranc } from "./payCurrency";
 import { paymentInstructions } from "./pdfDocument";
 import { StarlinkAccountSummary } from "@starnet/shared";
@@ -11,6 +12,7 @@ import {
   computeBalanceByCurrency,
   LEDGER_CURRENCIES,
   LEDGER_CURRENCY_LABELS,
+  PAYMENT_METHOD_LABELS,
   LedgerEntry,
   sortEntriesNewestFirst,
 } from "./ledgerStore";
@@ -285,8 +287,10 @@ export function buildAccountStatementMessage(
 
   const entryLines = sortEntriesNewestFirst(entries).map((entry) => {
     const kindLabel = entry.kind === "debit" ? "عليه" : "له";
-    const amount = `${formatAmount(entry.amount)} ${LEDGER_CURRENCY_LABELS[entry.currency]}`;
-    const method = entry.paymentMethod ? ` (${methodLabel(entry.paymentMethod, entry.currency, entry.amount)})` : "";
+    // 🟠 a فرانك payment shows «15,000F ≈ 10,800 أوقية» (the equivalent at its own locked rate), not «3,000 سيفا»
+    const francOp = opMoney(entry).franc;
+    const amount = francOp ? opMoneyLine(entry) : `${formatAmount(entry.amount)} ${LEDGER_CURRENCY_LABELS[entry.currency]}`;
+    const method = entry.paymentMethod ? ` (${francOp ? PAYMENT_METHOD_LABELS[entry.paymentMethod] : methodLabel(entry.paymentMethod, entry.currency, entry.amount)})` : "";
     const note = entry.note ? ` - ${entry.note}` : "";
     const paymentStatus = entry.kind === "debit" ? PAYMENT_STATUS_SUFFIX[computeShipmentPaymentStatus(entry, allocations)] : "";
     return `${entry.date}: ${kindLabel} ${amount}${method}${note}${paymentStatus}`;

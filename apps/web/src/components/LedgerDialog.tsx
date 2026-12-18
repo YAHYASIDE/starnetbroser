@@ -43,6 +43,10 @@ import { openDsNow } from "@/lib/renewals";
 import { currentCardBalanceUsd } from "@/lib/starlinkDebt";
 import { Currency, CurrencyStore, getCurrency, toUsd, UpsertCurrencyInput } from "@/lib/currencyStore";
 import { parseSifaMruRate } from "@/lib/sifaMru";
+import { mruQuoteFor } from "@/lib/partyNet";
+import { dealsInFranc, francBeside, opMoney, opMoneyLine } from "@/lib/opMoney";
+import { customerSifaRateForForm } from "@/lib/customerSifaRate";
+import { CustomerSifaRateLine } from "./CustomerSifaRateLine";
 import { moneyWritesConfirmed } from "@/lib/bigStorage";
 import { COUNTRY_CURRENCIES, CountryCurrencyOption, countryFlag, COUNTRY_BY_ISO2 } from "@/lib/countryCurrencies";
 import { starlinkCostDefaults } from "@/lib/starlinkCostDefaults";
@@ -248,7 +252,14 @@ export function LedgerDialog({
     return known !== undefined ? String(known) : "";
   });
   // 💱 «سعر 1000 سيفا بالأوقية» (optional, Dec 2026): locked on this SIFA entry, so the card counts it in أوقية (sifaMru.ts).
-  const [sifaMruInput, setSifaMruInput] = useState("");
+  // 💱 «1,000 سيفا = X أوقية» of the customers (customerSifaRate.ts): opens with their own rate (the registry's
+  // once, before they have one), free to change, locked on the operation.
+  const defaultSifaInput = () => {
+    const quote = mruQuoteFor("SIFA", getCurrency(currencyStore, "SIFA")?.rateFromUsd, getCurrency(currencyStore, "MRU")?.rateFromUsd);
+    const rate = customerSifaRateForForm(quote?.mru);
+    return rate !== undefined ? String(rate) : "";
+  };
+  const [sifaMruInput, setSifaMruInput] = useState(defaultSifaInput);
 
   // Starlink's own cost for this shipment, captured right here instead of a later separate step
   // (see StarlinkCost) - defaults to whatever currency this device last used, same convenience as
@@ -476,7 +487,7 @@ export function LedgerDialog({
       setFormError("أدخل سعر صرف صحيح أكبر من صفر لهذه العملة");
       return;
     }
-    const sifaMru = currency === "SIFA" ? parseSifaMruRate(sifaMruInput) : { ok: true as const, value: undefined };
+    const sifaMru = currency === "SIFA" ? parseSifaMruRate(sifaMruInput.replace(/,/g, "")) : { ok: true as const, value: undefined };
     if (!sifaMru.ok) {
       setFormError(sifaMru.message);
       return;
@@ -579,7 +590,7 @@ export function LedgerDialog({
 
       setAmount("");
       setNote("");
-      setSifaMruInput("");
+      setSifaMruInput(defaultSifaInput());
       setEmail(accountEmail ?? "");
       setMarkD(false);
       setRepShare(true);
@@ -682,9 +693,9 @@ export function LedgerDialog({
               <div className="ledger-balance-row" key={c}>
                 <span>الرصيد ({LEDGER_CURRENCY_LABELS[c]})</span>
                 {balance! > 0 ? (
-                  <span className="badge badge-red">عليه {formatMoney(balance!, c)}</span>
+                  <span className="badge badge-red">عليه {formatMoney(balance!, c)}{c === "SIFA" && dealsInFranc(entries) ? ` ${francBeside(balance!)}` : ""}</span>
                 ) : (
-                  <span className="badge badge-green">له {formatMoney(-balance!, c)}</span>
+                  <span className="badge badge-green">له {formatMoney(-balance!, c)}{c === "SIFA" && dealsInFranc(entries) ? ` ${francBeside(-balance!)}` : ""}</span>
                 )}
               </div>
             ))
@@ -787,19 +798,7 @@ export function LedgerDialog({
               />
             </label>
           )}
-          {currency === "SIFA" && effectiveTarget === "device" && (
-            <label className="form-field" data-tour="ledger-sifa-mru">
-              <span>سعر 1000 سيفا بالأوقية (اختياري - يُحفظ مع هذه العملية)</span>
-              <input
-                className="search-input"
-                type="text" inputMode="decimal"
-                dir="ltr"
-                placeholder="مثال: 3600"
-                value={sifaMruInput}
-                onChange={(e) => setSifaMruInput(e.target.value)}
-              />
-            </label>
-          )}
+          {currency === "SIFA" && effectiveTarget === "device" && <CustomerSifaRateLine value={sifaMruInput} onChange={setSifaMruInput} />}
           {kind === "debit" && mode !== "pay" && effectiveTarget === "device" && (
             <label className="ledger-d-toggle ledger-with-cost">
               <input
@@ -1147,7 +1146,7 @@ export function LedgerDialog({
                 <span className={`badge ${entry.kind === "debit" ? "badge-red" : "badge-green"}`}>
                   {entry.kind === "debit" ? "عليه" : "له"}
                 </span>
-                <span className="ledger-entry-amount" dir="ltr">{formatMoney(entry.amount, entry.currency)}</span>
+                <span className="ledger-entry-amount" dir="ltr">{opMoney(entry).franc ? opMoneyLine(entry) : formatMoney(entry.amount, entry.currency)}</span>
                 <CurrencyBadge expected={expectedCurrency} entry={entry} />
                 <span className="ledger-entry-date" dir="ltr">{entry.date}</span>
                 {entryOrigin(linkOrigins, accountId, entry.id) && (
