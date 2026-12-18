@@ -33,6 +33,9 @@ export interface PartyAdjustment {
   /** The bank / wallet of «حسابي» (moneyAccounts.ts) the money went through - set when it was
    * recorded from a bank notification; that account's balance moves with it. */
   accountId?: string;
+  /** 💱 A سيفا entry of a CLIENT: how many أوقية 1,000 سيفا were worth when it was recorded («سعر سيفا للزبائن»,
+   * customerSifaRate.ts) - locked, never recomputed. Absent on older entries and on non-سيفا ones. */
+  sifaMruPer1000?: number;
   createdAt: string;
 }
 
@@ -75,6 +78,12 @@ export interface RecordPartyAdjustmentInput {
   /** The bank / wallet of «حسابي» the money moved through (its balance moves with it). Mutually
    * exclusive with cashMoved: money is cash, or through one app, or didn't move at all. */
   accountId?: string;
+  /** 💱 Locked on a client's سيفا entry (see PartyAdjustment.sifaMruPer1000). */
+  sifaMruPer1000?: number;
+}
+
+function lockedSifaRate(input: { currencyCode: string; sifaMruPer1000?: number }): boolean {
+  return input.currencyCode === "SIFA" && typeof input.sifaMruPer1000 === "number" && Number.isFinite(input.sifaMruPer1000) && input.sifaMruPer1000 > 0;
 }
 
 export type RecordPartyAdjustmentResult =
@@ -103,6 +112,7 @@ export function recordPartyAdjustment(
     cashMoved: input.accountId ? undefined : input.cashMoved || undefined,
     paymentMethod: input.paymentMethod,
     accountId: input.accountId || undefined,
+    ...(lockedSifaRate(input) ? { sifaMruPer1000: input.sifaMruPer1000 } : {}),
     createdAt: new Date().toISOString(),
   };
   return { ok: true, list: [...list, adjustment], adjustment };
@@ -132,6 +142,7 @@ export function updatePartyAdjustment(
     cashMoved: input.accountId ? undefined : input.cashMoved || undefined,
     paymentMethod: input.paymentMethod,
     accountId: input.accountId || undefined,
+    ...(lockedSifaRate(input) ? { sifaMruPer1000: input.sifaMruPer1000 } : {}),
   };
   return { ok: true, list: list.map((a) => (a.id === id ? adjustment : a)), adjustment };
 }

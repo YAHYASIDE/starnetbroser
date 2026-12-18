@@ -1,5 +1,6 @@
 "use client";
 
+import { opMoney, opMoneyLine } from "@/lib/opMoney";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { App } from "@capacitor/app";
 import { DeviceStatus } from "@starnet/shared";
@@ -309,7 +310,7 @@ function RepCopyDetails({ device, mruRate, onClose }: { device: RepCopyDevice; m
                   </small>
                 </span>
                 <strong className={isShipment ? "report-bad" : "report-good"}>
-                  <bdi dir="ltr">{formatAmount(entry.amount)}</bdi> {LEDGER_CURRENCY_LABELS[entry.currency] ?? entry.currency}
+                  {opMoney(entry).franc ? <bdi dir="ltr">{opMoneyLine(entry)}</bdi> : <><bdi dir="ltr">{formatAmount(entry.amount)}</bdi> {LEDGER_CURRENCY_LABELS[entry.currency] ?? entry.currency}</>}
                 </strong>
               </li>
             );

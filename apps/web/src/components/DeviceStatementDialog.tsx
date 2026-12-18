@@ -7,6 +7,7 @@ import { computeDeviceAccountingSummary, computeShipmentProfit } from "@/lib/acc
 import { computeShipmentPaymentStatus, paidTowardShipment, PaymentAllocation, ShipmentPaymentStatus } from "@/lib/paymentAllocationStore";
 import { isLegacyShipmentEntry, isTravelFeeEntry, LEDGER_CURRENCY_LABELS, LedgerCurrency, LedgerEntry, sortEntriesNewestFirst } from "@/lib/ledgerStore";
 import { formatAmount } from "@/lib/formatAmount";
+import { opMoney, opMoneyLine } from "@/lib/opMoney";
 import { shipmentTax } from "@/lib/repPrice";
 
 interface Props {
@@ -229,7 +230,7 @@ export function DeviceStatementDialog({ accountName, entries, allocations, allEn
                     )}
                     <span dir="ltr">{entry.date}</span>
                     <span>
-                      له <bdi dir="ltr">{formatAmount(entry.amount)}</bdi> {LEDGER_CURRENCY_LABELS[entry.currency]}
+                      له {opMoney(entry).franc ? <bdi dir="ltr">{opMoneyLine(entry)}</bdi> : <><bdi dir="ltr">{formatAmount(entry.amount)}</bdi> {LEDGER_CURRENCY_LABELS[entry.currency]}</>}
                     </span>
                     {entry.paymentMethod && <span className="badge badge-gray">{methodLabel(entry.paymentMethod, entry.currency, entry.amount)}</span>}
                   </div>

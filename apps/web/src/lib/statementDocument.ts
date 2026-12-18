@@ -4,6 +4,7 @@
  * only, which imageExport.ts / pdfExport.ts rasterise with the WebView's own text engine.
  */
 
+import { dealsInFranc, francBeside, opMoney } from "./opMoney";
 import { francPayLine } from "./payCurrency";
 import qrcode from "qrcode-generator";
 import { formatAmount } from "./formatAmount";
@@ -131,6 +132,8 @@ export function buildStatementData(
   devices: string[] = [],
   net: PartyNet | null = null,
 ): StatementData {
+  // 🟠 a customer who deals in فرانك: his سيفا balance shows its فرانك beside it (display only)
+  const dealsFranc = dealsInFranc(statement.map((r) => ({ currency: r.currencyCode, amount: r.amount, paymentMethod: r.paymentMethod ?? r.adjustment?.paymentMethod })));
   return {
     isClient,
     ...(net ? { net: statementNetView(net, isClient) } : {}),
@@ -147,6 +150,10 @@ export function buildStatementData(
     })),
     rows: statement.map((row, index) => {
       const look = statementRowLook(row, isClient);
+      // 🟠 a فرانك operation shows «15,000F» (+ its أوقية at its own locked rate in the note) - display only
+      const op = { currency: row.currencyCode, amount: row.amount, paymentMethod: row.paymentMethod ?? row.adjustment?.paymentMethod, sifaMruPer1000: row.sifaMruPer1000 ?? row.adjustment?.sifaMruPer1000 };
+      const shown = row.type === "deleted" ? undefined : opMoney(op);
+      const note = [shown?.franc ? shown.mru : undefined, row.note?.trim()].filter(Boolean).join(" · ");
       return {
         seq: statement.length - index,
         date: row.date,
@@ -154,9 +161,9 @@ export function buildStatementData(
         icon: look.icon,
         tone: look.tone,
         ...(row.type === "deleted" ? {} : { addedBy: NOT_RECORDED }),
-        note: row.note?.trim() || undefined,
-        amount: row.type === "deleted" ? `${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}` : `${row.delta < 0 ? "-" : "+"}${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}`,
-        balance: `${formatAmount(row.balanceAfter)} ${currencyLabel(row.currencyCode)}`,
+        note: note || undefined,
+        amount: row.type === "deleted" ? `${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}` : `${row.delta < 0 ? "-" : "+"}${shown!.franc ? shown!.text : `${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}`}`,
+        balance: `${formatAmount(row.balanceAfter)} ${currencyLabel(row.currencyCode)}${dealsFranc && row.currencyCode === "SIFA" ? ` ${francBeside(row.balanceAfter)}` : ""}`,
         due: row.balanceAfter > EPSILON,
       };
     }),

@@ -1,5 +1,9 @@
 "use client";
 
+import { opMoney, opMoneyLine } from "@/lib/opMoney";
+import { customerSifaRateForForm } from "@/lib/customerSifaRate";
+import { isUsableSifaRate, sifaToMru } from "@/lib/sifaMru";
+import { CustomerSifaRateLine } from "./CustomerSifaRateLine";
 import { FrancHint } from "./FrancHint";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
 import { byLastActivity, clientLastActivity } from "@/lib/clientActivity";
@@ -83,6 +87,11 @@ import { requestDataReload } from "@/lib/dataReload";
 const EPSILON = 0.0001;
 /** 🏷️ A new customer as his Oct 19 2026 form gives it: his categories, his rep, and «حفظ وإضافة جهاز». */
 export type NewClientInput = CreateClientInput & { repId?: string; addDevice?: boolean };
+
+/** The operation behind a statement row, for «15,000F» (opMoney.ts). */
+function opOfRow(row: PartyStatementRow) {
+  return { currency: row.currencyCode, amount: row.amount, paymentMethod: row.paymentMethod ?? row.adjustment?.paymentMethod, sifaMruPer1000: row.sifaMruPer1000 ?? row.adjustment?.sifaMruPer1000 };
+}
 
 function currencyLabel(code: string): string {
   return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
@@ -1188,6 +1197,11 @@ function PartyCard({
                         </div>
                       )}
                       {m.note && <div className="party-move-note">{m.note}</div>}
+                      {opMoney(opOfRow(row)).franc && (
+                        <div className="party-move-note" dir="ltr" data-tour="franc-amount">
+                          🟠 {opMoneyLine(opOfRow(row))}
+                        </div>
+                      )}
                       <div className="party-move-cols">
                         <div>
                           <span>الرصيد قبل</span>
@@ -1392,6 +1406,7 @@ function PartyCard({
                 cashMoved: detailRow.adjustment!.cashMoved,
                 paymentMethod: detailRow.adjustment!.paymentMethod,
                 accountId: detailRow.adjustment!.accountId,
+                sifaMruPer1000: detailRow.adjustment!.sifaMruPer1000,
               }}
               proofKey={detailRow.adjustment!.id}
               submitLabel="حفظ التعديل"
@@ -1607,6 +1622,8 @@ export interface BalanceFormInput {
   /** 📷 إثبات الدفع (a new/changed image) - saved by the page keyed by the new adjustment id
    * (paymentProofStore). UI-only, never stored on the adjustment itself. */
   proofDataUrl?: string;
+  /** 💱 A client's سيفا entry: the customers' rate written in the form («1,000 سيفا = X أوقية»), locked on it. */
+  sifaMruPer1000?: number;
 }
 
 /** The usual case is real cash: a client paying us ("له") or us paying a supplier ("عليه"). */
@@ -1656,6 +1673,15 @@ function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitL
   const keepMethod = initialPay?.currency === "FRANC" ? undefined : initial?.paymentMethod;
   const method = fitPayMethod(payCurrency, paymentMethod, keepMethod);
   const [date, setDate] = useState(initial?.date ?? todayDateInputValue());
+  // 💱 «1,000 سيفا = X أوقية» of the customers: an old entry keeps its lock; a new one opens with their rate
+  // (the registry's, once, before they have one). Free to change; locked when saved (customerSifaRate.ts).
+  const [sifaRateInput, setSifaRateInput] = useState(() => {
+    if (initial?.sifaMruPer1000) return String(initial.sifaMruPer1000);
+    const quote = mruQuoteFor("SIFA", getCurrency(loadCurrencyStore(), "SIFA")?.rateFromUsd, getCurrency(loadCurrencyStore(), "MRU")?.rateFromUsd);
+    const rate = customerSifaRateForForm(quote?.mru);
+    return rate !== undefined ? String(rate) : "";
+  });
+  const sifaRate = Number(sifaRateInput.replace(/[\s,]/g, ""));
   const [note, setNote] = useState(initial?.note ?? "");
   const [error, setError] = useState<string | null>(null);
   // 📷 إثبات دفع (اختياري) - يظهر عند الدفع عبر تطبيق بنكي، يُحفظ بمفتاح معرّف العملية.
@@ -1712,6 +1738,7 @@ function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitL
         deviceId: canPickDevice && deviceId ? deviceId : undefined,
         paymentMethod: isPayment ? method : undefined,
         proofDataUrl: viaAccount && proofDraft ? proofDraft : undefined,
+        ...(partyKind === "client" && stored.currency === "SIFA" && isUsableSifaRate(sifaRate) ? { sifaMruPer1000: sifaRate } : {}),
       }),
     );
   }
@@ -1790,6 +1817,19 @@ function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitL
       {(() => {
         // 💱 what it is in أوقية, at a rate he can change right here (his Nov 2 2026 ask)
         const stored = toLedgerPayment(payCurrency, Number(amount) || 0);
+        if (partyKind === "client" && stored.currency === "SIFA") {
+          // 💱 the customers' own rate - never the العملات one (his Dec 18 2026 decision)
+          return (
+            <div className="party-balance-mru" data-tour="balance-mru">
+              {stored.amount > 0 && isUsableSifaRate(sifaRate) && (
+                <p className="settings-hint">
+                  ≈ <bdi dir="ltr">{formatAmount(Math.round(sifaToMru(stored.amount, sifaRate)))}</bdi> أوقية
+                </p>
+              )}
+              <CustomerSifaRateLine value={sifaRateInput} onChange={setSifaRateInput} />
+            </div>
+          );
+        }
         const quote = mruQuoteFor(stored.currency, getCurrency(rates, stored.currency)?.rateFromUsd, getCurrency(rates, "MRU")?.rateFromUsd);
         if (!quote) return null;
         const mru = (stored.amount * quote.mru) / quote.block;
@@ -2207,8 +2247,10 @@ function StatementRowDetail({
   const details: [string, string][] = [
     ["النوع", kindLabel],
     ["التاريخ", row.date],
-    ["المبلغ", `${formatAmount(row.amount)} ${cur}`],
+    ["المبلغ", opMoney(opOfRow(row)).franc ? opMoneyLine(opOfRow(row)) : `${formatAmount(row.amount)} ${cur}`],
   ];
+  const lockedRate = row.sifaMruPer1000 ?? adj?.sifaMruPer1000;
+  if (lockedRate) details.push(["سعر سيفا للعملية", `1,000 سيفا = ${formatAmount(lockedRate)} أوقية`]);
   if (row.deviceName) details.push(["الجهاز", row.deviceName]);
   if (adj?.paymentMethod) details.push(["طريقة الدفع", methodLabel(adj.paymentMethod, adj.currencyCode, adj.amount)]);
   if (adj) details.push(["الكاش", adj.cashMoved ? "دخلت/خرجت من الكاش" : "لم تمر بالكاش"]);
