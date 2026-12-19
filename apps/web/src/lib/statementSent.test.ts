@@ -1,5 +1,6 @@
+// @vitest-environment jsdom
 import { describe, expect, it } from "vitest";
-import { operationsSinceSent, parseStatementSent, seedStatementSent, unsentAccountIds } from "./statementSent";
+import { loadStatementSent, loadStatementSentTo, markStatementSent, operationsSinceSent, parseStatementSent, parseStatementSentTo, seedStatementSent, sentToLabel, unsentAccountIds } from "./statementSent";
 import type { LedgerByAccount } from "./ledgerStore";
 
 const entry = (createdAt: string) => ({ createdAt }) as unknown as LedgerByAccount[string][number];
@@ -43,5 +44,25 @@ describe("operationsSinceSent", () => {
     expect(operationsSinceSent(entries, undefined)).toBe(3);
     expect(operationsSinceSent(entries, "2026-12-05T10:00:00.000Z")).toBe(1);
     expect(operationsSinceSent(entries, "2026-12-07T00:00:00.000Z")).toBe(0);
+  });
+});
+
+describe("📤 to whom the statement went (his Dec 19 2026 ask)", () => {
+  it("records rep / customer beside the time, replaces it on the next send, and clears it for a customer with no rep", () => {
+    window.localStorage.clear();
+    markStatementSent("a", "rep", "2026-12-19T10:00:00.000Z");
+    expect(loadStatementSent()).toEqual({ a: "2026-12-19T10:00:00.000Z" });
+    expect(loadStatementSentTo()).toEqual({ a: "rep" });
+    markStatementSent("a", "customer", "2026-12-19T11:00:00.000Z");
+    expect(loadStatementSentTo()).toEqual({ a: "customer" });
+    markStatementSent("a", undefined, "2026-12-19T12:00:00.000Z");
+    expect(loadStatementSentTo()).toEqual({});
+  });
+  it("reads bad data as nothing; the label says to whom", () => {
+    expect(parseStatementSentTo("{oops")).toEqual({});
+    expect(parseStatementSentTo(JSON.stringify({ a: "rep", b: "x", c: 3 }))).toEqual({ a: "rep" });
+    expect(sentToLabel("rep")).toBe("أُرسل للمندوب");
+    expect(sentToLabel("customer")).toBe("أُرسل للزبون");
+    expect(sentToLabel(undefined)).toBe("");
   });
 });

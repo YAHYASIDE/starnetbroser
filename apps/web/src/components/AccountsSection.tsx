@@ -50,7 +50,7 @@ import { invoiceLockReason, type InvoiceEditInput } from "@/lib/invoiceEdit";
 import { buildPartyStatementPdf, statementKindLabel } from "@/lib/partyStatementPdf";
 import { buildStatementData, statementNetView } from "@/lib/statementDocument";
 import { StatementImageButton } from "./StatementImageButton";
-import { goesToRep, missingRepPhoneAlert, openRepChat, targetForClient, targetLabel } from "@/lib/repMessageTarget";
+import { goesToRep, openRepChat, targetForClient } from "@/lib/repMessageTarget";
 import { PortalClientButton } from "./PortalLink";
 import { filterMovements, MOVEMENT_FILTERS, movementView, type MovementFilter } from "@/lib/partyMovements";
 import {
@@ -1259,7 +1259,7 @@ function PartyCard({
         <PartySheet title={`تصدير كشف ${party.name}`} onClose={() => setSheet(null)}>
           <div className="party-export-options">
             <StatementImageButton phone={party.phone} target={msgTarget} build={() => buildStatementData(party, isClient, totals, fullStatement(), deviceNames, net)} />
-            <PdfButton className="party-action party-action-pdf" label={msgTarget.kind === "customer" ? "📄 PDF" : `📄 PDF (اختر المندوب ${msgTarget.repName} من القائمة)`} guard={() => (msgTarget.kind === "repNoPhone" ? (window.alert(missingRepPhoneAlert(msgTarget)), false) : true)} build={() => buildPartyStatementPdf(party, isClient, totals, fullStatement(), deviceNames, net)} />
+            <PdfButton className="party-action party-action-pdf" label="📄 PDF" target={msgTarget} build={() => buildPartyStatementPdf(party, isClient, totals, fullStatement(), deviceNames, net)} />
           </div>
           {isClient && <PortalClientButton client={party as Client} />}
         </PartySheet>
@@ -1483,7 +1483,7 @@ function PartyCard({
         <PartySheet title={`واتساب - ${party.name}`} onClose={() => setSheet(null)}>
           {goesToRep(msgTarget) && (
             <p className="settings-hint" data-tour="rep-target-party">
-              {targetLabel(msgTarget, "")} - زبونه مربوط به، فكل رسالة تفتح محادثة المندوب{msgTarget.kind === "repNoPhone" ? " (أضف رقم واتساب له أولًا)" : ""}.
+              زبونه مربوط بمندوب - كل رسالة تسألك: إلى المندوب أم إلى الزبون نفسه، ولا يُرسل شيء قبل أن تختار.
             </p>
           )}
           <div className="party-sheet-options">

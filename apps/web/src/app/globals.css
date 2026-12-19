@@ -21557,3 +21557,11 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   flex-basis: 100%;
   margin: 0;
 }
+
+/* ---- 📤 «إلى المندوب أم الزبون؟» (his Dec 19 2026 change): the choice sheet of a rep's customer ---- */
+.send-choice { display: grid; gap: 12px; }
+.send-choice-option { display: grid; gap: 4px; }
+.send-choice .party-action { min-height: 46px; padding: 8px 10px; font-size: 0.92rem; white-space: normal; }
+.send-choice .party-action-primary { border-color: var(--green); color: var(--green); }
+.send-choice .party-action:disabled { opacity: 0.55; cursor: not-allowed; }
+.send-choice-note { color: var(--amber, var(--text-muted)); text-align: center; }

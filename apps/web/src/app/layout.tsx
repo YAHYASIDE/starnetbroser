@@ -41,6 +41,7 @@ import { BigStorageGate } from "@/components/BigStorageGate";
 import { LongTaskWatch } from "@/components/LongTaskWatch";
 import { TapGuard } from "@/components/TapGuard";
 import { WhatsAppAppPicker } from "@/components/WhatsAppAppPicker";
+import { SendChoiceHost } from "@/components/SendChoiceHost";
 import { BackgroundPart } from "@/components/BackgroundParts";
 import { BackupRunner } from "@/components/BackupRunner";
 import { MemTraceRunner } from "@/components/MemTraceRunner";
@@ -132,6 +133,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <DeleteCodeHost />
         <LatinDigitInputs />
         <WhatsAppAppPicker />
+        <SendChoiceHost />
         </ActivationGate>
         </LinkBgSwitch>
         </BigStorageGate>

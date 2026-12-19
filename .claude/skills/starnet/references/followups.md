@@ -155,6 +155,12 @@ into the working session) and whenever a task closes - short, the open lines onl
    him: restrict these two to team members (`isMember()`) and re-publish the rules in Firebase, or keep as is. Check first which
    rules are actually published on his project.
 
+## 📤 اختيار المندوب أو الزبون (Dec 19 2026)
+- Built (not tried on a real phone): `lib/sendChoice.ts` + `SendChoiceHost` - every rep-linked message asks «إلى المندوب / إلى الزبون نفسه»;
+  `starnet_statement_sent_to_v1` records to whom. Not done: the PDF can't be addressed to a number (Android share list - he picks the chat
+  there); «خطة اليوم»/«كشف الأعمار» etc. mark a task «done» on the tap that opens the question, before he picked (a cancelled choice still
+  counts as done); the party export sheet (AccountsSection) doesn't write the «أُرسل» mark (it never did - the mark is per device).
+
 ## 💱 سيفا بالأوقية في البطاقة (Dec 10 2026)
 - The card's أوقية total counts only SIFA operations recorded with a rate. Still open: the statement, the customers' WhatsApp
   messages and the reports keep per-currency totals - ask him whether they should show the same أوقية figure.

@@ -404,9 +404,9 @@ export function PortalClientButton({ client }: { client: Client }) {
     if (!r.ok) return setNote({ ok: false, text: r.message });
     setLink(r.value);
     const text = clientLinkMessage(client.name, r.value, portalBusinessName());
-    // 🤝 A rep's customer: his account link goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+    // 🤝 A rep's customer: asks «إلى المندوب / إلى الزبون نفسه» (his Dec 19 2026 change).
     const target = targetForClient(client, []);
-    if (!openRepChat(target, text)) {
+    if (!openRepChat(target, text, { customerPhone: client.phone })) {
       const wa = buildWhatsAppLink(client.phone, text);
       if (wa) window.open(wa, "_blank", "noopener,noreferrer");
       else void shareText(text, "رابط حسابه");

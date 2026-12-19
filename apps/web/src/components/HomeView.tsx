@@ -7,7 +7,7 @@ import { UnsentStatementRows } from "./UnsentStatementRows";
 import { readClipboardText } from "@/lib/clipboard";
 import { isRepDevice } from "@/lib/repSeparation";
 import { isRepWorkspace, repCan } from "@/lib/repMode";
-import { noLinkText, resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
+import { resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
 import { currentRepPending } from "@/lib/repWorkspace";
 import { loadRepChangesSent, shareRepChanges, type RepChangesSent } from "@/lib/repChangesSend";
@@ -4081,7 +4081,7 @@ export function HomeView({
         const owner = hiddenRep ? repContact(device, representativeStore)?.name : visibleClientOf(device)?.name;
         const message = buildAccountStatementMessage(device.name, getAccountEntries(ledgerStore, device.id), allAllocations);
         const phone = messagePhoneOf(device);
-        // 🤝 A rep's customer: his statement goes to the rep's WhatsApp (his Dec 16 2026 decision).
+        // 🤝 A rep's customer: asks «المندوب أم الزبون» (his Dec 19 2026 change).
         const target = isRepWorkspace() ? ({ kind: "customer" } as const) : resolveMessageTarget(device, getClient(clientStore, device.clientId), representativeStore);
         // No number → WhatsApp opens on the statement and he picks the contact (as the travel message does).
         const link = routeLink(target, phone, message) ?? (target.kind === "repNoPhone" ? null : `https://wa.me/?text=${encodeURIComponent(message)}`);
@@ -4100,11 +4100,9 @@ export function HomeView({
                   rel="noopener noreferrer"
                   onClick={() => setTravelFeeSent(null)}
                 >
-                  💬 {target.kind === "customer" ? `أرسل له كشفه${phone ? "" : " (اختر الرقم)"}` : `كشفه ${targetLabel(target, "")}`}
+                  💬 {target.kind === "customer" ? `أرسل له كشفه${phone ? "" : " (اختر الرقم)"}` : targetLabel(target, "")}
                 </a>
-              ) : (
-                <p className="settings-hint">{noLinkText(target, "")}</p>
-              )}
+              ) : null}
               <button type="button" className="dialog-secondary" onClick={() => setTravelFeeSent(null)}>
                 لاحقًا
               </button>

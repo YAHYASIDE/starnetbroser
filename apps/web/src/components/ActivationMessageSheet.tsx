@@ -22,7 +22,7 @@ export function ActivationMessageSheet({
   account: StarlinkAccountSummary;
   clientName?: string;
   phone?: string;
-  /** 🤝 A rep's customer: the message goes to the rep (lib/repMessageTarget.ts). */
+  /** 🤝 A rep's customer: asks «إلى المندوب / إلى الزبون نفسه» (lib/sendChoice.ts). */
   target?: MessageTarget;
   canSync: boolean;
   syncing: boolean;
@@ -61,7 +61,7 @@ export function ActivationMessageSheet({
   }
 
   function sendWhatsApp() {
-    if (target && openRepChat(target, message)) return;
+    if (target && openRepChat(target, message, { customerPhone: phone })) return;
     window.open(whatsappLink ?? `https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   }
 
@@ -102,8 +102,8 @@ export function ActivationMessageSheet({
             {copied ? "✓ نُسخت" : "📋 نسخ"}
           </button>
         </div>
-        {target?.kind === "repNoPhone" && <p className="settings-hint">أضف رقم واتساب للمندوب {target.repName} - لا يُرسل للزبون بدلًا منه.</p>}
-        {target?.kind !== "rep" && target?.kind !== "repNoPhone" && !whatsappLink && <p className="settings-hint">لا رقم واتساب لهذا الزبون - تختار المحادثة في واتساب.</p>}
+        {target && target.kind !== "customer" && <p className="settings-hint">الزبون مربوط بمندوب - تختار المندوب أو الزبون نفسه عند الإرسال.</p>}
+        {(!target || target.kind === "customer") && !whatsappLink && <p className="settings-hint">لا رقم واتساب لهذا الزبون - تختار المحادثة في واتساب.</p>}
       </div>
     </div>
   );
