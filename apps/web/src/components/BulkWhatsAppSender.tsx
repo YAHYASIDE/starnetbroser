@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { openRoutedLink } from "@/lib/sendChoice";
 
 export interface BulkMessageTarget {
   id: string;
@@ -34,9 +35,11 @@ export function BulkWhatsAppSender({ targets, label }: { targets: BulkMessageTar
 
   function openCurrent() {
     if (!current) return;
-    window.open(current.link, "_blank", "noopener,noreferrer");
-    setSent((s) => new Set(s).add(current.id));
-    setIndex((i) => i + 1);
+    // 📤 a rep's customer: asks «المندوب أم الزبون» first - he counts as sent (and the walk moves on) only after he picked
+    openRoutedLink(current.link, () => {
+      setSent((s) => new Set(s).add(current.id));
+      setIndex((i) => i + 1);
+    });
   }
 
   return (

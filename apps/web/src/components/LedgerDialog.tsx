@@ -17,7 +17,7 @@ import { ChangeEvent, FormEvent, useEffect, useMemo, useState } from "react";
 import { resizeImageToDataUrl } from "@/lib/imageUtils";
 import { deleteProof, getProof, listProofIds, putProof } from "@/lib/paymentProofStore";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
-import { goesToRep, missingRepPhoneAlert, openRepChat, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
+import { goesToRep, openRepChat, type MessageTarget } from "@/lib/repMessageTarget";
 import {
   computeBalanceByCurrency,
   createLedgerEntry,
@@ -650,10 +650,10 @@ export function LedgerDialog({
     setViewingProof({ entry, dataUrl: proofIds.has(entry.id) ? await getProof(entry.id) : undefined });
   }
 
-  /** 🤝 A rep's customer: the receipt opens the REP's WhatsApp (his Dec 16 2026 decision); no number saved → the alert, nothing sent. */
+  /** 🤝 A rep's customer: asks «إلى المندوب / إلى الزبون نفسه» (his Dec 19 2026 change); nothing is sent before he picks. */
   function sendReceipt(payment: LedgerEntry) {
     const message = buildReceiptWhatsAppMessage({ payment, entries: [...entries.filter((e) => e.id !== payment.id), payment], deviceName: accountName, clientName });
-    if (messageTarget && openRepChat(messageTarget, message)) return;
+    if (messageTarget && openRepChat(messageTarget, message, { customerPhone: clientPhone })) return;
     window.open(buildWhatsAppLink(clientPhone, message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`, "_blank", "noopener,noreferrer");
   }
   const toRep = messageTarget && goesToRep(messageTarget) ? messageTarget : null;
@@ -1124,7 +1124,7 @@ export function LedgerDialog({
             </div>
             <div className="ledger-paid-strip-actions">
               <button type="button" className="dialog-primary ledger-paid-whatsapp" onClick={() => sendReceipt(justPaid)}>
-                💬 {toRep ? `أرسل السند ${targetLabel(toRep, "")}` : "أرسل السند للزبون"}
+                💬 {toRep ? "أرسل السند - المندوب أو الزبون" : "أرسل السند للزبون"}
               </button>
               <PdfButton
                 className="text-action"
@@ -1132,7 +1132,6 @@ export function LedgerDialog({
                 build={() => buildPaymentReceipt({ payment: justPaid, entries, deviceName: accountName, clientName, clientPhone })}
               />
             </div>
-            {toRep?.kind === "repNoPhone" && <span className="ledger-paid-strip-note">{missingRepPhoneAlert(toRep)}</span>}
             {!toRep && !clientPhone && <span className="ledger-paid-strip-note">لا يوجد رقم للزبون - سيطلب منك واتساب اختيار المحادثة</span>}
           </div>
         )}
@@ -1186,7 +1185,7 @@ export function LedgerDialog({
                     build={() => buildPaymentReceipt({ payment: entry, entries, deviceName: accountName, clientName, clientPhone })}
                   />
                   <button type="button" className="text-action ledger-receipt-link" onClick={() => sendReceipt(entry)}>
-                    💬 {toRep ? `السند ${targetLabel(toRep, "")}` : "السند واتساب"}
+                    💬 {toRep ? "السند - المندوب أو الزبون" : "السند واتساب"}
                   </button>
                   <button type="button" className="text-action" onClick={() => void openProof(entry)}>
                     {proofIds.has(entry.id) ? "📷 الإثبات ✓" : "📷 إرفاق إثبات"}

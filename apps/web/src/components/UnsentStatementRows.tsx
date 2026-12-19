@@ -9,10 +9,11 @@ import { useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { buildDeviceStatementData } from "@/lib/deviceStatementImage";
 import { exportStatementImage } from "@/lib/imageExport";
-import { goesToRep, missingRepPhoneAlert, openRepChat, targetForAccount, targetLabel } from "@/lib/repMessageTarget";
+import { goesToRep, openRepChat, targetForAccount, targetLabel } from "@/lib/repMessageTarget";
+import { askRecipient, sendOptions, type Recipient } from "@/lib/sendChoice";
 import { getAccountEntries, type LedgerByAccount, type LedgerEntry, sortEntriesNewestFirst } from "@/lib/ledgerStore";
 import type { PaymentAllocation } from "@/lib/paymentAllocationStore";
-import { markStatementSent, operationsSinceSent, type StatementSentMarks } from "@/lib/statementSent";
+import { loadStatementSentTo, markStatementSent, operationsSinceSent, sentToLabel, type StatementSentMarks } from "@/lib/statementSent";
 import { buildAccountStatementMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 
 interface Props {
@@ -55,30 +56,32 @@ function UnsentStatementRow({
   const pending = operationsSinceSent(entries, sentAt);
   const lastDate = sortEntriesNewestFirst(entries)[0]?.date;
 
-  // 🤝 A rep's customer: the statement goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+  // 🤝 A rep's customer: asks «إلى المندوب / إلى الزبون نفسه» (his Dec 19 2026 change); the «أُرسل» mark records the side he picked.
   const target = targetForAccount(account);
+  const sentTo = sentAt ? loadStatementSentTo()[account.id] : undefined;
   function sendText() {
     const message = buildAccountStatementMessage(account.name, entries, allocations);
-    if (openRepChat(target, message)) {
-      if (target.kind === "rep") markStatementSent(account.id);
-      return;
-    }
+    if (openRepChat(target, message, { customerPhone: account.phone, onChosen: (to) => markStatementSent(account.id, to) })) return;
     const link = buildWhatsAppLink(account.phone, message) ?? `https://wa.me/?text=${encodeURIComponent(message)}`;
     window.open(link, "_blank", "noopener,noreferrer");
     markStatementSent(account.id);
   }
 
-  async function sendImage() {
-    if (target.kind === "repNoPhone") {
-      window.alert(missingRepPhoneAlert(target));
-      return;
-    }
+  async function shareImage(number: string | undefined, to?: Recipient) {
     setBusy(true);
     setError(null);
-    const result = await exportStatementImage(buildDeviceStatementData(account.name, account.phone, entries), target.kind === "rep" ? target.number : account.phone);
+    const result = await exportStatementImage(buildDeviceStatementData(account.name, account.phone, entries), number);
     setBusy(false);
-    if (result.ok) markStatementSent(account.id);
+    if (result.ok) markStatementSent(account.id, to);
     else setError(result.message);
+  }
+
+  function sendImage() {
+    if (target.kind !== "customer") {
+      askRecipient({ title: "📤 إلى من تُرسل الصورة؟", options: sendOptions(target, (to, number) => ({ act: () => shareImage(number, to) }), account.phone) });
+      return;
+    }
+    void shareImage(account.phone);
   }
 
   return (
@@ -86,13 +89,13 @@ function UnsentStatementRow({
       <div className="unsent-row-info">
         <strong>{account.name}</strong>
         <span className="unsent-row-meta">
-          {sentAt ? `${pending} حركة بعد آخر كشف` : "لم يُرسل له كشف بعد"}
+          {sentAt ? `${pending} حركة بعد آخر كشف${sentTo ? ` · ${sentToLabel(sentTo)}` : ""}` : "لم يُرسل له كشف بعد"}
           {lastDate ? ` · آخر حركة ${lastDate}` : ""}
         </span>
       </div>
       <div className="unsent-row-actions">
         <button type="button" className="card-action card-action-primary" onClick={sendText}>
-          {goesToRep(target) ? targetLabel(target, "") : "💬 واتساب"}
+          {goesToRep(target) ? `💬 ${targetLabel(target, "")}` : "💬 واتساب"}
         </button>
         <button type="button" className="card-action" onClick={sendImage} disabled={busy}>
           {busy ? "⏳ جارِ التجهيز…" : "🖼️ صورة"}

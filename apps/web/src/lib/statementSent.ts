@@ -86,10 +86,50 @@ function save(marks: StatementSentMarks): void {
   }
 }
 
-/** A statement of this device went out now (WhatsApp or image). */
-export function markStatementSent(accountId: string, at: string = new Date().toISOString()): void {
+/** 📤 To whom the last statement of a device went out (his Dec 19 2026 ask): a rep's customer's statement is sent to the rep OR to the
+ * customer himself, by his choice each time. Kept beside the time (`starnet_statement_sent_v1` stays as it was). */
+export const STATEMENT_SENT_TO_KEY = "starnet_statement_sent_to_v1";
+export type StatementRecipient = "rep" | "customer";
+export type StatementSentTo = Record<string, StatementRecipient>;
+
+export function parseStatementSentTo(raw: string | null): StatementSentTo {
+  if (!raw) return {};
+  try {
+    const parsed: unknown = JSON.parse(raw);
+    if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return {};
+    const out: StatementSentTo = {};
+    for (const [id, to] of Object.entries(parsed)) if (to === "rep" || to === "customer") out[id] = to;
+    return out;
+  } catch {
+    return {};
+  }
+}
+
+export function loadStatementSentTo(): StatementSentTo {
+  try {
+    return typeof window === "undefined" ? {} : parseStatementSentTo(window.localStorage.getItem(STATEMENT_SENT_TO_KEY));
+  } catch {
+    return {};
+  }
+}
+
+/** «· أُرسل للمندوب / للزبون» - the words beside the last-sent time (empty when it was never recorded). */
+export function sentToLabel(to: StatementRecipient | undefined): string {
+  return to === "rep" ? "أُرسل للمندوب" : to === "customer" ? "أُرسل للزبون" : "";
+}
+
+/** A statement of this device went out now (WhatsApp or image), to `to` (omit it for a customer with no rep: nothing recorded). */
+export function markStatementSent(accountId: string, to?: StatementRecipient, at: string = new Date().toISOString()): void {
   try {
     save({ ...loadStatementSent(), [accountId]: at });
+    if (to) window.localStorage.setItem(STATEMENT_SENT_TO_KEY, JSON.stringify({ ...loadStatementSentTo(), [accountId]: to }));
+    else {
+      const next = loadStatementSentTo();
+      if (accountId in next) {
+        delete next[accountId];
+        window.localStorage.setItem(STATEMENT_SENT_TO_KEY, JSON.stringify(next));
+      }
+    }
     window.dispatchEvent(new Event(STATEMENT_SENT_EVENT));
   } catch {
     // no window (tests) - nothing to mark

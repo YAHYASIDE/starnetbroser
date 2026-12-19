@@ -15,7 +15,7 @@ import { computeBalanceByCurrency, LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS, ty
 import { fitPayMethod, methodLabel, francNote, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
 import { buildReceiptWhatsAppMessage } from "@/lib/receipt";
 import { notifyPaymentTelegram } from "@/lib/telegram";
-import { missingRepPhoneAlert, resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
+import { resolveMessageTarget, routeLink } from "@/lib/repMessageTarget";
 import type { ToolsData } from "./useToolsData";
 import { CurrencyBanner, useCurrencyGuard } from "../CurrencyGuard";
 import { expectedCurrencyFor } from "@/lib/partyCurrency";
@@ -107,14 +107,13 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
       date,
       representativeId: device.representativeId,
     });
-    // 🤝 A rep's customer: the receipt goes to the rep's WhatsApp (his Dec 16 2026 decision), never the customer's number.
+    // 🤝 A rep's customer: the receipt asks «المندوب أم الزبون» (his Dec 19 2026 change).
     const target = isRepWorkspace() ? ({ kind: "customer" } as const) : resolveMessageTarget(device, client, data.reps);
     const receipt = routeLink(target, device.phone || client?.phone, buildReceiptWhatsAppMessage({ payment, entries, deviceName: device.name, clientName: client?.name }));
     setDone({
       text: `✓ سُجّلت ${stored.amount.toLocaleString("en-US")} ${LEDGER_CURRENCY_LABELS[stored.currency]}${currency === "FRANC" ? ` (${francNote(currency, value)})` : ""} على ${device.name}${balanceAfter > 0.005 ? ` - المتبقي ${Math.round(balanceAfter).toLocaleString("en-US")}` : " - لا شيء متبقٍّ ✓"}`,
       receipt: receipt ?? undefined,
-      receiptLabel: target.kind === "customer" ? undefined : targetLabel(target, ""),
-      receiptNote: target.kind === "repNoPhone" ? missingRepPhoneAlert(target) : undefined,
+      receiptLabel: target.kind === "customer" ? undefined : "- المندوب أو الزبون",
     });
     setAmount("");
   }

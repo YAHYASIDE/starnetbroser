@@ -57,11 +57,8 @@ export function CustomerMessageSheet({
 
   function send(message: CustomerMessage) {
     const text = customerMessageText(message.body, customerName, deviceName);
-    // 🤝 a rep's customer: the rep's WhatsApp (or the missing-number alert), never the customer's number
-    if (target && openRepChat(target, text)) {
-      if (target.kind === "rep") onSent(message);
-      return;
-    }
+    // 🤝 a rep's customer: asks «إلى المندوب / إلى الزبون نفسه» (his Dec 19 2026 change); it counts as sent after he picked
+    if (target && openRepChat(target, text, { customerPhone: phone, onChosen: () => onSent(message) })) return;
     // no number on the device: WhatsApp opens with the text and he picks the chat
     const link = buildWhatsAppLink(phone, text) ?? `https://wa.me/?text=${encodeURIComponent(text)}`;
     window.open(link, "_blank", "noopener,noreferrer");
@@ -74,8 +71,7 @@ export function CustomerMessageSheet({
       <p className="settings-hint">
         {target && goesToRep(target) ? (
           <>
-            {targetLabel(target, "")} (زبونه {customerName || deviceName})
-            {target.kind === "rep" ? " - تفتح محادثة المندوب جاهزة" : " - أضف رقم واتساب للمندوب أولًا"}
+            {targetLabel(target, "")} (زبونه {customerName || deviceName}) - تختار في كل مرة ولا يُرسل شيء قبل اختيارك
           </>
         ) : (
           <>

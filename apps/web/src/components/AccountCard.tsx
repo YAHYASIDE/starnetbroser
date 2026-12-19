@@ -573,12 +573,14 @@ export function AccountCard({
 
   const menuTarget = showWhatsAppMenu ? targetForDevice(account, client) : ({ kind: "customer" } as const);
 
-  function openWhatsApp(message?: string) {
-    // 🤝 A rep's customer: the message goes to the rep's WhatsApp (his Dec 16 2026 decision), never to the customer.
-    if (openRepChat(targetForDevice(account, client), message)) {
+  /** `statement`: this message is the customer's statement - its «أُرسل» mark records to whom it went (rep / customer). */
+  function openWhatsApp(message?: string, statement = false) {
+    // 🤝 A rep's customer: asks «إلى المندوب / إلى الزبون نفسه» (his Dec 19 2026 change) - nothing is sent before he picks.
+    if (openRepChat(targetForDevice(account, client), message, { customerPhone: client?.phone || account.phone, onChosen: statement ? (to) => markStatementSent(account.id, to) : undefined })) {
       setShowWhatsAppMenu(false);
       return;
     }
+    if (statement) markStatementSent(account.id);
     // The registered customer's number first (as the card's name and the edit sheet use it), then the device's own number;
     // no customer or no number: his own WhatsApp gets the device's email and «الزبون غير معروف لنضيفهم».
     const link = buildCardWhatsAppLink({
@@ -692,7 +694,7 @@ export function AccountCard({
           <div className="whatsapp-menu" role="menu">
             {goesToRep(menuTarget) && (
               <div className="whatsapp-menu-note" data-tour="rep-target">
-                {targetLabel(menuTarget, "")}
+                📤 زبونه مربوط بمندوب - كل رسالة تسألك: المندوب أم الزبون
               </div>
             )}
             <button type="button" role="menuitem" onClick={() => openWhatsApp(buildExpiryReminderMessage(deviceEmail(account)))}>
@@ -711,10 +713,7 @@ export function AccountCard({
             <button
               type="button"
               role="menuitem"
-              onClick={() => {
-                markStatementSent(account.id);
-                openWhatsApp(buildAccountStatementMessage(account.name, ledgerEntries, allocations));
-              }}
+              onClick={() => openWhatsApp(buildAccountStatementMessage(account.name, ledgerEntries, allocations), true)}
             >
               كشف الحساب بالتفاصيل
             </button>
@@ -862,7 +861,7 @@ export function AccountCard({
             <span className="account-card-travel-actions">
               {!travelPending && (
                 (() => {
-                  // 🤝 A rep's customer: the travel message goes to the rep's WhatsApp (his Dec 16 2026 decision).
+                  // 🤝 A rep's customer: the travel message asks «المندوب أم الزبون» (his Dec 19 2026 change).
                   const target = targetForDevice(account, client);
                   const link = travelRouteLink(account, client?.phone ?? account.phone, target);
                   return link ? (
