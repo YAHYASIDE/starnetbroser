@@ -137,7 +137,7 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   (Suleiman, Ahmedou, Dawa telimsi) - no app bug.
 
 ### 📌 Other open items for him
-- ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
+- Claude API key: he uses no AI feature (Dec 20 2026) - no reminder; if it expires nothing he uses stops.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
 - Followups list (`followups.md`) «عليك أنت» stays valid.
 
