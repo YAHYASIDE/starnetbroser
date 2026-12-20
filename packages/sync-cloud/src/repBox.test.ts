@@ -31,7 +31,7 @@ describe("🤝 a rep's token opens only his own box", () => {
 
   it("a rep token reads nothing of the team: pull, info, push, box, list, other reps' routes all 401", async () => {
     const db = await team();
-    for (const [method, path] of [["GET", "/v1/pull"], ["GET", "/v1/info"], ["POST", "/v1/push"], ["GET", "/v1/rep/box"], ["GET", "/v1/rep/list"], ["POST", "/v1/rep/ack"], ["POST", "/v1/rep/claim"], ["POST", "/v1/rep/token"], ["POST", "/v1/rep/revoke"], ["GET", "/v1/usage"]] as const) {
+    for (const [method, path] of [["GET", "/v1/pull"], ["GET", "/v1/info"], ["POST", "/v1/push"], ["GET", "/v1/rep/box"], ["GET", "/v1/rep/list"], ["POST", "/v1/rep/ack"], ["POST", "/v1/rep/claim"], ["POST", "/v1/rep/token"], ["POST", "/v1/rep/revoke"], ["GET", "/v1/usage"], ["POST", "/v1/rep/inbox"]] as const) {
       expect((await call(db, method, path, TOKEN_A, {}, { by: "x" })).status).toBe(401);
     }
   });
@@ -128,5 +128,45 @@ describe("📥 two phones, one message: claim, apply once, acknowledge", () => {
   it("the team's own sync is untouched (the existing space routes still answer)", async () => {
     const db = await team();
     expect((await call(db, "GET", "/v1/info", OWNER)).json).toMatchObject({ ok: true, role: "owner" });
+  });
+});
+
+describe("📥 the owner → rep inbox (phase 2): one sealed snapshot per rep, read only through his own token", () => {
+  const snap = (text: string, at = "2026-12-20T10:00:00.000Z") => ({ repId: "repA", at, data: text });
+
+  it("the team writes it (one per rep, replaced each time); the rep reads only HIS; unchanged answers without the data", async () => {
+    const db = await team();
+    expect((await call(db, "GET", "/v1/rep/inbox", TOKEN_A)).json).toMatchObject({ ok: true, empty: true });
+    expect((await call(db, "POST", "/v1/rep/inbox", OWNER, snap("sealed-1"))).status).toBe(200);
+    expect((await call(db, "POST", "/v1/rep/inbox", MEMBER, { repId: "repB", at: "2026-12-20T10:01:00.000Z", data: "sealed-b" })).status).toBe(200);
+    expect((await call(db, "GET", "/v1/rep/inbox", TOKEN_A)).json).toMatchObject({ at: "2026-12-20T10:00:00.000Z", data: "sealed-1" });
+    expect((await call(db, "GET", "/v1/rep/inbox", TOKEN_B)).json).toMatchObject({ data: "sealed-b" });
+    expect((await call(db, "GET", "/v1/rep/inbox", TOKEN_A, null, { since: "2026-12-20T10:00:00.000Z" })).json).toEqual({ ok: true, unchanged: true, at: "2026-12-20T10:00:00.000Z" });
+    await call(db, "POST", "/v1/rep/inbox", OWNER, snap("sealed-2", "2026-12-20T10:05:00.000Z"));
+    expect((await call(db, "GET", "/v1/rep/inbox", TOKEN_A, null, { since: "2026-12-20T10:00:00.000Z" })).json).toMatchObject({ data: "sealed-2" });
+  });
+
+  it("a rep can't write any inbox (his own or another's); a stranger can't read; a bad body or a rep with no link is refused", async () => {
+    const db = await team();
+    expect((await call(db, "POST", "/v1/rep/inbox", TOKEN_A, snap("x"))).status).toBe(401);
+    expect((await call(db, "GET", "/v1/rep/inbox", OWNER)).status).toBe(401);
+    expect((await call(db, "GET", "/v1/rep/inbox", "z".repeat(48))).status).toBe(401);
+    expect((await call(db, "POST", "/v1/rep/inbox", OWNER, { ...snap("x"), at: "now" })).status).toBe(400);
+    expect((await call(db, "POST", "/v1/rep/inbox", OWNER, { ...snap(""), data: "" })).status).toBe(400);
+    expect((await call(db, "POST", "/v1/rep/inbox", OWNER, { repId: "nobody", at: "2026-12-20T10:00:00.000Z", data: "x" })).status).toBe(404);
+  });
+
+  it("cancelling a rep's token deletes his inbox too and he reads nothing afterwards", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/rep/inbox", OWNER, snap("sealed-1"));
+    await call(db, "POST", "/v1/rep/revoke", OWNER, { repId: "repA" });
+    expect((await call(db, "GET", "/v1/rep/inbox", TOKEN_A)).json).toMatchObject({ code: "revoked" });
+    expect((await call(db, "POST", "/v1/rep/inbox", OWNER, snap("again"))).status).toBe(404);
+  });
+
+  it("a rep may send renewal requests (kind «renew») - and still nothing else", async () => {
+    const db = await team();
+    expect((await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-0001-aa", "renew")] })).json).toMatchObject({ accepted: [true] });
+    expect((await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-0002-aa", "shipment")] })).json).toMatchObject({ code: "bad_kind" });
   });
 });

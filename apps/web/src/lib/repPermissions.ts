@@ -43,15 +43,9 @@ export const REP_FEATURES: RepFeature[] = [
   { id: "page:my-reports", group: "pages", icon: "📊", label: "تقاريري", hint: "حسابه معك", path: "/representatives", base: true, keywords: ["حساب", "مندوب"] },
   { id: "page:reminders", group: "pages", icon: "🔔", label: "التذكيرات", hint: "تذكيرات أجهزته", path: "/reminders", base: true },
   { id: "page:tools", group: "pages", icon: "🧰", label: "الأدوات", hint: "دفعة سريعة، خطة اليوم، وعود الدفع", path: "/tools", base: true, keywords: ["دفعة", "خطة", "وعود"] },
-  { id: "page:reports", group: "pages", icon: "📈", label: "التقارير", hint: "أرقام أجهزته", path: "/reports", base: true, keywords: ["ربح", "أرقام"] },
   { id: "page:currencies", group: "pages", icon: "💱", label: "العملات", hint: "أسعار الصرف", path: "/currencies", base: true, keywords: ["سعر", "صرف", "أوقية", "سيفا"] },
   { id: "page:mailboxes", group: "pages", icon: "📧", label: "البريد المسجّل", hint: "صناديق بريد أجهزته", path: "/mailboxes", base: true, keywords: ["إيميل", "بريد", "outlook"] },
   { id: "page:settings", group: "pages", icon: "⚙️", label: "الإعدادات", hint: "إعدادات هاتفه", path: "/settings", base: true, locked: true },
-  { id: "page:store", group: "pages", icon: "🛍️", label: "المتجر", hint: "الفواتير والمخزون على هاتفه", path: "/store", base: false, keywords: ["فاتورة", "مخزون", "بيع"] },
-  { id: "page:starlink", group: "pages", icon: "💳", label: "ستارلينك والبطاقة", hint: "رصيد البطاقة وتكلفة ستارلينك", path: "/starlink", base: false, keywords: ["بطاقة", "kast", "تكلفة"] },
-  { id: "page:money", group: "pages", icon: "💰", label: "حسابي", hint: "لوحة المال على بياناته فقط", path: "/money", base: false, keywords: ["مال", "كاش", "ربح"] },
-  { id: "page:archive", group: "pages", icon: "🗄️", label: "الأرشيف", hint: "أجهزته المؤرشفة", path: "/archive", base: false },
-  { id: "page:trash", group: "pages", icon: "🗑️", label: "سلة المحذوفات", hint: "أجهزته المحذوفة", path: "/trash", base: false, keywords: ["حذف", "استرجاع"] },
   // 🛰️ devices
   { id: "act:add-device", group: "devices", icon: "➕", label: "إضافة جهاز", hint: "«إضافة حساب» في المزيد", base: true, keywords: ["حساب", "جديد"] },
   // ✂️ His Oct 25 2026 ask for «الحافظ» only: the add form without «إنشاء حساب», the customer and the
@@ -115,9 +109,15 @@ export function permissionChanges(before: Set<string>, after: Set<string>): { ad
   };
 }
 
-/** The pages these permissions open. */
+/**
+ * 🔒 Pages NO rep ever opens, whatever the list says (his Dec 20 2026 final decision): reports, the store, Starlink / the card,
+ * «حسابي», the archive, the trash, the agent's training. An old copy that still lists them changes nothing.
+ */
+export const REP_FORBIDDEN_PATHS = ["/reports", "/store", "/starlink", "/money", "/archive", "/trash", "/agent"];
+
+/** The pages these permissions open (never a forbidden one). */
 export function allowedPaths(perms: Set<string>): string[] {
-  return REP_FEATURES.filter((f) => f.path && perms.has(f.id)).map((f) => f.path!);
+  return REP_FEATURES.filter((f) => f.path && perms.has(f.id)).map((f) => f.path!).filter((p) => !REP_FORBIDDEN_PATHS.includes(p));
 }
 
 export function pathAllowed(pathname: string, paths: string[]): boolean {

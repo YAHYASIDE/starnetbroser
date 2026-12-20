@@ -81,7 +81,7 @@ export function TodayPlanTool({ data }: { data: ToolsData }) {
       ledgerStore: data.ledger,
       today,
     });
-    return buildDailyPlan({
+    const tasks = buildDailyPlan({
       accounts: own.accounts,
       clients: own.clients,
       promises: loadPromises(),
@@ -92,6 +92,8 @@ export function TodayPlanTool({ data }: { data: ToolsData }) {
       pins: duePins(loadDeviceNotes(), data.accounts, today),
       bills: lateAwaitingBills(data.ledger),
     });
+    // 🔒 the rep's plan has no money task (promises, debts, awaiting bills) and no data-repair task (his Dec 20 2026 decision)
+    return isRepWorkspace() ? tasks.filter((t) => t.kind === "renewal" || t.kind === "winback" || t.kind === "pin") : tasks;
   }, [data, own, issues, today]);
 
   function toggle(id: string) {
@@ -307,7 +309,7 @@ function IssueSheet({ issue, data, onOpenDevice, onClose }: { issue?: HealthIssu
                   افتح
                 </button>
               )}
-              {issue.kind === "currency-mismatch" && item.accountId && (
+              {issue.kind === "currency-mismatch" && item.accountId && !isRepWorkspace() && (
                 <button type="button" className="text-action" onClick={() => confirmCurrency(data, item.accountId!, item.entryId)}>
                   ✓ صحيحة
                 </button>

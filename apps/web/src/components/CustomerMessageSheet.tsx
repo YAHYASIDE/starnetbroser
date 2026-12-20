@@ -1,5 +1,6 @@
 "use client";
 
+import { isRepWorkspace } from "@/lib/repMode";
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { PartySheet } from "./AccountsSection";
@@ -46,7 +47,7 @@ export function CustomerMessageSheet({
   onSent: (message: CustomerMessage) => void;
   onClose: () => void;
 }) {
-  const list = useMemo(() => customerMessages(loadMessageEdits()), []);
+  const list = useMemo(() => customerMessages(loadMessageEdits(), isRepWorkspace()), []);
   const [log, setLog] = useState<SentCustomerMessage[]>(() => sentMessages(loadMessageLog(), accountId));
   const [kind, setKind] = useState<CustomerMessageKind>("status");
   useEffect(() => {

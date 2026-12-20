@@ -128,8 +128,12 @@ export function AccountDialog({
 }: Props) {
   // ✂️ «إضافة جهاز مبسّطة» on a rep's phone: no «إنشاء حساب», customer or note, and he is the rep.
   const [simpleRep] = useState(() => simpleAddRepId());
+  // 🔒 The rep's app (his Dec 20 2026 final decision): no «إنشاء حساب جديد», no device data editing (the customer's name + phone only),
+  // no delete, no plan price; the rep is always himself. The operator's phone refuses a device edit that arrives anyway.
+  const [repLocked] = useState(() => isRepWorkspace());
+  const [lockedRepId] = useState(() => (isRepWorkspace() ? loadRepCopy()?.repId ?? null : null));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const initial = useMemo(() => account ?? { ...createBlankAccount(), ...prefill, ...(simpleRep ? { representativeId: simpleRep } : {}) }, [account]);
+  const initial = useMemo(() => account ?? { ...createBlankAccount(), ...prefill, ...(simpleRep ? { representativeId: simpleRep } : lockedRepId ? { representativeId: lockedRepId } : {}) }, [account]);
   const [draft, setDraft] = useState(initial);
   const [paymentCards] = useState(() => loadPaymentCards());
   // The passwords used most on the other devices - one tap to fill a field.
@@ -174,7 +178,7 @@ export function AccountDialog({
   const [sendNote, setSendNote] = useState<string | null>(null);
   // 🆕 «إنشاء حساب جديد»: a brand-new Starlink account (new email + «تفعيل Starlink»), instead of
   // adding a device that already has one.
-  const [creating, setCreating] = useState(startCreating && !simpleRep);
+  const [creating, setCreating] = useState(startCreating && !simpleRep && !repLocked);
   const [createError, setCreateError] = useState<string | null>(null);
   // 1️⃣ The account's full name, typed first (the customer below is optional).
   const [creationName, setCreationName] = useState(() => (activating ? clients.find((c) => c.id === account?.clientId)?.name ?? "" : ""));
@@ -603,6 +607,7 @@ export function AccountDialog({
               <ClientPicker clients={clients} selectedClientId={draft.clientId} onSelect={pickCreationClient} onCreateClient={createCreationClient} onUpdateClient={onUpdateClient} clientInfo={clientInfo} />
             </div>
 
+            {!repLocked && (
             <div className="form-field add-field add-field-rep">
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">8</b> المندوب</span>
               <RepresentativePicker
@@ -612,6 +617,7 @@ export function AccountDialog({
                 onCreateRepresentative={onCreateRepresentative}
               />
             </div>
+            )}
 
             {onDomain && mailDomain ? (
               <p className="creation-steps">
@@ -637,7 +643,7 @@ export function AccountDialog({
           // A new device needs only what Starlink can't tell us - the rest (KIT, plan, renewal,
           // phone...) comes from the first Starlink sync, or from "تعديل" later.
           <form className="account-form add-device-form" onSubmit={submit}>
-            {!simpleRep && <CreationToggle creating={false} onChange={setCreating} />}
+            {!simpleRep && !repLocked && <CreationToggle creating={false} onChange={setCreating} />}
             <label className="form-field add-field add-field-email">
               <span className="add-field-label"><b aria-hidden="true">📧</b> البريد الإلكتروني الرئيسي للجهاز</span>
               <input dir="ltr" type="email" value={draft.expectedEmail ?? ""} onChange={(e) => update("expectedEmail", e.target.value)} placeholder="name@example.com" />
@@ -670,6 +676,7 @@ export function AccountDialog({
                 />
               </div>
 
+              {!repLocked && (
               <div className="form-field add-field add-field-rep">
                 <span className="add-field-label"><b aria-hidden="true">🤝</b> المندوب</span>
                 <RepresentativePicker
@@ -679,6 +686,7 @@ export function AccountDialog({
                   onCreateRepresentative={onCreateRepresentative}
                 />
               </div>
+              )}
               </>
             )}
 
@@ -689,7 +697,7 @@ export function AccountDialog({
               <FieldDuplicate hits={duplicates} field="name" />
             </label>
 
-            {!simpleRep && (
+            {!simpleRep && !repLocked && (
               <label className="form-field add-field add-field-note">
                 <span className="add-field-label"><b aria-hidden="true">📝</b> ملاحظة</span>
                 <textarea rows={2} value={draft.alertReason} onChange={(e) => update("alertReason", e.target.value)} placeholder="اختياري" />
@@ -702,6 +710,38 @@ export function AccountDialog({
             <div className="dialog-actions">
               <button className="dialog-secondary" type="button" onClick={onClose}>إلغاء</button>
               <button className="dialog-primary" type="submit">إضافة الحساب</button>
+            </div>
+          </form>
+        ) : repLocked ? (
+          // 🔒 The rep's «تعديل»: the device's data is read-only (his Dec 20 2026 decision); only the customer - name + phone - is his to edit
+          <form
+            className="account-form add-device-form"
+            onSubmit={(event) => {
+              event.preventDefault();
+              onSave({ ...draft, clientId: draft.clientId });
+            }}
+          >
+            <div className="info-grid">
+              <div><span>الجهاز</span><strong>{displayValue(draft.name)}</strong></div>
+              <div><span>البريد</span><strong dir="ltr">{displayValue(draft.expectedEmail ?? null)}</strong></div>
+              <div><span>KIT</span><strong dir="ltr">{displayValue(draft.kitNumber)}</strong></div>
+              <div><span>البلد</span><strong>{displayValue(draft.serviceCountry ?? null)}</strong></div>
+            </div>
+            <p className="settings-hint">بيانات الجهاز لا تُعدَّل من هنا (يعدّلها المسؤول). يمكنك تعديل اسم الزبون ورقمه، أو ربط الجهاز بزبون.</p>
+            <div className="form-field add-field add-field-client">
+              <span className="add-field-label"><b aria-hidden="true">👤</b> الزبون</span>
+              <ClientPicker
+                clients={clients}
+                selectedClientId={draft.clientId}
+                onSelect={(clientId) => update("clientId", clientId)}
+                onCreateClient={onCreateClient}
+                onUpdateClient={onUpdateClient}
+                clientInfo={clientInfo}
+              />
+            </div>
+            <div className="dialog-actions">
+              <button className="dialog-secondary" type="button" onClick={onClose}>إلغاء</button>
+              <button className="dialog-primary" type="submit">حفظ</button>
             </div>
           </form>
         ) : (
@@ -746,6 +786,7 @@ export function AccountDialog({
                 />
               </div>
 
+              {!repLocked && (
               <div className="form-field add-field add-field-rep">
                 <span className="add-field-label"><b aria-hidden="true">🤝</b> المندوب</span>
                 <RepresentativePicker
@@ -755,6 +796,7 @@ export function AccountDialog({
                   onCreateRepresentative={onCreateRepresentative}
                 />
               </div>
+              )}
               </>
             )}
 
@@ -992,7 +1034,7 @@ export function AccountDialog({
 
         {isView && (
           <div className="dialog-actions form-wide">
-            {onDelete && <button className="dialog-danger" type="button" onClick={confirmDelete}>حذف الحساب</button>}
+            {onDelete && !repLocked && <button className="dialog-danger" type="button" onClick={confirmDelete}>حذف الحساب</button>}
             <button className="dialog-primary dialog-done" type="button" onClick={onClose}>تم</button>
           </div>
         )}
