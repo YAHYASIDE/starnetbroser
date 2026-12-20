@@ -21565,3 +21565,34 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .send-choice .party-action-primary { border-color: var(--green); color: var(--green); }
 .send-choice .party-action:disabled { opacity: 0.55; cursor: not-allowed; }
 .send-choice-note { color: var(--amber, var(--text-muted)); text-align: center; }
+
+/* ✕ مسح البحث: a real, big clear button (his Dec 20 2026 ask) instead of the tiny native one; the list's ✕ is bigger too */
+.search-panel .dashboard-search::-webkit-search-cancel-button { -webkit-appearance: none; appearance: none; display: none; }
+.search-panel .dashboard-search.has-query { padding-left: 158px; }
+.search-clear-btn {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 114px;
+  width: 38px;
+  height: 38px;
+  border: 0;
+  border-radius: 50%;
+  background: var(--red-bg);
+  color: var(--red);
+  font: inherit;
+  font-size: 1.15rem;
+  font-weight: 800;
+  line-height: 1;
+  transform: translateY(-50%);
+  cursor: pointer;
+}
+.search-clear-btn:active { transform: translateY(-50%) scale(0.92); }
+.search-history-drop {
+  width: 42px;
+  height: 42px;
+  background: var(--red-bg);
+  color: var(--red);
+  font-size: 1.1rem;
+  font-weight: 800;
+}

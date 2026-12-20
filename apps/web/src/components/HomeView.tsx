@@ -3720,7 +3720,7 @@ export function HomeView({
           <svg viewBox="0 0 24 24"><circle cx="11" cy="11" r="7" /><path d="m20 20-4-4" /></svg>
         </span>
         <input
-          className="search-input dashboard-search"
+          className={`search-input dashboard-search${query ? " has-query" : ""}`}
           type="search"
           inputMode="search"
           placeholder="ابحث: جهاز، Kit، اشتراك، زبون، هاتف، مندوب…"
@@ -3743,6 +3743,11 @@ export function HomeView({
         <button type="button" className="search-paste-btn" data-tour="search-paste" aria-label="لصق في البحث" title="لصق من الحافظة" onMouseDown={(e) => e.preventDefault()} onClick={() => void pasteIntoSearch()}>
           📋 لصق
         </button>
+        {query && (
+          <button type="button" className="search-clear-btn" aria-label="مسح البحث" title="مسح البحث" onMouseDown={(e) => e.preventDefault()} onClick={() => startSearch("")}>
+            ✕
+          </button>
+        )}
         <input ref={photoInput} type="file" accept="image/*" hidden onChange={(e) => { void searchByPhoto(e.target.files?.[0]); e.target.value = ""; }} />
       </section>
 
