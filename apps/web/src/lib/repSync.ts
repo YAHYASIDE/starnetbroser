@@ -5,8 +5,12 @@
  * money. MONEY NEVER TRAVELS THIS WAY: the message is a devices file (`changes` always empty), the operator's side refuses anything
  * else, and the money stays with the money bot.
  *
- * Pure part (tested): what the rep sends, what the operator accepts, which edits apply (3-way: only a field the operator did not
- * change after the rep's last change), and the log lines. The network / storage part is repSyncRun.ts.
+ * His FINAL rule for the rep's app (Dec 20 2026, business.md): the rep never edits a device's data (the operator REFUSES any device edit
+ * that arrives), never records money, never deletes. What passes besides devices + sessions: the customer of a device - NAME and PHONE only
+ * (3-way: a field the operator changed after the rep's last change keeps his value). A customer never carries a balance, a limit, a
+ * currency, a category or an owner through here.
+ *
+ * Pure part (tested): what the rep sends, what the operator accepts, and the log lines. The network / storage part is repSyncRun.ts.
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
@@ -14,7 +18,8 @@ import { isSignedInSession } from "./sessionTicket";
 import { sameDeviceAs } from "./duplicates";
 import { buildRepChangesFile, type RepChangesPayload } from "./repChanges";
 import { repDevicesOf, planRepDevices, matchOwners, type DeviceMatch, type RepDevicesPlan } from "./repDevices";
-import { ACCOUNTS_KEY, MONEY_DEVICE_FIELDS, recordHash, repDeviceVersion, type StoreValues } from "./repWorkspace";
+import { currentRepOfClient } from "./repClients";
+import { ACCOUNTS_KEY, CLIENTS_KEY, MONEY_DEVICE_FIELDS, recordHash, repDeviceVersion, type StoreValues } from "./repWorkspace";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -38,11 +43,20 @@ export function sessionHash(session: Record<string, string> | undefined): string
   return recordHash(Object.fromEntries(Object.entries(session).sort(([a], [b]) => (a < b ? -1 : 1))));
 }
 
+/** A customer as it travels: an id, a name and a phone - nothing else ever (no balance, limit, currency, category, owner). */
+export interface RepSyncClient {
+  id: string;
+  name: string;
+  phone?: string;
+}
+
 export interface SendPick {
   id: string;
   device: Rec;
   rec: string;
   sess?: string;
+  /** The device's customer (name + phone only) - travels with the device. */
+  client?: RepSyncClient;
   /** The device's session (and mailbox's) - only a signed-in one travels. */
   sessions: Record<string, Record<string, string>>;
 }
@@ -51,10 +65,11 @@ export interface SendPick {
  * Which devices go out now: the ones never sent, whose record changed, or whose signed-in session changed. `sessions` = the
  * sessions read now (may hold only some devices: a device not in it keeps what it had sent).
  */
-export function planSend(devices: Record<string, Rec>, sessions: Record<string, Record<string, string>>, sent: RepSyncSent): SendPick[] {
+export function planSend(devices: Record<string, Rec>, sessions: Record<string, Record<string, string>>, sent: RepSyncSent, clients: Record<string, RepSyncClient> = {}): SendPick[] {
   const out: SendPick[] = [];
   for (const [id, device] of Object.entries(devices)) {
-    const rec = repDeviceVersion(device);
+    const client = clients[id];
+    const rec = repDeviceVersion(device) + (client ? `|${client.id}|${client.name}|${client.phone ?? ""}` : "");
     const mine = sessions[id];
     const signedIn = isSignedInSession(mine);
     const sess = signedIn ? sessionHash(mine) : undefined;
@@ -66,7 +81,7 @@ export function planSend(devices: Record<string, Rec>, sessions: Record<string, 
     if (signedIn && mine) pack[id] = mine;
     const mail = sessions[`mail:${id}`];
     if (signedIn && mail && Object.keys(mail).length > 0) pack[`mail:${id}`] = mail;
-    out.push({ id, device, rec, ...(sess ? { sess } : {}), sessions: pack });
+    out.push({ id, device, rec, ...(sess ? { sess } : {}), ...(client ? { client } : {}), sessions: pack });
   }
   return out;
 }
@@ -108,8 +123,24 @@ export async function buildMessages(repId: string, picks: SendPick[], allIds: st
       sessions: pick.sessions,
       deviceIds: allIds,
       devices: { [pick.id]: pick.device },
+      ...(pick.client ? { syncClients: { [pick.client.id]: pick.client }, syncDeviceClients: { [pick.id]: pick.client.id } } : {}),
     };
     out.push({ id, kind: "devices", at: now.toISOString(), iv: "-", data: await buildRepChangesFile(payload, code) });
+  }
+  return out;
+}
+
+/** The customer (name + phone) of each live device on the rep's phone, by device id. Nothing else of the customer goes. */
+export function offeredClients(stores: StoreValues): Record<string, RepSyncClient> {
+  const out: Record<string, RepSyncClient> = {};
+  const clients = isRec(stores[CLIENTS_KEY]) ? (stores[CLIENTS_KEY] as Record<string, unknown>) : {};
+  const list = Array.isArray(stores[ACCOUNTS_KEY]) ? (stores[ACCOUNTS_KEY] as unknown[]) : [];
+  for (const raw of list) {
+    if (!isRec(raw) || raw.deletedAt || raw.archivedAt || typeof raw.id !== "string" || typeof raw.clientId !== "string") continue;
+    const c = clients[raw.clientId];
+    if (!isRec(c) || !str(c.name).trim()) continue;
+    const phone = str(c.phone).trim();
+    out[raw.id] = { id: raw.clientId, name: str(c.name).trim().slice(0, 120), ...(phone ? { phone: phone.slice(0, 40) } : {}) };
   }
   return out;
 }
@@ -126,7 +157,9 @@ export const EDIT_FIELDS = ["name", "kitNumber", "expectedEmail", "expectedEmail
 
 const OWNER_ONLY = ["clientId", "representativeId", "deletedAt", "archivedAt", "addedByRepId", "addedByRepAt", ...MONEY_DEVICE_FIELDS];
 
-export type Accepted = { ok: true; devices: Record<string, Rec>; sessions: Record<string, Record<string, string>>; deviceIds: string[] } | { ok: false; reason: string };
+export type Accepted =
+  | { ok: true; devices: Record<string, Rec>; sessions: Record<string, Record<string, string>>; deviceIds: string[]; clients: Record<string, RepSyncClient>; deviceClients: Record<string, string> }
+  | { ok: false; reason: string };
 
 /**
  * What the operator accepts from the box. A file that is not a devices file - or carries any record of another store (a
@@ -134,7 +167,7 @@ export type Accepted = { ok: true; devices: Record<string, Rec>; sessions: Recor
  */
 export function acceptPayload(payload: RepChangesPayload, boxRepId: string): Accepted {
   if (payload.repId !== boxRepId) return { ok: false, reason: "الملف باسم مندوب غير صاحب الصندوق" };
-  if (!isRec(payload.changes) || Object.keys(payload.changes).length > 0) return { ok: false, reason: "يحمل بيانات غير الأجهزة (مال أو زبائن) - مرفوض" };
+  if (!isRec(payload.changes) || Object.keys(payload.changes).length > 0) return { ok: false, reason: "يحمل بيانات غير الأجهزة وبيانات الزبون (مال أو غيره) - مرفوض" };
   if (!isRec(payload.devices) || Object.keys(payload.devices).length === 0) return { ok: false, reason: "لا أجهزة في الملف" };
   if (Object.keys(payload.devices).length > 200) return { ok: false, reason: "أجهزة أكثر من المسموح" };
   const devices: Record<string, Rec> = {};
@@ -152,8 +185,23 @@ export function acceptPayload(payload: RepChangesPayload, boxRepId: string): Acc
     for (const [k, v] of Object.entries(value)) if (typeof v === "string") clean[k] = v;
     sessions[key] = clean;
   }
-  return { ok: true, devices, sessions, deviceIds: Array.isArray(payload.deviceIds) ? payload.deviceIds.filter((x): x is string => typeof x === "string") : [] };
+  // the customers: ONLY id, name and phone are read (a balance, limit, currency, category or owner inside is dropped, never applied)
+  const clients: Record<string, RepSyncClient> = {};
+  for (const [key, raw] of Object.entries(isRec(payload.syncClients) ? payload.syncClients : {})) {
+    if (!ID_OK.test(key) || !isRec(raw)) continue;
+    const name = str(raw.name).trim().slice(0, 120);
+    if (!name) continue;
+    const phone = str(raw.phone).trim().slice(0, 40);
+    clients[key] = { id: key, name, ...(phone ? { phone } : {}) };
+  }
+  const deviceClients: Record<string, string> = {};
+  for (const [deviceId, clientId] of Object.entries(isRec(payload.syncDeviceClients) ? payload.syncDeviceClients : {})) {
+    if (devices[deviceId] && typeof clientId === "string" && clients[clientId]) deviceClients[deviceId] = clientId;
+  }
+  return { ok: true, devices, sessions, deviceIds: Array.isArray(payload.deviceIds) ? payload.deviceIds.filter((x): x is string => typeof x === "string") : [], clients, deviceClients };
 }
+
+const ID_OK = /^[A-Za-z0-9_-]{1,64}$/;
 
 /** The editable fields of a device, as they are now. */
 export function editFieldsOf(device: Rec | undefined): Rec {
@@ -170,51 +218,139 @@ const empty = (v: unknown) => v === undefined || v === null || v === "" || (Arra
 export type RepSyncBase = Record<string, Rec>;
 
 export interface EditPlan {
-  /** The fields to write on the operator's device. */
-  patches: { ownerId: string; name: string; patch: Rec }[];
-  /** A field the operator changed after the rep's last change: his value stays, he is told. */
-  conflicts: { ownerId: string; name: string; field: string; mine: unknown; theirs: unknown }[];
+  /** A rep's edit of a device the operator already has: ALWAYS refused (his Dec 20 2026 rule) - only reported. */
+  rejected: { ownerId: string; name: string; fields: string[] }[];
   nextBase: RepSyncBase;
 }
 
+const FIELD_WORDS: Record<string, string> = {
+  name: "الاسم",
+  kitNumber: "KIT",
+  expectedEmail: "الإيميل",
+  expectedEmailPassword: "كلمة السر",
+  extraEmails: "إيميلات إضافية",
+  repClientName: "اسم الزبون",
+  phone: "الرقم",
+  serviceCountry: "البلد",
+};
+
 /**
- * ✏️ His rule (Dec 20 2026): a rep's edit of a device the operator has applies ONLY if the operator did not change that field since
- * the rep's last change; otherwise his value stays and he gets a notice. First contact (no base yet): the rep's version becomes the
- * base and fills only fields that are empty here - nothing of his is replaced. Only the rep's own devices are touched.
+ * 🚫 His FINAL rule (Dec 20 2026): the rep's device data is read-only; his phone's version of a device the operator already has is
+ * NEVER applied. Here only a tampered field is noticed (a value that is neither what the rep last had nor what the operator has) so it
+ * shows in the rep's card as a refusal. First contact (no base yet): the rep's version becomes the base, nothing is judged. Only the
+ * rep's own devices are looked at.
  */
 export function planEdits(owner: Record<string, Rec>, matches: Record<string, DeviceMatch>, devices: Record<string, Rec>, base: RepSyncBase, repId: string): EditPlan {
-  const plan: EditPlan = { patches: [], conflicts: [], nextBase: { ...base } };
+  const plan: EditPlan = { rejected: [], nextBase: { ...base } };
   for (const [fileId, theirs] of Object.entries(devices)) {
     const ownerId = matches[fileId]?.ownerId;
     const mine = ownerId ? owner[ownerId] : undefined;
     if (!ownerId || !mine || mine.deletedAt || mine.representativeId !== repId) continue;
     const rep = editFieldsOf(theirs);
     const before = base[ownerId];
-    const patch: Rec = {};
-    const nextBase: Rec = { ...(before ?? {}) };
+    if (!before) {
+      plan.nextBase[ownerId] = rep;
+      continue;
+    }
+    const nextBase: Rec = { ...before };
+    const fields: string[] = [];
     for (const f of EDIT_FIELDS) {
       const r = rep[f];
-      const o = mine[f];
-      if (!before) {
-        if (!empty(r) && empty(o)) patch[f] = r;
-        if (!empty(r)) nextBase[f] = r;
-        continue;
-      }
-      const b = before[f];
-      if (same(r, b)) continue; // the rep did not change it
-      if (same(o, b)) {
-        // the operator did not touch it since: the rep's change applies (an erased field is not copied over)
-        if (!empty(r)) patch[f] = r;
-        nextBase[f] = r;
-      } else if (!same(o, r)) {
-        plan.conflicts.push({ ownerId, name: nameOf(mine), field: f, mine: o, theirs: r });
-        nextBase[f] = r;
-      } else {
-        nextBase[f] = r;
-      }
+      if (same(r, before[f])) continue;
+      nextBase[f] = r;
+      if (!same(r, mine[f])) fields.push(FIELD_WORDS[f] ?? f);
     }
     plan.nextBase[ownerId] = nextBase;
-    if (Object.keys(patch).length > 0) plan.patches.push({ ownerId, name: nameOf(mine), patch });
+    if (fields.length > 0) plan.rejected.push({ ownerId, name: nameOf(mine), fields });
+  }
+  return plan;
+}
+
+// ---- the customers (name + phone only) ----
+
+export interface OwnerClient {
+  id: string;
+  name: string;
+  phone?: string;
+  repSegments?: { repId?: string }[];
+}
+
+export interface CustomerPlan {
+  /** New customers (the rep's): they get the rep as owner, no balance. */
+  creates: RepSyncClient[];
+  /** Name / phone of a customer the operator has for this rep, changed only where he did not change it since. */
+  patches: { id: string; name: string; patch: { name?: string; phone?: string } }[];
+  /** The operator's device (id) that takes the customer: only a device with no customer yet. */
+  links: { deviceId: string; clientId: string }[];
+  rejected: Rejection[];
+  conflicts: { name: string; field: string }[];
+  nextBase: RepSyncBase;
+}
+
+const CLIENT_FIELDS = ["name", "phone"] as const;
+const BASE_PREFIX = "client:";
+
+/**
+ * 👤 What the rep's customers do on the operator's phone: a NEW customer is created (the rep's); an existing one of THIS rep changes
+ * only in name / phone and only where the operator did not change that field since the rep's last change; a customer that is the
+ * operator's own or another rep's is refused. The customer is attached only to a device that has none (new here, or customer-less).
+ * `deviceTargets`: file device id -> the operator's device id it lands on (a new one keeps its id), for devices that are usable.
+ */
+export function planCustomers(
+  accepted: Extract<Accepted, { ok: true }>,
+  ownerClients: Record<string, OwnerClient>,
+  ownerDeviceClient: Record<string, string | undefined>,
+  deviceTargets: Record<string, string>,
+  base: RepSyncBase,
+  repId: string,
+): CustomerPlan {
+  const plan: CustomerPlan = { creates: [], patches: [], links: [], rejected: [], conflicts: [], nextBase: { ...base } };
+  const done = new Set<string>();
+  const acceptable = new Set<string>();
+  for (const [fileId, clientId] of Object.entries(accepted.deviceClients)) {
+    const target = deviceTargets[fileId];
+    const theirs = accepted.clients[clientId];
+    if (!target || !theirs) continue;
+    const mine = ownerClients[clientId];
+    if (mine && currentRepOfClient(mine as never) !== repId) {
+      if (!done.has(clientId)) plan.rejected.push({ name: theirs.name, reason: "الزبون عندك ليس لهذا المندوب - لم يُغيَّر" });
+      done.add(clientId);
+      continue;
+    }
+    if (!done.has(clientId)) {
+      done.add(clientId);
+      acceptable.add(clientId);
+      if (!mine) {
+        plan.creates.push(theirs);
+        plan.nextBase[BASE_PREFIX + clientId] = { name: theirs.name, ...(theirs.phone ? { phone: theirs.phone } : {}) };
+      } else {
+        const before = base[BASE_PREFIX + clientId];
+        const patch: { name?: string; phone?: string } = {};
+        const next: Rec = { ...(before ?? {}) };
+        for (const f of CLIENT_FIELDS) {
+          const r = theirs[f];
+          const o = mine[f];
+          if (!before) {
+            // first contact: only an empty field is filled, nothing of his is replaced
+            if (!empty(r) && empty(o)) patch[f] = r;
+            if (!empty(r)) next[f] = r;
+            continue;
+          }
+          const b = before[f];
+          if (same(r, b)) continue;
+          if (same(o, b)) {
+            if (!empty(r)) patch[f] = r as string;
+            next[f] = r;
+          } else {
+            if (!same(o, r)) plan.conflicts.push({ name: mine.name, field: f === "name" ? "الاسم" : "الرقم" });
+            next[f] = r;
+          }
+        }
+        plan.nextBase[BASE_PREFIX + clientId] = next;
+        if (Object.keys(patch).length > 0) plan.patches.push({ id: clientId, name: mine.name, patch });
+      }
+    }
+    if (acceptable.has(clientId) && !ownerDeviceClient[target]) plan.links.push({ deviceId: target, clientId });
   }
   return plan;
 }
@@ -245,6 +381,7 @@ export interface MessageOutcome {
   installed: string[];
   lent: string[];
   kept: string[];
+  /** Customers changed (name / phone) or created. */
   edited: string[];
   rejected: Rejection[];
   notices: string[];
@@ -254,22 +391,24 @@ export interface MessageOutcome {
  * The reasons a device is not taken, in his words - for the rep's card («كم رُفض ولماذا»). `foreign`: the operator has the device
  * for another rep (the rep never moves or touches it).
  */
-export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, foreign: { id: string; name: string }[], gone: { id: string; name: string }[]): MessageOutcome {
+export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, customers: CustomerPlan, foreign: { id: string; name: string }[], gone: { id: string; name: string }[]): MessageOutcome {
   const rejected: Rejection[] = [
     ...plan.noSession.filter((d) => !d.onOwner).map((d) => ({ name: d.name, reason: "بلا جلسة Starlink مسجّلة الدخول - لم يُثبَّت" })),
     ...plan.noSession.filter((d) => d.onOwner).map((d) => ({ name: d.name, reason: "عندك وخارج الجلسة وملفه بلا جلسة" })),
     ...plan.trashed.map((d) => ({ name: d.name, reason: "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»" })),
     ...foreign.map((d) => ({ name: d.name, reason: "الجهاز عندك لمندوب آخر" })),
+    ...edits.rejected.map((e) => ({ name: e.name, reason: `تعديل بيانات الجهاز (${e.fields.join("، ")}) مرفوض - بيانات الجهاز تعدّلها أنت فقط` })),
+    ...customers.rejected,
   ];
   const notices = [
-    ...edits.conflicts.map((c) => `✏️ ${c.name}: عدّلتَ «${c.field}» بعد تعديله فبقيت قيمتك`),
+    ...customers.conflicts.map((c) => `✏️ ${c.name}: عدّلتَ «${c.field}» بعد تعديله فبقيت قيمتك`),
     ...gone.map((d) => `🗑️ حذف الجهاز «${d.name}» من تطبيقه - لم يُحذف عندك`),
   ];
   return {
     installed: plan.install.map((d) => d.name),
     lent: plan.lend.map((d) => d.name),
     kept: plan.keep.map((d) => d.name),
-    edited: edits.patches.map((p) => p.name),
+    edited: [...customers.creates.map((c) => c.name), ...customers.patches.map((p) => p.name)],
     rejected,
     notices,
   };
@@ -323,15 +462,23 @@ export function summarizeLog(log: RepSyncLogEntry[], repId: string, now: Date = 
 export interface IncomingPlan {
   plan: RepDevicesPlan;
   edits: EditPlan;
+  customers: CustomerPlan;
   foreign: { id: string; name: string }[];
   matches: Record<string, DeviceMatch>;
 }
 
 /**
  * Everything one accepted message would do on the operator's phone. `ownerSignedIn` = his devices that are signed in here now
- * (their session is never replaced). A device he has for ANOTHER rep is neither installed nor edited nor lent a session.
+ * (their session is never replaced). A device he has for ANOTHER rep is neither installed nor lent a session nor given a customer.
  */
-export function planIncoming(accepted: Extract<Accepted, { ok: true }>, ownerAccounts: StarlinkAccountSummary[], ownerSignedIn: Set<string>, base: RepSyncBase, repId: string): IncomingPlan {
+export function planIncoming(
+  accepted: Extract<Accepted, { ok: true }>,
+  ownerAccounts: StarlinkAccountSummary[],
+  ownerSignedIn: Set<string>,
+  base: RepSyncBase,
+  repId: string,
+  ownerClients: Record<string, OwnerClient> = {},
+): IncomingPlan {
   const matches = matchOwners(accepted.devices, ownerAccounts);
   const foreign: { id: string; name: string }[] = [];
   const usable: Record<string, Rec> = {};
@@ -346,7 +493,16 @@ export function planIncoming(accepted: Extract<Accepted, { ok: true }>, ownerAcc
   const plan = planRepDevices(usable, accepted.sessions, matches, ownerSignedIn);
   const ownerById = Object.fromEntries(ownerAccounts.map((a) => [a.id, a as unknown as Rec]));
   const edits = planEdits(ownerById, matches, usable, base, repId);
-  return { plan, edits, foreign, matches };
+  // where each device's customer would land: a new device keeps its id; a device the operator has (the rep's, not in the trash) is that one
+  const targets: Record<string, string> = {};
+  for (const d of plan.install) targets[d.id] = d.id;
+  for (const id of Object.keys(usable)) {
+    const m = matches[id];
+    if (m?.ownerId && !m.trashed) targets[id] = m.ownerId;
+  }
+  const ownerDeviceClient = Object.fromEntries(ownerAccounts.map((a) => [a.id, a.clientId]));
+  const customers = planCustomers(accepted, ownerClients, ownerDeviceClient, targets, edits.nextBase, repId);
+  return { plan, edits: { ...edits, nextBase: customers.nextBase }, customers, foreign, matches };
 }
 
 /** Kept for the guard test: the store key a devices message may ever touch. */

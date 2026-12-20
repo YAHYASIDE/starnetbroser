@@ -624,6 +624,9 @@ export interface RepChangesPayload {
   /** 🔑 «الأجهزة والجلسات فقط» (lib/repDevices.ts): all his live devices without their customers; `changes` is empty then.
    * `sessions` carries every one's Starlink (and mailbox) session. */
   devices?: Record<string, Record<string, unknown>>;
+  /** 🔄 The reps' Cloudflare sync (lib/repSync.ts): the customer of a device - name + phone ONLY - and which device it belongs to. */
+  syncClients?: Record<string, { id: string; name: string; phone?: string }>;
+  syncDeviceClients?: Record<string, string>;
 }
 
 /**
