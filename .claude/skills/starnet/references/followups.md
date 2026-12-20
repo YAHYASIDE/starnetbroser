@@ -22,7 +22,7 @@ into the working session) and whenever a task closes - short, the open lines onl
 1. 🤖 Claude key WORKS (Nov 21 2026: key «STAR NET» created, saved, 🧪 «✓ يعمل - قال: جاهز»). Next for him (the safe
    mode is gone since Dec 12): switch on «🤖 وكيل واتساب»
    with 1-2 test numbers and tell me how the answers read; send his 10 daily commands for the foreman. If the key was
-   left at 30 days it expires Dec 21 2026 - remind him a few days before.
+   left at 30 days it expires Dec 21 2026. Dec 20 2026 he said he uses neither the key nor the WhatsApp agent: no more reminders; renew only if he turns an AI feature on.
 2. 🧪 «لقطة تشخيص» of a Starlink support-ticket page (unblocks the auto-reply).
 3. 🧾 «لقطة تشخيص» of a device's Starlink **Billing** page with a balance due (his example: 282.62 BBD) - unblocks
    «كشف الفوترة» below.

@@ -120,8 +120,24 @@ order below is either ✅ done, ⏳ waiting, or 📤 to send - update it wheneve
   → off the UI thread, never two at once, named in 🩺; 🩺 «🔄 حدّث» shows «✓ حُدّث الساعة …».
 - Firebase reads counter: still waiting for his screenshot from both phones.
 
+### 📍 Status Dec 20 2026
+- ✅ Built since Dec 14: profit audit (🔎 فحص أرباح المندوبين) + burned / sale-rate rules from Dec 15; sessions between phones
+  fixed (e5c833c: take first, then send; expired cookies no longer count as signed in); a sync hole fixed (624d14f: a record
+  could enter cfBase without reaching the server; self-check with the server); one rep payment = one line; rep's customer
+  messages: he chooses rep or customer each time; 💼 «السعر للمندوب» + 🧾 الضريبة; separate customers' SIFA rate + francs
+  shown as F; reps sync over Cloudflare PHASE 1 (d2299b8: rep → him, devices + sessions, Husayn first).
+- His decisions Dec 20 (in business.md): the rep records NO money ever (money only via the money bot / him); rep can't
+  delete devices, can't create Starlink accounts, can't edit device data, sees no reports / reps / his profit / tax / real
+  cost; rep sees his customers WITH balances read-only (phase 2), may edit only customer name + phone; rep may add an
+  existing account + its customer; 🔧 متعطل hidden (burned waives D = money); 🔁 اطلب تجديد = request only. Chat 1 builds.
+- ⚠️ الحافظ's «أرسل أجهزتي» never arrives: telegramDownloadFile caps 2 MB, 210 devices with sessions ~10 MB (silent).
+  Fix = Cloudflare rep sync (or split / raise the cap meanwhile).
+- To check after each server deploy: team sync YAHYA 1 ↔ phone 2 still works (test record).
+- ⏰ Claude key may expire Dec 21. Domain expiry + 2FA still unknown. Many charges were his own manual mistakes
+  (Suleiman, Ahmedou, Dawa telimsi) - no app bug.
+
 ### 📌 Other open items for him
-- ⏰ Claude API key may expire Dec 21 2026 (if it was made for 30 days) - check / renew on platform.claude.com.
+- Claude API key: he uses no AI feature (Dec 20 2026) - no reminder; if it expires nothing he uses stops.
 - 💶 EUR rate pinned wrong (0.27) - unpin, 1$ = 0.87 €, pin.
 - Followups list (`followups.md`) «عليك أنت» stays valid.
 
