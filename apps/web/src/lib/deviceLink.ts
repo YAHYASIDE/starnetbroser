@@ -1088,7 +1088,7 @@ export async function moveTeamToCloud(
  * with the team's key - never in a backup.
  */
 // 📮🔑 his Nov 22 2026 «اجعله تلقائيًا في كل الأجهزة»: the mail domain and the activation password too (sealed in the link)
-export const LINK_SHARED_SETTINGS = ["starnet.repDeviceCodes", "starnet.repPhoneKeys", "starnet.repFlagChannels", "starnet.callTurn", "starnet.mailDomain", "starnet.activationPassword"] as const;
+export const LINK_SHARED_SETTINGS = ["starnet.repDeviceCodes", "starnet.repPhoneKeys", "starnet.repSyncTokens", "starnet.repFlagChannels", "starnet.callTurn", "starnet.mailDomain", "starnet.activationPassword"] as const;
 
 /** 💬 Stores that travel on their own channel, never in the link (the chat: lib/chatTransport.ts - in the link every
  * message would also remount the others' open page). */

@@ -120,6 +120,7 @@ export const RUNNER_START_MS = {
   repFlag: 52000,
   receipts: 57000,
   browser: 62000,
+  repSync: 67000,
 } as const;
 
 export type RunnerName = keyof typeof RUNNER_START_MS;

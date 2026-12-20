@@ -116,6 +116,7 @@ import { listAccounts } from "@/lib/apiClient";
 import { partyHue, partyInitials } from "@/lib/partyColor";
 import { buildRepSummaryMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 import { ActionFace, PartySheet } from "@/components/AccountsSection";
+import { RepSyncChip } from "@/components/RepSyncChip";
 import { RepAuditSheet } from "@/components/RepAuditSheet";
 import { repDevicesDebt } from "@/lib/repDebts";
 import {
@@ -1102,10 +1103,11 @@ function RepCard({
         </div>
       )}
 
-      {(customersHidden || rep.autoStatement) && (
+      {(customersHidden || rep.autoStatement || !readOnly) && (
         <div className="party-chips">
           {customersHidden && <span className="party-chip rep-chip-hidden">🔒 زبائنه عنده فقط</span>}
           {rep.autoStatement && <AutoStatementChip repId={rep.id} />}
+          {!readOnly && <RepSyncChip repId={rep.id} repName={rep.name} />}
         </div>
       )}
 

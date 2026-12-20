@@ -1,0 +1,354 @@
+/**
+ * 🔄 «مزامنة المندوبين عبر Cloudflare» - phase 1 (his Dec 20 2026 decision, references/business.md): every device a rep registers or
+ * edits, with its Starlink session (and the mailbox's), reaches the operator's phone by itself and goes in without his approval -
+ * under the rules of «🔑 الأجهزة والجلسات فقط»: it never writes over a valid session here, never changes a customer, never touches
+ * money. MONEY NEVER TRAVELS THIS WAY: the message is a devices file (`changes` always empty), the operator's side refuses anything
+ * else, and the money stays with the money bot.
+ *
+ * Pure part (tested): what the rep sends, what the operator accepts, which edits apply (3-way: only a field the operator did not
+ * change after the rep's last change), and the log lines. The network / storage part is repSyncRun.ts.
+ */
+
+import type { StarlinkAccountSummary } from "@starnet/shared";
+import { isSignedInSession } from "./sessionTicket";
+import { sameDeviceAs } from "./duplicates";
+import { buildRepChangesFile, type RepChangesPayload } from "./repChanges";
+import { repDevicesOf, planRepDevices, matchOwners, type DeviceMatch, type RepDevicesPlan } from "./repDevices";
+import { ACCOUNTS_KEY, MONEY_DEVICE_FIELDS, recordHash, repDeviceVersion, type StoreValues } from "./repWorkspace";
+
+type Rec = Record<string, unknown>;
+const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === "object" && !Array.isArray(v);
+const str = (v: unknown) => (typeof v === "string" ? v : "");
+const nameOf = (r: Rec | undefined) => str(r?.name) || "جهاز";
+
+/** What the operator's phone needs to reach the Worker for a rep (travels inside the rep's copy). */
+export interface RepSyncConfig {
+  url: string;
+  token: string;
+}
+
+// ---------------------------------------------------------------- the rep's side
+
+/** What the rep's phone already sent: per device, the version of its record and of its session. */
+export type RepSyncSent = Record<string, { rec: string; sess?: string }>;
+
+/** Stable fingerprint of a session (the order of cookies never matters). */
+export function sessionHash(session: Record<string, string> | undefined): string {
+  if (!session) return "";
+  return recordHash(Object.fromEntries(Object.entries(session).sort(([a], [b]) => (a < b ? -1 : 1))));
+}
+
+export interface SendPick {
+  id: string;
+  device: Rec;
+  rec: string;
+  sess?: string;
+  /** The device's session (and mailbox's) - only a signed-in one travels. */
+  sessions: Record<string, Record<string, string>>;
+}
+
+/**
+ * Which devices go out now: the ones never sent, whose record changed, or whose signed-in session changed. `sessions` = the
+ * sessions read now (may hold only some devices: a device not in it keeps what it had sent).
+ */
+export function planSend(devices: Record<string, Rec>, sessions: Record<string, Record<string, string>>, sent: RepSyncSent): SendPick[] {
+  const out: SendPick[] = [];
+  for (const [id, device] of Object.entries(devices)) {
+    const rec = repDeviceVersion(device);
+    const mine = sessions[id];
+    const signedIn = isSignedInSession(mine);
+    const sess = signedIn ? sessionHash(mine) : undefined;
+    const before = sent[id];
+    const recChanged = !before || before.rec !== rec;
+    const sessChanged = signedIn && before?.sess !== sess;
+    if (!recChanged && !sessChanged) continue;
+    const pack: Record<string, Record<string, string>> = {};
+    if (signedIn && mine) pack[id] = mine;
+    const mail = sessions[`mail:${id}`];
+    if (signedIn && mail && Object.keys(mail).length > 0) pack[`mail:${id}`] = mail;
+    out.push({ id, device, rec, ...(sess ? { sess } : {}), sessions: pack });
+  }
+  return out;
+}
+
+/** The sent-state after these picks went out (a session already sent stays recorded when only the record changed). */
+export function markSent(sent: RepSyncSent, picks: SendPick[]): RepSyncSent {
+  const next = { ...sent };
+  for (const p of picks) next[p.id] = { rec: p.rec, ...(p.sess ? { sess: p.sess } : next[p.id]?.sess ? { sess: next[p.id]!.sess } : {}) };
+  return next;
+}
+
+export interface BoxMessage {
+  id: string;
+  kind: "devices" | "gone";
+  at: string;
+  iv: string;
+  data: string;
+}
+
+function messageId(now: Date, n: number): string {
+  const rand = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replace(/-/g, "").slice(0, 12) : Math.random().toString(36).slice(2, 14);
+  return `rs-${now.getTime().toString(36)}-${n}-${rand}`;
+}
+
+/**
+ * One sealed message per device (a session can be big), each a devices file - `changes` empty, no customer, no money - with the list
+ * of every live device id (so the operator can tell a device the rep removed). Sealed with the rep's code: Cloudflare sees ciphertext.
+ */
+export async function buildMessages(repId: string, picks: SendPick[], allIds: string[], code: string, now: Date = new Date()): Promise<BoxMessage[]> {
+  const out: BoxMessage[] = [];
+  let n = 0;
+  for (const pick of picks) {
+    const id = messageId(now, n++);
+    const payload: RepChangesPayload = {
+      id,
+      repId,
+      sentAt: now.toISOString(),
+      changes: {},
+      sessions: pick.sessions,
+      deviceIds: allIds,
+      devices: { [pick.id]: pick.device },
+    };
+    out.push({ id, kind: "devices", at: now.toISOString(), iv: "-", data: await buildRepChangesFile(payload, code) });
+  }
+  return out;
+}
+
+/** The devices a rep's phone offers: live ones, each without its customer link and money fields (repDevicesOf). */
+export function offeredDevices(stores: StoreValues): Record<string, Rec> {
+  return repDevicesOf(stores);
+}
+
+// ---------------------------------------------------------------- the operator's side
+
+/** The fields a rep's edit may change on a device the operator already has. NOTHING else - never the customer, the rep, money. */
+export const EDIT_FIELDS = ["name", "kitNumber", "expectedEmail", "expectedEmailPassword", "extraEmails", "repClientName", "phone", "serviceCountry"] as const;
+
+const OWNER_ONLY = ["clientId", "representativeId", "deletedAt", "archivedAt", "addedByRepId", "addedByRepAt", ...MONEY_DEVICE_FIELDS];
+
+export type Accepted = { ok: true; devices: Record<string, Rec>; sessions: Record<string, Record<string, string>>; deviceIds: string[] } | { ok: false; reason: string };
+
+/**
+ * What the operator accepts from the box. A file that is not a devices file - or carries any record of another store (a
+ * payment, a shipment, a customer: `changes` must be empty) - is refused whole. The fields only the operator decides are removed.
+ */
+export function acceptPayload(payload: RepChangesPayload, boxRepId: string): Accepted {
+  if (payload.repId !== boxRepId) return { ok: false, reason: "الملف باسم مندوب غير صاحب الصندوق" };
+  if (!isRec(payload.changes) || Object.keys(payload.changes).length > 0) return { ok: false, reason: "يحمل بيانات غير الأجهزة (مال أو زبائن) - مرفوض" };
+  if (!isRec(payload.devices) || Object.keys(payload.devices).length === 0) return { ok: false, reason: "لا أجهزة في الملف" };
+  if (Object.keys(payload.devices).length > 200) return { ok: false, reason: "أجهزة أكثر من المسموح" };
+  const devices: Record<string, Rec> = {};
+  for (const [id, raw] of Object.entries(payload.devices)) {
+    if (!isRec(raw) || !id) return { ok: false, reason: "سجل جهاز غير صالح" };
+    const copy: Rec = { ...raw, id };
+    for (const f of OWNER_ONLY) delete copy[f];
+    devices[id] = copy;
+  }
+  const sessions: Record<string, Record<string, string>> = {};
+  for (const [key, value] of Object.entries(isRec(payload.sessions) ? payload.sessions : {})) {
+    const id = key.startsWith("mail:") ? key.slice(5) : key;
+    if (!devices[id] || !isRec(value)) continue;
+    const clean: Record<string, string> = {};
+    for (const [k, v] of Object.entries(value)) if (typeof v === "string") clean[k] = v;
+    sessions[key] = clean;
+  }
+  return { ok: true, devices, sessions, deviceIds: Array.isArray(payload.deviceIds) ? payload.deviceIds.filter((x): x is string => typeof x === "string") : [] };
+}
+
+/** The editable fields of a device, as they are now. */
+export function editFieldsOf(device: Rec | undefined): Rec {
+  const out: Rec = {};
+  if (!device) return out;
+  for (const f of EDIT_FIELDS) if (device[f] !== undefined && device[f] !== "") out[f] = device[f];
+  return out;
+}
+
+const same = (a: unknown, b: unknown) => JSON.stringify(a ?? null) === JSON.stringify(b ?? null);
+const empty = (v: unknown) => v === undefined || v === null || v === "" || (Array.isArray(v) && v.length === 0);
+
+/** For each operator's device: what the rep's version of its editable fields was when last applied (the 3-way base). */
+export type RepSyncBase = Record<string, Rec>;
+
+export interface EditPlan {
+  /** The fields to write on the operator's device. */
+  patches: { ownerId: string; name: string; patch: Rec }[];
+  /** A field the operator changed after the rep's last change: his value stays, he is told. */
+  conflicts: { ownerId: string; name: string; field: string; mine: unknown; theirs: unknown }[];
+  nextBase: RepSyncBase;
+}
+
+/**
+ * ✏️ His rule (Dec 20 2026): a rep's edit of a device the operator has applies ONLY if the operator did not change that field since
+ * the rep's last change; otherwise his value stays and he gets a notice. First contact (no base yet): the rep's version becomes the
+ * base and fills only fields that are empty here - nothing of his is replaced. Only the rep's own devices are touched.
+ */
+export function planEdits(owner: Record<string, Rec>, matches: Record<string, DeviceMatch>, devices: Record<string, Rec>, base: RepSyncBase, repId: string): EditPlan {
+  const plan: EditPlan = { patches: [], conflicts: [], nextBase: { ...base } };
+  for (const [fileId, theirs] of Object.entries(devices)) {
+    const ownerId = matches[fileId]?.ownerId;
+    const mine = ownerId ? owner[ownerId] : undefined;
+    if (!ownerId || !mine || mine.deletedAt || mine.representativeId !== repId) continue;
+    const rep = editFieldsOf(theirs);
+    const before = base[ownerId];
+    const patch: Rec = {};
+    const nextBase: Rec = { ...(before ?? {}) };
+    for (const f of EDIT_FIELDS) {
+      const r = rep[f];
+      const o = mine[f];
+      if (!before) {
+        if (!empty(r) && empty(o)) patch[f] = r;
+        if (!empty(r)) nextBase[f] = r;
+        continue;
+      }
+      const b = before[f];
+      if (same(r, b)) continue; // the rep did not change it
+      if (same(o, b)) {
+        // the operator did not touch it since: the rep's change applies (an erased field is not copied over)
+        if (!empty(r)) patch[f] = r;
+        nextBase[f] = r;
+      } else if (!same(o, r)) {
+        plan.conflicts.push({ ownerId, name: nameOf(mine), field: f, mine: o, theirs: r });
+        nextBase[f] = r;
+      } else {
+        nextBase[f] = r;
+      }
+    }
+    plan.nextBase[ownerId] = nextBase;
+    if (Object.keys(patch).length > 0) plan.patches.push({ ownerId, name: nameOf(mine), patch });
+  }
+  return plan;
+}
+
+/** A device brand new here takes the rep's editable fields as its base (so his next edit is judged against them). */
+export function baseForInstalled(base: RepSyncBase, installedIds: string[], devices: Record<string, Rec>): RepSyncBase {
+  const next = { ...base };
+  for (const id of installedIds) if (devices[id]) next[id] = editFieldsOf(devices[id]);
+  return next;
+}
+
+/** Devices he reported before and no longer lists, which the operator still has live: only a notice, nothing is deleted. */
+export function goneDevices(seen: string[] | undefined, listed: string[], ownerLiveOfRep: { id: string; name: string }[]): { id: string; name: string }[] {
+  if (!seen || listed.length === 0) return [];
+  const now = new Set(listed);
+  const mine = new Map(ownerLiveOfRep.map((d) => [d.id, d.name]));
+  return seen.filter((id) => !now.has(id) && mine.has(id)).map((id) => ({ id, name: mine.get(id)! }));
+}
+
+// ---- the operator's plan for one message, and its log line ----
+
+export interface Rejection {
+  name: string;
+  reason: string;
+}
+
+export interface MessageOutcome {
+  installed: string[];
+  lent: string[];
+  kept: string[];
+  edited: string[];
+  rejected: Rejection[];
+  notices: string[];
+}
+
+/**
+ * The reasons a device is not taken, in his words - for the rep's card («كم رُفض ولماذا»). `foreign`: the operator has the device
+ * for another rep (the rep never moves or touches it).
+ */
+export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, foreign: { id: string; name: string }[], gone: { id: string; name: string }[]): MessageOutcome {
+  const rejected: Rejection[] = [
+    ...plan.noSession.filter((d) => !d.onOwner).map((d) => ({ name: d.name, reason: "بلا جلسة Starlink مسجّلة الدخول - لم يُثبَّت" })),
+    ...plan.noSession.filter((d) => d.onOwner).map((d) => ({ name: d.name, reason: "عندك وخارج الجلسة وملفه بلا جلسة" })),
+    ...plan.trashed.map((d) => ({ name: d.name, reason: "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»" })),
+    ...foreign.map((d) => ({ name: d.name, reason: "الجهاز عندك لمندوب آخر" })),
+  ];
+  const notices = [
+    ...edits.conflicts.map((c) => `✏️ ${c.name}: عدّلتَ «${c.field}» بعد تعديله فبقيت قيمتك`),
+    ...gone.map((d) => `🗑️ حذف الجهاز «${d.name}» من تطبيقه - لم يُحذف عندك`),
+  ];
+  return {
+    installed: plan.install.map((d) => d.name),
+    lent: plan.lend.map((d) => d.name),
+    kept: plan.keep.map((d) => d.name),
+    edited: edits.patches.map((p) => p.name),
+    rejected,
+    notices,
+  };
+}
+
+export interface RepSyncLogEntry {
+  id: string;
+  repId: string;
+  /** When the rep sent it / when this phone applied it. */
+  sentAt: string;
+  appliedAt: string;
+  devices: number;
+  installed: number;
+  lent: number;
+  kept: number;
+  edited: number;
+  rejected: Rejection[];
+  notices: string[];
+}
+
+export function logEntryOf(id: string, repId: string, sentAt: string, appliedAt: string, devices: number, o: MessageOutcome): RepSyncLogEntry {
+  return { id, repId, sentAt, appliedAt, devices, installed: o.installed.length, lent: o.lent.length, kept: o.kept.length, edited: o.edited.length, rejected: o.rejected, notices: o.notices };
+}
+
+/** A message that could not be used at all (wrong code, not a devices file, money inside…). */
+export function refusedEntry(id: string, repId: string, appliedAt: string, reason: string): RepSyncLogEntry {
+  return { id, repId, sentAt: appliedAt, appliedAt, devices: 0, installed: 0, lent: 0, kept: 0, edited: 0, rejected: [{ name: "ملف", reason }], notices: [] };
+}
+
+const LOG_MAX = 150;
+export function appendLog(log: RepSyncLogEntry[], entry: RepSyncLogEntry): RepSyncLogEntry[] {
+  return [...log.filter((e) => e.id !== entry.id), entry].slice(-LOG_MAX);
+}
+
+/** «آخر مزامنة: …» for the rep's card: since the last one, the sums of what arrived. */
+export function summarizeLog(log: RepSyncLogEntry[], repId: string, now: Date = new Date()): { at: string; line: string; rejected: Rejection[] } | null {
+  const mine = log.filter((e) => e.repId === repId);
+  if (mine.length === 0) return null;
+  const last = mine[mine.length - 1]!;
+  const since = Date.parse(last.appliedAt) - 6 * 3_600_000;
+  const recent = mine.filter((e) => Date.parse(e.appliedAt) >= since);
+  const sum = (f: (e: RepSyncLogEntry) => number) => recent.reduce((n, e) => n + f(e), 0);
+  const rejected = recent.flatMap((e) => e.rejected);
+  const line = `وصل ${sum((e) => e.devices)} جهازًا · ثُبّتت ${sum((e) => e.installed + e.lent)} جلسة/جهاز · عُدّل ${sum((e) => e.edited)} · رُفض ${rejected.length}`;
+  void now;
+  return { at: last.appliedAt, line, rejected };
+}
+
+// ---- matching a message against the operator's devices (pure, so tests need no storage) ----
+
+export interface IncomingPlan {
+  plan: RepDevicesPlan;
+  edits: EditPlan;
+  foreign: { id: string; name: string }[];
+  matches: Record<string, DeviceMatch>;
+}
+
+/**
+ * Everything one accepted message would do on the operator's phone. `ownerSignedIn` = his devices that are signed in here now
+ * (their session is never replaced). A device he has for ANOTHER rep is neither installed nor edited nor lent a session.
+ */
+export function planIncoming(accepted: Extract<Accepted, { ok: true }>, ownerAccounts: StarlinkAccountSummary[], ownerSignedIn: Set<string>, base: RepSyncBase, repId: string): IncomingPlan {
+  const matches = matchOwners(accepted.devices, ownerAccounts);
+  const foreign: { id: string; name: string }[] = [];
+  const usable: Record<string, Rec> = {};
+  for (const [id, device] of Object.entries(accepted.devices)) {
+    const owner = matches[id]?.ownerId ? ownerAccounts.find((a) => a.id === matches[id]!.ownerId) : undefined;
+    if (owner && owner.representativeId !== repId) {
+      foreign.push({ id, name: nameOf(device) });
+      continue;
+    }
+    usable[id] = device;
+  }
+  const plan = planRepDevices(usable, accepted.sessions, matches, ownerSignedIn);
+  const ownerById = Object.fromEntries(ownerAccounts.map((a) => [a.id, a as unknown as Rec]));
+  const edits = planEdits(ownerById, matches, usable, base, repId);
+  return { plan, edits, foreign, matches };
+}
+
+/** Kept for the guard test: the store key a devices message may ever touch. */
+export const ONLY_STORE = ACCOUNTS_KEY;
+export { sameDeviceAs };

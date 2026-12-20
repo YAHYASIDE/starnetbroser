@@ -55,6 +55,16 @@ export const MAX_BODY_CHARS = 1_600_000;
 export const PULL_PAGE = 500;
 export const PULL_CHARS = 1_500_000;
 
+/** 🤝 The reps' boxes (his Dec 20 2026 decision) - limits that keep one rep's phone from filling the free plan. */
+export const REP_MAX_MSGS_PER_SEND = 20;
+export const REP_MAX_PENDING = 300;
+export const REP_MAX_PER_DAY = 600;
+export const REP_CLAIM_MS = 10 * 60_000;
+export const REP_KEEP_DAYS = 14;
+export const REP_UP_KINDS = ["devices", "gone"] as const;
+export const REP_BOX_PAGE = 20;
+export const REP_BOX_CHARS = 1_400_000;
+
 export type SpaceState = "seeding" | "open";
 export type Role = "owner" | "member";
 
@@ -158,8 +168,13 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
   if (!path.startsWith("/v1/")) return err(404, "not_found", "unknown path");
   const space = await spaceRow(db);
   if (!space) return err(404, "no_space", "the team's space is not created yet");
+
+  // 🤝 A rep's own token: only these two routes, only his own box - he reads nothing of the team's
+  if (path === "/v1/rep/send" || path === "/v1/rep/me") return repRoutes(db, path, req, now);
+
   const role = await roleOf(space, req.bearer);
   if (!role) return err(401, "unauthorized", "wrong team secret");
+  if (path.startsWith("/v1/rep/")) return teamRepRoutes(db, path, req, now);
 
   if (path === "/v1/info" && req.method === "GET") {
     // the live count scans every record (the check after the upload) - asked for only with ?count=1
@@ -246,5 +261,133 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
     return res(200, { ok: true, state: "seeding", epoch: space.epoch + 1 });
   }
 
+  return err(404, "not_found", "unknown path");
+}
+
+// ---- 🤝 the reps' boxes ----
+
+const isRepId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v);
+const isMsgId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v);
+
+/** Which rep this token belongs to (a revoked or unknown token is nobody). */
+async function repOfToken(db: Db, bearer: string | null): Promise<{ repId: string } | "revoked" | null> {
+  if (!bearer || bearer.length < 32 || bearer.length > 256) return null;
+  const row = await db.prepare("SELECT rep_id, revoked FROM rep_tokens WHERE token_hash = ?1").bind(await sha256Hex(bearer)).first<{ rep_id: string; revoked: number }>();
+  if (!row) return null;
+  return row.revoked === 1 ? "revoked" : { repId: row.rep_id };
+}
+
+async function repRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res> {
+  const who = await repOfToken(db, req.bearer);
+  if (who === "revoked") return err(401, "revoked", "this rep's link was cancelled by the operator");
+  if (!who) return err(401, "unauthorized", "wrong rep token");
+  const day = dayOf(now);
+  const pending = async () => (await db.prepare("SELECT COUNT(*) AS n FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(who.repId).first<{ n: number }>())?.n ?? 0;
+  if (path === "/v1/rep/me" && req.method === "GET") {
+    await db.prepare("UPDATE rep_tokens SET last_seen = ?1 WHERE rep_id = ?2").bind(now.toISOString(), who.repId).run();
+    return res(200, { ok: true, repId: who.repId, pending: await pending() });
+  }
+  if (path === "/v1/rep/send" && req.method === "POST") {
+    if ((req.size ?? 0) > MAX_BODY_CHARS) return err(413, "too_big", "the request is too big");
+    const msgs = ((req.body ?? {}) as { msgs?: unknown }).msgs;
+    if (!Array.isArray(msgs) || msgs.length === 0) return err(400, "bad_request", "msgs is not a list");
+    if (msgs.length > REP_MAX_MSGS_PER_SEND) return err(400, "bad_request", `more than ${REP_MAX_MSGS_PER_SEND} messages in one request`);
+    const clean: { id: string; kind: string; at: string; iv: string; data: string }[] = [];
+    for (const raw of msgs as Record<string, unknown>[]) {
+      const { id, kind, at, iv, data } = raw ?? {};
+      if (!isMsgId(id)) return err(400, "bad_request", "a message id is not valid");
+      if (typeof kind !== "string" || !(REP_UP_KINDS as readonly string[]).includes(kind)) return err(400, "bad_kind", "this kind of message is not allowed from a rep");
+      if (typeof at !== "string" || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(at)) return err(400, "bad_request", "a message time is not an ISO time");
+      if (typeof iv !== "string" || iv.length > 64 || typeof data !== "string" || data.length === 0 || data.length > MAX_DATA_CHARS) return err(400, "bad_request", "a sealed message is missing or too big");
+      clean.push({ id, kind, at, iv, data });
+    }
+    const today = (await db.prepare("SELECT n FROM rep_day WHERE rep_id = ?1 AND day = ?2").bind(who.repId, day).first<{ n: number }>())?.n ?? 0;
+    if (today + clean.length > REP_MAX_PER_DAY) return err(429, "day_limit", "too many messages today from this rep");
+    if ((await pending()) + clean.length > REP_MAX_PENDING) return err(429, "box_full", "the operator has not taken the earlier messages yet");
+    const cutoff = new Date(now.getTime() - REP_KEEP_DAYS * 86_400_000).toISOString();
+    const statements: Stmt[] = [db.prepare("DELETE FROM rep_box WHERE at < ?1").bind(cutoff)];
+    for (const m of clean) {
+      statements.push(
+        db
+          .prepare("INSERT INTO rep_box (id, seq, rep_id, dir, kind, at, iv, data) VALUES (?1, (SELECT COALESCE(MAX(seq), 0) + 1 FROM rep_box), ?2, 'up', ?3, ?4, ?5, ?6) ON CONFLICT(id) DO NOTHING")
+          .bind(m.id, who.repId, m.kind, m.at, m.iv, m.data),
+      );
+    }
+    statements.push(db.prepare("INSERT INTO rep_day (rep_id, day, n) VALUES (?1, ?2, ?3) ON CONFLICT(rep_id, day) DO UPDATE SET n = n + excluded.n").bind(who.repId, day, clean.length));
+    statements.push(db.prepare("UPDATE rep_tokens SET last_seen = ?1 WHERE rep_id = ?2").bind(now.toISOString(), who.repId));
+    statements.push(
+      db
+        .prepare("INSERT INTO usage (day, reads, writes, requests) VALUES (?1, 0, ?2, 1) ON CONFLICT(day) DO UPDATE SET writes = writes + excluded.writes, requests = requests + 1")
+        .bind(day, clean.length * WRITES_PER_RECORD + 3),
+    );
+    const out = await db.batch(statements);
+    const accepted = clean.map((_, i) => (out[i + 1]?.meta.changes ?? 0) > 0);
+    return res(200, { ok: true, accepted, duplicates: accepted.filter((a) => !a).length, pending: await pending() });
+  }
+  return err(404, "not_found", "unknown path");
+}
+
+/** What the team's phones (owner or member) do with the reps' boxes. */
+async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res> {
+  const body = (req.body ?? {}) as Record<string, unknown>;
+  if (path === "/v1/rep/token" && req.method === "POST") {
+    if (!isRepId(body.repId) || !isHex64(body.tokenHash)) return err(400, "bad_request", "repId or tokenHash is not valid");
+    await db
+      .prepare("INSERT INTO rep_tokens (rep_id, token_hash, created, revoked) VALUES (?1, ?2, ?3, 0) ON CONFLICT(rep_id) DO UPDATE SET token_hash = excluded.token_hash, created = excluded.created, revoked = 0")
+      .bind(body.repId, body.tokenHash, now.toISOString())
+      .run();
+    return res(200, { ok: true });
+  }
+  if (path === "/v1/rep/revoke" && req.method === "POST") {
+    if (!isRepId(body.repId)) return err(400, "bad_request", "repId is not valid");
+    await db.batch([db.prepare("UPDATE rep_tokens SET revoked = 1 WHERE rep_id = ?1").bind(body.repId), db.prepare("DELETE FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(body.repId)]);
+    return res(200, { ok: true });
+  }
+  if (path === "/v1/rep/list" && req.method === "GET") {
+    const reps = (await db.prepare("SELECT rep_id, created, revoked, last_seen FROM rep_tokens").all<{ rep_id: string; created: string; revoked: number; last_seen: string | null }>()).results;
+    const counts = (await db.prepare("SELECT rep_id, COUNT(*) AS n FROM rep_box WHERE dir = 'up' GROUP BY rep_id").all<{ rep_id: string; n: number }>()).results;
+    return res(200, { ok: true, reps: reps.map((r) => ({ repId: r.rep_id, created: r.created, revoked: r.revoked === 1, lastSeen: r.last_seen, pending: counts.find((c) => c.rep_id === r.rep_id)?.n ?? 0 })) });
+  }
+  if (path === "/v1/rep/box" && req.method === "GET") {
+    const me = typeof req.query.by === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(req.query.by) ? req.query.by : "";
+    if (!me) return err(400, "bad_request", "by (the member id) is missing");
+    const cutoff = new Date(now.getTime() - REP_CLAIM_MS).toISOString();
+    const rows = (
+      await db
+        .prepare("SELECT id, rep_id, kind, at, iv, data FROM rep_box WHERE dir = 'up' AND (claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?2) ORDER BY seq LIMIT ?3")
+        .bind(me, cutoff, REP_BOX_PAGE)
+        .all<{ id: string; rep_id: string; kind: string; at: string; iv: string; data: string }>()
+    ).results;
+    const page: typeof rows = [];
+    let chars = 0;
+    for (const row of rows) {
+      chars += row.data.length + 200;
+      if (page.length > 0 && chars > REP_BOX_CHARS) break;
+      page.push(row);
+    }
+    return res(200, { ok: true, rows: page.map((r) => ({ id: r.id, repId: r.rep_id, kind: r.kind, at: r.at, iv: r.iv, data: r.data })), more: rows.length > page.length });
+  }
+  if (path === "/v1/rep/claim" && req.method === "POST") {
+    const by = typeof body.by === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.by) ? body.by : "";
+    const ids = Array.isArray(body.ids) ? (body.ids as unknown[]).filter(isMsgId).slice(0, REP_BOX_PAGE) : [];
+    if (!by || ids.length === 0) return err(400, "bad_request", "by and ids are needed");
+    const cutoff = new Date(now.getTime() - REP_CLAIM_MS).toISOString();
+    // one at a time: a message is taken by the first phone that asks; the other one is told and skips it
+    const claimed: string[] = [];
+    for (const id of ids) {
+      const done = await db
+        .prepare("UPDATE rep_box SET claimed_by = ?1, claimed_at = ?2 WHERE id = ?3 AND (claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?4)")
+        .bind(by, now.toISOString(), id, cutoff)
+        .run();
+      if ((done.meta.changes ?? 0) > 0) claimed.push(id);
+    }
+    return res(200, { ok: true, claimed });
+  }
+  if (path === "/v1/rep/ack" && req.method === "POST") {
+    const ids = Array.isArray(body.ids) ? (body.ids as unknown[]).filter(isMsgId).slice(0, REP_BOX_PAGE) : [];
+    if (ids.length === 0) return err(400, "bad_request", "ids are needed");
+    await db.batch(ids.map((id) => db.prepare("DELETE FROM rep_box WHERE id = ?1").bind(id)));
+    return res(200, { ok: true, removed: ids.length });
+  }
   return err(404, "not_found", "unknown path");
 }
