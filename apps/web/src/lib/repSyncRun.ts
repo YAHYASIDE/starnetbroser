@@ -10,6 +10,7 @@
 
 import { WrongPasswordError } from "./backupCrypto";
 import { cfCall, loadCfConfig, sha256Hex } from "./cfSync";
+import { commitClientStore, loadClientStore } from "./clientStore";
 import { loadDemoAccounts, commitDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
 import { addLocalEvent } from "./eventLog";
@@ -26,7 +27,7 @@ import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
 import { readStores } from "./repWorkspace";
 import {
-  acceptPayload, appendLog, baseForInstalled, buildMessages, goneDevices, logEntryOf, markSent, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, summarizeLog,
+  acceptPayload, appendLog, baseForInstalled, buildMessages, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, summarizeLog,
   type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
 } from "./repSync";
 
@@ -147,11 +148,13 @@ export async function runRepSend(force = false, now: Date = new Date()): Promise
   if (!mode || !copy || !cfg) return { sent: 0, skipped: "no-link" };
   const state = loadRepSyncState();
   if (state.revoked) return { sent: 0, skipped: "revoked" };
-  const devices = offeredDevices(readStores());
+  const stores = readStores();
+  const devices = offeredDevices(stores);
+  const clients = offeredClients(stores);
   const ids = Object.keys(devices);
   if (ids.length === 0) return { sent: 0, skipped: "no-devices" };
 
-  const changedIds = planSend(devices, {}, state.sent).map((p) => p.id);
+  const changedIds = planSend(devices, {}, state.sent, clients).map((p) => p.id);
   const sessionsDue = force || !state.sessAt || now.getTime() - Date.parse(state.sessAt) >= SESSION_EVERY_MS;
   const readIds = sessionsDue ? ids : changedIds;
   if (readIds.length === 0) return { sent: 0, skipped: "nothing" };
@@ -161,7 +164,7 @@ export async function runRepSend(force = false, now: Date = new Date()): Promise
   } catch {
     // no browser read: the records still go
   }
-  const picks = planSend(devices, sessions, state.sent);
+  const picks = planSend(devices, sessions, state.sent, clients);
   const base: RepSyncState = { ...state, lastTryAt: now.toISOString(), ...(sessionsDue ? { sessAt: now.toISOString() } : {}) };
   if (picks.length === 0) {
     saveState(base);
@@ -224,8 +227,9 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
   const matches = matchOwners(accepted.devices, accounts);
   const ownerIds = [...new Set(Object.values(matches).flatMap((m) => (m.ownerId ? [m.ownerId] : [])))];
   const signedIn = new Set(sessionsFor(ownerIds, ownerIds.length ? await exportAccountSessions(ownerIds) : {}).withSession);
-  const incoming = planIncoming(accepted, accounts, signedIn, store.base, row.repId);
-  const { plan, edits } = incoming;
+  const clientStore = loadClientStore();
+  const incoming = planIncoming(accepted, accounts, signedIn, store.base, row.repId, clientStore);
+  const { plan, edits, customers } = incoming;
 
   // 1. new devices (with a session) - under the rep, no customer, no money (the same path as «🔑 الأجهزة والجلسات فقط»)
   if (plan.install.length > 0) {
@@ -236,11 +240,23 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
       return "retry";
     }
   }
-  // 2. the rep's edits of devices the operator has - only fields he did not change since (repSync.ts planEdits)
-  if (edits.patches.length > 0) {
+  // 2. his customers (name + phone only): created for the rep, or changed only where the operator did not change it since;
+  //    attached only to a device that has no customer yet. Device data is never edited from here (repSync.ts planEdits only reports).
+  if (customers.creates.length > 0 || customers.patches.length > 0) {
+    const next = { ...clientStore };
+    for (const c of customers.creates) {
+      next[c.id] = { id: c.id, name: c.name, ...(c.phone ? { phone: c.phone } : {}), repSegments: [{ repId: row.repId, from: at, carry: false }], createdAt: at, updatedAt: at };
+    }
+    for (const p of customers.patches) {
+      const before = next[p.id];
+      if (before) next[p.id] = { ...before, ...p.patch, updatedAt: at };
+    }
+    commitClientStore(clientStore, next);
+  }
+  if (customers.links.length > 0) {
     const current = loadDemoAccounts(demoAccounts);
-    const patch = new Map(edits.patches.map((p) => [p.ownerId, p.patch]));
-    commitDemoAccounts(current, current.map((a) => (patch.has(a.id) ? ({ ...a, ...patch.get(a.id)! } as typeof a) : a)), "rep-sync");
+    const link = new Map(customers.links.map((l) => [l.deviceId, l.clientId]));
+    commitDemoAccounts(current, current.map((a) => (link.has(a.id) && !a.clientId ? { ...a, clientId: link.get(a.id) } : a)), "rep-sync");
   }
   // 3. the sessions: a new device's own, a signed-out one of his takes the rep's; a valid session here is never replaced
   const sessions = sessionsToImport(plan, accepted.sessions);
@@ -249,7 +265,7 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
 
   const liveOfRep = loadDemoAccounts(demoAccounts).filter((a) => a.representativeId === row.repId && !a.deletedAt).map((a) => ({ id: a.id, name: a.name || "جهاز" }));
   const gone = goneDevices(store.seen[row.repId], accepted.deviceIds, liveOfRep);
-  const outcome = outcomeOf(plan, edits, incoming.foreign, gone);
+  const outcome = outcomeOf(plan, edits, customers, incoming.foreign, gone);
   if (!imported) outcome.rejected.push({ name: "الجلسات", reason: "تعذّر إدخال بعض الجلسات" });
   writeJson(BASE_KEY, {
     base: baseForInstalled(edits.nextBase, plan.install.map((d) => d.id), accepted.devices),
@@ -261,7 +277,7 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
   const parts = [
     outcome.installed.length ? `📡 ثُبّت ${outcome.installed.length}: ${outcome.installed.join("، ")}` : "",
     outcome.lent.length ? `🔑 جلسة ${outcome.lent.length}: ${outcome.lent.join("، ")}` : "",
-    outcome.edited.length ? `✏️ عُدّل ${outcome.edited.join("، ")}` : "",
+    outcome.edited.length ? `👤 زبائن ${outcome.edited.join("، ")}` : "",
     ...outcome.notices,
     ...outcome.rejected.map((r) => `⚠️ ${r.name}: ${r.reason}`),
   ].filter(Boolean);
