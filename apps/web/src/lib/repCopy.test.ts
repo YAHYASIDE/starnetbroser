@@ -8,6 +8,9 @@ import {
   copySnapshot,
   buildRepCopy,
   buildRepCopyFile,
+  buildRepCopyFileSliced,
+  repCopyParts,
+  sessionIdsNeeded,
   isOlderCopy,
   isRepCopyFile,
   NotARepCopyError,
@@ -66,6 +69,51 @@ describe("rep copy", () => {
     await expect(readRepCopyFile(text, "AAAA-BBBB-CCCC")).rejects.toBeInstanceOf(OtherPhoneError);
     await expect(readRepCopyFile(text, "AAAA-BBBB-CCCC", "Q".repeat(24))).rejects.toBeInstanceOf(OtherPhoneError);
   }, 20000);
+
+  // 🩺 His Dec 20 2026 crash (YAHYA 1): 274 devices + sessions (4.6M chars) built as one string, then handed to the share sheet.
+  function bigPayload(devices: number) {
+    let seed = 7;
+    const noise = (n: number) => {
+      let out = "";
+      for (let i = 0; i < n; i++) {
+        seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+        out += String.fromCharCode(33 + (seed % 90));
+      }
+      return out;
+    };
+    const sessions: Record<string, Record<string, string>> = {};
+    const accounts = Array.from({ length: devices }, (_, i) => ({ ...demoAccounts[0], id: `dev-${i}`, name: `جهاز ${i}` }));
+    for (const a of accounts) sessions[a.id] = { "https://www.starlink.com": noise(16_000) };
+    return { ...copy, devices: accounts.map((account) => ({ account, entries: [] })), stores: { starnet_demo: [1, 2], other: { x: "y" } }, sessions };
+  }
+
+  it.each([274, 220])("🍰 a %i-device copy is built in small pieces, compressed, and reads back whole (bound to the phone)", async (n) => {
+    const payload = bigPayload(n);
+    const parts = [...repCopyParts(payload)];
+    expect(Math.max(...parts.map((p) => p.length))).toBeLessThan(40_000); // never one huge string
+    expect(JSON.parse(parts.join("")).sessions["dev-3"]).toEqual(payload.sessions["dev-3"]);
+    const phone = "P".repeat(24);
+    const text = await buildRepCopyFileSliced(payload, "AAAA-BBBB-CCCC", phone);
+    expect(isRepCopyFile(text)).toBe(true);
+    const read = await readRepCopyFile(text, "AAAA-BBBB-CCCC", phone);
+    expect(read.devices).toHaveLength(n);
+    expect(read.stores).toEqual({ starnet_demo: [1, 2], other: { x: "y" } });
+    expect(Object.keys(read.sessions)).toHaveLength(n);
+    expect(read.sessions[`dev-${n - 1}`]).toEqual(payload.sessions[`dev-${n - 1}`]);
+    await expect(readRepCopyFile(text, "AAAA-BBBB-CCCC")).rejects.toBeInstanceOf(OtherPhoneError);
+    await expect(readRepCopyFile(text, "ZZZZ-BBBB-CCCC", phone)).rejects.toBeInstanceOf(OtherPhoneError);
+  }, 60000);
+
+  it("an empty session list still makes a valid copy", async () => {
+    const text = await buildRepCopyFileSliced({ ...copy, sessions: {} }, "AAAA-BBBB-CCCC");
+    expect((await readRepCopyFile(text, "AAAA-BBBB-CCCC")).sessions).toEqual({});
+  }, 20000);
+
+  it("🔄 with his own sync, the copy carries only the sessions he lacks", () => {
+    expect(sessionIdsNeeded(["a", "b", "c"], false, ["a"], { b: "" })).toEqual(["a", "b", "c"]);
+    expect(sessionIdsNeeded(["a", "b", "c"], true, ["a"], { b: "" })).toEqual(["c"]);
+    expect(sessionIdsNeeded(["a", "b"], true, undefined, undefined)).toEqual(["a", "b"]);
+  });
 
   it("a new copy removes devices that are no longer his; an older copy is refused", () => {
     const next = { ...copy, devices: [], sentAt: "2026-10-03T10:00:00.000Z" };
