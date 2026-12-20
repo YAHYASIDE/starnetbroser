@@ -4,10 +4,10 @@ import { useEffect } from "react";
 import { lowNetOn } from "@/lib/lowNet";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { isRepWorkspace } from "@/lib/repMode";
-import { runOwnerPull, runRepSend } from "@/lib/repSyncRun";
+import { runOwnerPull, runRepTick } from "@/lib/repSyncRun";
 import { tracked } from "@/lib/workSpans";
 
-const REP_EVERY_MS = 30_000;
+const REP_EVERY_MS = 45_000;
 const OWNER_EVERY_MS = 60_000;
 
 /**
@@ -24,7 +24,7 @@ export function RepSyncRunner() {
       busy = true;
       try {
         await tracked(rep ? "repSyncSend" : "repSyncPull", async () => {
-          if (rep) await runRepSend();
+          if (rep) await runRepTick();
           else await runOwnerPull();
         });
       } catch {

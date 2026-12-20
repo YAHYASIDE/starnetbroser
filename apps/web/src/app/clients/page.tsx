@@ -1,5 +1,7 @@
 "use client";
 
+import { RepClientsView } from "@/components/RepInboxViews";
+
 import { useKeptState } from "@/lib/dataReload";
 import { methodLabel } from "@/lib/payCurrency";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
@@ -12,6 +14,7 @@ import { homePaymentHref } from "@/lib/homeActions";
 import type { BalanceFormInput } from "@/components/AccountsSection";
 import { saveClientDevicePayment } from "@/lib/clientDevicePaymentSave";
 import { useEffect, useMemo, useState } from "react";
+import { isRepWorkspace } from "@/lib/repMode";
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { loadCashEntries, postPartyAdjustmentToCash, removeLinkedCashEntries, saveCashEntries } from "@/lib/cashStore";
 import { deleteProof, putProof } from "@/lib/paymentProofStore";
@@ -79,7 +82,7 @@ import {
 
 /** "الزبائن" bottom-nav tab: every client and supplier as colour-coded cards (PartyDirectory), with
  * each client's full per-device card (ClientDialog) one tap away. */
-export default function ClientsPage() {
+function ClientsPageInner() {
   const [clientStore, setClientStore] = useState<ClientStore>({});
   const [supplierStore, setSupplierStore] = useState<SupplierStore>({});
   const [invoices, setInvoices] = useState<InvoiceList>([]);
@@ -548,4 +551,12 @@ export default function ClientsPage() {
       )}
     </main>
   );
+}
+
+/** 🔒 The rep's app has its own read-only screen here (his Dec 20 2026 decision): no money, no ledger, no reports of other reps. */
+export default function ClientsPage() {
+  const [rep, setRep] = useState<boolean | null>(null);
+  useEffect(() => setRep(isRepWorkspace()), []);
+  if (rep === null) return null;
+  return rep ? <RepClientsView /> : <ClientsPageInner />;
 }

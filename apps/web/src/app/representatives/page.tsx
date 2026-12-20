@@ -1,5 +1,7 @@
 "use client";
 
+import { RepShareView } from "@/components/RepInboxViews";
+
 import { repPriceOf, shipmentTax } from "@/lib/repPrice";
 import { useKeptState } from "@/lib/dataReload";
 import { rowDeviceEmail, rowDeviceId, rowHasPhoto, rowProofPlan } from "@/lib/repRowExtras";
@@ -117,6 +119,7 @@ import { partyHue, partyInitials } from "@/lib/partyColor";
 import { buildRepSummaryMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 import { ActionFace, PartySheet } from "@/components/AccountsSection";
 import { RepSyncChip } from "@/components/RepSyncChip";
+import { RenewRequestsSection } from "@/components/RenewRequestsSection";
 import { RepAuditSheet } from "@/components/RepAuditSheet";
 import { repDevicesDebt } from "@/lib/repDebts";
 import {
@@ -187,7 +190,7 @@ const PERIOD_LABELS: Record<RepPeriodKind, string> = {
   all: "الكل",
 };
 
-export default function RepresentativesPage() {
+function RepresentativesPageInner() {
   const [representativeStore, setRepresentativeStore] = useState<RepresentativeStore>({});
   const [invoices, setInvoices] = useState<InvoiceList>([]);
   const [settlements, setSettlements] = useState<RepSettlementList>([]);
@@ -526,6 +529,8 @@ export default function RepresentativesPage() {
           <DuplicatesButton accounts={accounts} />
         </div>
       )}
+
+      {!repView && <RenewRequestsSection />}
 
       {!repView && <RepInboxSection />}
 
@@ -3250,4 +3255,12 @@ function ProfitOpEdit({ settlement, onSave }: { settlement: RepSettlement; onSav
       </button>
     </form>
   );
+}
+
+/** 🔒 The rep's app has its own read-only screen here (his Dec 20 2026 decision): no money, no ledger, no reports of other reps. */
+export default function RepresentativesPage() {
+  const [rep, setRep] = useState<boolean | null>(null);
+  useEffect(() => setRep(isRepWorkspace()), []);
+  if (rep === null) return null;
+  return rep ? <RepShareView /> : <RepresentativesPageInner />;
 }

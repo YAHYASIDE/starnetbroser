@@ -23,6 +23,7 @@ import { sendRepCopy } from "./repCopySend";
 import { loadRepMode, repDeviceCode } from "./repDeviceTransfer";
 import { devicesChangeSet, matchOwners, sessionsToImport } from "./repDevices";
 import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
+import { handleRenewRow, pullRepInbox, pushInboxes } from "./repDownlinkRun";
 import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
 import { readStores } from "./repWorkspace";
@@ -64,6 +65,8 @@ export interface RepSyncState {
   lastTryAt?: string;
   lastOkAt?: string;
   lastError?: string;
+  /** The last problem reading his inbox from the operator. */
+  inboxError?: string;
   /** The operator cancelled this phone's token. */
   revoked?: boolean;
 }
@@ -296,6 +299,8 @@ export async function runOwnerPull(now: Date = new Date()): Promise<OwnerPullRes
   const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, { query: { by: cfg.memberId } });
   if (!box.ok) return { handled: 0, error: box.message };
   const rows = box.value.rows;
+  // 📥 the reps' read-only inboxes (phase 2): the changed snapshots go out each round, whether or not anything came in
+  await pushInboxes(cfg, loadRepSyncTokens(), now).catch(() => 0);
   if (rows.length === 0) return { handled: 0 };
   const claim = await cfCall<{ claimed: string[] }>(cfg, "POST", "/v1/rep/claim", timedFetch, { body: { by: cfg.memberId, ids: rows.map((r) => r.id) } });
   if (!claim.ok) return { handled: 0, error: claim.message };
@@ -303,7 +308,8 @@ export async function runOwnerPull(now: Date = new Date()): Promise<OwnerPullRes
   const finished: string[] = [];
   for (const row of rows.filter((r) => mine.has(r.id))) {
     try {
-      if ((await processRow(row, now)) === "done") finished.push(row.id);
+      const result = row.kind === "renew" ? await handleRenewRow(row, now) : await processRow(row, now);
+      if (result === "done") finished.push(row.id);
     } catch {
       // left for the next round (this phone keeps the claim)
     }
@@ -351,4 +357,15 @@ export async function issueAndSend(repId: string, accounts: Parameters<typeof se
   if (!made.ok) return made;
   const copy = await sendRepCopy(rep, accounts);
   return copy.ok ? { ok: true, message: `✓ صدر رمز المزامنة وأُرسلت نسخة ${rep.name} وفيها الرمز - يحدّث تطبيقه ثم يفتح النسخة` } : { ok: false, message: `صدر الرمز لكن النسخة لم تُرسل: ${copy.message}` };
+}
+
+/** 📲 The rep's round: his changed devices (and customers) go out, and his inbox from the operator is read. */
+export async function runRepTick(): Promise<void> {
+  await runRepSend().catch(() => undefined);
+  const mode = loadRepMode();
+  const copy = loadRepCopy();
+  if (!mode || !copy?.repSync || loadRepSyncState().revoked) return;
+  const got = await pullRepInbox(copy.repSync, mode.code, copy.repId).catch(() => ({ changed: false, error: "لا اتصال" }));
+  if (got.error) saveState({ ...loadRepSyncState(), inboxError: got.error });
+  else if (loadRepSyncState().inboxError) saveState({ ...loadRepSyncState(), inboxError: undefined });
 }
