@@ -34,6 +34,7 @@ import { DeviceLinkRunner } from "@/components/DeviceLinkRunner";
 import { TeamSyncLine } from "@/components/TeamSyncLine";
 import { RepCopyAutoRunner } from "@/components/RepCopyAutoRunner";
 import { RepAutoStatementRunner } from "@/components/RepAutoStatementRunner";
+import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
 import { DeskSidebar, DeskKeys } from "@/components/DeskSidebar";
 import { LaunchSplash } from "@/components/LaunchSplash";
@@ -99,6 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <BackgroundPart part="link" runner="portal"><PortalRunner /></BackgroundPart>
             <BackgroundPart part="reps" runner="repCopy"><RepCopyAutoRunner /></BackgroundPart>
             <BackgroundPart part="reps" runner="repStatement"><RepAutoStatementRunner /></BackgroundPart>
+            <BackgroundPart part="reps" runner="repSync"><RepSyncRunner /></BackgroundPart>
             <BackgroundPart part="whatsapp" runner="whatsapp"><WhatsAppRunner /></BackgroundPart>
             <BackgroundPart part="whatsapp" runner="waCloud"><WaCloudRunner /></BackgroundPart>
             <RepOpFlagsBanner />

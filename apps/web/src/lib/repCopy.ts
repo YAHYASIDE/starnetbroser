@@ -20,6 +20,7 @@ import { buildProfitRows, type ProfitRow } from "./profitStatement";
 import { entryForRep } from "./repPrice";
 import type { LiveSyncShare } from "./liveSyncConfig";
 import type { FlagLink } from "./repFlags";
+import type { RepSyncConfig } from "./repSync";
 
 /** url -> cookie string, as exportSessionCookies gives it. */
 export type DeviceCookies = Record<string, string>;
@@ -53,6 +54,8 @@ export interface RepCopy {
   permissions?: string[];
   /** 🚩 His warnings' channel on the operator's Firebase (repFlags.ts) - absent until the operator has one. */
   flagLink?: FlagLink;
+  /** 🔄 The reps' Cloudflare box (lib/repSync.ts): the Worker's address + this rep's own token - absent until the operator issues one. */
+  repSync?: RepSyncConfig;
   /** 📞 The operator's call relay (lib/callIce.ts) - so his calls get through too. */
   callTurn?: string;
 }

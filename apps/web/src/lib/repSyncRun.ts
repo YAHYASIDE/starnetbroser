@@ -1,0 +1,338 @@
+"use client";
+
+/**
+ * 🔄 The network / storage part of the reps' Cloudflare sync (phase 1) - the rules are in repSync.ts (tested). Three jobs:
+ *  - the REP's phone sends changed devices (+ their sessions) into his own box (`runRepSend`);
+ *  - the OPERATOR's phone takes them out, claims, applies and acknowledges (`runOwnerPull`);
+ *  - the operator issues / cancels a rep's token (`issueRepSync`, `revokeRepSync`) - the token travels to the rep inside his copy.
+ * Money never passes here (repSync.ts `acceptPayload`).
+ */
+
+import { WrongPasswordError } from "./backupCrypto";
+import { cfCall, loadCfConfig, sha256Hex } from "./cfSync";
+import { loadDemoAccounts, commitDemoAccounts } from "./demoAccountStore";
+import { demoAccounts } from "./demoData";
+import { addLocalEvent } from "./eventLog";
+import { exportAccountSessions, importAccountSessions } from "./localBrowser";
+import { timedFetch } from "./lowNet";
+import { browserLinkStorage } from "./deviceLink";
+import { applyRepChangeSet, readRepChangesFile, sessionsFor } from "./repChanges";
+import { loadRepCopy } from "./repCopy";
+import { sendRepCopy } from "./repCopySend";
+import { loadRepMode, repDeviceCode } from "./repDeviceTransfer";
+import { devicesChangeSet, matchOwners, sessionsToImport } from "./repDevices";
+import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
+import { isRepWorkspace } from "./repMode";
+import { loadRepresentativeStore } from "./repStore";
+import { readStores } from "./repWorkspace";
+import {
+  acceptPayload, appendLog, baseForInstalled, buildMessages, goneDevices, logEntryOf, markSent, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, summarizeLog,
+  type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
+} from "./repSync";
+
+// ---------------------------------------------------------------- storage
+
+const STATE_KEY = "starnet.repSyncState";
+const TOKENS_KEY = "starnet.repSyncTokens";
+const LOG_KEY = "starnet_rep_sync_log_v1";
+const BASE_KEY = "starnet_rep_sync_base_v1";
+export const REP_SYNC_EVENT = "starnet:rep-sync";
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): boolean {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export interface RepSyncState {
+  sent: RepSyncSent;
+  /** When the sessions were last read from the browsers (they are read at most every 15 minutes). */
+  sessAt?: string;
+  lastTryAt?: string;
+  lastOkAt?: string;
+  lastError?: string;
+  /** The operator cancelled this phone's token. */
+  revoked?: boolean;
+}
+
+export function loadRepSyncState(): RepSyncState {
+  return { sent: {}, ...readJson<Partial<RepSyncState>>(STATE_KEY, {}) };
+}
+
+function saveState(state: RepSyncState): void {
+  writeJson(STATE_KEY, state);
+  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+}
+
+/** The operator's phone: each rep's token (phone-only setting, shared with his other phone like the reps' codes). */
+export function loadRepSyncTokens(): Record<string, string> {
+  return readJson<Record<string, string>>(TOKENS_KEY, {});
+}
+
+export function repSyncFor(repId: string): RepSyncConfig | undefined {
+  const token = loadRepSyncTokens()[repId];
+  const cfg = loadCfConfig(browserLinkStorage());
+  return token && cfg?.url ? { url: cfg.url, token } : undefined;
+}
+
+export function loadRepSyncLog(): RepSyncLogEntry[] {
+  const parsed = readJson<{ entries?: RepSyncLogEntry[] }>(LOG_KEY, {});
+  return Array.isArray(parsed.entries) ? parsed.entries : [];
+}
+
+function saveLog(entries: RepSyncLogEntry[]): void {
+  writeJson(LOG_KEY, { entries });
+  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+}
+
+interface BaseStore {
+  base: RepSyncBase;
+  seen: Record<string, string[]>;
+}
+
+function loadBase(): BaseStore {
+  const parsed = readJson<Partial<BaseStore>>(BASE_KEY, {});
+  return { base: parsed.base ?? {}, seen: parsed.seen ?? {} };
+}
+
+export function lastSyncOf(repId: string) {
+  return summarizeLog(loadRepSyncLog(), repId);
+}
+
+// ---------------------------------------------------------------- the rep's phone
+
+const SESSION_EVERY_MS = 15 * 60_000;
+const CHUNK_CHARS = 1_000_000;
+const MAX_MESSAGE_CHARS = 1_100_000;
+
+export type RepSendResult = { sent: number; skipped?: string; error?: string };
+
+function chunks(messages: BoxMessage[]): BoxMessage[][] {
+  const out: BoxMessage[][] = [];
+  let current: BoxMessage[] = [];
+  let chars = 0;
+  for (const m of messages) {
+    if (current.length > 0 && (current.length >= 20 || chars + m.data.length > CHUNK_CHARS)) {
+      out.push(current);
+      current = [];
+      chars = 0;
+    }
+    current.push(m);
+    chars += m.data.length;
+  }
+  if (current.length > 0) out.push(current);
+  return out;
+}
+
+/**
+ * 📤 The rep's phone: what changed on his devices (a record, or a signed-in session) goes into his box. Sessions are read from
+ * the browsers at most every 15 minutes (and at once for a device whose record changed). Nothing is sent when nothing changed.
+ */
+export async function runRepSend(force = false, now: Date = new Date()): Promise<RepSendResult> {
+  const mode = loadRepMode();
+  const copy = loadRepCopy();
+  const cfg = copy?.repSync;
+  if (!mode || !copy || !cfg) return { sent: 0, skipped: "no-link" };
+  const state = loadRepSyncState();
+  if (state.revoked) return { sent: 0, skipped: "revoked" };
+  const devices = offeredDevices(readStores());
+  const ids = Object.keys(devices);
+  if (ids.length === 0) return { sent: 0, skipped: "no-devices" };
+
+  const changedIds = planSend(devices, {}, state.sent).map((p) => p.id);
+  const sessionsDue = force || !state.sessAt || now.getTime() - Date.parse(state.sessAt) >= SESSION_EVERY_MS;
+  const readIds = sessionsDue ? ids : changedIds;
+  if (readIds.length === 0) return { sent: 0, skipped: "nothing" };
+  let sessions: Record<string, Record<string, string>> = {};
+  try {
+    sessions = await exportAccountSessions(readIds, true);
+  } catch {
+    // no browser read: the records still go
+  }
+  const picks = planSend(devices, sessions, state.sent);
+  const base: RepSyncState = { ...state, lastTryAt: now.toISOString(), ...(sessionsDue ? { sessAt: now.toISOString() } : {}) };
+  if (picks.length === 0) {
+    saveState(base);
+    return { sent: 0, skipped: "nothing" };
+  }
+  // one sealed message per device; a message that is too big for the box is skipped (and told, not retried forever)
+  const pairs: { pick: (typeof picks)[number]; msg: BoxMessage }[] = [];
+  for (const pick of picks) {
+    const [msg] = await buildMessages(copy.repId, [pick], ids, mode.code, now);
+    if (msg && msg.data.length <= MAX_MESSAGE_CHARS) pairs.push({ pick, msg });
+  }
+  let sentState = state.sent;
+  let sent = 0;
+  for (const group of chunks(pairs.map((p) => p.msg))) {
+    const got = await cfCall<{ accepted: string[] }>({ url: cfg.url, secret: cfg.token }, "POST", "/v1/rep/send", timedFetch, { body: { msgs: group } });
+    if (!got.ok) {
+      saveState({ ...base, sent: sentState, lastError: got.code === "revoked" ? "أُلغي ربط هاتفك من المسؤول" : got.message, ...(got.code === "revoked" ? { revoked: true } : {}) });
+      return { sent, error: got.message };
+    }
+    const done = new Set(group.map((m) => m.id));
+    sentState = markSent(sentState, pairs.filter((p) => done.has(p.msg.id)).map((p) => p.pick));
+    sent += group.length;
+  }
+  saveState({ ...base, sent: sentState, lastOkAt: now.toISOString(), lastError: undefined });
+  return { sent };
+}
+
+// ---------------------------------------------------------------- the operator's phone
+
+export type OwnerPullResult = { handled: number; skipped?: string; error?: string };
+
+/** Never touched twice: «retry» leaves the message unacknowledged (this phone keeps the claim, so it is tried again). */
+type Processed = "done" | "retry";
+
+async function processRow(row: { id: string; repId: string; data: string; at: string }, now: Date): Promise<Processed> {
+  const reps = loadRepresentativeStore();
+  const repName = reps[row.repId]?.name ?? "مندوب";
+  const log = (entry: RepSyncLogEntry) => saveLog(appendLog(loadRepSyncLog(), entry));
+  const at = now.toISOString();
+  const code = repDeviceCode(row.repId);
+  if (!code || !reps[row.repId]) {
+    log(refusedEntry(row.id, row.repId, at, "لا رمز مسجّل لهذا المندوب عندي"));
+    return "done";
+  }
+  let payload;
+  try {
+    payload = await readRepChangesFile(row.data, code);
+  } catch (err) {
+    log(refusedEntry(row.id, row.repId, at, err instanceof WrongPasswordError ? "رمز المندوب لا يفتح الملف - أرسل له رمزه من جديد" : "ملف غير صالح"));
+    return "done";
+  }
+  const accepted = acceptPayload(payload, row.repId);
+  if (!accepted.ok) {
+    log(refusedEntry(row.id, row.repId, at, accepted.reason));
+    addLocalEvent(`🚫 مزامنة ${repName}: رُفض ملف - ${accepted.reason}`, "/representatives", now.getTime());
+    return "done";
+  }
+  const accounts = loadDemoAccounts(demoAccounts);
+  const store = loadBase();
+  const matches = matchOwners(accepted.devices, accounts);
+  const ownerIds = [...new Set(Object.values(matches).flatMap((m) => (m.ownerId ? [m.ownerId] : [])))];
+  const signedIn = new Set(sessionsFor(ownerIds, ownerIds.length ? await exportAccountSessions(ownerIds) : {}).withSession);
+  const incoming = planIncoming(accepted, accounts, signedIn, store.base, row.repId);
+  const { plan, edits } = incoming;
+
+  // 1. new devices (with a session) - under the rep, no customer, no money (the same path as «🔑 الأجهزة والجلسات فقط»)
+  if (plan.install.length > 0) {
+    const result = applyRepChangeSet(readStores(), devicesChangeSet(accepted.devices, plan.install.map((d) => d.id)), row.repId, now);
+    try {
+      for (const [key, value] of Object.entries(result.stores)) window.localStorage.setItem(key, JSON.stringify(value));
+    } catch {
+      return "retry";
+    }
+  }
+  // 2. the rep's edits of devices the operator has - only fields he did not change since (repSync.ts planEdits)
+  if (edits.patches.length > 0) {
+    const current = loadDemoAccounts(demoAccounts);
+    const patch = new Map(edits.patches.map((p) => [p.ownerId, p.patch]));
+    commitDemoAccounts(current, current.map((a) => (patch.has(a.id) ? ({ ...a, ...patch.get(a.id)! } as typeof a) : a)), "rep-sync");
+  }
+  // 3. the sessions: a new device's own, a signed-out one of his takes the rep's; a valid session here is never replaced
+  const sessions = sessionsToImport(plan, accepted.sessions);
+  let imported = true;
+  if (Object.keys(sessions).length > 0) imported = (await importAccountSessions(sessions)).ok;
+
+  const liveOfRep = loadDemoAccounts(demoAccounts).filter((a) => a.representativeId === row.repId && !a.deletedAt).map((a) => ({ id: a.id, name: a.name || "جهاز" }));
+  const gone = goneDevices(store.seen[row.repId], accepted.deviceIds, liveOfRep);
+  const outcome = outcomeOf(plan, edits, incoming.foreign, gone);
+  if (!imported) outcome.rejected.push({ name: "الجلسات", reason: "تعذّر إدخال بعض الجلسات" });
+  writeJson(BASE_KEY, {
+    base: baseForInstalled(edits.nextBase, plan.install.map((d) => d.id), accepted.devices),
+    seen: { ...store.seen, ...(accepted.deviceIds.length > 0 ? { [row.repId]: accepted.deviceIds } : {}) },
+  });
+  log(logEntryOf(row.id, row.repId, payload.sentAt, at, Object.keys(accepted.devices).length, outcome));
+  window.dispatchEvent(new Event(ACCOUNTS_CHANGED_EVENT));
+
+  const parts = [
+    outcome.installed.length ? `📡 ثُبّت ${outcome.installed.length}: ${outcome.installed.join("، ")}` : "",
+    outcome.lent.length ? `🔑 جلسة ${outcome.lent.length}: ${outcome.lent.join("، ")}` : "",
+    outcome.edited.length ? `✏️ عُدّل ${outcome.edited.join("، ")}` : "",
+    ...outcome.notices,
+    ...outcome.rejected.map((r) => `⚠️ ${r.name}: ${r.reason}`),
+  ].filter(Boolean);
+  if (parts.length > 0) addLocalEvent(`🔄 مزامنة ${repName}\n${parts.join("\n")}`, "/representatives", now.getTime());
+  return "done";
+}
+
+/**
+ * 📥 The operator's phone (either of the two): takes what the reps sent. A message is CLAIMED first - the other phone skips it - then
+ * applied, then acknowledged (deleted from the Worker). A claim that dies (the phone closed mid-way) frees itself after 10 minutes.
+ */
+export async function runOwnerPull(now: Date = new Date()): Promise<OwnerPullResult> {
+  if (typeof window === "undefined" || isRepWorkspace()) return { handled: 0, skipped: "rep" };
+  const cfg = loadCfConfig(browserLinkStorage());
+  if (!cfg?.url || !cfg.secret || !cfg.enabled) return { handled: 0, skipped: "no-cloudflare" };
+  const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, { query: { by: cfg.memberId } });
+  if (!box.ok) return { handled: 0, error: box.message };
+  const rows = box.value.rows;
+  if (rows.length === 0) return { handled: 0 };
+  const claim = await cfCall<{ claimed: string[] }>(cfg, "POST", "/v1/rep/claim", timedFetch, { body: { by: cfg.memberId, ids: rows.map((r) => r.id) } });
+  if (!claim.ok) return { handled: 0, error: claim.message };
+  const mine = new Set(claim.value.claimed);
+  const finished: string[] = [];
+  for (const row of rows.filter((r) => mine.has(r.id))) {
+    try {
+      if ((await processRow(row, now)) === "done") finished.push(row.id);
+    } catch {
+      // left for the next round (this phone keeps the claim)
+    }
+  }
+  if (finished.length > 0) await cfCall(cfg, "POST", "/v1/rep/ack", timedFetch, { body: { ids: finished } });
+  return { handled: finished.length };
+}
+
+// ---------------------------------------------------------------- the operator: issue / cancel a rep's token
+
+function randomToken(): string {
+  return Array.from(crypto.getRandomValues(new Uint8Array(32)), (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+/** A rep's link made (or renewed): the token goes to the Worker as a hash, stays here, and his next copy carries it. */
+export async function issueRepSync(repId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const cfg = loadCfConfig(browserLinkStorage());
+  if (!cfg?.url || !cfg.secret) return { ok: false, message: "فعّل مزامنة Cloudflare على هذا الهاتف أولًا (الإعدادات ← النسخ)" };
+  const token = randomToken();
+  const got = await cfCall(cfg, "POST", "/v1/rep/token", timedFetch, { body: { repId, tokenHash: await sha256Hex(token) } });
+  if (!got.ok) return { ok: false, message: got.message };
+  writeJson(TOKENS_KEY, { ...loadRepSyncTokens(), [repId]: token });
+  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+  return { ok: true };
+}
+
+/** One tap: the token stops working at once and his waiting messages are deleted. */
+export async function revokeRepSync(repId: string): Promise<{ ok: true } | { ok: false; message: string }> {
+  const cfg = loadCfConfig(browserLinkStorage());
+  if (!cfg?.url || !cfg.secret) return { ok: false, message: "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
+  const got = await cfCall(cfg, "POST", "/v1/rep/revoke", timedFetch, { body: { repId } });
+  if (!got.ok) return { ok: false, message: got.message };
+  const tokens = { ...loadRepSyncTokens() };
+  delete tokens[repId];
+  writeJson(TOKENS_KEY, tokens);
+  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+  return { ok: true };
+}
+
+/** Issues the token and sends the rep's copy that carries it (he needs the updated app, then opens that copy). */
+export async function issueAndSend(repId: string, accounts: Parameters<typeof sendRepCopy>[1]): Promise<{ ok: boolean; message: string }> {
+  const rep = loadRepresentativeStore()[repId];
+  if (!rep) return { ok: false, message: "المندوب غير موجود" };
+  const made = await issueRepSync(repId);
+  if (!made.ok) return made;
+  const copy = await sendRepCopy(rep, accounts);
+  return copy.ok ? { ok: true, message: `✓ صدر رمز المزامنة وأُرسلت نسخة ${rep.name} وفيها الرمز - يحدّث تطبيقه ثم يفتح النسخة` } : { ok: false, message: `صدر الرمز لكن النسخة لم تُرسل: ${copy.message}` };
+}

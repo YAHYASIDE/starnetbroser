@@ -19,6 +19,7 @@ import { browserLinkStorage, loadLinkConfig } from "./deviceLink";
 import { loadLiveSyncConfig, newSpaceId } from "./liveSyncConfig";
 import { newLinkKey } from "./deviceSyncCrypto";
 import { loadCallTurnText } from "./callIceLoad";
+import { repSyncFor } from "./repSyncRun";
 
 /** 🚩 The operator's Firebase for the warnings (the team link, else the older live link). */
 export function flagFirebase() {
@@ -68,7 +69,9 @@ export async function sendRepCopy(rep: Representative, accounts: StarlinkAccount
   const permissions = [...permissionsOf(rep)].sort();
   const flagLink = flagLinkFor(rep.id);
   const callTurn = loadCallTurnText();
-  const text = await buildRepCopyFile({ ...copy, stores, rejected, sessions, permissions, ...(flagLink ? { flagLink } : {}), ...(callTurn ? { callTurn } : {}) }, ensureRepDeviceCode(rep.id), phoneKey);
+  // 🔄 his own Cloudflare box token (issued in his card; lib/repSyncRun.ts) - nothing is sent that he can't use for his own box
+  const repSync = repSyncFor(rep.id);
+  const text = await buildRepCopyFile({ ...copy, stores, rejected, sessions, permissions, ...(flagLink ? { flagLink } : {}), ...(callTurn ? { callTurn } : {}), ...(repSync ? { repSync } : {}) }, ensureRepDeviceCode(rep.id), phoneKey);
   const fileName = repCopyFileName(rep.id);
   const caption = `📋 نسختك من الأجهزة (${copy.devices.length} جهاز)\nاضغط الملف ← «فتح بـ STAR NET»، أو اضغطه مطولاً ← مشاركة ← STAR NET.`;
 

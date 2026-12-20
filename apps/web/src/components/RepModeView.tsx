@@ -6,6 +6,7 @@ import { checkAccountSession, deleteIsolatedAccountSession, openIsolatedAccountB
 import { isGmail } from "@/lib/mailboxes";
 import { RepCopyView } from "@/components/RepCopyView";
 import { RepPairButton } from "@/components/RepPairButton";
+import { RepSyncPanel } from "@/components/RepSyncPanel";
 import { forgetRepDeviceFile, shareRepDevice } from "@/lib/repDeviceShare";
 import {
   addRepModeDevice,
@@ -138,6 +139,7 @@ export function RepModeView({ settings, onExit, onBack }: { settings: RepModeSet
         {settings.name && <p>أهلاً {settings.name}</p>}
       </header>
       <RepPairButton />
+      <RepSyncPanel />
 
       <div className="report-tabs rep-mode-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "mine"} className={`report-tab${tab === "mine" ? " report-tab-active" : ""}`} onClick={() => setTab("mine")}>
