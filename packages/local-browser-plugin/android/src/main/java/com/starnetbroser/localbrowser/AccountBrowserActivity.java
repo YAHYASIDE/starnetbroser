@@ -457,7 +457,15 @@ public class AccountBrowserActivity extends AppCompatActivity {
 
         // 💳 Before the first page: the card-fill script must run at the start of every frame.
         cardFill.setUp(webView);
-        webView.loadUrl(homeUrl);
+        // 🇬🇧 the page's own navigator.language answers English before its scripts run
+        try {
+            if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
+                WebViewCompat.addDocumentStartJavaScript(webView, EnglishPages.LANGUAGE_SCRIPT, EnglishPages.origins());
+            }
+        } catch (RuntimeException ignored) {
+            // the request header alone still asks for English
+        }
+        openPage(homeUrl);
         requestNotificationPermissionOnceIfNeeded();
         if (autoLogin && getIntent().getStringExtra(EXTRA_CANCEL_REASON) == null) {
             Toast.makeText(this, "🤖 تسجيل الدخول إلى Starlink يجري وحده - ورمز التحقق يُجلب من البريد", Toast.LENGTH_LONG).show();
@@ -762,7 +770,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
                         String step = StarlinkExtractorSupport.parseStringResult(value);
                         cancelEnglishSteps++;
                         if ("english".equals(step) || "unknown".equals(step) || step.isEmpty() || cancelEnglishSteps >= MAX_ENGLISH_STEPS) {
-                            if (cancelMenuOpened && !"english".equals(step) && webView != null) webView.loadUrl(homeUrl);
+                            if (cancelMenuOpened && !"english".equals(step) && webView != null) openPage(homeUrl);
                             cancelMenuOpened = false;
                             cancelPhase = CancelPhase.LIST;
                             cancelAgainIn(cancelEnglishSteps > 1 ? HOME_SETTLE_DELAY_MS : CANCEL_POLL_MS);
@@ -775,7 +783,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
                             twoStepHandler.postDelayed(() -> {
                                 if (webView == null || cancelReason == null) return;
                                 String now = webView.getUrl();
-                                if (now == null || !now.contains("/account")) webView.loadUrl(homeUrl != null && homeUrl.contains("/account") ? homeUrl : LocalBrowserPlugin.DEFAULT_URL);
+                                if (now == null || !now.contains("/account")) openPage(homeUrl != null && homeUrl.contains("/account") ? homeUrl : LocalBrowserPlugin.DEFAULT_URL);
                                 cancelAgainIn(ENGLISH_RELOAD_DELAY_MS);
                             }, ENGLISH_RELOAD_DELAY_MS);
                             return;
@@ -2290,7 +2298,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
             if (done && englishMenuOpened && !"english".equals(step)) {
                 // Gave up with the ☰ panel still open over the page - reload so the rail is reachable.
                 englishMenuOpened = false;
-                webView.loadUrl(homeUrl);
+                openPage(homeUrl);
                 syncHandler.postDelayed(this::advanceSyncSteps, ENGLISH_RELOAD_DELAY_MS);
                 return;
             }
@@ -2316,7 +2324,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         if (webView == null || syncSteps == null) return;
         String url = webView.getUrl();
         if (url == null || !url.contains("/account")) {
-            webView.loadUrl(homeUrl != null && homeUrl.contains("/account") ? homeUrl : LocalBrowserPlugin.DEFAULT_URL);
+            openPage(homeUrl != null && homeUrl.contains("/account") ? homeUrl : LocalBrowserPlugin.DEFAULT_URL);
             syncHandler.postDelayed(this::advanceSyncSteps, ENGLISH_RELOAD_DELAY_MS);
             return;
         }
@@ -2354,7 +2362,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         }
         syncEndedHome = true;
         lastSavedPageKey = "";
-        webView.loadUrl(homeUrl);
+        openPage(homeUrl);
         syncHandler.postDelayed(this::advanceSyncSteps, AFTER_TAP_ADVANCE_MS);
     }
 
@@ -2366,7 +2374,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         syncSteps = null;
         taskChanged("sync", null);
         if (webView != null && !syncEndedHome) {
-            webView.loadUrl(homeUrl);
+            openPage(homeUrl);
         }
         if (autoSyncThenClose) {
             // 🤫 in a run: no toast at the bottom - the app's green line shows it
@@ -2523,6 +2531,12 @@ public class AccountBrowserActivity extends AppCompatActivity {
         });
     }
 
+    /** 🇬🇧 Loads a page asking for English (EnglishPages) - a Starlink page whatever the phone's language. */
+    private void openPage(String url) {
+        if (EnglishPages.wants(url)) webView.loadUrl(url, EnglishPages.headers());
+        else webView.loadUrl(url);
+    }
+
     /**
      * Keeps every navigation inside this WebView (never hands off to an
      * external browser/app via an intent: URL) and shows a real error
@@ -2547,6 +2561,11 @@ public class AccountBrowserActivity extends AppCompatActivity {
             if (scheme == null || (!scheme.equals("http") && !scheme.equals("https"))) {
                 // Refuse non-http(s) schemes (e.g. intent:, market:) rather than dispatching
                 // them as external intents - this stays a contained, isolated browser.
+                return true;
+            }
+            // 🇬🇧 a Starlink page (a link, a redirect) is asked for in English too - the same page, with the header
+            if (EnglishPages.shouldReissue(request.getUrl().toString(), request.getMethod(), request.isForMainFrame(), request.getRequestHeaders())) {
+                view.loadUrl(request.getUrl().toString(), EnglishPages.headers());
                 return true;
             }
             return false;
