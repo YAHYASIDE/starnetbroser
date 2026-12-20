@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { readRepChangesFile, type RepChangesPayload } from "./repChanges";
 import {
-  acceptPayload, appendLog, buildMessages, editFieldsOf, offeredClients, goneDevices, logEntryOf, markSent, offeredDevices, outcomeOf, planEdits, planIncoming, planSend,
+  acceptPayload, appendLog, buildMessages, deviceLines, editFieldsOf, offeredClients, goneDevices, logEntryOf, markSent, offeredDevices, outcomeOf, planEdits, planIncoming, planSend,
   refusedEntry, sessionHash, summarizeLog, type RepSyncBase,
 } from "./repSync";
 import { ACCOUNTS_KEY, CLIENTS_KEY, LEDGER_KEY } from "./repWorkspace";
@@ -188,10 +188,13 @@ describe("👤 the customer (name + phone only) goes with its device", () => {
     expect(JSON.stringify(plan.customers)).not.toMatch(/creditLimit|balance/);
   });
 
-  it("a customer the rep did not get a session for (device not installed) is not created", () => {
+  it("a new device with its customer but no session is installed bare WITH its customer (his Dec 20 2026 ask)", () => {
     const a = accepted();
     if (!a.ok) throw new Error("not accepted");
-    expect(planIncoming({ ...a, sessions: {} }, [], new Set(), {}, "r1", {}).customers.creates).toEqual([]);
+    const plan = planIncoming({ ...a, sessions: {} }, [], new Set(), {}, "r1", {});
+    expect(plan.plan.install.map((d) => d.bare)).toEqual([true]);
+    expect(plan.customers.creates).toHaveLength(1);
+    expect(plan.customers.links).toEqual([{ deviceId: "d1", clientId: "c1" }]);
   });
 
   it("an existing customer of this rep changes in name / phone only where the operator did not change it since; his value stays with a notice", () => {
@@ -238,13 +241,47 @@ describe("📥 one message on the operator's phone", () => {
     expect(plan.plan.keep.map((d) => d.id)).toEqual(["d3"]);
   });
 
-  it("a new device with no session is not installed and says why; a trashed one never returns", () => {
+  it("🚫➡️✅ a new device with no session is KEPT (marked «بلا جلسة»), never dropped; a trashed one never returns and says why", () => {
     const owner = [acct("d4", { representativeId: "r1", deletedAt: "2026-12-01T00:00:00Z" })];
     const plan = planIncoming(accepted({ d1: dev("d1"), d4: dev("d4") }, { d4: IN("x") }), owner, new Set(), {}, "r1");
+    expect(plan.plan.install).toEqual([{ id: "d1", name: "Demo d1", bare: true }]);
     const out = outcomeOf(plan.plan, plan.edits, plan.customers, plan.foreign, []);
-    expect(out.rejected.map((r) => r.name)).toEqual(["Demo d1", "Demo d4"]);
-    expect(out.rejected[0]!.reason).toContain("بلا جلسة");
-    expect(out.rejected[1]!.reason).toContain("محذوفاتك");
+    expect(out.installed).toEqual(["Demo d1"]);
+    expect(out.notices.join("|")).toContain("بلا جلسة");
+    expect(out.rejected.map((r) => r.name)).toEqual(["Demo d4"]);
+    expect(out.rejected[0]!.reason).toContain("محذوفاتك");
+    expect(out.refused).toBe(1);
+  });
+
+  it("🔢 the count is always complete: arrived = installed + session + unchanged + refused, one line per device with the name and the why", () => {
+    const owner = [
+      acct("keepIn", { representativeId: "r1" }),
+      acct("lendOut", { representativeId: "r1" }),
+      acct("trash", { representativeId: "r1", deletedAt: "2026-12-01T00:00:00Z" }),
+      acct("other", { representativeId: "r2" }),
+      acct("sameMail", { representativeId: "r1", expectedEmail: "same-mail@example.com" }),
+    ];
+    const devices = {
+      newBare: dev("newBare"),
+      newIn: dev("newIn"),
+      keepIn: dev("keepIn"),
+      lendOut: dev("lendOut"),
+      trash: dev("trash"),
+      other: dev("other"),
+      mailMatch: dev("mailMatch", { expectedEmail: "same-mail@example.com" }),
+    };
+    const sessions = { newIn: IN("a"), lendOut: IN("b"), keepIn: IN("c"), mailMatch: IN("d") };
+    const plan = planIncoming(accepted(devices, sessions), owner, new Set(["keepIn", "sameMail"]), {}, "r1");
+    const out = outcomeOf(plan.plan, plan.edits, plan.customers, plan.foreign, []);
+    out.lines = deviceLines(devices, plan.matches, owner, plan.plan, plan.foreign);
+    expect(out.lines).toHaveLength(Object.keys(devices).length);
+    expect(out.installed.length + out.lent.length + out.kept.length + out.refused).toBe(Object.keys(devices).length);
+    expect(out.installed).toEqual(["Demo newBare", "Demo newIn"]);
+    expect(out.lines.find((l) => l.includes("mailMatch"))).toContain("نفس الإيميل");
+    expect(out.lines.find((l) => l.includes("mailMatch"))).toContain("بلا تغيير");
+    expect(out.lines.find((l) => l.includes("newBare"))).toContain("بلا جلسة");
+    const entry = logEntryOf("m1", "r1", "2026-12-20T09:00:00Z", "2026-12-20T09:01:00Z", Object.keys(devices).length, out);
+    expect(summarizeLog([entry], "r1")!.line).toContain("وصل 7 جهازًا = ثُبّت 2 + أخذ جلسة 1 + بلا تغيير 2 + رُفض 2");
   });
 
   it("a device the operator has for ANOTHER rep is refused whole (no install, edit or session)", () => {
@@ -266,12 +303,12 @@ describe("📥 one message on the operator's phone", () => {
 });
 
 describe("📋 the rep's card: «آخر مزامنة»", () => {
-  const outcome = { installed: ["a", "b"], lent: ["c"], kept: [], edited: ["a"], rejected: [{ name: "e", reason: "بلا جلسة" }], notices: [] };
+  const outcome = { installed: ["a", "b"], lent: ["c"], kept: [], edited: ["a"], rejected: [{ name: "e", reason: "بلا جلسة" }], notices: [], refused: 1, lines: [] };
 
   it("adds up what arrived, how many sessions went in and what was refused and why; the log is capped and keyed by message", () => {
     let log = appendLog([], logEntryOf("m1", "r1", "2026-12-20T09:00:00Z", "2026-12-20T09:01:00Z", 4, outcome));
-    log = appendLog(log, logEntryOf("m2", "r1", "2026-12-20T09:02:00Z", "2026-12-20T09:03:00Z", 1, { ...outcome, rejected: [] }));
-    log = appendLog(log, logEntryOf("m2", "r1", "2026-12-20T09:02:00Z", "2026-12-20T09:03:00Z", 1, { ...outcome, rejected: [] }));
+    log = appendLog(log, logEntryOf("m2", "r1", "2026-12-20T09:02:00Z", "2026-12-20T09:03:00Z", 1, { ...outcome, rejected: [], refused: 0 }));
+    log = appendLog(log, logEntryOf("m2", "r1", "2026-12-20T09:02:00Z", "2026-12-20T09:03:00Z", 1, { ...outcome, rejected: [], refused: 0 }));
     expect(log).toHaveLength(2);
     const s = summarizeLog(log, "r1")!;
     expect(s.line).toContain("وصل 5 جهازًا");

@@ -28,7 +28,7 @@ import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
 import { readStores } from "./repWorkspace";
 import {
-  acceptPayload, appendLog, baseForInstalled, buildMessages, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, summarizeLog,
+  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, summarizeLog,
   type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
 } from "./repSync";
 
@@ -69,7 +69,12 @@ export interface RepSyncState {
   inboxError?: string;
   /** The operator cancelled this phone's token. */
   revoked?: boolean;
+  /** The version of the operator's side this phone last sent for: a newer one makes everything go out once more. */
+  format?: number;
 }
+
+/** 2 = Dec 20 2026: the operator keeps every new device (even bare) and logs every device; what was sent before is sent again once. */
+export const SEND_FORMAT = 2;
 
 export function loadRepSyncState(): RepSyncState {
   return { sent: {}, ...readJson<Partial<RepSyncState>>(STATE_KEY, {}) };
@@ -154,8 +159,11 @@ export async function runRepSend(force = false, now: Date = new Date()): Promise
   const copy = loadRepCopy();
   const cfg = copy?.repSync;
   if (!mode || !copy || !cfg) return { sent: 0, skipped: "no-link" };
-  const state = loadRepSyncState();
+  let state = loadRepSyncState();
   if (state.revoked) return { sent: 0, skipped: "revoked" };
+  // 🔁 the earlier messages were applied by an older operator version (and lost): everything goes out once more, sessions included
+  const resend = state.format !== SEND_FORMAT;
+  if (resend) state = { ...state, sent: {}, sessAt: undefined, format: SEND_FORMAT };
   const stores = readStores();
   const devices = offeredDevices(stores);
   const clients = offeredClients(stores);
@@ -274,6 +282,7 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
   const liveOfRep = loadDemoAccounts(demoAccounts).filter((a) => a.representativeId === row.repId && !a.deletedAt).map((a) => ({ id: a.id, name: a.name || "جهاز" }));
   const gone = goneDevices(store.seen[row.repId], accepted.deviceIds, liveOfRep);
   const outcome = outcomeOf(plan, edits, customers, incoming.foreign, gone);
+  outcome.lines = deviceLines(accepted.devices, incoming.matches, accounts, plan, incoming.foreign);
   if (!imported) outcome.rejected.push({ name: "الجلسات", reason: "تعذّر إدخال بعض الجلسات" });
   writeJson(BASE_KEY, {
     base: baseForInstalled(edits.nextBase, plan.install.map((d) => d.id), accepted.devices),
