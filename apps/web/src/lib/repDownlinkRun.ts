@@ -1,0 +1,240 @@
+"use client";
+
+/**
+ * 📥🔁 The network / storage part of phase 2 (pure rules: repDownlink.ts):
+ *  - the OPERATOR's phone builds each rep's read-only snapshot and puts it in his Cloudflare inbox when it changed (`pushInboxes`),
+ *    and takes the rep's renewal requests (`handleRenewRow`), decides them (`decideRenewalRequest`);
+ *  - the REP's phone reads his own inbox (`pullRepInbox`), applies the rates, and asks for a renewal (`requestRenewal`).
+ * Nothing here writes a payment, a shipment or a settlement on either side.
+ */
+
+import { encryptBackup, WrongPasswordError } from "./backupCrypto";
+import { cfCall, type CfConfig } from "./cfSync";
+import { loadClientStore } from "./clientStore";
+import { getCurrency, loadCurrencyStore, saveCurrencyStore, type CurrencyStore } from "./currencyStore";
+import { loadDemoAccounts } from "./demoAccountStore";
+import { demoAccounts } from "./demoData";
+import { addLocalEvent } from "./eventLog";
+import { loadInvoices } from "./invoiceStore";
+import { loadLedgerStore } from "./ledgerStore";
+import { timedFetch } from "./lowNet";
+import { autoCurrencyOf } from "./partyCurrency";
+import { loadPartyCurrencyContext } from "./partyCurrencyData";
+import { makeRepConverter } from "./repAccount";
+import { loadRepBook } from "./repClients";
+import {
+  buildRepInbox, decideRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, sealInbox,
+  type InboxRenewal, type RenewRequest, type RepInbox,
+} from "./repDownlink";
+import { repDeviceCode } from "./repDeviceTransfer";
+import { repPosition } from "./repPosition";
+import { applyRepRatePlans } from "./repRates";
+import { listRepresentatives, loadRepresentativeStore, loadRepSettlements, type Representative } from "./repStore";
+import { repCurrencyOf } from "./repWallets";
+
+export const REP_DOWNLINK_EVENT = "starnet:rep-downlink";
+
+const INBOX_KEY = "starnet.repInbox";
+const RENEW_STATES_KEY = "starnet.repRenewals";
+const PUSHED_KEY = "starnet.repInboxPushed";
+/** Business data (backed up, and shared by the team's phones): the renewal requests. */
+const RENEW_KEY = "starnet_rep_renew_v1";
+
+function readJson<T>(key: string, fallback: T): T {
+  try {
+    const raw = window.localStorage.getItem(key);
+    return raw ? (JSON.parse(raw) as T) : fallback;
+  } catch {
+    return fallback;
+  }
+}
+
+function writeJson(key: string, value: unknown): boolean {
+  try {
+    window.localStorage.setItem(key, JSON.stringify(value));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+const tell = () => window.dispatchEvent(new Event(REP_DOWNLINK_EVENT));
+
+// ---------------------------------------------------------------- the operator's phone
+
+export function loadRenewRequests(): RenewRequest[] {
+  const parsed = readJson<{ requests?: RenewRequest[] }>(RENEW_KEY, {});
+  return Array.isArray(parsed.requests) ? parsed.requests : [];
+}
+
+function saveRenewRequests(requests: RenewRequest[]): void {
+  writeJson(RENEW_KEY, { requests: requests.slice(-300) });
+  tell();
+}
+
+/** 🔁 One «renew» message from a rep's box: the request is added (alert at once) - it changes no device and records no money. */
+export async function handleRenewRow(row: { id: string; repId: string; data: string }, now: Date): Promise<"done" | "retry"> {
+  const code = repDeviceCode(row.repId);
+  const rep = loadRepresentativeStore()[row.repId];
+  if (!code || !rep) return "done";
+  let msg: { id?: unknown; deviceId?: unknown; at?: unknown; repId?: unknown };
+  try {
+    const { decryptBackup } = await import("./backupCrypto");
+    msg = (await decryptBackup(JSON.parse(row.data), code)) as typeof msg;
+  } catch (err) {
+    if (err instanceof WrongPasswordError) addLocalEvent(`🚫 طلب تجديد من ${rep.name} لا يفتحه رمزه`, "/representatives", now.getTime());
+    return "done";
+  }
+  if (msg.repId !== row.repId || typeof msg.id !== "string" || typeof msg.deviceId !== "string" || typeof msg.at !== "string") return "done";
+  const taken = receiveRenewal(loadRenewRequests(), { id: msg.id, deviceId: msg.deviceId, at: msg.at }, row.repId, loadDemoAccounts(demoAccounts), loadClientStore());
+  if (!taken.ok) return "done";
+  saveRenewRequests(taken.list);
+  const r = taken.request;
+  addLocalEvent(`🔁 ${rep.name} يطلب تجديد جهاز «${r.deviceName}»${r.customerName ? ` (${r.customerName})` : ""}${r.renewalDate ? ` · التجديد ${r.renewalDate}` : ""}`, "/representatives", now.getTime());
+  return "done";
+}
+
+/** ✅ تم التجديد / ❌ رفض (with a reason): the rep sees it in his next snapshot (pushed at once). */
+export async function decideRenewalRequest(id: string, decision: "done" | "rejected", reason: string, cfg: Pick<CfConfig, "url" | "secret"> | null, tokens: Record<string, string>, now: Date = new Date()): Promise<void> {
+  saveRenewRequests(decideRenewal(loadRenewRequests(), id, decision, reason, now));
+  if (cfg) await pushInboxes(cfg, tokens, now, true).catch(() => undefined);
+}
+
+function repConverter(rep: Representative, rates: Record<string, number | undefined>) {
+  const ctx = loadPartyCurrencyContext();
+  const c = repCurrencyOf(rep, autoCurrencyOf("rep", rep.id, ctx));
+  return makeRepConverter([c ?? "MRU"], rates);
+}
+
+/** One rep's snapshot, from the operator's data as it is now. */
+export function repInboxNow(rep: Representative, allReps: Representative[], now: Date): RepInbox {
+  const currencies = loadCurrencyStore();
+  const rates: Record<string, number | undefined> = {};
+  for (const c of Object.values(currencies)) rates[c.code] = c.rateFromUsd;
+  rates.MRU = getCurrency(currencies, "MRU")?.rateFromUsd;
+  rates.SIFA = getCurrency(currencies, "SIFA")?.rateFromUsd;
+  const accounts = loadDemoAccounts(demoAccounts);
+  const clients = loadClientStore();
+  const ledger = applyRepRatePlans(loadLedgerStore(), allReps).ledger;
+  const position = repPosition({
+    rep,
+    clients,
+    accounts,
+    ledgerStore: ledger,
+    book: loadRepBook(),
+    invoices: loadInvoices(),
+    settlements: loadRepSettlements(),
+    convert: repConverter(rep, rates),
+  });
+  return buildRepInbox({
+    repId: rep.id,
+    now,
+    accounts,
+    clients,
+    ledger: loadLedgerStore() as never,
+    currencies: currencies as never,
+    position: { customers: position.customers.map((r) => ({ clientId: r.clientId, book: r.book })), share: position.share, shareBalance: position.shareBalance, expectedShare: position.expectedShare, expectedCount: position.expectedCount },
+    renewals: loadRenewRequests(),
+  });
+}
+
+let lastPushRound = 0;
+const PUSH_EVERY_MS = 120_000;
+const REFRESH_MS = 6 * 3_600_000;
+
+/** Puts each linked rep's CHANGED snapshot in his inbox (sealed with his device code). Rate-limited; `force` skips the limit. */
+export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens: Record<string, string>, now: Date = new Date(), force = false): Promise<number> {
+  if (!force && now.getTime() - lastPushRound < PUSH_EVERY_MS) return 0;
+  lastPushRound = now.getTime();
+  const store = loadRepresentativeStore();
+  const reps = listRepresentatives(store);
+  const pushed = readJson<Record<string, { sig: string; at: string }>>(PUSHED_KEY, {});
+  let sent = 0;
+  for (const rep of reps) {
+    if (!tokens[rep.id]) continue;
+    const code = repDeviceCode(rep.id);
+    if (!code) continue;
+    try {
+      const inbox = repInboxNow(rep, reps, now);
+      // the last check before anything leaves: a leaking snapshot is never sent
+      if (leakProblems(inbox).length > 0) continue;
+      const sig = inboxSignature(inbox);
+      const before = pushed[rep.id];
+      if (before && before.sig === sig && now.getTime() - Date.parse(before.at) < REFRESH_MS) continue;
+      const data = await sealInbox(inbox, code);
+      const got = await cfCall(cfg, "POST", "/v1/rep/inbox", timedFetch, { body: { repId: rep.id, at: inbox.at, data } });
+      if (!got.ok) continue;
+      pushed[rep.id] = { sig, at: inbox.at };
+      sent += 1;
+    } catch {
+      // next round
+    }
+  }
+  writeJson(PUSHED_KEY, pushed);
+  return sent;
+}
+
+// ---------------------------------------------------------------- the rep's phone
+
+export interface StoredInbox {
+  /** The server's time of the snapshot (what `since` is compared with). */
+  at: string;
+  /** When this phone got it. */
+  gotAt: string;
+  inbox: RepInbox;
+}
+
+export function loadRepInbox(): StoredInbox | null {
+  const parsed = readJson<Partial<StoredInbox> | null>(INBOX_KEY, null);
+  return parsed && parsed.inbox && parsed.at ? (parsed as StoredInbox) : null;
+}
+
+export function loadRenewStates(): Record<string, InboxRenewal> {
+  return readJson<Record<string, InboxRenewal>>(RENEW_STATES_KEY, {});
+}
+
+/** The operator's rates, as the rep's read-only «💱 العملات» (his rule: the same rates exactly, updated by the operator). */
+export function applyInboxRates(store: CurrencyStore, inbox: RepInbox): CurrencyStore {
+  const next: CurrencyStore = { ...store };
+  for (const c of Object.values(inbox.currencies)) {
+    const have = next[c.code];
+    if (have && have.rateFromUsd === c.rateFromUsd && have.name === c.name && have.symbol === c.symbol && have.enabled === (c.enabled !== false)) continue;
+    next[c.code] = { ...(have ?? {}), code: c.code, name: c.name, symbol: c.symbol, rateFromUsd: c.rateFromUsd, updatedAt: c.updatedAt ?? inbox.at, enabled: c.enabled !== false } as CurrencyStore[string];
+  }
+  return next;
+}
+
+/** 📥 Reads his own inbox: a new snapshot is stored, the rates and the renewal states follow it. */
+export async function pullRepInbox(cfg: { url: string; token: string }, code: string, repId: string): Promise<{ changed: boolean; error?: string }> {
+  const have = loadRepInbox();
+  const got = await cfCall<{ at?: string; data?: string; unchanged?: boolean; empty?: boolean }>({ url: cfg.url, secret: cfg.token }, "GET", "/v1/rep/inbox", timedFetch, { query: have ? { since: have.at } : {} });
+  if (!got.ok) return { changed: false, error: got.message };
+  if (got.value.empty || got.value.unchanged || !got.value.data || !got.value.at) return { changed: false };
+  let inbox: RepInbox | null;
+  try {
+    inbox = await openInbox(got.value.data, code, repId);
+  } catch (err) {
+    return { changed: false, error: err instanceof WrongPasswordError ? "رمز نسختك لا يفتح ما أرسله المسؤول" : "ملف غير صالح" };
+  }
+  if (!inbox) return { changed: false, error: "ملف غير صالح" };
+  if (!writeJson(INBOX_KEY, { at: got.value.at, gotAt: new Date().toISOString(), inbox } satisfies StoredInbox)) return { changed: false, error: "الذاكرة ممتلئة" };
+  const rates = applyInboxRates(loadCurrencyStore(), inbox);
+  if (rates !== undefined && JSON.stringify(rates) !== JSON.stringify(loadCurrencyStore())) saveCurrencyStore(rates);
+  writeJson(RENEW_STATES_KEY, mergeRenewalStates(loadRenewStates(), inbox.renewals));
+  tell();
+  return { changed: true };
+}
+
+/** 🔁 «اطلب تجديد»: one request per device; it changes nothing and records no money, it only reaches the operator. */
+export async function requestRenewal(cfg: { url: string; token: string }, code: string, repId: string, deviceId: string, now: Date = new Date()): Promise<{ ok: true } | { ok: false; message: string }> {
+  const states = loadRenewStates();
+  if (states[deviceId]?.state === "sent") return { ok: false, message: "طلبك لهذا الجهاز عند المسؤول بالفعل" };
+  const id = `rq-${now.getTime().toString(36)}-${(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).slice(2)).slice(0, 12)}`;
+  const at = now.toISOString();
+  const data = JSON.stringify(await encryptBackup({ id, repId, deviceId, at }, code));
+  const got = await cfCall({ url: cfg.url, secret: cfg.token }, "POST", "/v1/rep/send", timedFetch, { body: { msgs: [{ id, kind: "renew", at, iv: "-", data }] } });
+  if (!got.ok) return { ok: false, message: got.message };
+  writeJson(RENEW_STATES_KEY, { ...states, [deviceId]: { id, state: "sent", at } satisfies InboxRenewal });
+  tell();
+  return { ok: true };
+}

@@ -277,22 +277,7 @@ export default function SettingsPage() {
             <BackgroundSyncSettings />
           </section>
         )}
-        {repCan("sync:scheduled") && <ScheduledSyncsSection />}
-        {repCan("alerts:summaries") && (
-          <section className="section">
-            <h2 className="section-title">🔔 الإشعارات</h2>
-            <MorningDigestSettings />
-            <EveningSummarySettings />
-            {isAndroidApp && (
-              <div className="settings-actions" style={{ marginTop: "12px" }}>
-                <button className="btn-icon" onClick={() => openNotificationSettings()}>
-                  إعدادات إشعارات التطبيق (النظام)
-                </button>
-              </div>
-            )}
-          </section>
-        )}
-        {repCan("data:business") && <BusinessProfileSection rep />}
+        {/* His Dec 2026 decision: no «الإشعارات», no «بيانات النشاط», no scheduled syncs for the rep. */}
         {repCan("data:backup") && (
           <>
             <BackupSection />

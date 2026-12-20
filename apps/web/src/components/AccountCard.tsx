@@ -66,6 +66,8 @@ import { forwardMenuLabel, loadMailForwards } from "@/lib/mailForward";
 import { isOwnMailAddress } from "@/lib/ownMail";
 import { goesToRep, noLinkText, openRepChat, targetForDevice, targetLabel } from "@/lib/repMessageTarget";
 import type { CustomerMessage } from "@/lib/customerMessages";
+import { askRenewal, RepCardInfo } from "@/components/RepInboxViews";
+import { useRepInbox } from "@/components/useRepInbox";
 import { isRepWorkspace } from "@/lib/repMode";
 import { pinAgeText, type DeviceNote } from "@/lib/deviceNotes";
 import { reminderWhenLabel, type DeviceReminder } from "@/lib/deviceReminders";
@@ -338,6 +340,7 @@ export function AccountCard({
     onTravelPrice = undefined;
   }
   const router = useRouter();
+  const { renewals: renewStates } = useRepInbox();
   const [travelPriceOpen, setTravelPriceOpen] = useState(false);
   const travelPending = isTravelPending(account);
   // 🧾 Only the last charge on the card (lib/cardDue.ts) - the statement keeps every operation.
@@ -986,9 +989,13 @@ export function AccountCard({
             </button>
           )}
           {client ? (
-            <button type="button" className="account-card-client-name" onClick={() => onOpenClient(client)} title="فتح بطاقة الزبون">
-              {client.name}
-            </button>
+            repLocked ? (
+              <span className="account-card-client-name">{client.name}</span>
+            ) : (
+              <button type="button" className="account-card-client-name" onClick={() => onOpenClient(client)} title="فتح بطاقة الزبون">
+                {client.name}
+              </button>
+            )
           ) : heldByRepName ? (
             <div className="account-card-client-missing">
               <span className="badge account-card-held-by-rep">🔒 زبون {heldByRepName}</span>
@@ -1003,6 +1010,7 @@ export function AccountCard({
               👤 زبون المندوب: {repClientName}
             </div>
           )}
+          {repLocked && <RepCardInfo accountId={account.id} />}
         </div>
       </div>
 
@@ -1568,6 +1576,7 @@ export function AccountCard({
                   ? [{ icon: "📧", label: mailSignedIn ? "البريد (مسجّل)" : "البريد", run: () => void handleOpenMail() }]
                   : []),
                 ...(!repLocked ? [{ icon: "📅", label: "تجديد", run: () => setShowRenewalDialog(true) }] : []),
+                ...(repLocked ? [{ icon: "🔁", label: renewStates[account.id]?.state === "sent" ? "⏳ طلب التجديد عند المسؤول" : "اطلب تجديد", run: () => { if (renewStates[account.id]?.state !== "sent") void askRenewal(account.id, account.name || deviceEmail(account)); } }] : []),
                 { icon: "📨", label: "رسالة التفعيل", run: () => setShowActivation(true) },
                 // 📨 the device's mail is on his own domain: keep the customer's personal address and remind him of the Cloudflare rule (his Dec 16 2026)
                 ...(!repApp && isOwnMailAddress(deviceEmail(account)) ? [{ icon: "📨", label: forwardMenuLabel(loadMailForwards()[account.id]), run: () => setShowMailForward(true) }] : []),

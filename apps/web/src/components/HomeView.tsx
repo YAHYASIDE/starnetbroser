@@ -1501,6 +1501,7 @@ export function HomeView({
   const [dataState, setDataState] = useState<DataState>("demo");
   useEffect(() => {
     if (dataState !== "loaded") return;
+    if (isRepWorkspace()) return; // no money record is ever written at the rep
     const book = loadRepLedgerBook();
     const synced = syncRepTravelLedgers(accounts, loadLedgerStore(), book, allStoredAllocations(loadAllocationStore()), localToday());
     if (synced.changed) {
@@ -1775,7 +1776,10 @@ export function HomeView({
       // ⏳ «شحن بانتظار الفاتورة»: the customer's price typed there - the charge is recorded with its D
       // waiting for the invoice (lib/awaitingBill.ts); pinned instead only when it can't be.
       const pins = browserPins.filter((sync) => !sync.fields.pinRequest?.charge);
-      const charges = browserPins.filter((sync) => sync.fields.pinRequest?.charge);
+      // 🔒 At the rep NO money record is ever created (his Dec 2026 decision): the charge becomes a plain pin.
+      const repOnly = isRepWorkspace();
+      const charges = repOnly ? [] : browserPins.filter((sync) => sync.fields.pinRequest?.charge);
+      if (repOnly) for (const sync of browserPins) if (sync.fields.pinRequest?.charge) pins.push(sync);
       if (charges.length > 0) {
         let ledger = loadLedgerStore();
         const currencies = loadCurrencyStore();
