@@ -111,6 +111,11 @@ function loadBase(): BaseStore {
   return { base: parsed.base ?? {}, seen: parsed.seen ?? {} };
 }
 
+/** The device ids this rep has sent through his sync - he holds them (and their sessions) himself. */
+export function repSeenDevices(repId: string): string[] | undefined {
+  return loadBase().seen[repId];
+}
+
 export function lastSyncOf(repId: string) {
   return summarizeLog(loadRepSyncLog(), repId);
 }

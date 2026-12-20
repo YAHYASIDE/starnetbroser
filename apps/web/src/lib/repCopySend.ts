@@ -5,7 +5,7 @@ import { Share } from "@capacitor/share";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { loadCurrencyStore } from "./currencyStore";
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
-import { buildRepCopy, buildRepCopyFile, copySnapshot, markRepCopySent, markRepCopySentDevices, repCopyFileName } from "./repCopy";
+import { buildRepCopy, buildRepCopyFileSliced, copySnapshot, loadRepCopySentDevices, sessionIdsNeeded, markRepCopySent, markRepCopySentDevices, repCopyFileName } from "./repCopy";
 import { ensureRepDeviceCode, repPhoneKey } from "./repDeviceTransfer";
 import { readStores, repStoreSlice } from "./repWorkspace";
 import { rejectedVersions } from "./repChanges";
@@ -19,7 +19,12 @@ import { browserLinkStorage, loadLinkConfig } from "./deviceLink";
 import { loadLiveSyncConfig, newSpaceId } from "./liveSyncConfig";
 import { newLinkKey } from "./deviceSyncCrypto";
 import { loadCallTurnText } from "./callIceLoad";
-import { repSyncFor } from "./repSyncRun";
+import { repSeenDevices, repSyncFor } from "./repSyncRun";
+import { writeInPieces } from "./backupShared";
+import { pagePace } from "./pacer";
+
+/** Above this many characters the copy never goes through the bot's base64 bridge call - it goes as a file (the Dec 20 2026 crash). */
+const BOT_MAX_CHARS = 2_000_000;
 
 /** 🚩 The operator's Firebase for the warnings (the team link, else the older live link). */
 export function flagFirebase() {
@@ -59,7 +64,16 @@ export async function sendRepCopy(rep: Representative, accounts: StarlinkAccount
     clients: {},
     rates,
   });
-  const sessions = await exportAccountSessions(copy.devices.map((d) => d.account.id), true);
+  // 🔄 With his own sync the rep already holds the sessions of the devices he sent / got before - only what he lacks travels.
+  const repSync = repSyncFor(rep.id);
+  const allIds = copy.devices.map((d) => d.account.id);
+  const needIds = sessionIdsNeeded(allIds, Boolean(repSync), repSeenDevices(rep.id), loadRepCopySentDevices()[rep.id]);
+  let sessions: Awaited<ReturnType<typeof exportAccountSessions>>;
+  try {
+    sessions = await exportAccountSessions(needIds, true);
+  } catch {
+    return { ok: false, message: "تعذّر تصدير جلسات الأجهزة - لم تُرسل النسخة" };
+  }
   // His slice of every store, so his app is the full STAR NET on his devices only.
   const stores = repStoreSlice(readStores(), rep.id);
   // ❌ What the operator rejected leaves his phone (repChangesApply.ts).
@@ -69,34 +83,52 @@ export async function sendRepCopy(rep: Representative, accounts: StarlinkAccount
   const permissions = [...permissionsOf(rep)].sort();
   const flagLink = flagLinkFor(rep.id);
   const callTurn = loadCallTurnText();
-  // 🔄 his own Cloudflare box token (issued in his card; lib/repSyncRun.ts) - nothing is sent that he can't use for his own box
-  const repSync = repSyncFor(rep.id);
-  const text = await buildRepCopyFile({ ...copy, stores, rejected, sessions, permissions, ...(flagLink ? { flagLink } : {}), ...(callTurn ? { callTurn } : {}), ...(repSync ? { repSync } : {}) }, ensureRepDeviceCode(rep.id), phoneKey);
+  let text: string;
+  try {
+    // 🍰 built piece by piece and compressed - never the whole copy as one string (lib/repCopy.ts)
+    text = await buildRepCopyFileSliced({ ...copy, stores, rejected, sessions, permissions, ...(flagLink ? { flagLink } : {}), ...(callTurn ? { callTurn } : {}), ...(repSync ? { repSync } : {}) }, ensureRepDeviceCode(rep.id), phoneKey, pagePace());
+  } catch {
+    return { ok: false, message: "تعذّر بناء النسخة (الذاكرة لا تكفي) - لم تُرسل" };
+  }
   const fileName = repCopyFileName(rep.id);
   const caption = `📋 نسختك من الأجهزة (${copy.devices.length} جهاز)\nاضغط الملف ← «فتح بـ STAR NET»، أو اضغطه مطولاً ← مشاركة ← STAR NET.`;
+  const markSent = () => {
+    if (flagLink) markFlagLinkSent(rep.id, flagLink.spaceId);
+    markRepCopySent(rep.id, copy.sentAt);
+    markRepCopySentDevices(rep.id, copySnapshot(accounts, rep.id));
+    markSentRates(rep.id, copyExtrasFingerprint(loadCurrencyStore(), accounts, rep.id));
+  };
 
-  if (loadRepChats()[rep.id]) {
+  if (loadRepChats()[rep.id] && text.length <= BOT_MAX_CHARS) {
     const sent = await sendRepDocument(rep.id, fileName, text, caption);
     if (!sent.ok) return sent;
-    if (flagLink) markFlagLinkSent(rep.id, flagLink.spaceId);
-    markRepCopySent(rep.id, copy.sentAt);
-    markRepCopySentDevices(rep.id, copySnapshot(accounts, rep.id));
-    markSentRates(rep.id, copyExtrasFingerprint(loadCurrencyStore(), accounts, rep.id));
+    markSent();
     return { ok: true, devices: copy.devices.length, via: "bot" };
   }
+  // 📁 To disk in pieces, then shared as a FILE (a FileProvider uri) - never the text over the bridge or inside the Intent.
+  let uri: string;
   try {
-    const written = await Filesystem.writeFile({ path: fileName, data: text, directory: Directory.Cache, encoding: Encoding.UTF8 });
-    await Share.share({ title: `نسخة ${rep.name}`, text: caption, files: [written.uri], dialogTitle: "أرسل النسخة للمندوب" });
-    if (flagLink) markFlagLinkSent(rep.id, flagLink.spaceId);
-    markRepCopySent(rep.id, copy.sentAt);
-    markRepCopySentDevices(rep.id, copySnapshot(accounts, rep.id));
-    markSentRates(rep.id, copyExtrasFingerprint(loadCurrencyStore(), accounts, rep.id));
-    return { ok: true, devices: copy.devices.length, via: "share" };
+    await writeInPieces(
+      text,
+      (piece, first) =>
+        first
+          ? Filesystem.writeFile({ path: fileName, data: piece, directory: Directory.Cache, encoding: Encoding.UTF8 }).then(() => undefined)
+          : Filesystem.appendFile({ path: fileName, data: piece, directory: Directory.Cache, encoding: Encoding.UTF8 }),
+      pagePace().pause,
+    );
+    uri = (await Filesystem.getUri({ path: fileName, directory: Directory.Cache })).uri;
+  } catch {
+    return { ok: false, message: "تعذّر كتابة ملف النسخة على الهاتف (المساحة؟) - لم تُرسل" };
+  }
+  try {
+    await Share.share({ title: `نسخة ${rep.name}`, text: caption, files: [uri], dialogTitle: "أرسل النسخة للمندوب" });
   } catch (err) {
     const message = err instanceof Error ? err.message : "";
     if (/cancel/i.test(message)) return { ok: false, message: "لم تُرسل النسخة" };
-    return { ok: false, message: "تعذّر تجهيز النسخة" };
+    return { ok: false, message: "تعذّر فتح المشاركة - الملف جاهز لكنه لم يُرسل" };
   }
+  markSent();
+  return { ok: true, devices: copy.devices.length, via: "share" };
 }
 
 /**

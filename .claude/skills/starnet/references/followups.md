@@ -40,6 +40,7 @@ into the working session) and whenever a task closes - short, the open lines onl
 ## 🛠️ لم يكتمل في التطبيق
 
 - 🔄 Dec 20 2026: مزامنة المندوبين (المرحلتان) + قفل تطبيق المندوب مبنيّة وغير مجرّبة على هاتف حقيقي: الحسين وحده أولًا (يحدّث التطبيق، يفتح نسخة جديدة منك عبر «🔄 مزامنة» ← «🔑 تفعيل المزامنة وإرسال نسخة»).
+  🩺 تعطّل «♻️ رمز جديد وإرسال نسخة» للحسين (274 جهازًا، YAHYA 1 1.0.866، Native crash عند التسليم، 4.6M حرفًا جلسات): أُصلح (بناء قطعة قطعة + ضغط + كتابة على القرص + مشاركة كملف + بلا جلسات الأجهزة التي عنده) وغير مجرَّب على هاتفه؛ إن تكرر أرسل تقرير 🩺 جديدًا.
   لم يُقَس حجم الجلسات ولا تكلفة الطلبات (≈1,900 طلب/يوم لهاتف كل مندوب + هاتفك ≈1,400). بعد نجاح الحسين: بقية المندوبين. بعد الحسين: افحص أن «🔁 اطلب تجديد» يصلك وأن العملات والأرصدة تتحدّث عنده.
 - 🔒 Dec 8 2026: old profit figures moved with the rate. Fixed for the statements, the totals and the rep shares. Still
   approximate at today's rate: a CLOSED month's figures for shipments with no locked rate (lib/monthClosing.ts, flagged exact:false),

@@ -13,7 +13,8 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { knownDevicesOf, type KnownDevices } from "./duplicates";
-import { decryptBackup, encryptBackup, WrongPasswordError, type EncryptedBackup } from "./backupCrypto";
+import { decryptBackup, encryptBackup, encryptBackupFileSliced, WrongPasswordError, type EncryptedBackup } from "./backupCrypto";
+import type { Pace } from "./pacer";
 import { boundCopyKey } from "./repDeviceTransfer";
 import { computeBalanceByCurrency, type LedgerByAccount, type LedgerEntry } from "./ledgerStore";
 import { buildProfitRows, type ProfitRow } from "./profitStatement";
@@ -170,6 +171,54 @@ export async function buildRepCopyFile(payload: RepCopyPayload, code: string, ph
     ? { kind: "starnet-rep-copy", v: 1, bound: true, enc: await encryptBackup(payload, boundCopyKey(code, phoneKey)) }
     : { kind: "starnet-rep-copy", v: 1, enc: await encryptBackup(payload, code) };
   return JSON.stringify(file);
+}
+
+/** The copy's JSON in small pieces - the whole payload is never one string (a 274-device copy with its sessions is millions of characters). */
+export function* repCopyParts(payload: RepCopyPayload): Generator<string> {
+  const { sessions, devices, stores, ...rest } = payload;
+  const head = JSON.stringify(rest);
+  yield `${head.slice(0, -1)}${head.length > 2 ? "," : ""}"devices":[`;
+  let first = true;
+  for (const device of devices ?? []) {
+    yield `${first ? "" : ","}${JSON.stringify(device)}`;
+    first = false;
+  }
+  yield "]";
+  if (stores) {
+    yield ',"stores":{';
+    first = true;
+    for (const [key, value] of Object.entries(stores)) {
+      yield `${first ? "" : ","}${JSON.stringify(key)}:${JSON.stringify(value)}`;
+      first = false;
+    }
+    yield "}";
+  }
+  yield ',"sessions":{';
+  first = true;
+  for (const [id, cookies] of Object.entries(sessions ?? {})) {
+    yield `${first ? "" : ","}${JSON.stringify(id)}:${JSON.stringify(cookies)}`;
+    first = false;
+  }
+  yield "}}";
+}
+
+/**
+ * The same file as `buildRepCopyFile`, built piece by piece and compressed (his Dec 20 2026 crash: the one-string build of
+ * 274 devices took the app to ~880 MB and the native side died when the text was handed over). `readRepCopyFile` reads it.
+ */
+export async function buildRepCopyFileSliced(payload: RepCopyPayload, code: string, phoneKey?: string, pace?: Pace): Promise<string> {
+  const enc = await encryptBackupFileSliced(repCopyParts(payload), phoneKey ? boundCopyKey(code, phoneKey) : code, { compress: true, ...(pace ? { pace } : {}) });
+  return `{"kind":"starnet-rep-copy","v":1${phoneKey ? ',"bound":true' : ""},"enc":${enc}}`;
+}
+
+/**
+ * Which devices' sessions the copy must carry. With his own sync (Cloudflare) the rep already holds the sessions of every device he
+ * sent (`seen`) and of every device an earlier copy gave him (`sentBefore`) - the copy carries only what he lacks. Without sync: all.
+ */
+export function sessionIdsNeeded(ids: string[], hasSync: boolean, seen: string[] | undefined, sentBefore: CopySnapshot | undefined): string[] {
+  if (!hasSync) return ids;
+  const have = new Set([...(seen ?? []), ...Object.keys(sentBefore ?? {})]);
+  return ids.filter((id) => !have.has(id));
 }
 
 /** True when `text` looks like a copy file (before trying a code on it). */
