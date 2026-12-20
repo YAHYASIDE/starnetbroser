@@ -66,7 +66,7 @@ export function matchOwners(devices: Record<string, Rec>, ownerAccounts: Starlin
 
 export interface RepDevicesPlan {
   /** New to the operator, with a session in the file: installed (under the rep). */
-  install: { id: string; name: string }[];
+  install: { id: string; name: string; /** installed without a Starlink session (the sync keeps every new device) */ bare?: true }[];
   /** The operator has it but it is signed out, and the file has a session: takes it. */
   lend: { fileId: string; ownerId: string; name: string }[];
   /** The operator has it and it is signed in: nothing changes, his session stays. */
@@ -77,7 +77,7 @@ export interface RepDevicesPlan {
   trashed: { id: string; name: string }[];
 }
 
-export function planRepDevices(devices: Record<string, Rec>, sessions: Record<string, Record<string, string>>, matches: Record<string, DeviceMatch>, ownerSignedIn: Set<string>): RepDevicesPlan {
+export function planRepDevices(devices: Record<string, Rec>, sessions: Record<string, Record<string, string>>, matches: Record<string, DeviceMatch>, ownerSignedIn: Set<string>, opts: { installBare?: boolean } = {}): RepDevicesPlan {
   const plan: RepDevicesPlan = { install: [], lend: [], keep: [], noSession: [], trashed: [] };
   for (const [id, device] of Object.entries(devices)) {
     const name = nameOf(device);
@@ -89,6 +89,7 @@ export function planRepDevices(devices: Record<string, Rec>, sessions: Record<st
       else if (hasSession) plan.lend.push({ fileId: id, ownerId: match.ownerId, name });
       else plan.noSession.push({ id, name, onOwner: true });
     } else if (hasSession) plan.install.push({ id, name });
+    else if (opts.installBare) plan.install.push({ id, name, bare: true });
     else plan.noSession.push({ id, name, onOwner: false });
   }
   return plan;

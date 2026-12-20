@@ -385,6 +385,10 @@ export interface MessageOutcome {
   edited: string[];
   rejected: Rejection[];
   notices: string[];
+  /** Devices refused whole (his trash, another rep's). */
+  refused: number;
+  /** One line per device that arrived - every one of them, whatever happened to it. */
+  lines: string[];
 }
 
 /**
@@ -393,25 +397,60 @@ export interface MessageOutcome {
  */
 export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, customers: CustomerPlan, foreign: { id: string; name: string }[], gone: { id: string; name: string }[]): MessageOutcome {
   const rejected: Rejection[] = [
-    ...plan.noSession.filter((d) => !d.onOwner).map((d) => ({ name: d.name, reason: "بلا جلسة Starlink مسجّلة الدخول - لم يُثبَّت" })),
-    ...plan.noSession.filter((d) => d.onOwner).map((d) => ({ name: d.name, reason: "عندك وخارج الجلسة وملفه بلا جلسة" })),
     ...plan.trashed.map((d) => ({ name: d.name, reason: "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»" })),
     ...foreign.map((d) => ({ name: d.name, reason: "الجهاز عندك لمندوب آخر" })),
     ...edits.rejected.map((e) => ({ name: e.name, reason: `تعديل بيانات الجهاز (${e.fields.join("، ")}) مرفوض - بيانات الجهاز تعدّلها أنت فقط` })),
     ...customers.rejected,
   ];
   const notices = [
+    ...plan.install.filter((d) => d.bare).map((d) => `📡 ثُبّت «${d.name}» بلا جلسة - يسجّل المندوب الدخول عليه ثم تصل جلسته`),
     ...customers.conflicts.map((c) => `✏️ ${c.name}: عدّلتَ «${c.field}» بعد تعديله فبقيت قيمتك`),
     ...gone.map((d) => `🗑️ حذف الجهاز «${d.name}» من تطبيقه - لم يُحذف عندك`),
   ];
   return {
     installed: plan.install.map((d) => d.name),
     lent: plan.lend.map((d) => d.name),
-    kept: plan.keep.map((d) => d.name),
+    kept: [...plan.keep.map((d) => d.name), ...plan.noSession.filter((d) => d.onOwner).map((d) => d.name)],
     edited: [...customers.creates.map((c) => c.name), ...customers.patches.map((p) => p.name)],
     rejected,
     notices,
+    refused: plan.trashed.length + foreign.length,
+    lines: [],
   };
+}
+
+/**
+ * One line per device in the message (his Dec 20 2026 ask: the count is always complete - arrived = installed + session + unchanged
+ * + refused - and every refusal has its name and reason). A device that matched one of the operator's says by what and which.
+ */
+export function deviceLines(
+  devices: Record<string, Rec>,
+  matches: Record<string, DeviceMatch>,
+  owners: StarlinkAccountSummary[],
+  plan: RepDevicesPlan,
+  foreign: { id: string; name: string }[],
+): string[] {
+  const installed = new Map(plan.install.map((d) => [d.id, d]));
+  const lent = new Map(plan.lend.map((d) => [d.fileId, d]));
+  const trashed = new Set(plan.trashed.map((d) => d.id));
+  const foreignIds = new Set(foreign.map((d) => d.id));
+  const noSessionOnOwner = new Set(plan.noSession.filter((d) => d.onOwner).map((d) => d.id));
+  const out: string[] = [];
+  for (const [id, device] of Object.entries(devices)) {
+    const name = nameOf(device);
+    const inst = installed.get(id);
+    const match = matches[id];
+    const owner = match?.ownerId ? owners.find((a) => a.id === match.ownerId) : undefined;
+    const how = !owner ? "" : owner.id === id ? "نفس المعرّف" : sameDeviceAs({ ...(device as unknown as StarlinkAccountSummary), id }, [owner])?.field === "kit" ? "نفس الـKIT" : "نفس الإيميل";
+    const ownerText = owner ? `«${owner.name || "جهاز"}»${owner.representativeId ? "" : " (ليس مربوطًا بمندوب)"}` : "";
+    if (inst) out.push(inst.bare ? `📡 ${name}: ثُبّت عندك بلا جلسة` : `📡 ${name}: ثُبّت عندك مع جلسته`);
+    else if (lent.has(id)) out.push(`🔑 ${name}: أخذ جهازك ${ownerText} جلسته (${how})`);
+    else if (trashed.has(id)) out.push(`🗑️ ${name}: رُفض - في محذوفاتك`);
+    else if (foreignIds.has(id)) out.push(`⛔ ${name}: رُفض - الجهاز عندك لمندوب آخر`);
+    else if (noSessionOnOwner.has(id)) out.push(`= ${name}: عندك ${ownerText} (${how}) وخارج الجلسة وملفه بلا جلسة - بلا تغيير`);
+    else out.push(`= ${name}: عندك ${ownerText} (${how}) وجلسته سليمة - بلا تغيير`);
+  }
+  return out;
 }
 
 export interface RepSyncLogEntry {
@@ -427,10 +466,14 @@ export interface RepSyncLogEntry {
   edited: number;
   rejected: Rejection[];
   notices: string[];
+  /** Devices refused whole (absent in older entries: then every rejection counts). */
+  refused?: number;
+  /** One line per device that arrived. */
+  lines?: string[];
 }
 
 export function logEntryOf(id: string, repId: string, sentAt: string, appliedAt: string, devices: number, o: MessageOutcome): RepSyncLogEntry {
-  return { id, repId, sentAt, appliedAt, devices, installed: o.installed.length, lent: o.lent.length, kept: o.kept.length, edited: o.edited.length, rejected: o.rejected, notices: o.notices };
+  return { id, repId, sentAt, appliedAt, devices, installed: o.installed.length, lent: o.lent.length, kept: o.kept.length, edited: o.edited.length, rejected: o.rejected, notices: o.notices, refused: o.refused, lines: o.lines.slice(0, 60) };
 }
 
 /** A message that could not be used at all (wrong code, not a devices file, money inside…). */
@@ -452,7 +495,10 @@ export function summarizeLog(log: RepSyncLogEntry[], repId: string, now: Date = 
   const recent = mine.filter((e) => Date.parse(e.appliedAt) >= since);
   const sum = (f: (e: RepSyncLogEntry) => number) => recent.reduce((n, e) => n + f(e), 0);
   const rejected = recent.flatMap((e) => e.rejected);
-  const line = `وصل ${sum((e) => e.devices)} جهازًا · ثُبّتت ${sum((e) => e.installed + e.lent)} جلسة/جهاز · عُدّل ${sum((e) => e.edited)} · رُفض ${rejected.length}`;
+  // arrived = installed + took a session + unchanged + refused (a device edit / customer refusal is counted apart)
+  const refused = sum((e) => e.refused ?? e.rejected.length);
+  const other = Math.max(0, rejected.length - refused);
+  const line = `وصل ${sum((e) => e.devices)} جهازًا = ثُبّت ${sum((e) => e.installed)} + أخذ جلسة ${sum((e) => e.lent)} + بلا تغيير ${sum((e) => e.kept)} + رُفض ${refused}${other ? ` · تعديلات مرفوضة ${other}` : ""} · زبائن ${sum((e) => e.edited)}`;
   void now;
   return { at: last.appliedAt, line, rejected };
 }
@@ -490,7 +536,8 @@ export function planIncoming(
     }
     usable[id] = device;
   }
-  const plan = planRepDevices(usable, accepted.sessions, matches, ownerSignedIn);
+  // 📡 the sync keeps EVERY new device (his Dec 20 2026 rule) - without a session it is only marked «بلا جلسة»
+  const plan = planRepDevices(usable, accepted.sessions, matches, ownerSignedIn, { installBare: true });
   const ownerById = Object.fromEntries(ownerAccounts.map((a) => [a.id, a as unknown as Rec]));
   const edits = planEdits(ownerById, matches, usable, base, repId);
   // where each device's customer would land: a new device keeps its id; a device the operator has (the rep's, not in the trash) is that one

@@ -23,7 +23,7 @@ export function RepSyncChip({ repId, repName }: { repId: string; repName: string
   const hasToken = Boolean(loadRepSyncTokens()[repId]);
   const last = lastSyncOf(repId);
   const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
-  const entries = loadRepSyncLog().filter((e) => e.repId === repId).slice(0, 8);
+  const entries = loadRepSyncLog().filter((e) => e.repId === repId).slice(-12).reverse();
   return (
     <>
       <button type="button" className={`party-chip${last && last.rejected.length > 0 ? " party-chip-alert" : ""}`} data-tour="rep-sync-chip" onClick={() => setOpen(true)}>
@@ -49,13 +49,25 @@ export function RepSyncChip({ repId, repName }: { repId: string; repName: string
           ) : (
             <p className="settings-hint">{hasToken ? "لم يصلك منه شيء بعد." : "لم تُفعَّل المزامنة له بعد."}</p>
           )}
-          {entries.length > 1 && (
+          {entries.length > 0 && (
             <details>
-              <summary>السجل ({entries.length})</summary>
+              <summary>السجل ({entries.length}) - كل جهاز وماذا حدث له</summary>
               <ul>
                 {entries.map((e) => (
                   <li key={e.id}>
-                    {when(e.appliedAt)} · {e.devices} جهاز · ثُبّت {e.installed} · جلسة {e.lent} · عُدّل {e.edited} · رُفض {e.rejected.length}
+                    <strong>
+                      {when(e.appliedAt)} · {e.devices} جهاز = ثُبّت {e.installed} + جلسة {e.lent} + بلا تغيير {e.kept} + رُفض {e.refused ?? e.rejected.length}
+                      {e.edited ? ` · زبائن ${e.edited}` : ""}
+                    </strong>
+                    {(e.lines ?? []).map((l, i) => (
+                      <div key={`l${i}`}>{l}</div>
+                    ))}
+                    {e.rejected.map((r, i) => (
+                      <div key={`r${i}`}>⚠️ {r.name}: {r.reason}</div>
+                    ))}
+                    {e.notices.map((n, i) => (
+                      <div key={`n${i}`}>{n}</div>
+                    ))}
                   </li>
                 ))}
               </ul>
