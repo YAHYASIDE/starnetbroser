@@ -2723,11 +2723,11 @@ export function HomeView({
     return { list, fuzzy: false };
   }, [activeAccounts, clientFocus, selectedDay, statFilter, faultFilter, noClientGroup, travelGroup, ledgerStore, allAllocations, query, clientStore, representativeStore, deviceNotes, recentLog, renewedToday, deviceTwinMap, repRingId, travelInRepLedger, flagged, lastAdded, unsentStatementIds]);
 
-  // 🗄️ / 🗑️ what the search finds outside the list (archived or in the trash) - shown under it with «أعده»
+  // 🗄️ what the search finds outside the list (archived only) - shown under it with «أعده». The trash NEVER shows here (his Dec 20 2026 rule).
   const hiddenMatches = useMemo(
     () =>
       viewMode === "active" && query.trim()
-        ? accounts.filter((a) => (a.archivedAt || a.deletedAt) && deviceMatchesQuery(query, a, visibleClientOf(a), false)).slice(0, 5)
+        ? accounts.filter((a) => a.archivedAt && !a.deletedAt && deviceMatchesQuery(query, a, visibleClientOf(a), false)).slice(0, 5)
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewMode, query, accounts, clientStore],
@@ -3827,7 +3827,7 @@ export function HomeView({
           {hiddenMatches.map((a) => (
             <div key={a.id} className="search-hidden-row">
               <span className="search-hidden-text">
-                <strong>{a.deletedAt ? "🗑️ في المحذوفات" : "🗄️ في الأرشيف"}</strong> · {a.name || "جهاز"}
+                <strong>🗄️ في الأرشيف</strong> · {a.name || "جهاز"}
                 {(a.expectedEmail || a.starlinkAccountEmail) && <small dir="ltr">{a.expectedEmail || a.starlinkAccountEmail}</small>}
               </span>
               {ownerView && (
