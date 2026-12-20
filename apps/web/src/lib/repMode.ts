@@ -3,7 +3,7 @@
 import { loadRepMode, saveRepMode } from "./repDeviceTransfer";
 import { loadRepCopy, saveRepCopy } from "./repCopy";
 import { clearRepWorkspace, hasRepWorkspace } from "./repWorkspace";
-import { allowedPaths, pathAllowed, repPermissions, SIMPLE_ADD_DEVICE } from "./repPermissions";
+import { allowedPaths, pathAllowed, REP_FORBIDDEN_PATHS, repPermissions, SIMPLE_ADD_DEVICE } from "./repPermissions";
 
 /** Pages the rep's full app shows: the ones the operator gave him (🔑 lib/repPermissions.ts - by
  * default home, clients, تقاريري, reminders, tools, reports, currencies, mailboxes, settings);
@@ -11,6 +11,7 @@ import { allowedPaths, pathAllowed, repPermissions, SIMPLE_ADD_DEVICE } from "./
 export function isRepAllowedPath(pathname: string): boolean {
   // 💬 the chat with the operator is every rep's, whatever was ticked
   if (pathAllowed(pathname, ["/chat"])) return true;
+  if (pathAllowed(pathname, REP_FORBIDDEN_PATHS)) return false;
   return pathAllowed(pathname, allowedPaths(repPermissions()));
 }
 

@@ -14,6 +14,7 @@ import { PricesTool } from "@/components/tools/PricesTool";
 import { PromisesTool } from "@/components/tools/PromisesTool";
 import { QuickPaymentTool } from "@/components/tools/QuickPaymentTool";
 import { QuoteTool } from "@/components/tools/QuoteTool";
+import { isRepWorkspace } from "@/lib/repMode";
 import { useToolsData } from "@/components/tools/useToolsData";
 import { WinBackTool } from "@/components/tools/WinBackTool";
 
@@ -43,7 +44,12 @@ function toolFromHash(): ToolId {
 
 export default function ToolsPage() {
   const data = useToolsData();
-  const [tool, setTool] = useState<ToolId>("today");
+  const [pickedTool, setTool] = useState<ToolId>("today");
+  // 🔒 the rep's app: «خطة اليوم» only (his Dec 20 2026 decision)
+  const [repApp, setRepApp] = useState(false);
+  useEffect(() => setRepApp(isRepWorkspace()), []);
+  const tools = repApp ? TOOLS.filter((t) => t.id === "today") : TOOLS;
+  const tool: ToolId = repApp ? "today" : pickedTool;
   useEffect(() => {
     setTool(toolFromHash());
     const onHash = () => setTool(toolFromHash());
@@ -56,7 +62,7 @@ export default function ToolsPage() {
     window.history.replaceState(null, "", `#${id}`);
   }
 
-  const current = TOOLS.find((t) => t.id === tool)!;
+  const current = tools.find((t) => t.id === tool) ?? tools[0]!;
   return (
     <main className="home tools-page">
       <header className="tools-head">
@@ -64,7 +70,7 @@ export default function ToolsPage() {
         <p>توقعات، متابعة، وحسابات سريعة - من بياناتك على هذا الهاتف.</p>
       </header>
       <nav className="tools-grid" aria-label="الأدوات">
-        {TOOLS.map((t) => (
+        {tools.map((t) => (
           <button key={t.id} type="button" className={`tools-tile${t.id === tool ? " tools-tile-on" : ""}`} onClick={() => open(t.id)} aria-pressed={t.id === tool}>
             <span aria-hidden="true">{t.icon}</span>
             <strong>{t.label}</strong>

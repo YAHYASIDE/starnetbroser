@@ -56,3 +56,11 @@ CREATE TABLE IF NOT EXISTS rep_day (
   n INTEGER NOT NULL,
   PRIMARY KEY (rep_id, day)
 ) WITHOUT ROWID;
+
+-- 📥 Phase 2 (his Dec 20 2026 decision): the owner → rep read-only inbox. ONE sealed snapshot per rep, replaced each time (the rep reads
+-- only his own through his token; the owner phones write it with the team secret). The snapshot is encrypted with the rep's device code.
+CREATE TABLE IF NOT EXISTS rep_inbox (
+  rep_id TEXT PRIMARY KEY,
+  at TEXT NOT NULL,
+  data TEXT NOT NULL
+) WITHOUT ROWID;

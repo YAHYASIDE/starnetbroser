@@ -61,7 +61,7 @@ export const REP_MAX_PENDING = 300;
 export const REP_MAX_PER_DAY = 600;
 export const REP_CLAIM_MS = 10 * 60_000;
 export const REP_KEEP_DAYS = 14;
-export const REP_UP_KINDS = ["devices", "gone"] as const;
+export const REP_UP_KINDS = ["devices", "gone", "renew"] as const;
 export const REP_BOX_PAGE = 20;
 export const REP_BOX_CHARS = 1_400_000;
 
@@ -170,7 +170,7 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
   if (!space) return err(404, "no_space", "the team's space is not created yet");
 
   // 🤝 A rep's own token: only these two routes, only his own box - he reads nothing of the team's
-  if (path === "/v1/rep/send" || path === "/v1/rep/me") return repRoutes(db, path, req, now);
+  if (path === "/v1/rep/send" || path === "/v1/rep/me" || (path === "/v1/rep/inbox" && req.method === "GET")) return repRoutes(db, path, req, now);
 
   const role = await roleOf(space, req.bearer);
   if (!role) return err(401, "unauthorized", "wrong team secret");
@@ -287,6 +287,13 @@ async function repRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res
     await db.prepare("UPDATE rep_tokens SET last_seen = ?1 WHERE rep_id = ?2").bind(now.toISOString(), who.repId).run();
     return res(200, { ok: true, repId: who.repId, pending: await pending() });
   }
+  if (path === "/v1/rep/inbox" && req.method === "GET") {
+    // 📥 only HIS snapshot (his token names him); `since` = the one he already holds
+    const row = await db.prepare("SELECT at, data FROM rep_inbox WHERE rep_id = ?1").bind(who.repId).first<{ at: string; data: string }>();
+    if (!row) return res(200, { ok: true, empty: true });
+    if (req.query.since === row.at) return res(200, { ok: true, unchanged: true, at: row.at });
+    return res(200, { ok: true, at: row.at, data: row.data });
+  }
   if (path === "/v1/rep/send" && req.method === "POST") {
     if ((req.size ?? 0) > MAX_BODY_CHARS) return err(413, "too_big", "the request is too big");
     const msgs = ((req.body ?? {}) as { msgs?: unknown }).msgs;
@@ -340,7 +347,21 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
   }
   if (path === "/v1/rep/revoke" && req.method === "POST") {
     if (!isRepId(body.repId)) return err(400, "bad_request", "repId is not valid");
-    await db.batch([db.prepare("UPDATE rep_tokens SET revoked = 1 WHERE rep_id = ?1").bind(body.repId), db.prepare("DELETE FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(body.repId)]);
+    await db.batch([
+      db.prepare("UPDATE rep_tokens SET revoked = 1 WHERE rep_id = ?1").bind(body.repId),
+      db.prepare("DELETE FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(body.repId),
+      db.prepare("DELETE FROM rep_inbox WHERE rep_id = ?1").bind(body.repId),
+    ]);
+    return res(200, { ok: true });
+  }
+  if (path === "/v1/rep/inbox" && req.method === "POST") {
+    if ((req.size ?? 0) > MAX_BODY_CHARS) return err(413, "too_big", "the request is too big");
+    if (!isRepId(body.repId)) return err(400, "bad_request", "repId is not valid");
+    if (typeof body.at !== "string" || !/^\d{4}-\d{2}-\d{2}T[\d:.]+Z$/.test(body.at)) return err(400, "bad_request", "at is not an ISO time");
+    if (typeof body.data !== "string" || body.data.length === 0 || body.data.length > REP_BOX_CHARS) return err(400, "bad_request", "data is empty or too big");
+    const token = await db.prepare("SELECT revoked FROM rep_tokens WHERE rep_id = ?1").bind(body.repId).first<{ revoked: number }>();
+    if (!token || token.revoked === 1) return err(404, "no_token", "this rep has no active link");
+    await db.prepare("INSERT INTO rep_inbox (rep_id, at, data) VALUES (?1, ?2, ?3) ON CONFLICT(rep_id) DO UPDATE SET at = excluded.at, data = excluded.data").bind(body.repId, body.at, body.data).run();
     return res(200, { ok: true });
   }
   if (path === "/v1/rep/list" && req.method === "GET") {

@@ -114,9 +114,12 @@ function cleanBody(text: string | undefined): string {
     .slice(0, MAX_BODY);
 }
 
+/** 🔒 Messages a rep's app does not offer: «تم الدفع - الحساب 0» claims a payment, «محروق» drops D - money, which only the operator records (his Dec 20 2026 decision). */
+export const REP_HIDDEN_MESSAGES = ["paid0", "burned"];
+
 /** The messages as he uses them: his edits over the defaults (an emptied text falls back to his original). */
-export function customerMessages(edits: CustomerMessageEdits = {}): CustomerMessage[] {
-  return DEFAULT_CUSTOMER_MESSAGES.map((m) => {
+export function customerMessages(edits: CustomerMessageEdits = {}, forRep = false): CustomerMessage[] {
+  return DEFAULT_CUSTOMER_MESSAGES.filter((m) => !forRep || !REP_HIDDEN_MESSAGES.includes(m.id)).map((m) => {
     const edit = edits[m.id];
     const label = cleanLabel(edit?.label);
     const body = cleanBody(edit?.body);

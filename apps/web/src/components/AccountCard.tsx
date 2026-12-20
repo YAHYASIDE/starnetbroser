@@ -324,6 +324,19 @@ export function AccountCard({
   onSaveNote,
   onSetPinned,
 }: Props) {
+  // 🔒 The rep's app (his Dec 20 2026 final decision): NO money (payment, shipment, settlement, D, debt, renewal), no delete / archive /
+  // cancel / fault. Whatever records money is hidden here; the operator's phone also refuses it if it ever arrives (lib/repSync.ts).
+  const repLocked = isRepWorkspace();
+  if (repLocked) {
+    onAddPreviousDebt = undefined;
+    onAddToPreviousDebt = undefined;
+    onGrowOpenD = undefined;
+    onRestoreD = undefined;
+    onConfirmPaidD = undefined;
+    onSoftDelete = undefined;
+    onPatch = undefined;
+    onTravelPrice = undefined;
+  }
   const router = useRouter();
   const [travelPriceOpen, setTravelPriceOpen] = useState(false);
   const travelPending = isTravelPending(account);
@@ -619,7 +632,9 @@ export function AccountCard({
       if (onSaveNote && onSetPinned) setNoteSheet("menu");
       else setExpanded((v) => !v);
     } else if (gesture === "details") setExpanded((v) => !v);
-    else if (gesture === "payment") onLedger(account, true);
+    else if (gesture === "payment") {
+      if (!repLocked) onLedger(account, true);
+    }
     else if (context === "active") onEdit(account);
   });
   const [showFaultDialog, setShowFaultDialog] = useState(false);
@@ -801,7 +816,7 @@ export function AccountCard({
       )}
       {fault && (
         <div className="account-card-fault-banner" data-tour="fault-remove">
-          {context === "active" && (
+          {context === "active" && !repLocked && (
             <button
               type="button"
               className="fault-remove-button"
@@ -1001,7 +1016,7 @@ export function AccountCard({
           </span>
         )}
         {/* 🫧 The STOP bubble already says it (his Oct 17 2026 ask «ملغى لماذا هنا»). */}
-        {context === "active" && !account.creation && cancellation.cancelled && !bubbles && (
+        {context === "active" && !repLocked && !account.creation && cancellation.cancelled && !bubbles && (
           <button type="button" className="cancel-subscription-button is-cancelled" onClick={() => void handleCancelSubscription()} title={cancelledMessage(cancellation)}>
             ملغى
           </button>
@@ -1023,6 +1038,7 @@ export function AccountCard({
                 aria-label="تسديد تكلفة Starlink"
                 onClick={(e) => {
                   e.stopPropagation();
+                  if (repLocked) return;
                   if (openDebtEntries(ledgerEntries).length && onSettleD) onSettleD(account);
                   else router.push("/starlink");
                 }}
@@ -1319,9 +1335,11 @@ export function AccountCard({
         </button>
         {context === "active" && (
           <>
-            <button type="button" className="card-action card-daily-action card-act-pay" onClick={() => onLedger(account, true)}>
-              <IconCash /> دفعة
-            </button>
+            {!repLocked && (
+              <button type="button" className="card-action card-daily-action card-act-pay" onClick={() => onLedger(account, true)}>
+                <IconCash /> دفعة
+              </button>
+            )}
             {/* 🔄 «تحديث» where «تجديد» was (التجديد in ⋯) - the normal sync, his Oct 18 2026 choice. */}
             <button type="button" className="card-action card-daily-action card-act-sync" onClick={() => void handleQuickSync()} disabled={syncingCard} title="تحديث هذا الجهاز من Starlink">
               <IconSync /> {syncingCard ? "جارٍ…" : "تحديث"}
@@ -1442,6 +1460,7 @@ export function AccountCard({
 
           {account.alertReason && <div className="account-card-alert">{account.alertReason}</div>}
 
+          {!repLocked && (
           <div className="account-card-expanded-grid">
             <button className="card-action" type="button" onClick={() => onLedger(account, true)}>إضافة دفعة</button>
             <button className="card-action" type="button" disabled={!client} onClick={() => client && onOpenClient(client)}>كشف حساب الزبون</button>
@@ -1452,6 +1471,7 @@ export function AccountCard({
             )}
             <button className="card-action" type="button" onClick={() => setShowPromise(true)}>🤝 وعد دفع</button>
           </div>
+          )}
 
           <div className="account-card-footer">
             <button className="card-action" title="تعديل البيانات" onClick={() => onEdit(account)}>
@@ -1547,7 +1567,7 @@ export function AccountCard({
                 ...(!isGmail(mailLoginFor(account).email)
                   ? [{ icon: "📧", label: mailSignedIn ? "البريد (مسجّل)" : "البريد", run: () => void handleOpenMail() }]
                   : []),
-                { icon: "📅", label: "تجديد", run: () => setShowRenewalDialog(true) },
+                ...(!repLocked ? [{ icon: "📅", label: "تجديد", run: () => setShowRenewalDialog(true) }] : []),
                 { icon: "📨", label: "رسالة التفعيل", run: () => setShowActivation(true) },
                 // 📨 the device's mail is on his own domain: keep the customer's personal address and remind him of the Cloudflare rule (his Dec 16 2026)
                 ...(!repApp && isOwnMailAddress(deviceEmail(account)) ? [{ icon: "📨", label: forwardMenuLabel(loadMailForwards()[account.id]), run: () => setShowMailForward(true) }] : []),
@@ -1563,14 +1583,14 @@ export function AccountCard({
                 { icon: client ? "✎" : "🔗", label: client ? "تعديل البيانات" : "ربط بزبون", run: () => onEdit(account) },
                 { icon: "📋", label: "لصق جلسة (من متصفح آخر)", run: () => setShowPasteSession(true) },
                 { icon: "📤", label: "نسخ الجلسة (لمتصفح آخر)", run: () => setShowCopySession(true) },
-                { icon: "🔧", label: "متعطل", run: () => setShowFaultDialog(true) },
+                ...(!repLocked ? [{ icon: "🔧", label: "متعطل", run: () => setShowFaultDialog(true) }] : []),
                 // 🔎 read-only: what happened to its operations, from which phone, when (his Dec 12 2026 report)
                 ...(!repApp ? [{ icon: "🔎", label: "سجل الجهاز (من غيّر ومتى)", run: () => setShowTrace(true) }] : []),
-                { icon: "🤝", label: "وعد دفع", run: () => setShowPromise(true) },
-                ...(!account.creation
+                ...(!repLocked ? [{ icon: "🤝", label: "وعد دفع", run: () => setShowPromise(true) }] : []),
+                ...(!account.creation && !repLocked
                   ? [{ icon: "🛑", label: cancellation.cancelled ? "الاشتراك ملغى" : "إلغاء الاشتراك", run: () => void handleCancelSubscription(), tone: "bad" }]
                   : []),
-                { icon: "🗄️", label: "أرشفة", run: () => void handleArchiveClick() },
+                ...(!repLocked ? [{ icon: "🗄️", label: "أرشفة", run: () => void handleArchiveClick() }] : []),
                 ...(onSoftDelete ? [{ icon: "🗑️", label: "حذف", run: () => void handleSoftDeleteClick(), tone: "bad" }] : []),
               ].map((item) => (
                 <button
