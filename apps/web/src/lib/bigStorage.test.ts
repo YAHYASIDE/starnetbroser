@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BigStore, DIRTY_KEY, INFO_KEY, isManaged, type KvBackend, type MigrationInfo, type NativeStorage } from "./bigStorage";
+import { BigStore, DIRTY_KEY, INFO_KEY, isManaged, WRITES_KEY, type KvBackend, type MigrationInfo, type NativeStorage } from "./bigStorage";
 
 class MemNative implements NativeStorage {
   data = new Map<string, string>();
@@ -333,3 +333,52 @@ describe("⚡ saves gathered (his Nov 25 2026 «يدخل ويخرج تلقائي
   });
 });
 
+
+describe("🔄 two pages on the same data (the app in front, the team link's background page)", () => {
+  async function twoPages() {
+    const native = phone();
+    const backend = new MemBackend();
+    let now = 1000;
+    const clock = () => (now += 1);
+    const front = new BigStore(backend, native, limits, 0, clock);
+    await front.init();
+    const bg = new BigStore(backend, native, limits, 0, clock);
+    await bg.init();
+    return { native, backend, front, bg };
+  }
+  const LEDGER = "starnet_customer_ledger_v1";
+
+  it("the background page reads what the app saved after it started, and the app reads what the background wrote", async () => {
+    const { front, bg, native } = await twoPages();
+    front.set(LEDGER, '[{"id":"a","amount":100},{"id":"b","amount":13500}]');
+    await front.flush();
+    expect(native.get(WRITES_KEY)).toContain(front.pageId);
+    expect(bg.get(LEDGER)).toBe('[{"id":"a","amount":100}]');
+    expect(await bg.syncFromOthers()).toEqual([LEDGER]);
+    expect(bg.get(LEDGER)).toContain("13500");
+    // nothing new: nothing re-read
+    expect(await bg.syncFromOthers()).toEqual([]);
+    bg.set(LEDGER, '[{"id":"b","amount":13500}]');
+    bg.remove("starnet_clients_v1");
+    await bg.flush();
+    expect((await front.syncFromOthers()).sort()).toEqual([LEDGER, "starnet_clients_v1"].sort());
+    expect(front.get(LEDGER)).toBe('[{"id":"b","amount":13500}]');
+    expect(front.get("starnet_clients_v1")).toBeNull();
+    // a page never re-reads its own writes
+    expect(await bg.syncFromOthers()).toEqual([]);
+  });
+
+  it("a newer save here is never replaced by the other page's older one", async () => {
+    const { front, bg } = await twoPages();
+    front.set(LEDGER, '[{"id":"old"}]');
+    await front.flush();
+    bg.set(LEDGER, '[{"id":"newer"}]'); // saved in the background after the app's write, not yet written
+    expect(await bg.syncFromOthers()).toEqual([]);
+    expect(bg.get(LEDGER)).toBe('[{"id":"newer"}]');
+  });
+
+  it("the shared notes stay out of the managed data", () => {
+    expect(isManaged(WRITES_KEY)).toBe(false);
+    expect(isManaged("starnet.linkBgWrote")).toBe(false);
+  });
+});

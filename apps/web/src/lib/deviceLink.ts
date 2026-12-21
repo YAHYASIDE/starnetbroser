@@ -11,7 +11,7 @@
  */
 
 import { timedFetch } from "./lowNet";
-import { baselineOf, diff, flattenAll, flattenKey, merge, nextBaseline, preferPaidD, stampOf, trimStamps, unflattenKey, type Baseline, type Stamps, type FlatData, type HeldDeletion, type MergeResult, type SyncConflict, type SyncOp } from "./deviceSync";
+import { baselineOf, diff, flattenAll, flattenKey, merge, nextBaseline, overlayDecided, preferPaidD, stampOf, trimStamps, unflattenKey, type Baseline, type Stamps, type FlatData, type HeldDeletion, type MergeResult, type SyncConflict, type SyncOp } from "./deviceSync";
 import { isLinkKey, newLinkKey, openText, sealText } from "./deviceSyncCrypto";
 import { batchGetDocuments, readDocument, writeDocument, type FetchFn } from "./firestoreRest";
 import { isQuotaError } from "./storageGuard";
@@ -781,8 +781,8 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   for (const k of merged.changedKeys) {
     const fresh = s.read(k);
     if (fresh !== (snapshot[k] ?? null)) {
-      const again = merge({ [k]: flattenKey(fresh ?? "null", merged.data[k]?.shape) }, [], applyOps.filter((op) => op.k === k && !merged.stale.includes(op)), { guard: guardPinnedOp, now: at });
-      merged.data[k] = again.data[k] ?? merged.data[k]!;
+      // 🧯 only what the round decided (deviceSync overlayDecided) - replaying theirs brought back ops that had lost
+      merged.data[k] = overlayDecided(flat[k], merged.data[k]!, flattenKey(fresh ?? "null", merged.data[k]?.shape));
     }
     s.write(k, unflattenKey(merged.data[k]!));
   }

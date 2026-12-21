@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baselineOf, detectShape, diff, flattenAll, flattenKey, merge, nextBaseline, LEDGER_KEY, preferPaidD, stampOf, trimStamps, unflattenKey, type SyncOp } from "./deviceSync";
+import { baselineOf, canonical, combineSingle, datedOps, detectShape, diff, flattenAll, flattenKey, forgetChangeTimes, merge, nextBaseline, LEDGER_KEY, overlayDecided, preferPaidD, stampOf, trimStamps, unflattenKey, type FlatData, type FlatKey, type SyncOp } from "./deviceSync";
 
 const T1 = "2026-10-24T10:00:00.000Z";
 const T2 = "2026-10-24T10:00:30.000Z";
@@ -209,5 +209,65 @@ describe("⏪ an older copy from another phone is not applied (his Dec 12 2026)"
   it("trimStamps keeps the newest", () => {
     const t = trimStamps({ k: { a: 1, b: 3, c: 2 } }, 2);
     expect(t).toEqual({ k: { b: 3, c: 2 } });
+  });
+});
+
+describe("🧯 the Dec 21 2026 audit: sync data-loss fixes (pure parts)", () => {
+  const book = (transfers: string[], extra: Record<string, unknown> = {}) => JSON.stringify({ accounts: [{ id: "a1" }], transfers: transfers.map((id) => ({ id, amount: 1 })), seeded: true, ...extra });
+  const ids = (text: string | null) => (JSON.parse(text!) as { transfers: { id: string }[] }).transfers.map((t) => t.id).sort();
+
+  it("combineSingle keeps both sides' additions and the deletions made against the agreed copy", () => {
+    const base = book(["t0", "t1"]);
+    expect(ids(combineSingle(base, book(["t0", "t1", "m"]), book(["t1", "y"]), true))).toEqual(["m", "t1", "y"]);
+    // without the agreed copy nothing is removed
+    expect(ids(combineSingle(undefined, book(["t0", "m"]), book(["y"]), true))).toEqual(["m", "t0", "y"]);
+    // the same item changed on both sides: the later change
+    const a = JSON.stringify({ transfers: [{ id: "t0", amount: 2 }] });
+    const b = JSON.stringify({ transfers: [{ id: "t0", amount: 3 }] });
+    expect(JSON.parse(combineSingle(JSON.stringify({ transfers: [{ id: "t0", amount: 1 }] }), a, b, false)!).transfers[0].amount).toBe(3);
+    expect(JSON.parse(combineSingle(JSON.stringify({ transfers: [{ id: "t0", amount: 1 }] }), a, b, true)!).transfers[0].amount).toBe(2);
+    // a flag changed on one side only is kept
+    expect(JSON.parse(combineSingle(book([]), book([], { seeded: false }), book(["y"]), false)!).seeded).toBe(false);
+    // lists without ids (moved operations) and lists keyed by `key` (used payment references)
+    expect(JSON.parse(combineSingle("[]", JSON.stringify([{ op: "x" }]), JSON.stringify([{ op: "y" }]), true)!)).toEqual([{ op: "x" }, { op: "y" }]);
+    expect(JSON.parse(combineSingle(JSON.stringify([{ key: "r1" }]), JSON.stringify([{ key: "r1" }, { key: "r2" }]), JSON.stringify([{ key: "r3" }]), true)!)).toEqual([{ key: "r2" }, { key: "r3" }]);
+    expect(combineSingle(undefined, "not json", "{}", true)).toBeNull();
+  });
+
+  it("merge puts one-record changes together and sends the combined copy as the newest", () => {
+    const local: SyncOp = { k: "starnet_money_accounts_v1", s: "single", r: "*", v: canonical(JSON.parse(book(["t0", "m"]))), at: "2026-12-15T10:02:00.000Z" };
+    const remote: SyncOp = { k: "starnet_money_accounts_v1", s: "single", r: "*", v: canonical(JSON.parse(book(["t0", "y"]))), at: "2026-12-15T10:03:00.000Z" };
+    const flat: FlatData = { [local.k]: { shape: "single", records: { "*": local.v! }, order: ["*"] } };
+    const base = canonical(JSON.parse(book(["t0"])));
+    const r = merge(flat, [local], [remote], { now: "2026-12-15T10:02:30.000Z", combine: (m, t) => combineSingle(base, m.v!, t.v!, m.at >= t.at) });
+    expect(ids(r.data[local.k]!.records["*"]!)).toEqual(["m", "t0", "y"]);
+    expect(r.outgoing).toHaveLength(1);
+    expect(ids(r.outgoing[0]!.v)).toEqual(["m", "t0", "y"]);
+    expect(r.outgoing[0]!.at).toBe(remote.at);
+    expect(r.conflicts).toHaveLength(0);
+  });
+
+  it("datedOps keeps the time a change was first seen while its text stays the same", () => {
+    const op = (v: string, at: string): SyncOp => ({ k: "L", s: "map2", r: "d1\u001fe1", v, at });
+    const first = datedOps([op("a", "2026-12-15T10:00:00.000Z")], {}, ["L"]);
+    expect(first.changed).toBe(true);
+    const again = datedOps([op("a", "2026-12-15T11:00:00.000Z")], first.times, ["L"]);
+    expect(again.ops[0]!.at).toBe("2026-12-15T10:00:00.000Z");
+    const edited = datedOps([op("b", "2026-12-15T11:00:00.000Z")], first.times, ["L"]);
+    expect(edited.ops[0]!.at).toBe("2026-12-15T11:00:00.000Z");
+    // in step again: the note goes; a one-record store is never dated
+    expect(datedOps([], first.times, ["L"]).times).toEqual({});
+    expect(datedOps([{ k: "S", s: "single", r: "*", v: "x", at: "t" }], {}, ["S"]).times).toEqual({});
+    expect(forgetChangeTimes(first.times, [{ k: "L", r: "d1\u001fe1" }]).times).toEqual({});
+  });
+
+  it("overlayDecided moves only what the round decided, and keeps a record written meanwhile", () => {
+    const fk = (records: Record<string, string>): FlatKey => ({ shape: "map", records, order: Object.keys(records) });
+    const before = fk({ a: "1", b: "1", c: "1" });
+    const decided = fk({ a: "2", c: "1", d: "1" }); // theirs: a changed, b deleted, d added
+    const fresh = fk({ a: "1", b: "1", c: "9", e: "1" }); // here meanwhile: c changed, e added
+    expect(overlayDecided(before, decided, fresh).records).toEqual({ a: "2", c: "9", d: "1", e: "1" });
+    // a record changed here meanwhile keeps the newer text even when theirs changed it too
+    expect(overlayDecided(before, fk({ a: "2", b: "1", c: "1" }), fk({ a: "5", b: "1", c: "1" })).records.a).toBe("5");
   });
 });

@@ -17,7 +17,7 @@
  * Everything the phone decides is pure and tested (cfSync.test.ts runs the real Worker over sqlite).
  */
 
-import { baselineOf, diff, flattenAll, flattenKey, flattenSome, hashesOf, hashText, merge, nextBaseline, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type FlatData, type FlatKey, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
+import { baselineOf, combineSingle, datedOps, diff, flattenAll, flattenKey, flattenSome, forgetChangeTimes, hashesOf, hashText, merge, nextBaseline, overlayDecided, preferPaidD, pruneFlatCache, stampOf, unflattenKey, type Baseline, type ChangeTimes, type FlatData, type FlatKey, type HeldDeletion, type Shape, type Stamps, type SyncOp } from "./deviceSync";
 import { openText, sealText } from "./deviceSyncCrypto";
 import { CF_CONFIG_KEY, clearCfRecovered, loadCfRecovered } from "./cfRecovery";
 import { bytesToBase64 } from "./base64";
@@ -367,6 +367,8 @@ export async function cfCreate(s: LinkStorage, rawUrl: string, name: string, fet
   saveCfConfig(s, cfg);
   saveCfState(s, { cursor: 0, readsPending: 0 });
   s.setSetting(BASE, null);
+  s.setSetting(CF_CHANGE_TIMES_KEY, null);
+  s.setSetting(CF_SINGLE_BASE_KEY, null);
   return { ok: true, code: cfJoinCode({ url, key: cfg.key, memberSecret }) };
 }
 
@@ -504,7 +506,11 @@ export async function cfJoin(s: LinkStorage, code: string, name: string, fetchFn
     s.write(k, unflattenKey({ shape: st.shape, records: st.records, order: st.order }));
   }
   const flat = flattenAll(s.readAll(), {});
-  s.setSetting(BASE, JSON.stringify(baselineOf(flat)));
+  const joinedBase = baselineOf(flat);
+  s.setSetting(BASE, JSON.stringify(joinedBase));
+  const singles: Record<string, string> = {};
+  rememberSingles(singles, flat, joinedBase);
+  saveSingleBases(s, singles);
   replaceStamps(s, stamps);
   saveCfConfig(s, { ...joined, ready: true, enabled: true });
   saveCfState(s, { cursor: got.value.cursor, readsPending: 0, lastAt: now.toISOString(), lastOk: true, lastMessage: `☁️ انضم بنسخة نظيفة (${live} سجل)` });
@@ -547,6 +553,8 @@ export async function cfReset(s: LinkStorage, fetchFn: FetchFn = timedFetch): Pr
   saveCfConfig(s, { ...cfg, ready: false, enabled: false, epoch: r.value.epoch });
   saveCfState(s, { cursor: 0, readsPending: 0 });
   s.setSetting(BASE, null);
+  s.setSetting(CF_CHANGE_TIMES_KEY, null);
+  s.setSetting(CF_SINGLE_BASE_KEY, null);
   return { ok: true, message: "أُفرغ Cloudflare. ارفع من جديد، وكل الهواتف الأخرى تنضم من جديد." };
 }
 
@@ -793,6 +801,66 @@ function nextBaselineFor(data: FlatData, previous: Baseline, held: HeldDeletion[
   return out;
 }
 
+/** 🤝 The last agreed text of each store kept as one record (deviceSync `combineSingle` needs it) - this phone's own. */
+export const CF_SINGLE_BASE_KEY = "starnet.cfSingleBase";
+
+const parsedSingles: { raw: string | null | undefined; value: Record<string, string> } = { raw: undefined, value: {} };
+
+/** A copy each call (rememberSingles changes it in place); the text is parsed again only when it changed. */
+function loadSingleBases(s: LinkStorage): Record<string, string> {
+  const raw = s.getSetting(CF_SINGLE_BASE_KEY);
+  if (parsedSingles.raw !== raw) {
+    parsedSingles.raw = raw;
+    parsedSingles.value = parse<Record<string, string>>(raw, {});
+  }
+  return { ...parsedSingles.value };
+}
+
+function saveSingleBases(s: LinkStorage, singles: Record<string, string>): void {
+  const raw = Object.keys(singles).length ? JSON.stringify(singles) : null;
+  s.setSetting(CF_SINGLE_BASE_KEY, raw);
+  parsedSingles.raw = raw;
+  parsedSingles.value = { ...singles };
+}
+
+/** Notes the agreed text of each one-record store found in step with the agreed copy (`whole`: also forgets the ones gone
+ * from it). Changes `singles` in place; true when something moved. */
+export function rememberSingles(singles: Record<string, string>, data: FlatData, base: Baseline, whole = false): boolean {
+  let moved = false;
+  for (const [k, f] of Object.entries(data)) {
+    if (f.shape !== "single") continue;
+    const text = f.records["*"];
+    if (text === undefined || singles[k] === text || base[k]?.hashes["*"] !== hashesOf(f)["*"]) continue;
+    singles[k] = text;
+    moved = true;
+  }
+  if (whole) {
+    for (const k of Object.keys(singles)) {
+      if (base[k]?.shape === "single" && base[k]!.hashes["*"] !== undefined) continue;
+      delete singles[k];
+      moved = true;
+    }
+  }
+  return moved;
+}
+
+/** 🕰️ When each unsent change was first seen here (deviceSync `datedOps`) - this phone's own, never sent or backed up. */
+export const CF_CHANGE_TIMES_KEY = "starnet.cfChangeTimes";
+
+function loadChangeTimes(s: LinkStorage): ChangeTimes {
+  return parse<ChangeTimes>(s.getSetting(CF_CHANGE_TIMES_KEY), {});
+}
+
+function saveChangeTimes(s: LinkStorage, times: ChangeTimes): void {
+  s.setSetting(CF_CHANGE_TIMES_KEY, Object.keys(times).length ? JSON.stringify(times) : null);
+}
+
+function noteChangeTimes(s: LinkStorage, ops: SyncOp[], looked: Iterable<string>): SyncOp[] {
+  const r = datedOps(ops, loadChangeTimes(s), looked);
+  if (r.changed) saveChangeTimes(s, r.times);
+  return r.ops;
+}
+
 async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoundOptions): Promise<RoundResult & { audit?: CfAudit }> {
   const cfg = loadCfConfig(s);
   if (!cfg || !cfg.enabled || !cfg.ready) return ROUND_FAIL("ربط Cloudflare غير مفعّل");
@@ -819,6 +887,11 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     const scoped = Object.fromEntries([...scope].filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
     ({ ops: localOps, held } = diff(scoped, flat, at, confirmedKeys(s)));
   }
+  // 🕰️ each change keeps the time it was first seen here - noted before the network, so a round that fails still keeps it
+  localOps = noteChangeTimes(s, localOps, scope === null ? Object.keys(snapshot) : scope);
+  // 🤝 … and each one-record store still in step with the agreed copy has its text noted (combineSingle's base)
+  const singles = loadSingleBases(s);
+  if (rememberSingles(singles, flat, baseline)) saveSingleBases(s, singles);
   const done = (r: RoundResult, st: Partial<CfState> = {}): RoundResult => {
     saveCfState(s, { ...loadCfState(s), ...st, lastAt: at, lastOk: r.ok, lastMessage: r.message });
     return r;
@@ -858,7 +931,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       Object.assign(snapshot, extra);
       const scopedBase = Object.fromEntries(Object.keys(extra).filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
       const found = diff(scopedBase, more, at, confirmedKeys(s));
-      localOps = [...localOps, ...found.ops];
+      localOps = [...localOps, ...noteChangeTimes(s, found.ops, Object.keys(extra))];
       held = [...held, ...found.held];
     }
   }
@@ -870,7 +943,8 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     const all = await pullAll(cfg, fetchFn);
     if (all.ok) {
       rowsRead += all.value.rows;
-      const inFlight = new Set([...localOps.map((o) => recKey(o.k, o.r)), ...remote.map((o) => recKey(o.k, o.r))]);
+      // 🤝 a one-record store the server refused is read back and put together with the copy here (not skipped as «in flight»)
+      const inFlight = new Set([...localOps.filter((o) => !(o.s === "single" && wasRejected.has(`${o.k}|${o.r}`))).map((o) => recKey(o.k, o.r)), ...remote.map((o) => recKey(o.k, o.r))]);
       const found = auditRecords(flat, all.value.ops, inFlight, cachedStamps(s), wasRejected, at);
       localOps = [...localOps, ...found.send];
       remote = [...remote, ...found.pull];
@@ -900,7 +974,10 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   // 2. theirs onto ours - the same rules as the old link: a paid D wins, a pinned rate is guarded, and a version older
   // than the one here is not applied (it is logged in «⚖️ تعارضات»)
   const stamps = cachedStamps(s);
-  const merged = merge(flat, localOps, remote, { prefer: preferPaidD, guard: guardPinnedOp, now: at, stamps });
+  // 🤝 a store kept as one record, changed here and there: both changes are kept (against its last agreed copy)
+  let singlesMoved = false;
+  const combine = (mine: SyncOp, theirs: SyncOp) => combineSingle(singles[mine.k], mine.v!, theirs.v!, mine.at >= theirs.at);
+  const merged = merge(flat, localOps, remote, { prefer: preferPaidD, guard: guardPinnedOp, now: at, stamps, combine });
   if (merged.refused.length) addRefusedChanges(merged.refused.map((op) => refusedChange(op, nameOf((op as OpenOp).by ?? ""))));
   // a change made here while this round ran is never written over: the key is re-read and theirs re-applied
   // 🕳️ … and what was written meanwhile is NOT agreed: it was never compared with the baseline, so it is kept apart (`late`) and
@@ -913,8 +990,9 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       wroteMeanwhile = true;
       const freshFlat = flattenKey(fresh ?? "null", merged.data[k]?.shape);
       late.set(k, freshFlat);
-      const again = merge({ [k]: freshFlat }, [], remote.filter((op) => op.k === k && !merged.stale.includes(op)), { guard: guardPinnedOp, now: at });
-      merged.data[k] = again.data[k] ?? merged.data[k]!;
+      // 🧯 only what the round DECIDED goes onto the fresh copy (the audit's D1: replaying every op of theirs brought back
+      // the ones that had lost - a paid D unpaid again, an edit undone by the deletion it beat)
+      merged.data[k] = overlayDecided(flat[k], merged.data[k]!, freshFlat);
     }
     s.write(k, unflattenKey(merged.data[k]!));
     // a store written meanwhile stays marked: it still has something to send
@@ -929,6 +1007,8 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   let auditApplied = 0;
   let auditRefused = 0;
   const tooBig: string[] = [];
+  const answered: SyncOp[] = [];
+  const refusedSingles: SyncOp[] = [];
   if (merged.outgoing.length > 0) {
     const sealed: { op: SyncOp; wire: SealedOp }[] = [];
     for (const op of merged.outgoing) sealed.push({ op, wire: await sealOp(op, cfg.key, cfg.name) });
@@ -958,6 +1038,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       // comes down at the next read, and the line is in «⚖️ تعارضات»
       r.value.applied.forEach((ok, i) => {
         const op = byId.get(chunk[i]!.id)!;
+        answered.push(op);
         const key = `${op.k}|${op.r}`;
         if (ok) {
           rejectedNow.delete(key);
@@ -968,9 +1049,13 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
         if (auditSent.has(key)) auditRefused += 1;
         if (!wasRejected.has(key)) merged.conflicts.push({ k: op.k, r: op.r, kept: "remote", lost: op.v, at: op.at });
         rejectedNow.add(key);
+        // 🤝 a one-record store stays «to send»: the next full round reads the server's copy and puts both together
+        if (op.s === "single") refusedSingles.push(op);
       });
     }
     state.readsPending = reads;
+    const forgot = forgetChangeTimes(loadChangeTimes(s), answered);
+    if (forgot.changed) saveChangeTimes(s, forgot.times);
   } else {
     state.readsPending += rowsRead;
   }
@@ -988,7 +1073,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
         else entry.hashes[r] = prev;
       }
     }
-    for (const op of [...unsent, ...tooBig.map((id) => ({ k: id.split("|")[0]!, r: id.slice(id.indexOf("|") + 1) }))]) {
+    for (const op of [...unsent, ...refusedSingles, ...tooBig.map((id) => ({ k: id.split("|")[0]!, r: id.slice(id.indexOf("|") + 1) }))]) {
       const prev = baseline[op.k]?.hashes[op.r];
       const entry = base[op.k];
       if (!entry) continue;
@@ -996,7 +1081,9 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       else entry.hashes[op.r] = prev;
     }
     saveBaseline(s, base);
+    singlesMoved = rememberSingles(singles, merged.data, base, true) || singlesMoved;
   }
+  if (singlesMoved) saveSingleBases(s, singles);
 
   // 5. a daily counter reading now and then (the warning before the free limit)
   let usage = state.usage;
