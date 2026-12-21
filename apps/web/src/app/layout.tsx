@@ -46,6 +46,7 @@ import { SendChoiceHost } from "@/components/SendChoiceHost";
 import { BackgroundPart } from "@/components/BackgroundParts";
 import { BackupRunner } from "@/components/BackupRunner";
 import { MemTraceRunner } from "@/components/MemTraceRunner";
+import { ErrorBoundary, ScreenBoundary } from "@/components/ErrorBoundary";
 
 export const metadata: Metadata = {
   title: "STAR NET",
@@ -87,12 +88,13 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <ActivationGate>
         <AppLockGate>
           <RepModeGate>
-            <DataReloadBoundary>{children}</DataReloadBoundary>
+            {/* 🧯 an error draws «تعذّر عرض هذه الشاشة» on this screen only - the rest keeps working (components/ErrorBoundary.tsx) */}
+            <DataReloadBoundary><ScreenBoundary>{children}</ScreenBoundary></DataReloadBoundary>
             <RouteRepair />
             <BottomNav />
             <DeskSidebar />
             <DeskKeys />
-            <WhatsNewTour />
+            <ErrorBoundary quiet name="whatsNewTour"><WhatsNewTour /></ErrorBoundary>
             {/* ⏱️ each runner starts on its own, a few seconds after the one before (lib/backgroundParts.ts RUNNER_START_MS) */}
             <BackgroundPart part="link" runner="liveSync"><LiveSyncRunner /></BackgroundPart>
             <BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>
@@ -103,10 +105,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <BackgroundPart part="reps" runner="repSync"><RepSyncRunner /></BackgroundPart>
             <BackgroundPart part="whatsapp" runner="whatsapp"><WhatsAppRunner /></BackgroundPart>
             <BackgroundPart part="whatsapp" runner="waCloud"><WaCloudRunner /></BackgroundPart>
-            <RepOpFlagsBanner />
-            <WhatsAppSuggestionsBadge />
-            <PortalRequestsBadge />
-            <RepFlagsBanner />
+            <ErrorBoundary quiet name="banners">
+              <RepOpFlagsBanner />
+              <WhatsAppSuggestionsBadge />
+              <PortalRequestsBadge />
+              <RepFlagsBanner />
+            </ErrorBoundary>
             <BackgroundPart part="reps" runner="repFlag">
               <RepFlagRunner />
             </BackgroundPart>

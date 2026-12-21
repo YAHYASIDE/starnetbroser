@@ -4,6 +4,7 @@ import { testDb } from "../../../../packages/sync-cloud/src/testDb";
 import { isLinkedKey, loadConflicts, loadLinkConfig, saveLinkConfig, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 import { canonical } from "./deviceSync";
+import { DELETED_OPS_KEY } from "./deletedOps";
 import {
   cfBackToFirebase,
   cfCall,
@@ -342,6 +343,9 @@ describe("🔄 the rounds", () => {
     await runCfRound(yahya, cf.fetchFn, new Date("2026-12-12T09:00:00Z"));
     await runCfRound(rep, cf.fetchFn, new Date("2026-12-12T09:01:00Z"));
     expect(ledgerOf(rep).d1!.map((e) => e.id)).toEqual(["e2"]);
+    // 🗑️ and it leaves its line (with ↩️) in «المحذوفات» on the other phone (Dec 21 2026 audit: it vanished with no trace)
+    const log = JSON.parse(rep.read(DELETED_OPS_KEY) ?? "[]") as { store: string; accountId?: string; record: { id: string; amount: number } }[];
+    expect(log).toEqual([expect.objectContaining({ store: "ledger", accountId: "d1", record: expect.objectContaining({ id: "e1", amount: 100 }) })]);
   });
 
   it("a version OLDER than the one here is not applied and is logged as a conflict (the devices chat's rule)", async () => {

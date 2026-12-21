@@ -872,16 +872,7 @@ async function linkRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: { se
   // 👥 Who did what: marks on what they added / changed, and the log (a lost change of theirs is not theirs here).
   const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused, ...merged.stale].map((c) => `${c.k}|${c.r}|${c.at}`));
   // 🗑️ deletions from the other phones leave a line in «المحذوفات» here too (they were written raw before)
-  try {
-    const removed = applyOps.filter((op) => op.v === null && !lost.has(`${op.k}|${op.r}|${op.at}`) && !merged.stale.includes(op));
-    if (removed.length > 0) {
-      const log = cleanDeletedOps(parse<unknown>(s.read(DELETED_OPS_KEY), []));
-      const added = teamDeletions(removed, (k, r) => flat[k]?.records[r], log);
-      if (added.length > 0) s.write(DELETED_OPS_KEY, JSON.stringify([...added, ...log].slice(0, MAX_DELETED)));
-    }
-  } catch {
-    // a log line never breaks a round
-  }
+  logTeamDeletions(s, applyOps, lost, merged.stale, flat);
   const incoming: TeamActivity[] = [];
   for (const op of applyOps) {
     if (lost.has(`${op.k}|${op.r}|${op.at}`)) continue;
@@ -1192,6 +1183,19 @@ export function confirmedKeys(s: LinkStorage): Set<string> {
   return new Set(loadLinkState(s).confirmed);
 }
 
+/** The other members' deletions this round, as lines in «المحذوفات» (a lost / stale deletion of theirs is not one here). */
+function logTeamDeletions(s: LinkStorage, applyOps: SyncOp[], lost: Set<string>, stale: SyncOp[], flat: FlatData): void {
+  try {
+    const removed = applyOps.filter((op) => op.v === null && !lost.has(`${op.k}|${op.r}|${op.at}`) && !stale.includes(op));
+    if (removed.length === 0) return;
+    const log = cleanDeletedOps(parse<unknown>(s.read(DELETED_OPS_KEY), []));
+    const added = teamDeletions(removed, (k, r) => flat[k]?.records[r], log);
+    if (added.length > 0) s.write(DELETED_OPS_KEY, JSON.stringify([...added, ...log].slice(0, MAX_DELETED)));
+  } catch {
+    // a log line never breaks a round
+  }
+}
+
 /** A clean join starts the record times again from the copy it took. */
 export function replaceStamps(s: LinkStorage, stamps: Stamps): void {
   s.setSetting(STAMPS, JSON.stringify(trimStamps(stamps)));
@@ -1212,6 +1216,10 @@ export function recordCfRound(
     appendConflicts(s, merged.conflicts, at);
   }
   const lost = new Set([...merged.conflicts.filter((c) => c.kept === "local"), ...merged.refused, ...merged.stale].map((c) => `${c.k}|${c.r}|${c.at}`));
+  // 🗑️ a deletion from another phone leaves its line (and ↩️) in «المحذوفات» on Cloudflare too - before (Dec 21 2026
+  // audit) it only did on Firebase, so a payment another member deleted just vanished here, and «أضف كل ما ينقصني» from
+  // an older backup brought it back
+  logTeamDeletions(s, r.applyOps, lost, merged.stale, r.flat);
   const incoming: TeamActivity[] = [];
   for (const op of r.applyOps) {
     if (lost.has(`${op.k}|${op.r}|${op.at}`)) continue;

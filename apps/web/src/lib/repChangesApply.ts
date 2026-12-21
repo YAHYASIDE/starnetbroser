@@ -144,7 +144,10 @@ export async function receiveRepChanges(text: string, fromRepId?: string): Promi
     return { ok: true, message: `لا جديد في تسجيلات ${rep.name}${trashed.length ? ` - ${trashed.length} من أجهزته في المحذوفات` : ""}` };
   }
   const entry: RepInboxFile = { id: payload.id, repId, sentAt: payload.sentAt, receivedAt: new Date().toISOString(), file: text, pendingCount: items.length };
-  if (!saveRepInbox({ ...inbox, files: [...inbox.files.filter((f) => f.repId !== repId), entry] })) {
+  // 🔁 read again: markRejected above (and the awaits) wrote the inbox since - saving the copy from before erased the
+  // repeats' rejections, so a repeated payment came back «بانتظار» and could be approved twice (Dec 21 2026 audit)
+  const fresh = loadRepInbox();
+  if (!saveRepInbox({ ...fresh, files: [...fresh.files.filter((f) => f.repId !== repId), entry] })) {
     return { ok: false, message: "ذاكرة الهاتف ممتلئة - لم تُحفظ تسجيلات المندوب" };
   }
   // 🔑 how many of his devices came with their Starlink session (his Nov 2 2026 report: they arrived signed out)

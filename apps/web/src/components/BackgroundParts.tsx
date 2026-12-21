@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState, type ReactNode } from "react";
+import { ErrorBoundary } from "./ErrorBoundary";
 import { BACKGROUND_PARTS, isAlwaysOn, PARTS_EVENT, partRuns, RUNNER_START_MS, setPartRunning, type RunnerName } from "@/lib/backgroundParts";
 
 function usePartsTick(): number {
@@ -31,7 +32,8 @@ export function BackgroundPart({ part, runner, children }: { part: string; runne
     return () => window.clearTimeout(t);
   }, [after]);
   if (!ready || !partRuns(part)) return null;
-  return <>{children}</>;
+  // 🧯 a job that throws while drawing stops alone - never the app (components/ErrorBoundary.tsx)
+  return <ErrorBoundary quiet name={runner ?? part}>{children}</ErrorBoundary>;
 }
 
 /** ⚙️ Settings ← الأمان ← «أعمال الخلفية»: each part with its own ▶️ / ⏸️ - his tap only, it stays so. */

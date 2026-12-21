@@ -1,6 +1,6 @@
 "use client";
 
-import { awaitingCost } from "@/lib/awaitingBill";
+import { editedCost, editShowsCost } from "@/lib/ledgerEdit";
 import { FrancHint } from "./FrancHint";
 import { DateInput } from "./DateInput";
 import { FormEvent, useState } from "react";
@@ -11,7 +11,6 @@ import {
   LedgerEntry,
   PAYMENT_METHOD_LABELS,
   PaymentMethod,
-  StarlinkCost,
 } from "@/lib/ledgerStore";
 import { fitPayMethod, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payFormOf, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
 import { Currency, CurrencyStore, getCurrency, UpsertCurrencyInput } from "@/lib/currencyStore";
@@ -175,51 +174,14 @@ export function EditLedgerEntryDialog({ entry, currencyStore, hasAllocations, on
       return;
     }
 
-    let starlinkCostPatch: StarlinkCost | undefined = entry.starlinkCost;
-    // Recomputed fresh from the CURRENT registry rates, same as a deliberate settlement - this is
-    // an explicit correction the operator is making now, never a silent background recompute.
-    let profitCurrencyRates: { MRU?: number; SIFA?: number } | undefined = entry.profitCurrencyRates;
-    if (isDebit && !costAmount.trim()) {
-      // ⏭️ no cost typed (his Oct 30 2026 «تخطي بدون إضافة مبلغ»): waiting for Starlink's invoice, filled by a read.
-      starlinkCostPatch = entry.starlinkCost?.awaitingBill ? entry.starlinkCost : awaitingCost(costCurrencyCode || undefined);
-      profitCurrencyRates = undefined;
-    } else if (isDebit) {
-      if (!costCurrencyCode) {
-        setFormError("اختر عملة دفع Starlink");
-        return;
-      }
-      if (!Number.isFinite(parsedCostAmount) || parsedCostAmount <= 0) {
-        setFormError("أدخل مبلغ تكلفة Starlink أكبر من صفر");
-        return;
-      }
-      if (!costIsUsd && (!Number.isFinite(parsedCostRate) || parsedCostRate <= 0)) {
-        setFormError("أدخل سعر صرف صحيح لعملة الدفع لـ Starlink");
-        return;
-      }
-      if (!markD) {
-        if (mruRateKnown === undefined) {
-          setFormError("سعر الأوقية مقابل الدولار غير موجود في الإعدادات");
-          return;
-        }
-        if (sifaRateKnown === undefined) {
-          setFormError("سعر السيفا مقابل الدولار غير موجود في الإعدادات");
-          return;
-        }
-      }
-
-      const costRateSnapshot = costIsUsd ? undefined : { rateFromUsd: parsedCostRate, usdValue: costUsdValue! };
-      starlinkCostPatch = markD
-        ? { status: "pending", currencyCode: costCurrencyCode, amount: parsedCostAmount, rate: costRateSnapshot }
-        : {
-            status: "settled",
-            currencyCode: costCurrencyCode,
-            amount: parsedCostAmount,
-            rate: costRateSnapshot,
-            paidAt: entry.starlinkCost?.paidAt ?? date,
-            note: entry.starlinkCost?.note,
-          };
-      profitCurrencyRates = markD ? undefined : { MRU: mruRateKnown, SIFA: sifaRateKnown };
+    // ✏️ cost fields he did not touch keep the cost exactly as it was (lib/ledgerEdit.ts - Dec 21 2026 audit)
+    const costResult = editedCost(entry, { amount: costAmount, currencyCode: costCurrencyCode, rate: costRate, markD }, { date, mruRate: mruRateKnown, sifaRate: sifaRateKnown });
+    if (!costResult.ok) {
+      setFormError(costResult.error);
+      return;
     }
+    const starlinkCostPatch = costResult.starlinkCost;
+    const profitCurrencyRates = costResult.profitCurrencyRates;
     setFormError(null);
 
     if (needsRate) {
@@ -334,7 +296,7 @@ export function EditLedgerEntryDialog({ entry, currencyStore, hasAllocations, on
               />
             </label>
           )}
-          {isDebit && (
+          {editShowsCost(entry) && (
             <div className="ledger-cost-section">
               <div className="ledger-cost-section-title">
                 <strong>تكلفة اشتراك Starlink</strong>
