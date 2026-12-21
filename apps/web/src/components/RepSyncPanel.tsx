@@ -1,18 +1,25 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { partRuns } from "@/lib/backgroundParts";
+import { lowNetOn } from "@/lib/lowNet";
 import { loadRepCopy } from "@/lib/repCopy";
-import { loadRepSyncState, REP_SYNC_EVENT, runRepSend, type RepSyncState } from "@/lib/repSyncRun";
+import { loadRepMode } from "@/lib/repDeviceTransfer";
+import { loadRepSyncState, REP_SYNC_EVENT, runRepSend, sendResultText, stateForLink, type RepSyncState } from "@/lib/repSyncRun";
 
 /** 🔄 The rep's line: the automatic sync of his devices + sessions to the operator (nothing about money goes through it). */
 export function RepSyncPanel() {
   const [state, setState] = useState<RepSyncState | null>(null);
   const [linked, setLinked] = useState(false);
   const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<string | null>(null);
   useEffect(() => {
     const read = () => {
-      setState(loadRepSyncState());
-      setLinked(Boolean(loadRepCopy()?.repSync));
+      const link = loadRepCopy()?.repSync;
+      const code = loadRepMode()?.code;
+      // a new copy (new token or code) is not «cancelled» any more, even before its first round saved that
+      setState(link && code ? stateForLink(loadRepSyncState(), link.token, code) : loadRepSyncState());
+      setLinked(Boolean(link));
     };
     read();
     window.addEventListener(REP_SYNC_EVENT, read);
@@ -40,13 +47,17 @@ export function RepSyncPanel() {
           disabled={busy}
           onClick={async () => {
             setBusy(true);
-            await runRepSend(true).catch(() => undefined);
+            const got = await runRepSend(true).catch(() => ({ sent: 0, error: "لا اتصال" }));
             setBusy(false);
+            setResult(sendResultText(got));
           }}
         >
           {busy ? "⏳ …" : "🔄 أرسل الآن"}
         </button>
       )}
+      {linked && !state.revoked && lowNetOn() && <p className="settings-hint">📶 وضع «إنترنت ضعيف» يعمل - المزامنة التلقائية تنتظر حتى تطفئه</p>}
+      {linked && !state.revoked && !partRuns("reps") && <p className="settings-hint">⏸️ أعمال الخلفية «🤝 المندوبين» متوقفة - المزامنة التلقائية لا تعمل حتى تشغّلها</p>}
+      {result && <p className="settings-hint">{result}</p>}
     </div>
   );
 }

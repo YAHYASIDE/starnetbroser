@@ -4,7 +4,10 @@ import { useEffect, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { demoAccounts } from "@/lib/demoData";
-import { issueAndSend, lastSyncOf, loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, revokeRepSync, runOwnerPull } from "@/lib/repSyncRun";
+import { checkRepSync, issueAndSend, lastSyncOf, loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, revokeRepSync, runOwnerPull } from "@/lib/repSyncRun";
+import { checkVerdict, type CheckLine } from "@/lib/repSyncCheck";
+
+const CHECK_ICON: Record<CheckLine["level"], string> = { bad: "❌", warn: "⚠️", ok: "✓", info: "ℹ️" };
 
 /**
  * 🔄 On the rep's card: «آخر مزامنة: متى، كم جهازًا وصل، كم جلسة ثُبّتت، كم رُفض ولماذا» - and the one-tap issue / cancel of his
@@ -15,6 +18,7 @@ export function RepSyncChip({ repId, repName }: { repId: string; repName: string
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
+  const [check, setCheck] = useState<CheckLine[] | null>(null);
   useEffect(() => {
     const on = () => setTick((n) => n + 1);
     window.addEventListener(REP_SYNC_EVENT, on);
@@ -73,6 +77,32 @@ export function RepSyncChip({ repId, repName }: { repId: string; repName: string
               </ul>
             </details>
           )}
+          <div className="rep-sync-check" data-tour="rep-sync-check">
+            <button
+              type="button"
+              className="dialog-secondary"
+              disabled={busy}
+              onClick={async () => {
+                setBusy(true);
+                setCheck(await checkRepSync(repId).catch(() => [{ level: "bad" as const, text: "تعذّر الفحص - لا اتصال" }]));
+                setBusy(false);
+              }}
+            >
+              {busy ? "⏳ …" : "🔎 افحص المزامنة"}
+            </button>
+            {check && (
+              <>
+                <strong>{checkVerdict(check)}</strong>
+                <ul>
+                  {check.map((l, i) => (
+                    <li key={i} className={`rep-sync-check-${l.level}`}>
+                      {CHECK_ICON[l.level]} {l.text}
+                    </li>
+                  ))}
+                </ul>
+              </>
+            )}
+          </div>
           <div className="rep-sync-actions">
             <button
               type="button"

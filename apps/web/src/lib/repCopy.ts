@@ -264,6 +264,17 @@ export function isOlderCopy(current: RepCopy | null, incoming: RepCopy): boolean
   return Boolean(current && current.repId === incoming.repId && incoming.sentAt < current.sentAt);
 }
 
+/**
+ * 🔄 A copy without the sync link keeps the link this phone already has (his Dec 21 2026 report «مازالت المزامنة لا تعمل بيني وبين
+ * المندوبين»): the token lives only on the operator's phone that made it, so a copy sent from his other phone - or after a restore,
+ * or by the automatic copy - came without it and silently cut the rep off. Only «🚫 إلغاء رمزه» stops a link (the Worker answers
+ * «revoked»). Pure.
+ */
+export function keepSyncLink<T extends { repId: string; repSync?: RepSyncConfig }>(current: Pick<RepCopy, "repId" | "repSync"> | null, next: T): T {
+  if (next.repSync || !current?.repSync || current.repId !== next.repId) return next;
+  return { ...next, repSync: current.repSync };
+}
+
 // ---- rep side store ----
 
 const COPY_KEY = "starnet_rep_copy_v1";
