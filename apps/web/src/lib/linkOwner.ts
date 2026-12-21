@@ -33,10 +33,17 @@ export function readLinkOwner(raw: string | null): LinkOwnerLock | null {
 
 /** Takes the lock if `me` may run; returns whether it may. */
 export function claimLinkOwner(me: LinkRunner, now: number): boolean {
+  return claimOwner(LINK_OWNER_KEY, me, now);
+}
+
+/** 🔄 The reps' sync has its own lock (a rep's phone has no team link to keep the team's one fresh) - same rule. */
+export const REP_SYNC_OWNER_KEY = "starnet.repSyncOwner";
+
+export function claimOwner(key: string, me: LinkRunner, now: number): boolean {
   try {
-    const stored = readLinkOwner(window.localStorage.getItem(LINK_OWNER_KEY));
+    const stored = readLinkOwner(window.localStorage.getItem(key));
     if (!mayRun(stored, me, now)) return false;
-    window.localStorage.setItem(LINK_OWNER_KEY, JSON.stringify({ who: me, at: now }));
+    window.localStorage.setItem(key, JSON.stringify({ who: me, at: now }));
     return true;
   } catch {
     // storage unavailable: run as before

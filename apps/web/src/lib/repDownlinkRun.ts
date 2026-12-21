@@ -15,7 +15,7 @@ import { loadClientStore } from "./clientStore";
 import { getCurrency, loadCurrencyStore, saveCurrencyStore, type CurrencyStore } from "./currencyStore";
 import { loadDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
-import { addLocalEvent } from "./eventLog";
+import { announce } from "./appEvents";
 import { loadInvoices } from "./invoiceStore";
 import { loadLedgerStore } from "./ledgerStore";
 import { timedFetch } from "./lowNet";
@@ -83,7 +83,7 @@ export async function handleRenewRow(row: { id: string; repId: string; data: str
     const { decryptBackup } = await import("./backupCrypto");
     msg = (await decryptBackup(JSON.parse(row.data), code)) as typeof msg;
   } catch (err) {
-    if (err instanceof WrongPasswordError) addLocalEvent(`🚫 طلب تجديد من ${rep.name} لا يفتحه رمزه`, "/representatives", now.getTime());
+    if (err instanceof WrongPasswordError) announce(`🚫 طلب تجديد من ${rep.name} لا يفتحه رمزه`, "/representatives", now.getTime());
     return "done";
   }
   if (msg.repId !== row.repId || typeof msg.id !== "string" || typeof msg.deviceId !== "string" || typeof msg.at !== "string") return "done";
@@ -91,13 +91,13 @@ export async function handleRenewRow(row: { id: string; repId: string; data: str
   if (!taken.ok) {
     if (!taken.duplicate && taken.toRep) {
       saveRenewRequests(refuseRenewal(loadRenewRequests(), { id: msg.id, deviceId: msg.deviceId, at: msg.at }, row.repId, taken.toRep, now));
-      addLocalEvent(`⚠️ طلب تجديد من ${rep.name} لم يُقبل: ${taken.reason} - وصله الرفض مع السبب`, "/representatives", now.getTime());
+      announce(`⚠️ طلب تجديد من ${rep.name} لم يُقبل: ${taken.reason} - وصله الرفض مع السبب`, "/representatives", now.getTime());
     }
     return "done";
   }
   saveRenewRequests(taken.list);
   const r = taken.request;
-  addLocalEvent(`🔁 ${rep.name} يطلب تجديد جهاز «${r.deviceName}»${r.customerName ? ` (${r.customerName})` : ""}${r.renewalDate ? ` · التجديد ${r.renewalDate}` : ""}`, "/representatives", now.getTime());
+  announce(`🔁 ${rep.name} يطلب تجديد جهاز «${r.deviceName}»${r.customerName ? ` (${r.customerName})` : ""}${r.renewalDate ? ` · التجديد ${r.renewalDate}` : ""}`, "/representatives", now.getTime());
   return "done";
 }
 

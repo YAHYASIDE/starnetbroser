@@ -2,6 +2,9 @@
 
 import { useEffect, useState } from "react";
 import { partRuns } from "@/lib/backgroundParts";
+import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBackground";
+import { applyLinkBackground } from "@/lib/linkBackgroundNative";
+import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { lowNetOn } from "@/lib/lowNet";
 import { loadRepCopy } from "@/lib/repCopy";
 import { loadRepMode } from "@/lib/repDeviceTransfer";
@@ -13,6 +16,12 @@ export function RepSyncPanel() {
   const [linked, setLinked] = useState(false);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
+  const [bgOn, setBgOn] = useState(false);
+  const [native, setNative] = useState(false);
+  useEffect(() => {
+    setBgOn(loadLinkBackgroundWanted());
+    setNative(isRunningInAndroidApp());
+  }, []);
   useEffect(() => {
     const read = () => {
       const link = loadRepCopy()?.repSync;
@@ -20,6 +29,7 @@ export function RepSyncPanel() {
       // a new copy (new token or code) is not «cancelled» any more, even before its first round saved that
       setState(link && code ? stateForLink(loadRepSyncState(), link.token, code) : loadRepSyncState());
       setLinked(Boolean(link));
+      setBgOn(loadLinkBackgroundWanted());
     };
     read();
     window.addEventListener(REP_SYNC_EVENT, read);
@@ -58,6 +68,26 @@ export function RepSyncPanel() {
       {linked && !state.revoked && lowNetOn() && <p className="settings-hint">📶 وضع «إنترنت ضعيف» يعمل - المزامنة التلقائية تنتظر حتى تطفئه</p>}
       {linked && !state.revoked && !partRuns("reps") && <p className="settings-hint">⏸️ أعمال الخلفية «🤝 المندوبين» متوقفة - المزامنة التلقائية لا تعمل حتى تشغّلها</p>}
       {result && <p className="settings-hint">{result}</p>}
+      {linked && !state.revoked && native && (
+        <>
+          <label className="toggle-switch-row" data-tour="rep-sync-background">
+            <span>🔔 المزامنة تعمل والتطبيق مغلق</span>
+            <span className={`toggle-switch${bgOn ? " toggle-switch-on" : ""}`}>
+              <input
+                type="checkbox"
+                checked={bgOn}
+                onChange={(e) => {
+                  saveLinkBackgroundWanted(e.target.checked);
+                  setBgOn(e.target.checked);
+                  void applyLinkBackground();
+                }}
+              />
+              <span className="toggle-switch-thumb" />
+            </span>
+          </label>
+          <p className="settings-hint">أجهزتك وزبائنك وطلبات التجديد تصل المسؤول، وتحديثاته تصلك، وأنت لا تفتح التطبيق. جلسات Starlink فقط تُرسل حين تفتحه.</p>
+        </>
+      )}
     </div>
   );
 }

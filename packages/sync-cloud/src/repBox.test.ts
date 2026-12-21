@@ -117,6 +117,22 @@ describe("📥 two phones, one message: claim, apply once, acknowledge", () => {
     expect((await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "yahya1" })).json.rows).toEqual([]);
   });
 
+  it("🔔 the background page skips the sessions (it can't put them in the browsers): the rest comes, the sessions wait for the app", async () => {
+    const db = await team();
+    const many = Array.from({ length: 22 }, (_, n) => msg(`msg-sess-${String(n).padStart(4, "0")}`, "sessions"));
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: many.slice(0, 20) });
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: many.slice(20) });
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-rec-0001", "devices"), msg("msg-renew-01", "renew")] });
+    // 22 sessions first in the box: without the filter the page (20) would hold only them
+    const bg = (await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "y1", skip: "sessions" })).json.rows as { id: string; kind: string }[];
+    expect(bg.map((r) => r.id)).toEqual(["msg-rec-0001", "msg-renew-01"]);
+    const app = (await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "y1" })).json.rows as { kind: string }[];
+    expect(app.length).toBe(20);
+    expect(app.every((r) => r.kind === "sessions")).toBe(true);
+    // an unknown kind in `skip` is ignored (no SQL from the query)
+    expect(((await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "y1", skip: "x' OR 1=1 --" })).json.rows as unknown[]).length).toBe(20);
+  });
+
   it("messages older than 14 days are dropped on the next send", async () => {
     const db = await team();
     await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-old-0001", "devices", "2026-11-01T09:00:00.000Z")] });

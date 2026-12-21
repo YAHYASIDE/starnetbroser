@@ -14,7 +14,7 @@ import { cfCall, loadCfConfig, sha256Hex } from "./cfSync";
 import { commitClientStore, loadClientStore } from "./clientStore";
 import { loadDemoAccounts, commitDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
-import { addLocalEvent } from "./eventLog";
+import { announce } from "./appEvents";
 import { exportAccountSessions, importAccountSessions } from "./localBrowser";
 import { partRuns } from "./backgroundParts";
 import { lowNetOn, timedFetch } from "./lowNet";
@@ -28,10 +28,10 @@ import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
 import { handleRenewRow, pullRepInbox, pushInboxes } from "./repDownlinkRun";
 import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
-import { repSyncChecklist, type CheckLine, type OwnerPullState, type ServerView } from "./repSyncCheck";
+import { repsOverview, repSyncChecklist, type CheckLine, type OwnerPullState, type ServerRep, type ServerView } from "./repSyncCheck";
 import { readStores } from "./repWorkspace";
 import {
-  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, summarizeLog,
+  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, splitPicks, summarizeLog,
   type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
 } from "./repSync";
 
@@ -178,7 +178,7 @@ function chunks(messages: BoxMessage[]): BoxMessage[][] {
  * 📤 The rep's phone: what changed on his devices (a record, or a signed-in session) goes into his box. Sessions are read from
  * the browsers at most every 15 minutes (and at once for a device whose record changed). Nothing is sent when nothing changed.
  */
-export async function runRepSend(force = false, now: Date = new Date()): Promise<RepSendResult> {
+export async function runRepSend(force = false, now: Date = new Date(), opts: { background?: boolean } = {}): Promise<RepSendResult> {
   const mode = loadRepMode();
   const copy = loadRepCopy();
   const cfg = copy?.repSync;
@@ -195,16 +195,19 @@ export async function runRepSend(force = false, now: Date = new Date()): Promise
   if (ids.length === 0) return { sent: 0, skipped: "no-devices" };
 
   const changedIds = planSend(devices, {}, state.sent, clients).map((p) => p.id);
-  const sessionsDue = force || !state.sessAt || now.getTime() - Date.parse(state.sessAt) >= SESSION_EVERY_MS;
+  // 🔔 the background page has no bridge to the browsers: the records go now, the sessions when he opens the app
+  const sessionsDue = !opts.background && (force || !state.sessAt || now.getTime() - Date.parse(state.sessAt) >= SESSION_EVERY_MS);
   const readIds = sessionsDue ? ids : changedIds;
   if (readIds.length === 0) return { sent: 0, skipped: "nothing" };
   let sessions: Record<string, Record<string, string>> = {};
-  try {
-    sessions = await exportAccountSessions(readIds, true);
-  } catch {
-    // no browser read: the records still go
+  if (!opts.background) {
+    try {
+      sessions = await exportAccountSessions(readIds, true);
+    } catch {
+      // no browser read: the records still go
+    }
   }
-  const picks = planSend(devices, sessions, state.sent, clients);
+  const picks = splitPicks(planSend(devices, sessions, state.sent, clients), state.sent);
   const base: RepSyncState = { ...state, lastTryAt: now.toISOString(), ...(sessionsDue ? { sessAt: now.toISOString() } : {}) };
   if (picks.length === 0) {
     saveState(base);
@@ -242,7 +245,11 @@ type Processed = "done" | "retry";
 /** The last time (per rep) the operator was told his code does not open the rep's messages. */
 const wrongCodeTold = new Map<string, number>();
 
-async function processRow(row: { id: string; repId: string; data: string; at: string }, now: Date): Promise<Processed> {
+/** 🔔 Messages the background page opened and found carrying a session (an older rep app sends them as «devices»): left for the
+ * app, and not opened again by this page. */
+const leftForApp = new Set<string>();
+
+async function processRow(row: { id: string; repId: string; data: string; at: string }, now: Date, background = false): Promise<Processed> {
   const reps = loadRepresentativeStore();
   const repName = reps[row.repId]?.name ?? "مندوب";
   const log = (entry: RepSyncLogEntry) => saveLog(appendLog(loadRepSyncLog(), entry));
@@ -261,21 +268,28 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
     // 🔑 told once an hour (one message per device would flood): a new copy makes his phone send everything again (stateForLink)
     if (wrongCode && now.getTime() - (wrongCodeTold.get(row.repId) ?? 0) >= 3_600_000) {
       wrongCodeTold.set(row.repId, now.getTime());
-      addLocalEvent(`🚫 مزامنة ${repName}: ما أرسله مختوم برمز غير رمزه عندك فلم يُقرأ - أرسل له نسخته من جديد ليعيد هاتفه إرسال كل شيء`, "/representatives", now.getTime());
+      announce(`🚫 مزامنة ${repName}: ما أرسله مختوم برمز غير رمزه عندك فلم يُقرأ - أرسل له نسخته من جديد ليعيد هاتفه إرسال كل شيء`, "/representatives", now.getTime());
     }
     return "done";
   }
   const accepted = acceptPayload(payload, row.repId);
   if (!accepted.ok) {
     log(refusedEntry(row.id, row.repId, at, accepted.reason));
-    addLocalEvent(`🚫 مزامنة ${repName}: رُفض ملف - ${accepted.reason}`, "/representatives", now.getTime());
+    announce(`🚫 مزامنة ${repName}: رُفض ملف - ${accepted.reason}`, "/representatives", now.getTime());
     return "done";
+  }
+  const hasSessions = Object.keys(accepted.sessions).length > 0;
+  // 🔔 the background page can't reach the browsers: a message with a session waits for the app (nothing applied, nothing lost)
+  if (background && hasSessions) {
+    leftForApp.add(row.id);
+    return "retry";
   }
   const accounts = loadDemoAccounts(demoAccounts);
   const store = loadBase();
   const matches = matchOwners(accepted.devices, accounts);
   const ownerIds = [...new Set(Object.values(matches).flatMap((m) => (m.ownerId ? [m.ownerId] : [])))];
-  const signedIn = new Set(sessionsFor(ownerIds, ownerIds.length ? await exportAccountSessions(ownerIds) : {}).withSession);
+  // which of his devices are signed in matters only when a session came (to never replace a valid one)
+  const signedIn = new Set(hasSessions && ownerIds.length ? sessionsFor(ownerIds, await exportAccountSessions(ownerIds)).withSession : []);
   const clientStore = loadClientStore();
   const incoming = planIncoming(accepted, accounts, signedIn, store.base, row.repId, clientStore);
   const { plan, edits, customers } = incoming;
@@ -331,7 +345,7 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
     ...outcome.notices,
     ...outcome.rejected.map((r) => `⚠️ ${r.name}: ${r.reason}`),
   ].filter(Boolean);
-  if (parts.length > 0) addLocalEvent(`🔄 مزامنة ${repName}\n${parts.join("\n")}`, "/representatives", now.getTime());
+  if (parts.length > 0) announce(`🔄 مزامنة ${repName}\n${parts.join("\n")}`, "/representatives", now.getTime());
   return "done";
 }
 
@@ -339,16 +353,21 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
  * 📥 The operator's phone (either of the two): takes what the reps sent. A message is CLAIMED first - the other phone skips it - then
  * applied, then acknowledged (deleted from the Worker). A claim that dies (the phone closed mid-way) frees itself after 10 minutes.
  */
-export async function runOwnerPull(now: Date = new Date()): Promise<OwnerPullResult> {
+export async function runOwnerPull(now: Date = new Date(), opts: { background?: boolean } = {}): Promise<OwnerPullResult> {
   if (typeof window === "undefined" || isRepWorkspace()) return { handled: 0, skipped: "rep" };
   const cfg = loadCfConfig(browserLinkStorage());
   if (!cfg?.url || !cfg.secret || !cfg.enabled) return { handled: 0, skipped: "no-cloudflare" };
-  const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, { query: { by: cfg.memberId } });
+  const background = Boolean(opts.background);
+  // 🔔 the background page takes everything but the sessions (they wait in the box for the app - lib/sync-cloud `skip`)
+  const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, {
+    query: { by: cfg.memberId, ...(background ? { skip: "sessions" } : {}) },
+  });
   if (!box.ok) {
     notePull({ at: now.toISOString(), error: box.message });
     return { handled: 0, error: box.message };
   }
-  const rows = box.value.rows;
+  // an older Worker ignores `skip`: the background page leaves session messages (and those it already found carrying one) alone
+  const rows = box.value.rows.filter((r) => !background || (r.kind !== "sessions" && !leftForApp.has(r.id)));
   // 📥 the reps' read-only inboxes (phase 2): the changed snapshots go out each round, whether or not anything came in
   await pushInboxes(cfg, loadRepSyncTokens(), now).catch(() => 0);
   if (rows.length === 0) {
@@ -364,7 +383,7 @@ export async function runOwnerPull(now: Date = new Date()): Promise<OwnerPullRes
   const finished: string[] = [];
   for (const row of rows.filter((r) => mine.has(r.id))) {
     try {
-      const result = row.kind === "renew" ? await handleRenewRow(row, now) : await processRow(row, now);
+      const result = row.kind === "renew" ? await handleRenewRow(row, now) : await processRow(row, now, background);
       if (result === "done") finished.push(row.id);
     } catch {
       // left for the next round (this phone keeps the claim)
@@ -385,6 +404,16 @@ export function loadOwnerPullState(): OwnerPullState | null {
 
 function notePull(state: OwnerPullState): void {
   writeJson(PULL_KEY, state);
+}
+
+/** 🤝 Every rep's sync in one place (the team link section): the Worker's list, by name. */
+export async function checkAllReps(now: Date = new Date()): Promise<{ ok: true; lines: CheckLine[] } | { ok: false; message: string }> {
+  const cfg = loadCfConfig(browserLinkStorage());
+  if (!cfg?.url || !cfg.secret) return { ok: false, message: "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
+  const got = await cfCall<{ reps: ServerRep[] }>(cfg, "GET", "/v1/rep/list", timedFetch);
+  if (!got.ok) return { ok: false, message: got.message };
+  const names = Object.fromEntries(Object.values(loadRepresentativeStore()).map((r) => [r.id, r.name]));
+  return { ok: true, lines: repsOverview(got.value.reps ?? [], names, now) };
 }
 
 /**
@@ -459,11 +488,11 @@ export async function issueAndSend(repId: string, accounts: Parameters<typeof se
 }
 
 /** 📲 The rep's round: his changed devices (and customers) go out, and his inbox from the operator is read. */
-export async function runRepTick(): Promise<void> {
-  await runRepSend().catch(() => undefined);
+export async function runRepTick(opts: { background?: boolean } = {}): Promise<{ changed: boolean }> {
+  await runRepSend(false, new Date(), opts).catch(() => undefined);
   const mode = loadRepMode();
   const copy = loadRepCopy();
-  if (!mode || !copy?.repSync || stateForLink(loadRepSyncState(), copy.repSync.token, mode.code).revoked) return;
+  if (!mode || !copy?.repSync || stateForLink(loadRepSyncState(), copy.repSync.token, mode.code).revoked) return { changed: false };
   const got = await pullRepInbox(copy.repSync, mode.code, copy.repId).catch(() => ({ changed: false, error: "لا اتصال" }));
   if (got.error) saveState({ ...loadRepSyncState(), inboxError: got.error });
   else if (loadRepSyncState().inboxError) saveState({ ...loadRepSyncState(), inboxError: undefined });
@@ -473,6 +502,7 @@ export async function runRepTick(): Promise<void> {
     const me = await cfCall({ url: copy.repSync.url, secret: copy.repSync.token }, "GET", "/v1/rep/me", timedFetch).catch(() => null);
     if (me?.ok) saveState({ ...loadRepSyncState(), meAt: new Date().toISOString() });
   }
+  return { changed: got.changed };
 }
 
 const ME_EVERY_MS = 30 * 60_000;

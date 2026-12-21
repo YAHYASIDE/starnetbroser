@@ -61,7 +61,9 @@ export const REP_MAX_PENDING = 300;
 export const REP_MAX_PER_DAY = 600;
 export const REP_CLAIM_MS = 10 * 60_000;
 export const REP_KEEP_DAYS = 14;
-export const REP_UP_KINDS = ["devices", "gone", "renew"] as const;
+/** «sessions» (Dec 21 2026): a device's Starlink session travels apart from its record - the operator's background page
+ * (no access to the browsers) takes everything else and leaves these for the app (`/v1/rep/box?skip=sessions`). */
+export const REP_UP_KINDS = ["devices", "gone", "renew", "sessions"] as const;
 export const REP_BOX_PAGE = 20;
 export const REP_BOX_CHARS = 1_400_000;
 
@@ -373,10 +375,13 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
     const me = typeof req.query.by === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(req.query.by) ? req.query.by : "";
     if (!me) return err(400, "bad_request", "by (the member id) is missing");
     const cutoff = new Date(now.getTime() - REP_CLAIM_MS).toISOString();
+    // `skip`: kinds this phone can't apply now (the background page skips «sessions») - they stay for the app, and never
+    // hold back the messages after them
+    const skip = typeof req.query.skip === "string" ? req.query.skip.split(",").filter((k) => (REP_UP_KINDS as readonly string[]).includes(k)).join(",") : "";
     const rows = (
       await db
-        .prepare("SELECT id, rep_id, kind, at, iv, data FROM rep_box WHERE dir = 'up' AND (claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?2) ORDER BY seq LIMIT ?3")
-        .bind(me, cutoff, REP_BOX_PAGE)
+        .prepare("SELECT id, rep_id, kind, at, iv, data FROM rep_box WHERE dir = 'up' AND (claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?2) AND (?4 = '' OR instr(',' || ?4 || ',', ',' || kind || ',') = 0) ORDER BY seq LIMIT ?3")
+        .bind(me, cutoff, REP_BOX_PAGE, skip)
         .all<{ id: string; rep_id: string; kind: string; at: string; iv: string; data: string }>()
     ).results;
     const page: typeof rows = [];

@@ -86,6 +86,28 @@ export function planSend(devices: Record<string, Rec>, sessions: Record<string, 
   return out;
 }
 
+/**
+ * 🔔 What goes out for each pick (Dec 21 2026 «مسار واحد في الخلفية»): a changed record goes ALONE first (the operator's background
+ * page applies it with the app closed), and its session in a second message that waits for his app (only the app reaches the
+ * browsers). A pick whose record did not change sends only its session. Pure.
+ */
+export function splitPicks(picks: SendPick[], sent: RepSyncSent): SendPick[] {
+  const out: SendPick[] = [];
+  for (const p of picks) {
+    const hasSessions = Object.keys(p.sessions).length > 0;
+    const recChanged = sent[p.id]?.rec !== p.rec;
+    if (!hasSessions) out.push(p);
+    else {
+      if (recChanged) {
+        const { sess: _sess, ...record } = p;
+        out.push({ ...record, sessions: {} });
+      }
+      out.push(p);
+    }
+  }
+  return out;
+}
+
 /** The sent-state after these picks went out (a session already sent stays recorded when only the record changed). */
 export function markSent(sent: RepSyncSent, picks: SendPick[]): RepSyncSent {
   const next = { ...sent };
@@ -95,7 +117,8 @@ export function markSent(sent: RepSyncSent, picks: SendPick[]): RepSyncSent {
 
 export interface BoxMessage {
   id: string;
-  kind: "devices" | "gone";
+  /** «sessions»: the message carries a Starlink session (only the app can put it in a browser - the background page leaves it). */
+  kind: "devices" | "gone" | "sessions";
   at: string;
   iv: string;
   data: string;
@@ -125,7 +148,7 @@ export async function buildMessages(repId: string, picks: SendPick[], allIds: st
       devices: { [pick.id]: pick.device },
       ...(pick.client ? { syncClients: { [pick.client.id]: pick.client }, syncDeviceClients: { [pick.id]: pick.client.id } } : {}),
     };
-    out.push({ id, kind: "devices", at: now.toISOString(), iv: "-", data: await buildRepChangesFile(payload, code) });
+    out.push({ id, kind: Object.keys(pick.sessions).length > 0 ? "sessions" : "devices", at: now.toISOString(), iv: "-", data: await buildRepChangesFile(payload, code) });
   }
   return out;
 }

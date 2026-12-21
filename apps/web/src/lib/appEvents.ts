@@ -2,9 +2,9 @@
 
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { homeSearchHref } from "./homeActions";
-import { drainAppEvents } from "./eventLog";
+import { addLocalEvent, drainAppEvents } from "./eventLog";
 import { isRunningInAndroidApp } from "./localBrowser";
-import { hasLinkBgBridge } from "./linkBackground";
+import { hasLinkBgBridge, inLinkBg } from "./linkBackground";
 import { sendTelegramText } from "./telegram";
 
 /** Where a tap on an event's notification lands. */
@@ -41,6 +41,15 @@ export async function notifyPhone(text: string, route: string = HOME_ROUTE): Pro
   } catch {
     // An old app build without postAppEvent, or notifications off - the event itself still happened.
   }
+}
+
+/**
+ * 📝 An event in the app's list - and, from the background page (the app is closed), in the phone's notification bar too (it lands
+ * in the list from there, so it is never written twice). Dec 21 2026: the reps' sync runs in the background as well.
+ */
+export function announce(text: string, route: string = HOME_ROUTE, now = Date.now()): void {
+  if (inLinkBg()) void notifyPhone(text, route);
+  else addLocalEvent(text, route, now);
 }
 
 /** A rep's event for the operator: the Telegram bot and the phone's notification bar. */
