@@ -7,7 +7,7 @@
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { sameDeviceAs } from "./duplicates";
+import { deviceEmails, kit } from "./duplicates";
 import type { LedgerByAccount } from "./ledgerStore";
 import type { AllocationsByAccount } from "./paymentAllocationStore";
 import type { PreviousDebtList } from "./previousDebt";
@@ -33,13 +33,31 @@ const empty = (v: unknown) => v === undefined || v === null || v === "" || (Arra
 /** Each active device that has a twin among the active ones (same email or KIT) → its twin. */
 export function deviceTwins(accounts: StarlinkAccountSummary[]): Map<string, StarlinkAccountSummary> {
   const active = accounts.filter((a) => !a.deletedAt && !a.archivedAt);
+  // ⚡ one pass into buckets by email and by KIT (his Dec 21 2026 audit: every device against every other - 1,000,000
+  // comparisons with 1,045 devices - on each change). Same answer as sameDeviceAs: the first device in the list sharing an
+  // email or the KIT.
+  const byKey = new Map<string, number[]>();
+  const keysOf = (a: StarlinkAccountSummary) => {
+    const k = kit(a.kitNumber);
+    return [...new Set(deviceEmails(a).map((e) => `e:${e}`)), ...(k.length >= 4 ? [`k:${k}`] : [])];
+  };
+  active.forEach((a, i) => {
+    for (const key of keysOf(a)) (byKey.get(key) ?? byKey.set(key, []).get(key)!).push(i);
+  });
   const out = new Map<string, StarlinkAccountSummary>();
-  for (const a of active) {
-    // A pair he marked «ليس مكرّرًا» is never a twin again (either card's list counts).
-    const others = active.filter((o) => !isMarkedNotDuplicate(a, o));
-    const twin = sameDeviceAs(a, others);
-    if (twin) out.set(a.id, twin.account);
-  }
+  active.forEach((a, i) => {
+    let first = -1;
+    for (const key of keysOf(a)) {
+      for (const j of byKey.get(key)!) {
+        if (j === i || (first !== -1 && j >= first) || active[j]!.id === a.id) continue;
+        // A pair he marked «ليس مكرّرًا» is never a twin again (either card's list counts).
+        if (isMarkedNotDuplicate(a, active[j]!)) continue;
+        first = j;
+        break;
+      }
+    }
+    if (first !== -1) out.set(a.id, active[first]!);
+  });
   return out;
 }
 

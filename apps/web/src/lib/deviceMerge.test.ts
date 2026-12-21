@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { deviceTwins, mergeDevices, replaceWithNew } from "./deviceMerge";
-import { deviceFingerprint, findDeviceDuplicates, knownDevicesOf } from "./duplicates";
+import { deviceTwins, isMarkedNotDuplicate, mergeDevices, replaceWithNew } from "./deviceMerge";
+import { deviceFingerprint, findDeviceDuplicates, knownDevicesOf, sameDeviceAs } from "./duplicates";
 import type { LedgerEntry } from "./ledgerStore";
 
 // Fake devices only.
@@ -9,6 +9,27 @@ const dev = (id: string, extra: Partial<StarlinkAccountSummary> = {}) => ({ id, 
 const entry = (id: string) => ({ id, kind: "credit", amount: 100, currency: "MRU", date: "2026-10-04" }) as LedgerEntry;
 
 describe("device twins (same email or KIT)", () => {
+  it("the one-pass scan gives the same twins as comparing every pair", () => {
+    // fake devices sharing a few emails / KITs, some marked «ليس مكرّرًا», some archived
+    const list = Array.from({ length: 120 }, (_, i) =>
+      dev(`d${i}`, {
+        expectedEmail: i % 7 === 0 ? `demo${i % 5}@example.com` : `own${i}@example.com`,
+        extraEmails: i % 11 === 0 ? [{ address: `Demo${i % 3}@example.com` } as never] : undefined,
+        kitNumber: i % 4 === 0 ? `KIT-${1000 + (i % 6)}` : i % 9 === 0 ? "12" : "",
+        notDuplicateOf: i % 13 === 0 ? [`d${i + 7}`, `d${i - 13}`] : undefined,
+        archivedAt: i % 17 === 0 ? "2026-10-01" : undefined,
+      }),
+    );
+    const active = list.filter((a) => !a.deletedAt && !a.archivedAt);
+    const slow = new Map(active.flatMap((a) => {
+      const twin = sameDeviceAs(a, active.filter((o) => !isMarkedNotDuplicate(a, o)));
+      return twin ? [[a.id, twin.account.id] as const] : [];
+    }));
+    const fast = deviceTwins(list);
+    expect(new Map([...fast].map(([k, v]) => [k, v.id]))).toEqual(slow);
+    expect(fast.size).toBeGreaterThan(10);
+  });
+
   it("finds the twin of each active device; deleted / archived ones don't count", () => {
     const a = dev("a", { expectedEmail: "Demo@Example.com" });
     const b = dev("b", { expectedEmail: "demo@example.com", representativeId: "r1" });

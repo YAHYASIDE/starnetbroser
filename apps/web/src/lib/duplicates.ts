@@ -46,11 +46,11 @@ export function phoneKey(value: string | undefined): string {
   return digits.length >= 8 ? digits.slice(-8) : "";
 }
 
-function kit(value: string | undefined): string {
+export function kit(value: string | undefined): string {
   return (value ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 }
 
-function deviceEmails(a: Pick<StarlinkAccountSummary, "expectedEmail" | "starlinkAccountEmail" | "extraEmails">): string[] {
+export function deviceEmails(a: Pick<StarlinkAccountSummary, "expectedEmail" | "starlinkAccountEmail" | "extraEmails">): string[] {
   return [a.expectedEmail, a.starlinkAccountEmail, ...(a.extraEmails ?? []).map((e) => e.address)].map(email).filter(Boolean);
 }
 

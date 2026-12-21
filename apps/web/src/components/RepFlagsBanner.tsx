@@ -26,8 +26,8 @@ import {
   loadOwnerFlags,
   markFlagSent,
   markOwnerFlagReviewed,
-  openFlagsForDevice,
   openOwnerFlags,
+  openFlagsOf,
   ownerFirebase,
   ownerFlagMessage,
   REP_FLAGS_CHANGED,
@@ -55,7 +55,8 @@ export function useDeviceRepFlags(deviceId: string, enabled: boolean): OwnerFlag
   const [flags, setFlags] = useState<OwnerFlag[]>([]);
   useEffect(() => {
     if (!enabled) return;
-    const reload = () => setFlags(openFlagsForDevice(loadOwnerFlags(), deviceId));
+    // ⚡ one shared read of the store for all the cards (lib/repFlags.ts openFlagsOf) - the same array while nothing changed
+    const reload = () => setFlags(openFlagsOf(deviceId));
     reload();
     window.addEventListener(REP_FLAGS_CHANGED, reload);
     return () => window.removeEventListener(REP_FLAGS_CHANGED, reload);

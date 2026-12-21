@@ -8,6 +8,7 @@
  * Nothing here writes a payment, a shipment or a settlement on either side.
  */
 
+import { businessSignature, refreshDue } from "./changeSignal";
 import { encryptBackup, WrongPasswordError } from "./backupCrypto";
 import { cfCall, type CfConfig } from "./cfSync";
 import { loadClientStore } from "./clientStore";
@@ -141,11 +142,19 @@ export function repInboxNow(rep: Representative, allReps: Representative[], now:
 let lastPushRound = 0;
 const PUSH_EVERY_MS = 120_000;
 const REFRESH_MS = 6 * 3_600_000;
+/** ⚡ The data the last full build saw (his Dec 21 2026 audit: every 2 minutes each linked rep's snapshot was rebuilt from
+ * all the data in one block, even when nothing had changed). Rebuilt when a store changed, or after REBUILD_MS (the
+ * snapshot also depends on the day). */
+let lastBuilt: { signal: Map<string, string>; at: number } | null = null;
+const REBUILD_MS = 30 * 60_000;
 
 /** Puts each linked rep's CHANGED snapshot in his inbox (sealed with his device code). Rate-limited; `force` skips the limit. */
 export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens: Record<string, string>, now: Date = new Date(), force = false): Promise<number> {
   if (!force && now.getTime() - lastPushRound < PUSH_EVERY_MS) return 0;
   lastPushRound = now.getTime();
+  const signal = businessSignature(window.localStorage, { reps: Object.keys(tokens).sort().join(","), codes: Object.keys(tokens).map((id) => (repDeviceCode(id) ? "1" : "0")).join("") });
+  if (!force && !refreshDue(lastBuilt, signal, now.getTime(), REBUILD_MS)) return 0;
+  let clean = true;
   const store = loadRepresentativeStore();
   const reps = listRepresentatives(store);
   const pushed = readJson<Record<string, { sig: string; at: string }>>(PUSHED_KEY, {});
@@ -163,14 +172,22 @@ export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens:
       if (before && before.sig === sig && now.getTime() - Date.parse(before.at) < REFRESH_MS) continue;
       const data = await sealInbox(inbox, code);
       const got = await cfCall(cfg, "POST", "/v1/rep/inbox", timedFetch, { body: { repId: rep.id, at: inbox.at, data } });
-      if (!got.ok) continue;
+      if (!got.ok) {
+        clean = false;
+        continue;
+      }
       pushed[rep.id] = { sig, at: inbox.at };
       sent += 1;
     } catch {
       // next round
+      clean = false;
     }
+    // the screen gets a turn between two reps
+    await new Promise<void>((resolve) => setTimeout(resolve, 0));
   }
   writeJson(PUSHED_KEY, pushed);
+  // a round that could not send everything is tried again next time, changed or not
+  if (clean) lastBuilt = { signal, at: now.getTime() };
   return sent;
 }
 

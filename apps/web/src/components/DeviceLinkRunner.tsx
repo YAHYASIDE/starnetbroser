@@ -227,6 +227,9 @@ export function DeviceLinkRunner() {
     let sessionsBusy = false;
     let lastSessions = 0;
     const sessions = async (force = false) => {
+      // ⚡ the background page has no bridge to the devices' browsers: a sessions round there exported nothing and re-took
+      // every offered session each time (his Dec 21 2026 audit)
+      if (inLinkBg()) return;
       lastSessions = Date.now();
       const storage = browserLinkStorage();
       const config = loadLinkConfig(storage);
@@ -244,6 +247,8 @@ export function DeviceLinkRunner() {
       const team = loadTeam(storage);
       if (team.length < 2) return void skip("لا يرى هذا الهاتف عضوًا آخر في قائمة فريق Firebase - اضغط «🔄 مزامنة الآن» على الهاتفين ثم أعد");
       sessionsBusy = true;
+      // the round keeps running after the 4-minute message: «busy» ends when IT ends (two heavy rounds never overlap)
+      let running: Promise<unknown> | null = null;
       try {
         let timer = 0;
         const limit = new Promise<{ ok: false; sent: 0; taken: 0; message: string }>((resolve) => {
@@ -268,11 +273,17 @@ export function DeviceLinkRunner() {
           },
           force,
         );
+        running = round;
         const result = await Promise.race([round, limit]);
         window.clearTimeout(timer);
         window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_EVENT, { detail: result }));
       } finally {
-        sessionsBusy = false;
+        if (running) {
+          const free = () => {
+            sessionsBusy = false;
+          };
+          void (running as Promise<unknown>).then(free, free);
+        } else sessionsBusy = false;
       }
     };
     // ⚡ his Nov 27 2026 «الأجهزة لا تأتيهم الجلسات إلا بعد وقت طويل»: a short round about the devices he just opened and the ones
@@ -281,6 +292,7 @@ export function DeviceLinkRunner() {
     let fastBusy = false;
     let fastAgain = false;
     const fastSessions = async () => {
+      if (inLinkBg()) return;
       if (fastBusy || sessionsBusy) {
         fastAgain = true;
         return;
@@ -335,6 +347,7 @@ export function DeviceLinkRunner() {
     let stopSessionPulse: (() => void) | null = null;
     let sessionPulseTimer = 0;
     const startSessionsLive = () => {
+      if (inLinkBg()) return;
       const config = loadLinkConfig(browserLinkStorage());
       if (stopSessionPulse || !config || !teamLinkOn(browserLinkStorage())) return;
       stopSessionPulse = startSessionPulse(config, () => {

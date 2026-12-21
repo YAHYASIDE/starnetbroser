@@ -12,6 +12,8 @@ import {
   markOwnerFlagReviewed,
   newRepFlag,
   openFlagsForDevice,
+  openFlagsOf,
+  saveOwnerFlags,
   openOwnerFlags,
   outboxForDevice,
   ownerFlagMessage,
@@ -217,5 +219,22 @@ describe("🚩 a rep's browser alert goes on his channel (his Nov 7 2026 report)
   it("a picture that isn't a small JPEG is dropped", () => {
     const back = parseFlagPayload(JSON.stringify({ id: "abcdef1234", deviceId: "d1", note: "n", image: "javascript:alert(1)" }), "rep1");
     expect(back?.image).toBeUndefined();
+  });
+});
+
+describe("⚡ one shared read of the warnings for all the cards", () => {
+  beforeEach(() => window.localStorage.clear());
+
+  it("gives each device its open warnings, the same array while the store is unchanged", () => {
+    const { store } = addIncomingFlags({}, [flag({ at: Date.now() })], Date.now());
+    saveOwnerFlags(store);
+    const id = Object.values(store)[0]!.deviceId;
+    const first = openFlagsOf(id);
+    expect(first).toEqual(openFlagsForDevice(store, id));
+    expect(first.length).toBe(1);
+    expect(openFlagsOf(id)).toBe(first);
+    expect(openFlagsOf("nothing-here")).toEqual([]);
+    saveOwnerFlags(markOwnerFlagReviewed(store, Object.keys(store)[0]!));
+    expect(openFlagsOf(id)).toEqual([]);
   });
 });
