@@ -128,6 +128,8 @@ export async function drainWhatsApp(): Promise<number> {
   } else if (waiting.length !== loadWhatsAppSuggestions().length) {
     saveWhatsAppSuggestions(waiting);
   }
+  // 🧯 read again after the wait above: a device saved meanwhile (by him or the team link) is not written over (audit D7)
+  accounts = loadDemoAccounts(demoAccounts);
   const fromReps = trashRepWhatsAppDevices(accounts, loadClientStore(), listRepresentatives(loadRepresentativeStore()), now);
   if (fromReps.trashed.length) {
     accounts = fromReps.accounts;

@@ -325,6 +325,9 @@ export interface MergeRules {
   /** ⏪ When each record here last changed: another phone's change older than that is refused (a paid D excepted -
    * `prefer`), whichever phone is the main one. Without it, nothing is refused for its age. */
   stamps?: Stamps;
+  /** 🤝 A store kept as one record («single») changed here AND there: both changes together (combineSingle), or null to
+   * decide as usual. The combined copy is sent at the later of `now` and theirs, so it is the newest everywhere. */
+  combine?: (mine: SyncOp, theirs: SyncOp) => string | null;
 }
 
 export const LEDGER_KEY = "starnet_customer_ledger_v1";
@@ -373,6 +376,7 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
     return data[k]!;
   };
   const local = new Map(localOps.map((op) => [`${op.k}\u0000${op.r}`, op]));
+  const combined = new Map<string, SyncOp>();
   const dropped = new Set<string>();
   const conflicts: SyncConflict[] = [];
   const changed = new Set<string>();
@@ -414,10 +418,22 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
         continue;
       }
     }
-    const mine = local.get(id);
+    const mine = combined.get(id) ?? local.get(id);
     if (mine && !dropped.has(id)) {
       if (mine.v === op.v) {
         dropped.add(id); // the same change on both sides - nothing to send or keep
+        continue;
+      }
+      // 🤝 one record holding a whole store (the money places book…): both phones' changes are kept, not one of them
+      const together = op.s === "single" && mine.s === "single" && mine.v !== null && op.v !== null ? (rules.combine?.(mine, op) ?? null) : null;
+      if (together !== null) {
+        stamp(op.k, op.r, t);
+        if (together === op.v) dropped.add(id); // theirs already holds what changed here
+        else combined.set(id, { ...mine, v: together, at: [rules.now ?? mine.at, op.at].sort().pop()! });
+        if (data[op.k]?.records[op.r] !== together) {
+          writable(op.k, op.s).records[op.r] = together;
+          changed.add(op.k);
+        }
         continue;
       }
       const preferred = rules.prefer?.(mine, op) ?? null;
@@ -440,9 +456,168 @@ export function merge(current: FlatData, localOps: SyncOp[], remoteOps: SyncOp[]
     }
     changed.add(op.k);
   }
-  const outgoing = [...localOps.filter((op) => !dropped.has(`${op.k}\u0000${op.r}`)), ...resend.values()];
+  const outgoing = [...localOps.filter((op) => !dropped.has(`${op.k}\u0000${op.r}`)).map((op) => combined.get(`${op.k}\u0000${op.r}`) ?? op), ...resend.values()];
   for (const op of outgoing) stamp(op.k, op.r, stampOf(op.at));
   return { data, outgoing, conflicts, changedKeys: [...changed], refused, stale, stamps };
+}
+
+type Json = unknown;
+
+/** The identity of each item of a list: its `id` (or `key`) when every item has a different one, else its text and how
+ * many times that text came before (a list of plain values or of records without an id). */
+function identities(list: Json[]): string[] {
+  for (const field of ["id", "key"]) {
+    const ids = list.map((x) => (isPlainObject(x) && (typeof x[field] === "string" || typeof x[field] === "number") ? `${field}:${String(x[field])}` : null));
+    if (ids.every((x): x is string => x !== null) && new Set(ids).size === ids.length) return ids;
+  }
+  const seen = new Map<string, number>();
+  return list.map((x) => {
+    const c = canonical(x);
+    const n = seen.get(c) ?? 0;
+    seen.set(c, n + 1);
+    return `=${c}#${n}`;
+  });
+}
+
+function combineJson(base: Json | undefined, mine: Json, theirs: Json, mineNewer: boolean): Json {
+  const m = canonical(mine);
+  const t = canonical(theirs);
+  if (m === t) return mine;
+  if (base !== undefined) {
+    const b = canonical(base);
+    if (m === b) return theirs;
+    if (t === b) return mine;
+  }
+  // an item / a field only one side has: kept, unless the other side removed it unchanged since the agreed copy
+  const keepAlone = (was: Json | undefined, had: boolean, v: Json) => !had || canonical(was) !== canonical(v);
+  if (Array.isArray(mine) && Array.isArray(theirs)) {
+    const b = Array.isArray(base) ? base : [];
+    const byId = (list: Json[]) => {
+      const ids = identities(list);
+      return new Map(ids.map((id, i) => [id, list[i]]));
+    };
+    const bm = byId(b);
+    const mm = byId(mine);
+    const tm = byId(theirs);
+    // a list keyed by text on one side and by id on the other (rare): the later copy decides
+    if ([...mm.keys(), ...tm.keys()].some((id) => id.startsWith("=")) && ![...mm.keys(), ...tm.keys()].every((id) => id.startsWith("="))) return mineNewer ? mine : theirs;
+    const out: Json[] = [];
+    for (const [id, v] of mm) {
+      if (tm.has(id)) out.push(combineJson(bm.get(id), v, tm.get(id), mineNewer));
+      else if (keepAlone(bm.get(id), bm.has(id), v)) out.push(v);
+    }
+    for (const [id, v] of tm) if (!mm.has(id) && keepAlone(bm.get(id), bm.has(id), v)) out.push(v);
+    return out;
+  }
+  if (isPlainObject(mine) && isPlainObject(theirs)) {
+    const b = isPlainObject(base) ? base : {};
+    const out: Record<string, Json> = {};
+    for (const f of new Set([...Object.keys(mine), ...Object.keys(theirs)])) {
+      if (f in mine && f in theirs) out[f] = combineJson(b[f], mine[f], theirs[f], mineNewer);
+      else if (f in mine) {
+        if (keepAlone(b[f], f in b, mine[f])) out[f] = mine[f];
+      } else if (keepAlone(b[f], f in b, theirs[f])) out[f] = theirs[f];
+    }
+    return out;
+  }
+  return mineNewer ? mine : theirs;
+}
+
+/**
+ * 🤝 A store kept as one record (the money places book with its flags, the list of moved operations, the used payment
+ * references): the copy changed here and the one changed there, put together against the last agreed copy (`base`).
+ * An item added on either side stays; an item removed on one side unchanged on the other goes; the same item changed
+ * on both: the later change. Without `base` nothing is removed (an item is never lost for lack of it). Null = not JSON.
+ * (The Dec 21 2026 audit's D3: two phones each recording a transfer between rounds kept only one of them, everywhere.)
+ */
+export function combineSingle(base: string | undefined, mine: string, theirs: string, mineNewer: boolean): string | null {
+  try {
+    const b = base === undefined ? undefined : (JSON.parse(base) as Json);
+    return canonical(combineJson(b, JSON.parse(mine) as Json, JSON.parse(theirs) as Json, mineNewer));
+  } catch {
+    return null;
+  }
+}
+
+/** 🕰️ When each change not yet sent was first seen here: key → record → "hash@time". */
+export type ChangeTimes = Record<string, Record<string, string>>;
+
+/**
+ * 🕰️ A change carries the time it was first seen here, not the time a round could finally send it (the Dec 21 2026
+ * audit's D2: an edit made offline at 10:00 and sent at 11:00 was stamped 11:00 and beat a teammate's 10:05 correction,
+ * or brought back what he had deleted at 10:05). Each round notes the changes it finds; a record still holding the same
+ * text keeps its first time. `looked` = the stores this round compared: their notes for records now in step are dropped.
+ * A store kept as one record («single») keeps the round's time: two phones' changes to it are combined (combineSingle),
+ * and the combined copy must be the newest.
+ */
+export function datedOps(ops: SyncOp[], times: ChangeTimes, looked: Iterable<string>): { ops: SyncOp[]; times: ChangeTimes; changed: boolean } {
+  const out: ChangeTimes = { ...times };
+  let changed = false;
+  const byKey = new Map<string, SyncOp[]>();
+  for (const op of ops) if (op.s !== "single") (byKey.get(op.k) ?? byKey.set(op.k, []).get(op.k)!).push(op);
+  for (const k of looked) {
+    if (!(k in out) || byKey.has(k)) continue;
+    delete out[k];
+    changed = true;
+  }
+  const dated = new Map<SyncOp, string>();
+  for (const [k, list] of byKey) {
+    const before = out[k] ?? {};
+    const next: Record<string, string> = {};
+    for (const op of list) {
+      const h = op.v === null ? "-" : hashText(op.v);
+      const note = before[op.r];
+      const cut = note ? note.indexOf("@") : -1;
+      if (note && note.slice(0, cut) === h && note.slice(cut + 1) < op.at) {
+        next[op.r] = note;
+        dated.set(op, note.slice(cut + 1));
+      } else next[op.r] = `${h}@${op.at}`;
+    }
+    const same = Object.keys(next).length === Object.keys(before).length && Object.entries(next).every(([r, v]) => before[r] === v);
+    if (!same) {
+      out[k] = next;
+      changed = true;
+    }
+  }
+  return { ops: dated.size ? ops.map((op) => (dated.has(op) ? { ...op, at: dated.get(op)! } : op)) : ops, times: out, changed };
+}
+
+/** 🕰️ Changes the server answered (kept or refused): their notes are done. */
+export function forgetChangeTimes(times: ChangeTimes, answered: Iterable<{ k: string; r: string }>): { times: ChangeTimes; changed: boolean } {
+  let out = times;
+  let changed = false;
+  for (const { k, r } of answered) {
+    if (!out[k] || !(r in out[k]!)) continue;
+    if (!changed) out = { ...times };
+    changed = true;
+    const rest = { ...out[k]! };
+    delete rest[r];
+    if (Object.keys(rest).length) out[k] = rest;
+    else delete out[k];
+  }
+  return { times: out, changed };
+}
+
+/**
+ * 🧯 A store written here while a round was on the network: the round's decisions go onto the fresh copy. `before` is the
+ * store as the round read it, `decided` as the merge left it, `fresh` as it is now. Only the records the merge changed
+ * move, and a record also changed here meanwhile keeps the newer local text (it is sent next round). Before, every op of
+ * theirs was replayed onto the fresh copy - including the ones that had lost the conflict (the Dec 21 2026 audit's D1).
+ */
+export function overlayDecided(before: FlatKey | undefined, decided: FlatKey, fresh: FlatKey): FlatKey {
+  const out: FlatKey = { shape: fresh.shape, records: { ...fresh.records }, order: [...fresh.order] };
+  const was = before?.records ?? {};
+  for (const r of new Set([...Object.keys(was), ...Object.keys(decided.records)])) {
+    const now = decided.records[r];
+    if (was[r] === now) continue;
+    if (fresh.records[r] !== was[r]) continue;
+    if (now === undefined) delete out.records[r];
+    else {
+      if (!(r in out.records)) out.order.push(r);
+      out.records[r] = now;
+    }
+  }
+  return out;
 }
 
 /** The baseline after a round: everything as it now stands, except deletions still held. */

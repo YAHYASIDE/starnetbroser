@@ -3,6 +3,7 @@
 import { tracked } from "@/lib/workSpans";
 import { namedInterval } from "@/lib/workSpans";
 import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
+import { bigStore } from "@/lib/bigStorage";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
 import { auditWanted, cfOn, runCfRound } from "@/lib/cfSync";
@@ -78,18 +79,35 @@ function isIdle(): boolean {
  * the others' changes come in the moment he is done. When they landed, the page reloads so every screen reads them
  * (a screen holding the old list would otherwise write it back).
  */
+/** 🔄 Takes into this page's memory what the other page wrote (lib/bigStorage.ts syncFromOthers). Never throws. */
+async function readOtherPage(bg: boolean): Promise<void> {
+  try {
+    const changed = (await bigStore()?.syncFromOthers()) ?? [];
+    for (const k of changed) markDirty(k);
+    if (!bg && changed.some((k) => k.startsWith("starnet_"))) requestDataReload();
+  } catch {
+    // the next round tries again
+  }
+}
+
 export function DeviceLinkRunner() {
-  // 👀 The app in front came back after the background page changed the data: its copy in memory is older, so it reads
-  // everything again (one reload - a page reload is the only way to re-read the stored data it holds).
+  // 👀 The app in front came back after the background page changed the data: its copy in memory is older. What the
+  // background wrote is read again from IndexedDB and the open page re-reads in place (lib/bigStorage.ts syncFromOthers).
+  // Before (Dec 21 2026 audit) the note «the background wrote» lived in the background page's own memory: never seen here.
   useEffect(() => {
     if (inLinkBg()) return;
     const onVisible = () => {
       if (document.visibilityState !== "visible") return;
-      try {
-        if (bgWroteAfterLoad(Number(window.localStorage.getItem(LINK_BG_WROTE_KEY)), APP_LOADED_AT)) window.location.reload();
-      } catch {
-        // storage unavailable - nothing to compare
+      if (!bigStore()) {
+        // plain localStorage (no IndexedDB): both pages already share it - a reload only if the background wrote
+        try {
+          if (bgWroteAfterLoad(Number(window.localStorage.getItem(LINK_BG_WROTE_KEY)), APP_LOADED_AT)) window.location.reload();
+        } catch {
+          // storage unavailable - nothing to compare
+        }
+        return;
       }
+      void readOtherPage(false);
     };
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
@@ -138,6 +156,9 @@ export function DeviceLinkRunner() {
       // ⚡ Cloudflare rounds look only at the stores written here since the last round (a full scan at the start, on
       // «مزامنة الآن», after a long gap and every 5 minutes) - never at all the data every 8 seconds
       if (onCf && lastRan > 0 && Date.now() - lastRan > UNSEEN_GAP_MS) markAllDirty();
+      // 🔄 what the other page (the app in front / the background page) wrote since: read again before the round looks at
+      // the data - the background page used to round with the copy it loaded when it started (the Dec 21 2026 audit)
+      await readOtherPage(bg);
       const scan: DirtyScan | null = onCf ? takeDirty(Date.now(), force) : null;
       lastRan = Date.now();
       let result: Awaited<ReturnType<typeof runLinkRound>> | null = null;
@@ -164,6 +185,10 @@ export function DeviceLinkRunner() {
         if (result.changedKeys.length > 0) requestDataReload();
         // 👀 the background page changed the data: the app in front must read it again (its copy is older) - it reloads once
         if (bg && result.changedKeys.length > 0) {
+          // … once what it wrote is in IndexedDB (the app reloads from there)
+          await bigStore()
+            ?.flush()
+            .catch(() => undefined);
           try {
             window.localStorage.setItem(LINK_BG_WROTE_KEY, String(Date.now()));
           } catch {
