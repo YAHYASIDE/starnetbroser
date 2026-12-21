@@ -12,7 +12,7 @@ import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerg
 import { currentRepPending } from "@/lib/repWorkspace";
 import { loadRepChangesSent, shareRepChanges, type RepChangesSent } from "@/lib/repChangesSend";
 import { REP_INBOX_EVENT, repInboxCount } from "@/lib/repInbox";
-import { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, useEffect, useMemo, useRef, useState } from "react";
+import { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { rememberPayTarget } from "@/lib/payDeepLink";
@@ -48,6 +48,7 @@ import { computeDeviceDebtReminders, computeRenewalReminders, computeRestrictedD
 import { formatAmount } from "@/lib/formatAmount";
 import { isOutsideHome, outsideHomeDaysLeft, outsideHomeSchedule } from "@/lib/outsideHome";
 import { OutsideHomePanel } from "./OutsideHomePanel";
+import { PagedList } from "./PagedList";
 import { DesktopWelcome } from "./DesktopWelcome";
 import { isDesktopApp } from "@/lib/desktop";
 import { buildAwaitingCharge, fillAwaitingBills } from "@/lib/awaitingBill";
@@ -467,6 +468,10 @@ export function HomeView({
     };
   }, []);
   const [query, setQuery] = useKeptState("home.query", "");
+  // ⚡ the list follows the search a moment later: each letter shows in the bar at once, the 1,000 devices are filtered
+  // after (his Dec 21 2026 audit: one letter took 4.9 s with 1,045 devices)
+  const listQuery = useDeferredValue(query);
+  const [revealId, setRevealId] = useState<string | null>(null);
   // 🕘 His Oct 18 2026 ask: every search is kept (lib/searchHistory.ts), shown under the empty bar.
   const [searchHistory, setSearchHistory] = useState<string[]>([]);
   const [searchFocused, setSearchFocused] = useState(false);
@@ -2693,7 +2698,7 @@ export function HomeView({
       if (statFilter === "noClient") list = list.filter((a) => matchesNoClientGroup(a, clientStore, noClientGroup));
       if (statFilter === "pinned") list = pinnedDevices(deviceNotes, list);
       // A search reaches every device, not only the last ones (the home opens on «آخر جهاز»).
-      if (statFilter === "recent" && !query.trim()) list = recentDevices(list, ledgerStore, recentLog);
+      if (statFilter === "recent" && !listQuery.trim()) list = recentDevices(list, ledgerStore, recentLog);
       if (statFilter === "travelDone" && travelGroup !== "all") list = list.filter((a) => matchesTravelGroup(travelStateOf(a, ledgerStore, allAllocations, travelInRepLedger), travelGroup));
       if (statFilter === "renewed") list = list.filter((a) => renewedToday.has(a.id));
       if (statFilter === "unsentStatement") list = list.filter((a) => unsentStatementIds.has(a.id));
@@ -2706,14 +2711,14 @@ export function HomeView({
         list = [...list].sort((a, b) => (outsideHomeDaysLeft(a, today) ?? 0) - (outsideHomeDaysLeft(b, today) ?? 0));
       }
     }
-    if (query.trim()) {
+    if (listQuery.trim()) {
       // A rep's name shows his devices too.
       const found = (fuzzy: boolean) =>
         list.filter(
           (a) =>
-            deviceMatchesQuery(query, a, visibleClientOf(a), fuzzy) ||
-            (!fuzzy && noteMatchesQuery(deviceNotes[a.id], query)) ||
-            deviceMatchesQuery(query, { name: getRepresentative(representativeStore, a.representativeId)?.name ?? "", kitNumber: "", serialNumber: "" }, undefined, fuzzy),
+            deviceMatchesQuery(listQuery, a, visibleClientOf(a), fuzzy) ||
+            (!fuzzy && noteMatchesQuery(deviceNotes[a.id], listQuery)) ||
+            deviceMatchesQuery(listQuery, { name: getRepresentative(representativeStore, a.representativeId)?.name ?? "", kitNumber: "", serialNumber: "" }, undefined, fuzzy),
         );
       const exact = found(false);
       // 🔤 Nothing exact: the devices one typo away («مخمد» → «محمد»), marked as such.
@@ -2721,16 +2726,16 @@ export function HomeView({
       return { list: found(true), fuzzy: true };
     }
     return { list, fuzzy: false };
-  }, [activeAccounts, clientFocus, selectedDay, statFilter, faultFilter, noClientGroup, travelGroup, ledgerStore, allAllocations, query, clientStore, representativeStore, deviceNotes, recentLog, renewedToday, deviceTwinMap, repRingId, travelInRepLedger, flagged, lastAdded, unsentStatementIds]);
+  }, [activeAccounts, clientFocus, selectedDay, statFilter, faultFilter, noClientGroup, travelGroup, ledgerStore, allAllocations, listQuery, clientStore, representativeStore, deviceNotes, recentLog, renewedToday, deviceTwinMap, repRingId, travelInRepLedger, flagged, lastAdded, unsentStatementIds]);
 
   // 🗄️ what the search finds outside the list (archived only) - shown under it with «أعده». The trash NEVER shows here (his Dec 20 2026 rule).
   const hiddenMatches = useMemo(
     () =>
-      viewMode === "active" && query.trim()
-        ? accounts.filter((a) => a.archivedAt && !a.deletedAt && deviceMatchesQuery(query, a, visibleClientOf(a), false)).slice(0, 5)
+      viewMode === "active" && listQuery.trim()
+        ? accounts.filter((a) => a.archivedAt && !a.deletedAt && deviceMatchesQuery(listQuery, a, visibleClientOf(a), false)).slice(0, 5)
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [viewMode, query, accounts, clientStore],
+    [viewMode, listQuery, accounts, clientStore],
   );
 
   const faultCounts = useMemo(() => countFaultCategories(activeAccounts), [activeAccounts]);
@@ -2933,7 +2938,7 @@ export function HomeView({
   const visible =
     viewMode === "archived" ? archivedAccounts
     : viewMode === "trash" ? trashAccounts
-    : showAll || query || clientFocus !== null || selectedDay !== null || statFilter !== null ? filtered : expiredOrNearExpiry;
+    : showAll || listQuery || clientFocus !== null || selectedDay !== null || statFilter !== null ? filtered : expiredOrNearExpiry;
 
   const renderCard = (account: StarlinkAccountSummary) =>
     viewMode === "active" && isPendingActivation(account) ? (
@@ -3998,7 +4003,11 @@ export function HomeView({
           <OutsideHomePanel
             days={outsideHomeDays}
             repName={(a) => getRepresentative(representativeStore, a.representativeId)?.name}
-            onPick={(a) => document.querySelector(`[data-account-id="${a.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" })}
+            onPick={(a) => {
+              // ⚡ the list is built a page at a time: the picked device is built first, then shown
+              setRevealId(a.id);
+              window.setTimeout(() => document.querySelector(`[data-account-id="${a.id}"]`)?.scrollIntoView({ behavior: "smooth", block: "center" }), 80);
+            }}
           />
         )}
 
@@ -4075,9 +4084,15 @@ export function HomeView({
           statFilter === "unsentStatement" ? (
             <UnsentStatementRows accounts={visible} ledgerStore={ledgerStore} allocations={allAllocations} marks={statementMarks} />
           ) : (
-          <div className="account-grid">
-            {visible.map((account) => renderCard(account))}
-          </div>
+          <PagedList
+            className="account-grid"
+            items={visible}
+            render={renderCard}
+            idOf={(a) => a.id}
+            keptKey="home.paged"
+            resetKey={`${viewMode}|${listQuery}|${statFilter ?? ""}|${clientFocus ?? ""}|${selectedDay ?? ""}|${showAll}|${faultFilter ?? ""}`}
+            revealId={revealId}
+          />
           ))
         )}
       </section>

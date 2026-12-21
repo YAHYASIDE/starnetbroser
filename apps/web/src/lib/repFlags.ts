@@ -333,6 +333,26 @@ export function loadOwnerFlags(): OwnerFlagStore {
   return s && typeof s === "object" && !Array.isArray(s) ? s : {};
 }
 
+/** ⚡ The open warnings by device, read once per change of the store (his Dec 21 2026 audit: every device card parsed the
+ * whole store - photos included - on mount and on each change). The same array comes back while nothing changed. */
+let flagIndex: { raw: string | null; byDevice: Map<string, OwnerFlag[]> } | null = null;
+const NO_FLAGS: OwnerFlag[] = [];
+
+export function openFlagsOf(deviceId: string): OwnerFlag[] {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(OWNER_KEY);
+  } catch {
+    raw = null;
+  }
+  if (!flagIndex || flagIndex.raw !== raw) {
+    const byDevice = new Map<string, OwnerFlag[]>();
+    for (const f of openOwnerFlags(loadOwnerFlags())) (byDevice.get(f.deviceId) ?? byDevice.set(f.deviceId, []).get(f.deviceId)!).push(f);
+    flagIndex = { raw, byDevice };
+  }
+  return flagIndex.byDevice.get(deviceId) ?? NO_FLAGS;
+}
+
 export function saveOwnerFlags(store: OwnerFlagStore): void {
   write(OWNER_KEY, store);
 }
