@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { WrongPasswordError } from "./backupCrypto";
 import {
-  buildRepInbox, dStateOf, decideRenewal, hasOpenRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, sealInbox, ageWords,
+  buildRepInbox, dStateOf, decideRenewal, hasOpenRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, refuseRenewal, sealInbox, ageWords,
   type LedgerLike, type RenewRequest,
 } from "./repDownlink";
 
@@ -133,6 +133,19 @@ describe("🔁 «اطلب تجديد»: a request changes nothing and records no
     expect(build(rejected).renewals.d1).toEqual({ id: "rq-00000001", state: "rejected", at: NOW.toISOString(), reason: "لا رصيد" });
     const other = [{ ...rejected[0]!, repId: "r2", deviceId: "dOther" }];
     expect(build(other).renewals).toEqual({});
+  });
+
+  it("🚫 a request that can't be taken reaches him as «❌ رفض» with the reason (it used to vanish and his button stayed off)", () => {
+    const got = receiveRenewal([], msg("rq-00000009", "d-new"), "r1", accounts, clients);
+    if (got.ok || !got.toRep) throw new Error("expected a refusal with words for the rep");
+    const list = refuseRenewal([], msg("rq-00000009", "d-new"), "r1", got.toRep, NOW);
+    expect(list[0]).toMatchObject({ state: "rejected", refused: true, decidedAt: NOW.toISOString() });
+    expect(build(list).renewals["d-new"]).toEqual({ id: "rq-00000009", state: "rejected", at: NOW.toISOString(), reason: got.toRep });
+    expect(hasOpenRenewal(mergeRenewalStates({ "d-new": { id: "rq-00000009", state: "sent", at: "2026-12-20T11:00:00Z" } }, build(list).renewals), "d-new")).toBe(false);
+    expect(refuseRenewal(list, msg("rq-00000009", "d-new"), "r1", "x", NOW)).toBe(list); // the same message twice: once
+    expect(build(list.map((r) => ({ ...r, repId: "r2" }))).renewals).toEqual({}); // never another rep's
+    // the operator's list of requests to decide shows only open ones - a refused one is not there
+    expect(list.filter((r) => r.state === "open")).toEqual([]);
   });
 
   it("on the rep's phone the decision replaces «sent»; an old decision never replaces a newer request", () => {

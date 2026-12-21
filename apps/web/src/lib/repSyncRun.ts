@@ -8,6 +8,7 @@
  * Money never passes here (repSync.ts `acceptPayload`).
  */
 
+import { hashText } from "./deviceSync";
 import { WrongPasswordError } from "./backupCrypto";
 import { cfCall, loadCfConfig, sha256Hex } from "./cfSync";
 import { commitClientStore, loadClientStore } from "./clientStore";
@@ -69,6 +70,8 @@ export interface RepSyncState {
   inboxError?: string;
   /** The operator cancelled this phone's token. */
   revoked?: boolean;
+  /** 🔑 Which link (a mark of the token + his code, never the token) `revoked` and `sent` belong to: a new one clears both. */
+  tokenFor?: string;
   /** The version of the operator's side this phone last sent for: a newer one makes everything go out once more. */
   format?: number;
 }
@@ -78,6 +81,23 @@ export const SEND_FORMAT = 2;
 
 export function loadRepSyncState(): RepSyncState {
   return { sent: {}, ...readJson<Partial<RepSyncState>>(STATE_KEY, {}) };
+}
+
+/** 🔑 A short mark of his link - the token and his code (to know either changed; neither is stored twice). */
+export function linkMark(token: string, code: string): string {
+  return hashText(`rep-link:${token}\n${code}`);
+}
+
+/**
+ * 🔑 The state for the link in the copy he opened (the Dec 21 2026 audit):
+ *  - once cancelled, a phone stayed «cancelled» even after the operator sent a new copy with a new token;
+ *  - what he sent sealed with an old code (the operator could not open it, so it was dropped) was never sent again.
+ * A new token or code: not cancelled, and everything goes out once more, sessions included. Pure.
+ */
+export function stateForLink(state: RepSyncState, token: string, code: string): RepSyncState {
+  const mark = linkMark(token, code);
+  if (state.tokenFor === mark) return state;
+  return { ...state, tokenFor: mark, revoked: undefined, sent: {}, sessAt: undefined };
 }
 
 function saveState(state: RepSyncState): void {
@@ -159,7 +179,7 @@ export async function runRepSend(force = false, now: Date = new Date()): Promise
   const copy = loadRepCopy();
   const cfg = copy?.repSync;
   if (!mode || !copy || !cfg) return { sent: 0, skipped: "no-link" };
-  let state = loadRepSyncState();
+  let state = stateForLink(loadRepSyncState(), cfg.token, mode.code);
   if (state.revoked) return { sent: 0, skipped: "revoked" };
   // 🔁 the earlier messages were applied by an older operator version (and lost): everything goes out once more, sessions included
   const resend = state.format !== SEND_FORMAT;
@@ -215,6 +235,9 @@ export type OwnerPullResult = { handled: number; skipped?: string; error?: strin
 /** Never touched twice: «retry» leaves the message unacknowledged (this phone keeps the claim, so it is tried again). */
 type Processed = "done" | "retry";
 
+/** The last time (per rep) the operator was told his code does not open the rep's messages. */
+const wrongCodeTold = new Map<string, number>();
+
 async function processRow(row: { id: string; repId: string; data: string; at: string }, now: Date): Promise<Processed> {
   const reps = loadRepresentativeStore();
   const repName = reps[row.repId]?.name ?? "مندوب";
@@ -229,7 +252,13 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
   try {
     payload = await readRepChangesFile(row.data, code);
   } catch (err) {
-    log(refusedEntry(row.id, row.repId, at, err instanceof WrongPasswordError ? "رمز المندوب لا يفتح الملف - أرسل له رمزه من جديد" : "ملف غير صالح"));
+    const wrongCode = err instanceof WrongPasswordError;
+    log(refusedEntry(row.id, row.repId, at, wrongCode ? "رمز المندوب لا يفتح الملف - أرسل له نسخته من جديد" : "ملف غير صالح"));
+    // 🔑 told once an hour (one message per device would flood): a new copy makes his phone send everything again (stateForLink)
+    if (wrongCode && now.getTime() - (wrongCodeTold.get(row.repId) ?? 0) >= 3_600_000) {
+      wrongCodeTold.set(row.repId, now.getTime());
+      addLocalEvent(`🚫 مزامنة ${repName}: ما أرسله مختوم برمز غير رمزه عندك فلم يُقرأ - أرسل له نسخته من جديد ليعيد هاتفه إرسال كل شيء`, "/representatives", now.getTime());
+    }
     return "done";
   }
   const accepted = acceptPayload(payload, row.repId);
@@ -378,7 +407,7 @@ export async function runRepTick(): Promise<void> {
   await runRepSend().catch(() => undefined);
   const mode = loadRepMode();
   const copy = loadRepCopy();
-  if (!mode || !copy?.repSync || loadRepSyncState().revoked) return;
+  if (!mode || !copy?.repSync || stateForLink(loadRepSyncState(), copy.repSync.token, mode.code).revoked) return;
   const got = await pullRepInbox(copy.repSync, mode.code, copy.repId).catch(() => ({ changed: false, error: "لا اتصال" }));
   if (got.error) saveState({ ...loadRepSyncState(), inboxError: got.error });
   else if (loadRepSyncState().inboxError) saveState({ ...loadRepSyncState(), inboxError: undefined });

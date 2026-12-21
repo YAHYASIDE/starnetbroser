@@ -24,7 +24,7 @@ import { loadPartyCurrencyContext } from "./partyCurrencyData";
 import { makeRepConverter } from "./repAccount";
 import { loadRepBook } from "./repClients";
 import {
-  buildRepInbox, decideRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, sealInbox,
+  buildRepInbox, decideRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, refuseRenewal, sealInbox,
   type InboxRenewal, type RenewRequest, type RepInbox,
 } from "./repDownlink";
 import { repDeviceCode } from "./repDeviceTransfer";
@@ -88,7 +88,13 @@ export async function handleRenewRow(row: { id: string; repId: string; data: str
   }
   if (msg.repId !== row.repId || typeof msg.id !== "string" || typeof msg.deviceId !== "string" || typeof msg.at !== "string") return "done";
   const taken = receiveRenewal(loadRenewRequests(), { id: msg.id, deviceId: msg.deviceId, at: msg.at }, row.repId, loadDemoAccounts(demoAccounts), loadClientStore());
-  if (!taken.ok) return "done";
+  if (!taken.ok) {
+    if (!taken.duplicate && taken.toRep) {
+      saveRenewRequests(refuseRenewal(loadRenewRequests(), { id: msg.id, deviceId: msg.deviceId, at: msg.at }, row.repId, taken.toRep, now));
+      addLocalEvent(`⚠️ طلب تجديد من ${rep.name} لم يُقبل: ${taken.reason} - وصله الرفض مع السبب`, "/representatives", now.getTime());
+    }
+    return "done";
+  }
   saveRenewRequests(taken.list);
   const r = taken.request;
   addLocalEvent(`🔁 ${rep.name} يطلب تجديد جهاز «${r.deviceName}»${r.customerName ? ` (${r.customerName})` : ""}${r.renewalDate ? ` · التجديد ${r.renewalDate}` : ""}`, "/representatives", now.getTime());

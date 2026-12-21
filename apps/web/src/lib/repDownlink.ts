@@ -95,6 +95,8 @@ export interface RenewRequest {
   state: "open" | "done" | "rejected";
   reason?: string;
   decidedAt?: string;
+  /** 🚫 Refused on arrival (the device is not his at the operator): only his phone sees it, as «❌ رفض» with the reason. */
+  refused?: true;
 }
 
 export interface BuildInboxInput {
@@ -164,7 +166,7 @@ export function buildRepInbox(input: BuildInboxInput): RepInbox {
   }
   const renewals: Record<string, InboxRenewal> = {};
   const liveIds = new Set(mine.map((a) => a.id));
-  for (const r of [...input.renewals].filter((r) => r.repId === repId && liveIds.has(r.deviceId)).sort((a, b) => a.at.localeCompare(b.at))) {
+  for (const r of [...input.renewals].filter((r) => r.repId === repId && (liveIds.has(r.deviceId) || r.refused)).sort((a, b) => a.at.localeCompare(b.at))) {
     renewals[r.deviceId] = { id: r.id, state: r.state === "open" ? "sent" : r.state, at: r.decidedAt ?? r.at, ...(r.reason ? { reason: r.reason } : {}) };
   }
   return {
@@ -229,7 +231,7 @@ export function ageWords(iso: string | undefined, now: Date = new Date()): strin
   return days === 1 ? "منذ يوم" : days === 2 ? "منذ يومين" : `منذ ${days} أيام`;
 }
 
-export type RenewIntake = { ok: true; list: RenewRequest[]; request: RenewRequest } | { ok: false; reason: string; duplicate?: boolean };
+export type RenewIntake = { ok: true; list: RenewRequest[]; request: RenewRequest } | { ok: false; reason: string; duplicate?: boolean; toRep?: string };
 
 /**
  * 🔁 The operator receives a rep's request: the device must be the rep's own (judged by the operator's data, never by what the message
@@ -244,8 +246,8 @@ export function receiveRenewal(
 ): RenewIntake {
   if (list.some((r) => r.id === msg.id)) return { ok: false, reason: "وصل من قبل", duplicate: true };
   const device = accounts.find((a) => a.id === msg.deviceId);
-  if (!device || device.deletedAt) return { ok: false, reason: "جهاز غير موجود عندك" };
-  if (device.representativeId !== repId) return { ok: false, reason: "الجهاز ليس لهذا المندوب" };
+  if (!device || device.deletedAt) return { ok: false, reason: "جهاز غير موجود عندك", toRep: "الجهاز لم يصل إلى المسؤول بعد - انتظر المزامنة ثم اطلب من جديد" };
+  if (device.representativeId !== repId) return { ok: false, reason: "الجهاز ليس لهذا المندوب", toRep: "الجهاز غير مسجّل لك عند المسؤول" };
   if (list.some((r) => r.deviceId === msg.deviceId && r.state === "open")) return { ok: false, reason: "طلب مفتوح لهذا الجهاز", duplicate: true };
   const client = device.clientId ? clients[device.clientId] : undefined;
   const request: RenewRequest = {
@@ -260,6 +262,15 @@ export function receiveRenewal(
     state: "open",
   };
   return { ok: true, list: [...list, request], request };
+}
+
+/**
+ * 🚫 A request that could not be taken is kept as refused (the Dec 21 2026 audit: it was dropped silently, and his button stayed
+ * «أُرسل» for ever). His phone then shows «❌ رفض» with the reason, and he can ask again. Pure.
+ */
+export function refuseRenewal(list: RenewRequest[], msg: { id: string; deviceId: string; at: string }, repId: string, toRep: string, now: Date): RenewRequest[] {
+  if (list.some((r) => r.id === msg.id)) return list;
+  return [...list, { id: msg.id, repId, deviceId: msg.deviceId, deviceName: "جهاز", at: msg.at, state: "rejected", reason: toRep, decidedAt: now.toISOString(), refused: true }];
 }
 
 export function decideRenewal(list: RenewRequest[], id: string, decision: "done" | "rejected", reason: string, now: Date): RenewRequest[] {
