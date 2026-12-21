@@ -73,3 +73,11 @@ export function appIsFrontNative(): boolean {
     return false;
   }
 }
+
+/** 📲 The rep's phone turns the background service on by itself once, when his copy brings the sync link (the operator's Dec 21
+ * 2026 «مسار واحد في الخلفية»: the rep's sync works with the app closed). He can turn it off after; it is not turned on again. */
+export const REP_BG_AUTO_KEY = "starnet.repBgAuto";
+
+export function repBackgroundAutoDue(linked: boolean, done: string | null): boolean {
+  return linked && done !== "1";
+}

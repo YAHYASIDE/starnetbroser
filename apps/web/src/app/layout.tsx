@@ -84,7 +84,15 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BigStorageGate>
         {/* 🔐 nothing runs on a phone that wasn't activated with his code - not even the bridges below. */}
         {/* 🔔 the background page (/linkbg) runs the team link only: no activation, lock or rep gate there (lib/linkBackground.ts) */}
-        <LinkBgSwitch linkOnly={<BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>}>
+        {/* 🔔 … and the reps' sync on the same path (his Dec 21 2026 choice) - their sessions wait for the app (components/RepSyncRunner.tsx) */}
+        <LinkBgSwitch
+          linkOnly={
+            <>
+              <BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>
+              <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
+            </>
+          }
+        >
         <ActivationGate>
         <AppLockGate>
           <RepModeGate>

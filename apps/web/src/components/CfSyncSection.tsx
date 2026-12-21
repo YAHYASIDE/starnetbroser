@@ -7,6 +7,7 @@ import { requestDataReload } from "@/lib/dataReload";
 import { browserLinkStorage } from "@/lib/deviceLink";
 import { loadCfRecovered, type CfRecovery } from "@/lib/cfRecovery";
 import { cfBackToFirebase, cfCreate, cfJoin, cfJoinRecovered, cfReset, cfResume, cfSeed, cfShareCode, cfUsage, loadCfConfig, loadCfState, PRE_JOIN, usageLine, type CfConfig, type CfState } from "@/lib/cfSync";
+import { RepsSyncOverview } from "@/components/RepsSyncOverview";
 
 /**
  * ☁️ Settings → «مزامنة Cloudflare» (his Dec 12 2026 decision, lib/cfSync.ts): the team's sync on his own Cloudflare
@@ -249,6 +250,8 @@ export function CfSyncSection() {
               📊 حدّث عدّاد الاستهلاك
             </button>
           </div>
+          {/* 🤝 the reps' sync runs on this same path (his Dec 21 2026 choice): their state in one place */}
+          <RepsSyncOverview />
         </>
       )}
       {cfg.role === "owner" && cfg.ready && share && (

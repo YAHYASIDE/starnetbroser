@@ -57,7 +57,8 @@ describe("📤 the rep's side: what goes out and when", () => {
     const picks = planSend({ d1: dev("d1", { clientId: undefined }) }, { d1: IN("secret-cookie-value") }, {});
     const messages = await buildMessages("r1", picks, ["d1", "d2"], CODE, new Date("2026-12-20T10:00:00Z"));
     expect(messages).toHaveLength(1);
-    expect(messages[0]!.kind).toBe("devices");
+    // it carries a session: its own kind, so the operator's background page leaves it for the app (Dec 21 2026)
+    expect(messages[0]!.kind).toBe("sessions");
     expect(messages[0]!.data).not.toContain("secret-cookie-value");
     expect(messages[0]!.data).not.toContain("d1@example.test");
     const opened = await readRepChangesFile(messages[0]!.data, CODE);

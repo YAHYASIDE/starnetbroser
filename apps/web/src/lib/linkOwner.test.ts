@@ -39,3 +39,21 @@ describe("🔔 the background page's path and the setting", () => {
     expect(linkBackgroundWanted("1")).toBe(true);
   });
 });
+
+describe("🔄 the reps' sync lock (its own key, the same rule)", () => {
+  it("the background page stays out while the app's beat is fresh, and takes over after a minute", async () => {
+    const { claimOwner, REP_SYNC_OWNER_KEY } = await import("./linkOwner");
+    const store = new Map<string, string>();
+    const prev = (globalThis as { window?: unknown }).window;
+    (globalThis as { window?: unknown }).window = { localStorage: { getItem: (k: string) => store.get(k) ?? null, setItem: (k: string, v: string) => void store.set(k, v) } };
+    try {
+      const now = 1_000_000;
+      expect(claimOwner(REP_SYNC_OWNER_KEY, "app", now)).toBe(true);
+      expect(claimOwner(REP_SYNC_OWNER_KEY, "bg", now + 20_000)).toBe(false);
+      expect(claimOwner(REP_SYNC_OWNER_KEY, "bg", now + 61_000)).toBe(true);
+      expect(store.has("starnet.linkOwner")).toBe(false);
+    } finally {
+      (globalThis as { window?: unknown }).window = prev;
+    }
+  });
+});

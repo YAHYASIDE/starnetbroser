@@ -114,3 +114,38 @@ export function checkVerdict(lines: CheckLine[]): string {
   if (lines.some((l) => l.level === "warn")) return "⚠️ المزامنة متصلة لكن هناك ما ينتظر - انظر التنبيه";
   return "✓ السلسلة كلها سليمة";
 }
+
+/** One rep as the Worker sees him (`/v1/rep/list`). */
+export interface ServerRep {
+  repId: string;
+  created?: string;
+  revoked: boolean;
+  lastSeen: string | null;
+  pending: number;
+}
+
+/**
+ * 🤝 «المندوبون في المزامنة» under the team link (his Dec 21 2026 «مسار واحد»: one place for everyone's sync): one line per rep
+ * the Worker knows, the worst first, and how many reps have no link. Pure.
+ */
+export function repsOverview(list: ServerRep[], names: Record<string, string>, now: Date): CheckLine[] {
+  const age = (iso: string) => ageWords(iso, now);
+  const lines: CheckLine[] = [];
+  const known = new Set<string>();
+  for (const r of list) {
+    const name = names[r.repId];
+    if (!name) continue;
+    known.add(r.repId);
+    const waiting = r.pending > 0 ? ` · ${messagesWord(r.pending)} تنتظر` : "";
+    if (r.revoked) lines.push({ level: "info", text: `${name}: رمزه ملغى` });
+    else if (!r.lastSeen) lines.push({ level: "bad", text: `${name}: هاتفه لم يتصل أبدًا - يحدّث تطبيقه ويفتح آخر نسخة${waiting}` });
+    else if (now.getTime() - Date.parse(r.lastSeen) > 24 * HOUR) lines.push({ level: "warn", text: `${name}: آخر اتصال ${age(r.lastSeen)}${waiting}` });
+    else lines.push({ level: r.pending > 0 ? "warn" : "ok", text: `${name}: آخر اتصال ${age(r.lastSeen)}${waiting}` });
+  }
+  const order: CheckLevel[] = ["bad", "warn", "ok", "info"];
+  lines.sort((a, b) => order.indexOf(a.level) - order.indexOf(b.level));
+  const unlinked = Object.keys(names).filter((id) => !known.has(id)).length;
+  // starts with words, not a digit (a leading number jumps to the wrong side in Arabic text)
+  if (unlinked > 0) lines.push({ level: "info", text: `بلا ربط مزامنة: ${unlinked === 1 ? "مندوب واحد" : unlinked === 2 ? "مندوبان" : `${unlinked} مندوبين`} - «🔄 مزامنة» على بطاقته ← «🔑 تفعيل المزامنة وإرسال نسخة»` });
+  return lines;
+}

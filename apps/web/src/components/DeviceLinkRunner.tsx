@@ -79,12 +79,16 @@ function isIdle(): boolean {
  * the others' changes come in the moment he is done. When they landed, the page reloads so every screen reads them
  * (a screen holding the old list would otherwise write it back).
  */
+/** 📲 Phone-only notes the background page writes for the reps' sync (his inbox, his requests, the sync lines): the open
+ * page shows them again too. */
+const RELOAD_ALSO = ["starnet.repInbox", "starnet.repRenewals", "starnet.repSyncState", "starnet.repPullState"] as const;
+
 /** 🔄 Takes into this page's memory what the other page wrote (lib/bigStorage.ts syncFromOthers). Never throws. */
-async function readOtherPage(bg: boolean): Promise<void> {
+export async function readOtherPage(bg: boolean): Promise<void> {
   try {
     const changed = (await bigStore()?.syncFromOthers()) ?? [];
     for (const k of changed) markDirty(k);
-    if (!bg && changed.some((k) => k.startsWith("starnet_"))) requestDataReload();
+    if (!bg && changed.some((k) => k.startsWith("starnet_") || (RELOAD_ALSO as readonly string[]).includes(k))) requestDataReload();
   } catch {
     // the next round tries again
   }
