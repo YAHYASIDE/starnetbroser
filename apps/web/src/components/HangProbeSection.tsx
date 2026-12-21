@@ -6,6 +6,7 @@ import { isLinkedKey } from "@/lib/deviceLink";
 import { idbUsages, type IdbUsage } from "@/lib/idbUsage";
 import { parseSlowParses, slowByStore, SLOW_PARSES_KEY } from "@/lib/slowParse";
 import { formatChars } from "@/lib/storageGuard";
+import { parseScreenErrors, SCREEN_ERRORS_KEY, type ScreenError } from "@/lib/screenErrors";
 import { memoryLine, MEM_KEY, parseMemTrace, sampleBefore, type MemSample } from "@/lib/memTrace";
 
 interface Exit {
@@ -31,6 +32,7 @@ export function HangProbeSection() {
   const [idb, setIdb] = useState<IdbUsage[]>([]);
   const [slow, setSlow] = useState(() => slowByStore([]));
   const [mem, setMem] = useState<MemSample[]>([]);
+  const [screenErrors, setScreenErrors] = useState<ScreenError[]>([]);
 
   const [refreshing, setRefreshing] = useState(false);
 
@@ -50,6 +52,7 @@ export function HangProbeSection() {
     setTasks(worstTasks(parseLongTasks(window.localStorage.getItem(LONG_TASKS_KEY))));
     setSlow(slowByStore(parseSlowParses(window.localStorage.getItem(SLOW_PARSES_KEY))));
     setMem(parseMemTrace(window.localStorage.getItem(MEM_KEY)));
+    setScreenErrors(parseScreenErrors(window.localStorage.getItem(SCREEN_ERRORS_KEY)));
     await Promise.all([
       idbUsages().then(setIdb).catch(() => undefined),
       import("@starnet/local-browser-plugin").then((m) => m.LocalBrowser.exitReasons()).then((r) => setExits(r.items)).catch(() => undefined),
@@ -81,6 +84,8 @@ export function HangProbeSection() {
         const m = sampleBefore(mem, e.at);
         return `${when(e.at)} ${e.reason} ${e.text}${m ? `\n  memory before (${when(m.at)}): ${memoryLine(m)}` : ""}${e.stack ? `\n${e.stack}` : ""}`;
       }),
+      "== screen errors (newest first) ==",
+      ...screenErrors.map((x) => `${when(Date.parse(x.at))} ${x.where} ${x.page} | ${x.message}${x.stack ? `\n  ${x.stack.split("\n").join(" < ")}` : ""}`),
       "== memory, last samples (a minute apart) ==",
       ...mem.slice(-12).map((m) => `${when(m.at)} ${memoryLine(m)}`),
       "== long tasks (ms) ==",
@@ -124,6 +129,18 @@ export function HangProbeSection() {
             </li>
           ))}
         </ul>
+      )}
+      {screenErrors.length > 0 && (
+        <>
+          <h4 className="portal-list-title">🧯 شاشات تعذّر عرضها ({screenErrors.length})</h4>
+          <ul className="portal-log">
+            {screenErrors.slice(0, 5).map((x) => (
+              <li key={x.at + x.where}>
+                <small dir="ltr">{when(Date.parse(x.at))}</small> <bdi dir="ltr">{x.page} · {x.message}</bdi>
+              </li>
+            ))}
+          </ul>
+        </>
       )}
       <h4 className="portal-list-title">📈 الذاكرة (قياس كل دقيقة)</h4>
       {mem.length === 0 ? (
