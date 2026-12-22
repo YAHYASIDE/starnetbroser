@@ -28,6 +28,15 @@ export type Balances = Record<string, number>;
 export interface InboxDevice {
   d: DState;
   clientId?: string;
+  /** 🧾 What is still owed on this device, per currency as recorded, never converted (his Dec 22 2026 choice «الدين + عمولته»). */
+  owed?: Balances;
+  /** 💰 His commission from this device's latest shipment, in his currency - `expected` while its D is unpaid. */
+  share?: DeviceShare;
+}
+
+export interface DeviceShare {
+  amount: Balances;
+  expected?: true;
 }
 
 export interface InboxCustomer {
@@ -107,8 +116,41 @@ export interface BuildInboxInput {
   ledger: Record<string, LedgerLike[]>;
   currencies: Record<string, Rec>;
   /** From `repPosition`: his customers' books and his share. */
-  position: { customers: { clientId: string; book: Balances }[]; share: Balances; shareBalance: Balances; expectedShare: Balances; expectedCount: number };
+  position: {
+    customers: { clientId: string; book: Balances }[];
+    share: Balances;
+    shareBalance: Balances;
+    expectedShare: Balances;
+    expectedCount: number;
+    /** 🧾 What he owes on each of his devices (repPosition `owedByDevice`). */
+    owedByDevice?: Record<string, Balances>;
+    /** 💰 His commission from each device's latest shipment (`latestDeviceShares`). */
+    deviceShares?: Record<string, DeviceShare>;
+  };
   renewals: RenewRequest[];
+}
+
+/**
+ * 💰 His commission from each device's LATEST shipment since his reset (his Dec 22 2026 report «لا يعرف الجهاز عليه كم من الدين،
+ * العمولة لا تظهر عليه»): confirmed once the D is paid, else the expected one (`expected`). A latest shipment whose share can't be
+ * known yet shows nothing (never an older one in its place). `rows` newest first (repStore listRepDeviceCommissions). Pure.
+ */
+export function latestDeviceShares(rows: { accountId: string; repShareUsd?: number; expectedRepShareUsd?: number }[], convert: (usd: number) => Balances): Record<string, DeviceShare> {
+  const out: Record<string, DeviceShare> = {};
+  const seen = new Set<string>();
+  for (const row of rows) {
+    if (seen.has(row.accountId)) continue;
+    seen.add(row.accountId);
+    if (row.repShareUsd !== undefined) out[row.accountId] = { amount: convert(row.repShareUsd) };
+    else if (row.expectedRepShareUsd !== undefined) out[row.accountId] = { amount: convert(row.expectedRepShareUsd), expected: true };
+  }
+  return out;
+}
+
+/** Only the currencies with an amount (a device all paid has none). */
+function nonZero(b: Balances | undefined): Balances | undefined {
+  const kept = Object.entries(b ?? {}).filter(([, v]) => Number.isFinite(v) && Math.abs(v) > 0.004);
+  return kept.length > 0 ? Object.fromEntries(kept) : undefined;
 }
 
 /** The D state of a device: «ينتظر الفاتورة» (the shipment's Starlink bill hasn't come), «عليه» (still to pay Starlink), «سُدّد», or none. */
@@ -145,7 +187,9 @@ export function buildRepInbox(input: BuildInboxInput): RepInbox {
     const client = a.clientId ? input.clients[a.clientId] : undefined;
     // a customer that is the operator's own or another rep's never goes into this rep's inbox
     const ownClient = client && currentRepOfClient(client as never) === repId;
-    devices[a.id] = { d: dStateOf(entries), ...(ownClient && a.clientId ? { clientId: a.clientId } : {}) };
+    const owed = nonZero(input.position.owedByDevice?.[a.id]);
+    const share = input.position.deviceShares?.[a.id];
+    devices[a.id] = { d: dStateOf(entries), ...(ownClient && a.clientId ? { clientId: a.clientId } : {}), ...(owed ? { owed } : {}), ...(share ? { share } : {}) };
     if (ownClient && a.clientId) entriesOfClient.set(a.clientId, [...(entriesOfClient.get(a.clientId) ?? []), ...entries]);
   }
   for (const [clientId, entries] of entriesOfClient) {
