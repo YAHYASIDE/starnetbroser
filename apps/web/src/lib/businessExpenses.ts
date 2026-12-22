@@ -11,13 +11,16 @@ import type { AccountFlow } from "./moneyAccounts";
 import { recordCashEntry, removeLinkedCashEntries, type CashEntryList } from "./cashStore";
 import { addTreeNode, hideTreeNode, visibleCategories, type ExpenseCategory } from "./categoryTree";
 import type { RepSettlement, RepSettlementList } from "./repStore";
+import { stampList, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
+import { storedBefore } from "./changeLogStore";
 
 export interface RepExpenseShare {
   repId: string;
   amount: number;
 }
 
-export interface BusinessExpense {
+export interface BusinessExpense extends Authored {
   id: string;
   categoryId: string;
   /** The category's name when it was recorded (the reports' line, kept if the category is removed). */
@@ -221,7 +224,8 @@ export function loadBusinessExpenses(): BusinessExpenseList {
 }
 
 export function saveBusinessExpenses(list: BusinessExpenseList): void {
-  window.localStorage.setItem(KEY, JSON.stringify(list));
+  // ✍️ who recorded the expense / changed its money (lib/authorMark.ts)
+  window.localStorage.setItem(KEY, JSON.stringify(stampList(storedBefore(KEY), list, currentAuthor(), { money: true })));
 }
 
 export function loadBusinessTree(): ExpenseCategory[] {

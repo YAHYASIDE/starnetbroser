@@ -181,14 +181,23 @@ export function safeMerge<T extends object>(freshRaw: string | null, next: T): T
   return mergeListMap(fresh, base, next) as unknown as T;
 }
 
-/** Saves `next` for `key` without writing over what arrived meanwhile; returns what was stored. */
-export function writeMerged<T extends object>(key: string, next: T): { stored: T; before: unknown } {
+/** Saves `next` for `key` without writing over what arrived meanwhile; returns what was stored. `stamp` may add to
+ * the merged value before it is written (✍️ «من أضاف», lib/authorMark.ts) - the same object back = nothing added. */
+export function writeMerged<T extends object>(key: string, next: T, stamp?: (merged: T, before: unknown) => T): { stored: T; before: unknown } {
   const freshRaw = window.localStorage.getItem(key);
-  const merged = safeMerge(freshRaw, next);
+  const before = parseJson(freshRaw);
+  let merged = safeMerge(freshRaw, next);
+  if (stamp) {
+    try {
+      merged = stamp(merged, before);
+    } catch {
+      // a mark never stops a save
+    }
+  }
   const raw = JSON.stringify(merged);
   window.localStorage.setItem(key, raw);
   // the screen's value stands for what IT holds (not what others added meanwhile); the stored result for itself
   rememberBase(next, merged === next ? raw : JSON.stringify(next));
   if (merged !== next) rememberBase(merged, raw);
-  return { stored: merged, before: parseJson(freshRaw) };
+  return { stored: merged, before };
 }

@@ -83,6 +83,8 @@ import { getCurrency, loadCurrencyStore, saveCurrencyStore, setCurrencyRate } fr
 import { loadPartyCurrencyContext } from "@/lib/partyCurrencyData";
 import { deletedNow, restoreDeletedOp } from "@/lib/deletedOpsStore";
 import { requestDataReload } from "@/lib/dataReload";
+import { authorText, type Authored } from "@/lib/authorMark";
+import { AuthorMark } from "./AuthorMark";
 
 const EPSILON = 0.0001;
 /** 🏷️ A new customer as his Oct 19 2026 form gives it: his categories, his rep, and «حفظ وإضافة جهاز». */
@@ -1011,6 +1013,8 @@ function PartyCard({
                 🤝 {repNames.join("، ")}
               </span>
             )}
+            {/* ✍️ who added the customer (lib/authorMark.ts) */}
+            {isClient && <AuthorMark record={party as Authored} />}
           </span>
         </div>
         <span className={`party-status ${status.className}`}>{status.label}</span>
@@ -1357,6 +1361,7 @@ function PartyCard({
           {sheet === "detail" ? (
             <StatementRowDetail
               row={detailRow}
+              author={detailRow.adjustment ?? detailRow.invoice ?? (detailRow.accountId ? ledgerStore[detailRow.accountId]?.find((e) => e.id === detailRow.id) : undefined)}
               kindLabel={statementKindLabel(detailRow, isClient)}
               facts={detailFacts}
               onTransfer={transfer && detailRow.type === "device-charge" && detailRow.accountId ? () => setSheet("transfer") : undefined}
@@ -2231,6 +2236,7 @@ function StatementRowDetail({
   onTransfer,
   onEdit,
   onDelete,
+  author,
 }: {
   row: PartyStatementRow;
   kindLabel: string;
@@ -2239,6 +2245,8 @@ function StatementRowDetail({
   onTransfer?: () => void;
   onEdit?: () => void;
   onDelete?: () => void;
+  /** ✍️ The record behind the row (its adjustment / invoice / device operation) - «سجّلها» (lib/authorMark.ts). */
+  author?: Authored;
 }) {
   const adj = row.adjustment;
   const before = row.balanceAfter - row.delta;
@@ -2257,6 +2265,8 @@ function StatementRowDetail({
   if (row.type === "invoice") details.push(["المدفوع من الفاتورة", `${formatAmount(row.paid)} ${cur}`]);
   if (row.note) details.push(["ملاحظة", row.note]);
   if (adj) details.push(["سُجّلت في", adj.createdAt.slice(0, 16).replace("T", " ")]);
+  const who = authorText(author);
+  if (who) details.push(["سجّلها", who]);
 
   return (
     <div className="statement-detail">

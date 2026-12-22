@@ -9,10 +9,13 @@
 
 import type { CreateCashEntryInput } from "./cashStore";
 import type { AccountFlow } from "./moneyAccounts";
+import { stampList, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
+import { storedBefore } from "./changeLogStore";
 
 export const CASH_ID = "cash";
 
-export interface Exchange {
+export interface Exchange extends Authored {
   id: string;
   date: string;
   createdAt: string;
@@ -164,5 +167,6 @@ export function loadExchanges(): ExchangeList {
 
 export function saveExchanges(list: ExchangeList): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(KEY, JSON.stringify(list));
+  // ✍️ who recorded the exchange / changed its money (lib/authorMark.ts)
+  window.localStorage.setItem(KEY, JSON.stringify(stampList(storedBefore(KEY), list, currentAuthor(), { money: true })));
 }

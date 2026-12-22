@@ -212,6 +212,9 @@ export interface StarlinkAccountSummary {
   addedByRepId?: string;
   /** When the operator approved it (ISO). */
   addedByRepAt?: string;
+  /** ✍️ The phone («YAHYA 1», «المسؤول 2») or rep that added this device - locked when it is created (apps/web
+   * lib/authorMark.ts). Absent on devices added before it existed. */
+  by?: string;
   /** 🔗 Devices the operator said are NOT the same as this one (his Oct 17 2026 ask «تكرار الأجهزة يمكن
    * إزالته») - their «⚠️ مكرّر» mark is gone for good, on both cards. */
   notDuplicateOf?: string[];

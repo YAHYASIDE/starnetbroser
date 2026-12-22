@@ -9,6 +9,7 @@ import { isLegacyShipmentEntry, isTravelFeeEntry, LEDGER_CURRENCY_LABELS, Ledger
 import { formatAmount } from "@/lib/formatAmount";
 import { opMoney, opMoneyLine } from "@/lib/opMoney";
 import { shipmentTax } from "@/lib/repPrice";
+import { AuthorMark } from "./AuthorMark";
 
 interface Props {
   accountName: string;
@@ -158,6 +159,7 @@ export function DeviceStatementDialog({ accountName, entries, allocations, allEn
                   {saleValueUsd !== undefined && entry.currency !== "USD" && (
                     <span dir="ltr" className="statement-shipment-usd">({formatAmount(saleValueUsd)} USD)</span>
                   )}
+                  <AuthorMark record={entry} />
                 </div>
                 <div className="statement-shipment-badges">
                   <span className={`badge ${PAYMENT_STATUS_BADGE[paymentStatus]}`}>{PAYMENT_STATUS_LABELS[paymentStatus]}</span>
@@ -233,6 +235,7 @@ export function DeviceStatementDialog({ accountName, entries, allocations, allEn
                       له {opMoney(entry).franc ? <bdi dir="ltr">{opMoneyLine(entry)}</bdi> : <><bdi dir="ltr">{formatAmount(entry.amount)}</bdi> {LEDGER_CURRENCY_LABELS[entry.currency]}</>}
                     </span>
                     {entry.paymentMethod && <span className="badge badge-gray">{methodLabel(entry.paymentMethod, entry.currency, entry.amount)}</span>}
+                    <AuthorMark record={entry} />
                   </div>
                   {entry.note && <div className="ledger-entry-note">{entry.note}</div>}
                 </li>

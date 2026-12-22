@@ -308,7 +308,8 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
   if (customers.creates.length > 0 || customers.patches.length > 0) {
     const next = { ...clientStore };
     for (const c of customers.creates) {
-      next[c.id] = { id: c.id, name: c.name, ...(c.phone ? { phone: c.phone } : {}), repSegments: [{ repId: row.repId, from: at, carry: false }], createdAt: at, updatedAt: at };
+      // ✍️ his customer carries his name, not this phone's (lib/authorMark.ts)
+      next[c.id] = { id: c.id, name: c.name, ...(c.phone ? { phone: c.phone } : {}), repSegments: [{ repId: row.repId, from: at, carry: false }], createdAt: at, updatedAt: at, ...(reps[row.repId]?.name ? { by: reps[row.repId]!.name } : {}) };
     }
     for (const p of customers.patches) {
       const before = next[p.id];
