@@ -40,12 +40,21 @@ public class LaunchGateTest {
     }
 
     @Test
-    public void anAccountWhoseBrowserIsOpenIsNotOpenedAgain() {
+    public void everyTapOnAnOpenBrowserGoesThroughSoItComesToTheFront() {
         Object first = new Object();
+        assertTrue(LaunchGate.mayOpen("account:a", 0L));
         LaunchGate.opened("account:a", first);
-        assertFalse(LaunchGate.mayOpen("account:a", 999_999L));
+        assertTrue(LaunchGate.mayOpen("account:a", 100L));
+        assertTrue(LaunchGate.mayOpen("account:a", 101L));
+    }
+
+    @Test
+    public void afterClosingItTheNextTapOpensAtOnce() {
+        Object first = new Object();
+        assertTrue(LaunchGate.mayOpen("account:a", 10_000L));
+        LaunchGate.opened("account:a", first);
         LaunchGate.closed("account:a", first);
-        assertTrue(LaunchGate.mayOpen("account:a", 999_999L));
+        assertTrue(LaunchGate.mayOpen("account:a", 10_100L));
     }
 
     @Test
