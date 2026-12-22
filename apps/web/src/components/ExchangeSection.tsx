@@ -10,6 +10,7 @@ import { formatAmount } from "@/lib/formatAmount";
 import type { MoneyAccount } from "@/lib/moneyAccounts";
 import { francToSifa, isFrancAccount, sifaToFranc } from "@/lib/payCurrency";
 import { rateQuote } from "@/lib/remittances";
+import { AuthorMark } from "./AuthorMark";
 
 const cur = cashCurrencyLabel;
 
@@ -128,6 +129,7 @@ function ExchangeBody({ list, accounts, onSave, onEdit, onDelete }: Props) {
                     <bdi dir="ltr">{e.date}</bdi> · {place(e.fromAccountId)} ← {place(e.toAccountId)}
                     {e.seller ? ` · ${e.seller}` : ""} · {exchangeRateLine(e.paid, e.fromCurrency, e.received, e.toCurrency)}
                   </small>
+                  <AuthorMark record={e} />
                 </span>
               </div>
               <div className="remittance-actions">

@@ -74,6 +74,7 @@ import { awaitingCost, parseBillAmount } from "@/lib/awaitingBill";
 import { CurrencyBadge, CurrencyBanner, useCurrencyGuard } from "./CurrencyGuard";
 import { isPlainAdjustment, ledgerAmountError, LEDGER_MODES, modeKind, noCost, showsCost, type LedgerMode, type LedgerTarget } from "@/lib/ledgerModes";
 import { fitPayMethod, methodLabel, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
+import { AuthorMark } from "./AuthorMark";
 
 /** One other device linked to the same customer - siblings, never the account currently open in
  * this dialog. Lets a payment recorded here be allocated to a shipment on a DIFFERENT device
@@ -1148,9 +1149,7 @@ export function LedgerDialog({
                 <span className="ledger-entry-amount" dir="ltr">{opMoney(entry).franc ? opMoneyLine(entry) : formatMoney(entry.amount, entry.currency)}</span>
                 <CurrencyBadge expected={expectedCurrency} entry={entry} />
                 <span className="ledger-entry-date" dir="ltr">{entry.date}</span>
-                {entryOrigin(linkOrigins, accountId, entry.id) && (
-                  <span className="link-origin-badge">🔗 {entryOrigin(linkOrigins, accountId, entry.id)!.by}</span>
-                )}
+                <AuthorMark record={entry} known={entryOrigin(linkOrigins, accountId, entry.id)?.by} />
                 <button
                   className="text-action"
                   type="button"

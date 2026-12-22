@@ -9,13 +9,15 @@
  */
 
 import { rememberBase, writeMerged } from "./storeMerge";
+import { stampList, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
 import type { LedgerEntry } from "./ledgerStore";
 import { partyAdjustmentCashKind, type PartyAdjustment } from "./partyBalanceStore";
 import type { RepSettlement } from "./repStore";
 
 export type CashEntryKind = "in" | "out";
 
-export interface CashEntry {
+export interface CashEntry extends Authored {
   id: string;
   kind: CashEntryKind;
   amount: number;
@@ -69,7 +71,7 @@ export function loadCashEntries(): CashEntryList {
 export function saveCashEntries(entries: CashEntryList): void {
   if (typeof window === "undefined") return;
   // 🛡️ never writes over cash entries that arrived after this copy was loaded (storeMerge.ts)
-  writeMerged(CASH_KEY, entries);
+  writeMerged(CASH_KEY, entries, (merged, prev) => stampList(prev, merged, currentAuthor(), { money: true }));
 }
 
 // ---- Pure logic below - independent of localStorage, so this is what is actually unit-tested. ----

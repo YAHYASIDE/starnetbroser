@@ -31,6 +31,7 @@ import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "@/lib/ledgerStore";
 import { monthLabel } from "@/lib/monthClosing";
 import { loadRepSettlements, saveRepSettlements, type Representative } from "@/lib/repStore";
 import type { RatesFromUsd } from "@/lib/reportsView";
+import { AuthorMark } from "./AuthorMark";
 
 type Accounts = { id: string; name: string; icon: string; currencyCode?: string; method?: string }[];
 
@@ -168,7 +169,7 @@ export function BusinessExpensesTab({
                       {e.fromCash ? " · 💵 الكاش" : ""}
                       {e.accountId ? ` · ${accounts.find((a) => a.id === e.accountId)?.name ?? "🏦"}` : ""}
                       {!e.fromCash && !e.accountId ? " · لم يتحرك مال" : ""}
-                      {` · ${who}`}
+                      {` · ${who}`} <AuthorMark record={e} />
                     </small>
                   </span>
                   <bdi dir="ltr" className="expenses-row-amount">

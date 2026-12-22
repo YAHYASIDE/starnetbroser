@@ -10,6 +10,8 @@ import { formatAmount } from "./formatAmount";
 import { mergeMap } from "./storeMerge";
 import type { LedgerCurrency } from "./ledgerStore";
 import { noteChanges, storedBefore } from "./changeLogStore";
+import { stampMap, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
 
 /** From `from` on, this customer belongs to `repId` (absent = back to us). `carry` = the balance
  * so far moved over to the new owner at that moment; otherwise it stays with the previous one. */
@@ -19,7 +21,7 @@ export interface RepSegment {
   carry: boolean;
 }
 
-export interface Client {
+export interface Client extends Authored {
   id: string;
   name: string;
   /** Optional - used for search and for the WhatsApp features elsewhere in the app, but never
@@ -66,8 +68,10 @@ export function loadClientStore(): ClientStore {
 export function saveClientStore(store: ClientStore): void {
   if (typeof window === "undefined") return;
   const before = storedBefore(STORAGE_KEY);
-  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
-  noteChanges("clients", before, store);
+  // ✍️ a new customer carries who added it (lib/authorMark.ts)
+  const stamped = stampMap(before, store, currentAuthor());
+  window.localStorage.setItem(STORAGE_KEY, JSON.stringify(stamped));
+  noteChanges("clients", before, stamped);
 }
 
 /** 🔗 Saves what a screen changed in the customers (`base` → `next`) onto the latest stored ones,
@@ -75,7 +79,7 @@ export function saveClientStore(store: ClientStore): void {
 export function commitClientStore(base: ClientStore, next: ClientStore): ClientStore {
   if (typeof window === "undefined") return next;
   const stored = loadClientStore();
-  const merged = mergeMap(stored, base, next);
+  const merged = stampMap(stored, mergeMap(stored, base, next), currentAuthor());
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
   // 🔔 a customer edited / deleted is a notice (his Oct 14 2026 ask)
   noteChanges("clients", stored, merged);

@@ -18,6 +18,7 @@ import {
   recordCashEntry,
 } from "@/lib/cashStore";
 import { formatAmount } from "@/lib/formatAmount";
+import { AuthorMark } from "./AuthorMark";
 
 function todayDateInputValue(): string {
   return new Date().toISOString().slice(0, 10);
@@ -245,6 +246,7 @@ export function CashRegisterSection({ entries, onChange, closings, onChangeClosi
                   <span className="ledger-entry-date" dir="ltr">
                     {entry.date}
                   </span>
+                  <AuthorMark record={entry} />
                   {!entry.invoiceId && !entry.sourceId && (
                     <button
                       className="ledger-entry-delete"

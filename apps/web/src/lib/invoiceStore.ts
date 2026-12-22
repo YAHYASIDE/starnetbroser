@@ -20,6 +20,9 @@ import {
   StoreTransactionList,
 } from "./storeStore";
 import { adjustmentDelta, PartyAdjustment, PartyKind } from "./partyBalanceStore";
+import { stampList, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
+import { storedBefore } from "./changeLogStore";
 
 export type InvoiceKind = "sale" | "purchase";
 export type InvoicePaymentStatus = "paid" | "credit" | "partial";
@@ -58,7 +61,7 @@ export interface InvoiceLine extends InvoiceLineInput {
   transactionId: string;
 }
 
-export interface Invoice {
+export interface Invoice extends Authored {
   id: string;
   kind: InvoiceKind;
   date: string;
@@ -116,7 +119,8 @@ export function loadInvoices(): InvoiceList {
 
 export function saveInvoices(invoices: InvoiceList): void {
   if (typeof window === "undefined") return;
-  window.localStorage.setItem(INVOICES_KEY, JSON.stringify(invoices));
+  // ✍️ who recorded the invoice / changed its money (lib/authorMark.ts)
+  window.localStorage.setItem(INVOICES_KEY, JSON.stringify(stampList(storedBefore(INVOICES_KEY), invoices, currentAuthor(), { money: true })));
 }
 
 // ---- Pure logic below - independent of localStorage, so this is what is actually unit-tested. ----

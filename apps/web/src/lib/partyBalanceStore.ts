@@ -6,6 +6,8 @@
  */
 
 import { rememberBase, writeMerged } from "./storeMerge";
+import { stampList, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
 import type { PaymentMethod } from "./ledgerStore";
 import { adjustmentDeletions, noteDeletions } from "./deletedOps";
 
@@ -15,7 +17,7 @@ export type PartyKind = "client" | "supplier";
  * these absolute terms so the same record reads the same way for a client or a supplier. */
 export type PartyAdjustmentDirection = "owesUs" | "weOwe";
 
-export interface PartyAdjustment {
+export interface PartyAdjustment extends Authored {
   id: string;
   partyKind: PartyKind;
   partyId: string;
@@ -58,7 +60,7 @@ export function loadPartyAdjustments(): PartyAdjustmentList {
 export function savePartyAdjustments(list: PartyAdjustmentList): void {
   if (typeof window === "undefined") return;
   // 🛡️ never writes over amounts that arrived after this copy was loaded (storeMerge.ts)
-  const { stored, before } = writeMerged(STORAGE_KEY, list);
+  const { stored, before } = writeMerged(STORAGE_KEY, list, (merged, prev) => stampList(prev, merged, currentAuthor(), { money: true }));
   // 🗑️ a deleted له / عليه amount stays in the statement (lib/deletedOps.ts)
   noteDeletions(adjustmentDeletions(before, stored, new Date().toISOString()));
 }

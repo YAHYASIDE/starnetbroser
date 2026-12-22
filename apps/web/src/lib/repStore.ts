@@ -10,6 +10,8 @@
  */
 
 import { rememberBase, writeMerged } from "./storeMerge";
+import { stampList, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
 import { Invoice, invoiceRepCommission } from "./invoiceStore";
 import { deletedDay, noteDeletions, settlementDeletions, type DeletedOp } from "./deletedOps";
 import { LedgerByAccount, LedgerCurrency, LedgerEntry } from "./ledgerStore";
@@ -278,7 +280,7 @@ export function deleteRepresentative(store: RepresentativeStore, id: string): Re
  * no money moves (the way to bring a profit that went below 0 back to 0). */
 export type RepSettlementKind = "cashHandover" | "commissionPayout" | "manualCredit" | "manualDebit" | "profitTransfer" | "profitCredit";
 
-export interface RepSettlement {
+export interface RepSettlement extends Authored {
   id: string;
   representativeId: string;
   kind: RepSettlementKind;
@@ -325,7 +327,7 @@ export function loadRepSettlements(): RepSettlementList {
 export function saveRepSettlements(settlements: RepSettlementList): void {
   if (typeof window === "undefined") return;
   // 🛡️ never writes over rep operations that arrived after this copy was loaded (storeMerge.ts)
-  const { stored, before } = writeMerged(SETTLEMENTS_KEY, settlements);
+  const { stored, before } = writeMerged(SETTLEMENTS_KEY, settlements, (merged, prev) => stampList(prev, merged, currentAuthor(), { money: true }));
   // 🗑️ a deleted rep operation stays in his statement (lib/deletedOps.ts)
   noteDeletions(settlementDeletions(before, stored, new Date().toISOString()));
 }

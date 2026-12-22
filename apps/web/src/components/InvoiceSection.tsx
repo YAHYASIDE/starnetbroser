@@ -35,6 +35,7 @@ import { getDefaultInvoiceCurrency } from "@/lib/settingsStore";
 import { ClientPicker } from "./ClientPicker";
 import { SupplierPicker } from "./SupplierPicker";
 import { RepresentativePicker } from "./RepresentativePicker";
+import { AuthorMark } from "./AuthorMark";
 
 function todayDateInputValue(): string {
   return new Date().toISOString().slice(0, 10);
@@ -258,6 +259,7 @@ export function InvoiceSection({
                     <span className="ledger-entry-date" dir="ltr">
                       {invoice.date}
                     </span>
+                    <AuthorMark record={invoice} />
                     <button type="button" className="text-action" onClick={() => setExpandedInvoiceId(isOpen ? null : invoice.id)}>
                       {isOpen ? "إخفاء" : "التفاصيل"}
                     </button>

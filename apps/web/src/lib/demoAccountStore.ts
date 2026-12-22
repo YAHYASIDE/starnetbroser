@@ -1,6 +1,8 @@
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { isDesktopApp } from "./desktop";
 import { noteChanges, storedBefore } from "./changeLogStore";
+import { stampList } from "./authorMark";
+import { currentAuthor } from "./authorName";
 import { mergeList, removedLinks } from "./storeMerge";
 import { recordClientMoves } from "./clientMoves";
 
@@ -70,6 +72,8 @@ export function loadLiveAccountIds(fallback: StarlinkAccountSummary[]): string[]
 export function saveDemoAccounts(accounts: StarlinkAccountSummary[]): void {
   if (typeof window === "undefined") return;
   const before = storedBefore(STORAGE_KEY);
+  // ✍️ a new device carries who added it (lib/authorMark.ts)
+  accounts = stampList(before, accounts, currentAuthor());
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(accounts));
   noteChanges("devices", before, accounts);
   // 🔀 a device moved to another customer: its earlier operations stay the old one's (clientMoves.ts)
@@ -100,7 +104,7 @@ export function commitDemoAccounts(
   } catch {
     fresh = null;
   }
-  const merged = fresh ? mergeList(fresh, base, next) : next;
+  const merged = stampList(fresh ?? undefined, fresh ? mergeList(fresh, base, next) : next, currentAuthor());
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(merged));
   if (fresh) noteChanges("devices", fresh, merged);
   if (fresh) recordClientMoves(fresh, merged);

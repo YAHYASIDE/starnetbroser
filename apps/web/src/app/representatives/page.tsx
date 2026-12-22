@@ -149,6 +149,8 @@ import { splitTableByCurrency } from "@/lib/repStatementDoc";
 import { handoverGroupOf } from "@/lib/repHandoverGroups";
 import { RepOpLogSheet } from "@/components/RepOpLogSheet";
 import { balanceParts, balanceText, buildRepStatementPdf, handoverPartOf, last24h, makeFx, nonZero, repRowCells, repStatementTable, rowBalance, type Fx, type RepTableLine } from "@/lib/repStatementDoc";
+import { AuthorMark } from "@/components/AuthorMark";
+import { authorLine, type Authored } from "@/lib/authorMark";
 
 const EPSILON = 0.0001;
 
@@ -786,6 +788,15 @@ type RepSheet =
   | { kind: "earnings" }
   | null;
 
+/** ✍️ The record behind a statement row - for «سجّلها» (lib/authorMark.ts). */
+function rowAuthor(row: RepStatementRow, ledger: LedgerByAccount): Authored | undefined {
+  if (row.type === "device") return row.row.entry;
+  if (row.type === "settlement") return row.settlement;
+  if (row.type === "invoice") return row.row.invoice;
+  if (row.type === "customer") return ledger[row.op.accountId]?.find((e) => e.id === row.op.entryId);
+  return undefined;
+}
+
 function RepCard({
   currency = null,
   representative: rep,
@@ -1346,6 +1357,10 @@ function RepCard({
             <div><span>قبل العملية</span><strong>{balanceText(rowSheet.before)}</strong></div>
             <div><span>الحركة</span><strong><bdi dir="ltr">{rowSheet.row.type === "deleted" ? `🗑️ ${formatAmount(rowSheet.row.amount)} ${currencyLabel(rowSheet.row.currency)} - لا تُحسب` : signedList(rowSheet.delta)}</bdi></strong></div>
             <div><span>بعد العملية</span><strong>{balanceText(rowSheet.after)}</strong></div>
+            {/* ✍️ who recorded it / changed its money (lib/authorMark.ts) */}
+            {!rowSheet.merged && authorLine(rowAuthor(rowSheet.row, ledgerStore)) && (
+              <div><span>سجّلها</span><strong><AuthorMark record={rowAuthor(rowSheet.row, ledgerStore)} /></strong></div>
+            )}
           </div>
           {rowSheet.merged && (
             <div className="rep-handover-parts" data-testid="handover-parts">

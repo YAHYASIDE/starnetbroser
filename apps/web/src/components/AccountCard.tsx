@@ -82,6 +82,7 @@ import { RenewalLockSheet } from "./RenewalLockSheet";
 import { RenewalConfirmDialog } from "./RenewalConfirmDialog";
 import { PreviousDebtDialog } from "./PreviousDebtDialog";
 import { settledButStillDue } from "@/lib/settledStillDue";
+import { AuthorMark } from "./AuthorMark";
 
 /** Which list this card is currently shown in - changes which of the four circular actions apply.
  * "active" (the default, normal dashboard list) offers متعطل/أرشفة/تجديد/حذف; "archived" and
@@ -966,11 +967,6 @@ export function AccountCard({
           ) : (
             <h3 className="account-card-name">{account.name}</h3>
           )}
-          {linkOrigin && (
-            <span className="link-origin-badge" title={`آخر تعديل ${linkOrigin.at.slice(0, 10)}`}>
-              🔗 سجّله {linkOrigin.by}
-            </span>
-          )}
           {/* ✉️ His Oct 18 2026 order: the name and the email on top, always in the same place. */}
           {identityEmail && !nameIsEmail && (
             <button
@@ -988,23 +984,28 @@ export function AccountCard({
               <IconEnvelope /> {emailCopied ? "✓ نُسخ" : identityEmail}
             </button>
           )}
-          {client ? (
-            repLocked ? (
-              <span className="account-card-client-name">{client.name}</span>
+          {/* ✍️ who added the device, very small at the end of the customer's line (lib/authorMark.ts) */}
+          <div className="account-card-client-line">
+            {client ? (
+              repLocked ? (
+                <span className="account-card-client-name">{client.name}</span>
+              ) : (
+                <button type="button" className="account-card-client-name" onClick={() => onOpenClient(client)} title="فتح بطاقة الزبون">
+                  {client.name}
+                </button>
+              )
+            ) : heldByRepName ? (
+              <div className="account-card-client-missing">
+                <span className="badge account-card-held-by-rep">🔒 زبون {heldByRepName}</span>
+              </div>
             ) : (
-              <button type="button" className="account-card-client-name" onClick={() => onOpenClient(client)} title="فتح بطاقة الزبون">
-                {client.name}
-              </button>
-            )
-          ) : heldByRepName ? (
-            <div className="account-card-client-missing">
-              <span className="badge account-card-held-by-rep">🔒 زبون {heldByRepName}</span>
-            </div>
-          ) : (
-            <div className="account-card-client-missing">
-              <span className="badge badge-gray">الزبون غير محدد</span>
-            </div>
-          )}
+              <div className="account-card-client-missing">
+                <span className="badge badge-gray">الزبون غير محدد</span>
+              </div>
+            )}
+            {/* the rep's «📱 أضافه …» chip already says it */}
+            {!addedByRepName && <AuthorMark record={account} known={linkOrigin?.by} />}
+          </div>
           {repClientName && (
             <div className="account-card-rep-client" title="زبون المندوب على هذا الجهاز - للعلم فقط">
               👤 زبون المندوب: {repClientName}

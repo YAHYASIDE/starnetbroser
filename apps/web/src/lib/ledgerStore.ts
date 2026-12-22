@@ -1,4 +1,6 @@
 import { rememberBase, writeMerged } from "./storeMerge";
+import { stampLedger, type Authored } from "./authorMark";
+import { currentAuthor } from "./authorName";
 import { noteChanges } from "./changeLogStore";
 import { ledgerDeletions, noteDeletions } from "./deletedOps";
 /**
@@ -84,7 +86,7 @@ export interface StarlinkCost {
   note?: string;
 }
 
-export interface LedgerEntry {
+export interface LedgerEntry extends Authored {
   id: string;
   /** Set on the shipment that paid an earlier owner's Starlink debt (previousDebt.ts): the debt is
    * paid exactly as long as this entry exists. */
@@ -252,7 +254,8 @@ export function loadLedgerStore(): LedgerByAccount {
 export function saveLedgerStore(store: LedgerByAccount): void {
   if (typeof window === "undefined") return;
   // 🛡️ never writes over operations that arrived after this copy was loaded (his Dec 12 2026: 24 vanished)
-  const { stored, before } = writeMerged(STORAGE_KEY, store);
+  // ✍️ a new operation carries who recorded it; one whose money another phone changes, who changed it (authorMark.ts)
+  const { stored, before } = writeMerged(STORAGE_KEY, store, (merged, prev) => stampLedger(prev, merged, currentAuthor(), { money: true }));
   // 🔔 a deleted / edited operation is a notice (his Oct 14 2026 ask)
   noteChanges("ledger", before, stored);
   // 🗑️ a deleted payment / charge stays in its statements (lib/deletedOps.ts)
