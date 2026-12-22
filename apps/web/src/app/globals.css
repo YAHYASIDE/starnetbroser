@@ -4028,6 +4028,27 @@ button.overview-card:active {
   color: var(--red);
 }
 
+/* 📥 the rep's read-only line on his device card (D, debt, commission, customer): whole chips that wrap, never split inside */
+.rep-card-info {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  margin: 4px 0;
+}
+
+.rep-card-info .party-chip {
+  font-size: 0.72rem;
+  padding: 2px 8px;
+  white-space: nowrap;
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.rep-card-info .party-chip.rep-chip-long {
+  white-space: normal;
+}
+
 .party-actions {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));

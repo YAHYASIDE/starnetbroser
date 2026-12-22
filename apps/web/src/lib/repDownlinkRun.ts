@@ -21,16 +21,16 @@ import { loadLedgerStore } from "./ledgerStore";
 import { timedFetch } from "./lowNet";
 import { autoCurrencyOf } from "./partyCurrency";
 import { loadPartyCurrencyContext } from "./partyCurrencyData";
-import { makeRepConverter } from "./repAccount";
+import { makeRepConverter, splitRepRecords } from "./repAccount";
 import { loadRepBook } from "./repClients";
 import {
-  buildRepInbox, decideRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, refuseRenewal, sealInbox,
+  buildRepInbox, decideRenewal, latestDeviceShares, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, refuseRenewal, sealInbox,
   type InboxRenewal, type RenewRequest, type RepInbox,
 } from "./repDownlink";
 import { repDeviceCode } from "./repDeviceTransfer";
 import { repPosition } from "./repPosition";
 import { applyRepRatePlans } from "./repRates";
-import { listRepresentatives, loadRepresentativeStore, loadRepSettlements, type Representative } from "./repStore";
+import { listRepDeviceCommissions, listRepresentatives, loadRepresentativeStore, loadRepSettlements, type Representative } from "./repStore";
 import { repCurrencyOf } from "./repWallets";
 
 export const REP_DOWNLINK_EVENT = "starnet:rep-downlink";
@@ -123,6 +123,7 @@ export function repInboxNow(rep: Representative, allReps: Representative[], now:
   const accounts = loadDemoAccounts(demoAccounts);
   const clients = loadClientStore();
   const ledger = applyRepRatePlans(loadLedgerStore(), allReps).ledger;
+  const convert = repConverter(rep, rates);
   const position = repPosition({
     rep,
     clients,
@@ -131,8 +132,11 @@ export function repInboxNow(rep: Representative, allReps: Representative[], now:
     book: loadRepBook(),
     invoices: loadInvoices(),
     settlements: loadRepSettlements(),
-    convert: repConverter(rep, rates),
+    convert,
   });
+  // 💰 his commission on each device (latest shipment since his reset) - his share only, never the cost or our profit
+  const shipments = splitRepRecords(rep, { deviceRows: listRepDeviceCommissions(rep.id, ledger), invoices: [], settlements: [] }, "active").deviceRows;
+  const deviceShares = latestDeviceShares(shipments, (usd) => convert(usd, "USD"));
   return buildRepInbox({
     repId: rep.id,
     now,
@@ -140,7 +144,15 @@ export function repInboxNow(rep: Representative, allReps: Representative[], now:
     clients,
     ledger: loadLedgerStore() as never,
     currencies: currencies as never,
-    position: { customers: position.customers.map((r) => ({ clientId: r.clientId, book: r.book })), share: position.share, shareBalance: position.shareBalance, expectedShare: position.expectedShare, expectedCount: position.expectedCount },
+    position: {
+      customers: position.customers.map((r) => ({ clientId: r.clientId, book: r.book })),
+      share: position.share,
+      shareBalance: position.shareBalance,
+      expectedShare: position.expectedShare,
+      expectedCount: position.expectedCount,
+      owedByDevice: Object.fromEntries(position.owedByDevice),
+      deviceShares,
+    },
     renewals: loadRenewRequests(),
   });
 }

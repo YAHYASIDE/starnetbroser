@@ -50,6 +50,14 @@ CREATE TABLE IF NOT EXISTS rep_box (
   claimed_at TEXT
 ) WITHOUT ROWID;
 CREATE INDEX IF NOT EXISTS rep_box_seq ON rep_box (seq);
+-- 🔑 «sessions» rows go to EVERY team phone (his Dec 22 2026 «كل هواتف الفريق»): a phone that took one is noted here instead of
+-- deleting the row, and never gets it again; the row goes 2 days after it was sent once a phone took it.
+CREATE TABLE IF NOT EXISTS rep_taken (
+  id TEXT NOT NULL,
+  member TEXT NOT NULL,
+  at TEXT NOT NULL,
+  PRIMARY KEY (id, member)
+) WITHOUT ROWID;
 CREATE TABLE IF NOT EXISTS rep_day (
   rep_id TEXT NOT NULL,
   day TEXT NOT NULL,

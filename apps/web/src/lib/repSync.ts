@@ -86,6 +86,24 @@ export function planSend(devices: Record<string, Rec>, sessions: Record<string, 
   return out;
 }
 
+/** How long after he opened a device's browser its session is read on every round (he signs in there, then comes back). */
+export const OPENED_READ_MS = 30 * 60_000;
+export const OPENED_READ_MAX = 10;
+
+/**
+ * 🔑 The devices whose session is read now although the 15-minute round is not due (his Dec 22 2026 report «أي جهاز أرسله ثبته… لا
+ * تأتيني جلسته»): the ones he opened on this phone in the last 30 minutes - he signed in there, and the session goes as soon as he is
+ * back in the app. Newest first, at most 10. Pure.
+ */
+export function openedRecently(ids: string[], opened: Record<string, string>, now: Date, windowMs = OPENED_READ_MS, max = OPENED_READ_MAX): string[] {
+  const live = new Set(ids);
+  return Object.entries(opened)
+    .filter(([id, at]) => live.has(id) && now.getTime() - Date.parse(at) <= windowMs && Date.parse(at) <= now.getTime() + 60_000)
+    .sort((a, b) => (a[1] < b[1] ? 1 : a[1] > b[1] ? -1 : 0))
+    .slice(0, max)
+    .map(([id]) => id);
+}
+
 /**
  * 🔔 What goes out for each pick (Dec 21 2026 «مسار واحد في الخلفية»): a changed record goes ALONE first (the operator's background
  * page applies it with the app closed), and its session in a second message that waits for his app (only the app reaches the
@@ -412,6 +430,16 @@ export interface MessageOutcome {
   refused: number;
   /** One line per device that arrived - every one of them, whatever happened to it. */
   lines: string[];
+}
+
+/**
+ * 🔑 A session message another phone of the team already applied (his Dec 22 2026 «كل هواتف الفريق»: the rep's session goes into
+ * EVERY phone): this phone puts in ONLY the session - never the device record or its customer again (an older message must not undo
+ * a newer change). A device this phone does not have yet waits for the team sync (`wait`: tried again next round); one signed in
+ * here keeps its own session (`keep`). Pure.
+ */
+export function sharedSessionPlan(plan: RepDevicesPlan): { wait: boolean; plan: RepDevicesPlan } {
+  return { wait: plan.install.length > 0, plan: { ...plan, install: [] } };
 }
 
 /**

@@ -15,6 +15,12 @@ function moneyWords(b: Balances | undefined): string {
   return parts.length > 0 ? parts.join(" · ") : "0";
 }
 
+/** The same with the sign kept (a shared loss is a negative commission): «-500 MRU». */
+function signedWords(b: Balances | undefined): string {
+  const parts = Object.entries(b ?? {}).filter(([, v]) => Math.abs(v) > 0.004).map(([c, v]) => `${v < 0 ? "-" : ""}${formatAmount(Math.abs(v))} ${c}`);
+  return parts.length > 0 ? parts.join(" · ") : "0";
+}
+
 const D_WORDS: Record<DState, string> = { owes: "🅳 عليه", awaiting: "⏳ D ينتظر الفاتورة", settled: "✅ D سُدّد", none: "" };
 
 /** «آخر تحديث من المسؤول: منذ X» (his Dec 20 2026 decision). */
@@ -48,12 +54,31 @@ export function RepCardInfo({ accountId }: { accountId: string }) {
   const customer = device?.clientId ? stored?.inbox.customers[device.clientId] : undefined;
   const renewal = renewals[accountId];
   const d = device ? D_WORDS[device.d] : "";
-  if (!d && !customer && !renewal) return null;
+  // 🧾 the debt on this device (+ = still owed; − = paid more), each currency as it is
+  const owes = Object.fromEntries(Object.entries(device?.owed ?? {}).filter(([, v]) => v > 0.004));
+  const over = Object.fromEntries(Object.entries(device?.owed ?? {}).filter(([, v]) => v < -0.004));
+  const share = device?.share;
+  if (!d && !customer && !renewal && !device?.owed && !share) return null;
   return (
     <div className="rep-card-info" data-tour="rep-card-info">
       {d && <span className="party-chip">{d}</span>}
+      {Object.keys(owes).length > 0 && (
+        <span className="party-chip party-chip-alert" data-tour="rep-card-debt">
+          🧾 الدين: <bdi dir="ltr">{moneyWords(owes)}</bdi>
+        </span>
+      )}
+      {Object.keys(over).length > 0 && (
+        <span className="party-chip">
+          ✓ له: <bdi dir="ltr">{moneyWords(over)}</bdi>
+        </span>
+      )}
+      {share && (
+        <span className="party-chip" data-tour="rep-card-share">
+          💰 {share.expected ? "عمولتك المتوقعة" : "عمولتك"}: <bdi dir="ltr">{signedWords(share.amount)}</bdi>
+        </span>
+      )}
       {renewal && (
-        <span className={`party-chip${renewal.state === "rejected" ? " party-chip-alert" : ""}`}>
+        <span className={`party-chip rep-chip-long${renewal.state === "rejected" ? " party-chip-alert" : ""}`}>
           {renewal.state === "sent" ? "🔁 ⏳ أُرسل طلب التجديد" : renewal.state === "done" ? "🔁 ✅ جُدّد" : `🔁 ❌ رُفض${renewal.reason ? `: ${renewal.reason}` : ""}`}
         </span>
       )}

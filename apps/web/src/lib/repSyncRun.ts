@@ -30,8 +30,9 @@ import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
 import { repsOverview, repSyncChecklist, type CheckLine, type OwnerPullState, type ServerRep, type ServerView } from "./repSyncCheck";
 import { readStores } from "./repWorkspace";
+import { loadRecentLog } from "./recentDevices";
 import {
-  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, outcomeOf, planIncoming, planSend, refusedEntry, splitPicks, summarizeLog,
+  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, openedRecently, outcomeOf, planIncoming, planSend, refusedEntry, sharedSessionPlan, splitPicks, summarizeLog,
   type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
 } from "./repSync";
 
@@ -197,7 +198,8 @@ export async function runRepSend(force = false, now: Date = new Date(), opts: { 
   const changedIds = planSend(devices, {}, state.sent, clients).map((p) => p.id);
   // 🔔 the background page has no bridge to the browsers: the records go now, the sessions when he opens the app
   const sessionsDue = !opts.background && (force || !state.sessAt || now.getTime() - Date.parse(state.sessAt) >= SESSION_EVERY_MS);
-  const readIds = sessionsDue ? ids : changedIds;
+  // 🔑 a device he just opened (and signed into) has its session read at once - not 15 minutes later (his Dec 22 2026 report)
+  const readIds = sessionsDue ? ids : [...new Set([...changedIds, ...(opts.background ? [] : openedRecently(ids, loadRecentLog(), now))])];
   if (readIds.length === 0) return { sent: 0, skipped: "nothing" };
   let sessions: Record<string, Record<string, string>> = {};
   if (!opts.background) {
@@ -249,7 +251,7 @@ const wrongCodeTold = new Map<string, number>();
  * app, and not opened again by this page. */
 const leftForApp = new Set<string>();
 
-async function processRow(row: { id: string; repId: string; data: string; at: string }, now: Date, background = false): Promise<Processed> {
+async function processRow(row: { id: string; repId: string; data: string; at: string; kind?: string; taken?: number }, now: Date, background = false): Promise<Processed> {
   const reps = loadRepresentativeStore();
   const repName = reps[row.repId]?.name ?? "مندوب";
   const log = (entry: RepSyncLogEntry) => saveLog(appendLog(loadRepSyncLog(), entry));
@@ -293,6 +295,21 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
   const clientStore = loadClientStore();
   const incoming = planIncoming(accepted, accounts, signedIn, store.base, row.repId, clientStore);
   const { plan, edits, customers } = incoming;
+
+  // 🔑 another phone of the team took this session message first (his Dec 22 2026 «كل هواتف الفريق»): only the session goes in here
+  if (row.kind === "sessions" && (row.taken ?? 0) > 0) {
+    const shared = sharedSessionPlan(plan);
+    if (shared.wait) return "retry";
+    const mine = sessionsToImport(shared.plan, accepted.sessions);
+    if (Object.keys(mine).length === 0) return "done";
+    if (!(await importAccountSessions(mine)).ok) return "retry";
+    const outcome = outcomeOf(shared.plan, { rejected: [], nextBase: store.base }, { creates: [], patches: [], links: [], rejected: [], conflicts: [], nextBase: store.base }, [], []);
+    outcome.lines = deviceLines(accepted.devices, incoming.matches, accounts, shared.plan, incoming.foreign);
+    log(logEntryOf(row.id, row.repId, payload.sentAt, at, Object.keys(accepted.devices).length, outcome));
+    window.dispatchEvent(new Event(ACCOUNTS_CHANGED_EVENT));
+    announce(`🔄 مزامنة ${repName}\n🔑 جلسة ${outcome.lent.length}: ${outcome.lent.join("، ")}`, "/representatives", now.getTime());
+    return "done";
+  }
 
   // 1. new devices (with a session) - under the rep, no customer, no money (the same path as «🔑 الأجهزة والجلسات فقط»)
   if (plan.install.length > 0) {
@@ -360,7 +377,7 @@ export async function runOwnerPull(now: Date = new Date(), opts: { background?: 
   if (!cfg?.url || !cfg.secret || !cfg.enabled) return { handled: 0, skipped: "no-cloudflare" };
   const background = Boolean(opts.background);
   // 🔔 the background page takes everything but the sessions (they wait in the box for the app - lib/sync-cloud `skip`)
-  const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, {
+  const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string; taken?: number }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, {
     query: { by: cfg.memberId, ...(background ? { skip: "sessions" } : {}) },
   });
   if (!box.ok) {
@@ -390,7 +407,8 @@ export async function runOwnerPull(now: Date = new Date(), opts: { background?: 
       // left for the next round (this phone keeps the claim)
     }
   }
-  if (finished.length > 0) await cfCall(cfg, "POST", "/v1/rep/ack", timedFetch, { body: { ids: finished } });
+  // 🔑 named by this phone: a session stays for the team's other phones (lib/sync-cloud `rep_taken`), the rest goes
+  if (finished.length > 0) await cfCall(cfg, "POST", "/v1/rep/ack", timedFetch, { body: { ids: finished, by: cfg.memberId } });
   notePull({ at: now.toISOString(), handled: finished.length, waiting: rows.length });
   return { handled: finished.length };
 }

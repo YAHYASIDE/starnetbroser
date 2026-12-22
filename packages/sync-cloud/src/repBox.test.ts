@@ -186,3 +186,54 @@ describe("📥 the owner → rep inbox (phase 2): one sealed snapshot per rep, r
     expect((await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-0002-aa", "shipment")] })).json).toMatchObject({ code: "bad_kind" });
   });
 });
+
+describe("🔑 a rep's sessions reach EVERY team phone (his Dec 22 2026 «كل هواتف الفريق»)", () => {
+  it("a session one phone took stays for the other; each phone gets it once; a claim never hides it", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-sess-0001", "sessions"), msg("msg-rec-00001", "devices")] });
+    // phone 1 claims both: the record is its alone, the session is still offered to phone 2
+    expect((await call(db, "POST", "/v1/rep/claim", OWNER, { by: "yahya1", ids: ["msg-sess-0001", "msg-rec-00001"] })).json.claimed).toEqual(["msg-sess-0001", "msg-rec-00001"]);
+    expect(((await call(db, "GET", "/v1/rep/box", MEMBER, null, { by: "yahya2" })).json.rows as { id: string }[]).map((r) => r.id)).toEqual(["msg-sess-0001"]);
+    expect((await call(db, "POST", "/v1/rep/claim", MEMBER, { by: "yahya2", ids: ["msg-sess-0001"] })).json.claimed).toEqual(["msg-sess-0001"]);
+    // phone 1 applied both: the record goes, the session stays for phone 2 - marked as taken once (phone 2 puts in only the session)
+    await call(db, "POST", "/v1/rep/ack", OWNER, { by: "yahya1", ids: ["msg-sess-0001", "msg-rec-00001"] });
+    expect((await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "yahya1" })).json.rows).toEqual([]);
+    const two = (await call(db, "GET", "/v1/rep/box", MEMBER, null, { by: "yahya2" })).json.rows as { id: string; taken?: number }[];
+    expect(two).toEqual([expect.objectContaining({ id: "msg-sess-0001", taken: 1 })]);
+    // it no longer counts as waiting (the rep's box never fills up with sessions already taken)
+    expect((await call(db, "GET", "/v1/rep/me", TOKEN_A)).json).toMatchObject({ pending: 0 });
+    expect(((await call(db, "GET", "/v1/rep/list", OWNER)).json.reps as { repId: string; pending: number }[]).find((r) => r.repId === "repA")?.pending).toBe(0);
+    await call(db, "POST", "/v1/rep/ack", MEMBER, { by: "yahya2", ids: ["msg-sess-0001"] });
+    expect((await call(db, "GET", "/v1/rep/box", MEMBER, null, { by: "yahya2" })).json.rows).toEqual([]);
+    // a third phone that joins later still gets it
+    expect(((await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "yahya3" })).json.rows as unknown[]).length).toBe(1);
+  });
+
+  it("an older app's ack (no phone named) removes it as before; a taken session goes 2 days after it was sent", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-sess-0001", "sessions"), msg("msg-sess-0002", "sessions")] });
+    await call(db, "POST", "/v1/rep/ack", OWNER, { ids: ["msg-sess-0001"] });
+    await call(db, "POST", "/v1/rep/ack", OWNER, { by: "yahya1", ids: ["msg-sess-0002"] });
+    expect(((await call(db, "GET", "/v1/rep/box", MEMBER, null, { by: "yahya2" })).json.rows as { id: string }[]).map((r) => r.id)).toEqual(["msg-sess-0002"]);
+    const later = new Date(NOW.getTime() + 3 * 86_400_000);
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-new-00001", "devices", later.toISOString())] }, {}, later);
+    expect(((await call(db, "GET", "/v1/rep/box", MEMBER, null, { by: "yahya2" }, later)).json.rows as { id: string }[]).map((r) => r.id)).toEqual(["msg-new-00001"]);
+  });
+
+  it("a session nobody took yet waits like any message (14 days, counted as waiting)", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-sess-0001", "sessions")] });
+    const later = new Date(NOW.getTime() + 3 * 86_400_000);
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-new-00001", "devices", later.toISOString())] }, {}, later);
+    expect(((await call(db, "GET", "/v1/rep/box", OWNER, null, { by: "yahya1" }, later)).json.rows as { id: string }[]).map((r) => r.id)).toEqual(["msg-sess-0001", "msg-new-00001"]);
+    expect((await call(db, "GET", "/v1/rep/me", TOKEN_A, null, {}, later)).json).toMatchObject({ pending: 2 });
+  });
+
+  it("cancelling the rep's token clears what the phones took of his too", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [msg("msg-sess-0001", "sessions")] });
+    await call(db, "POST", "/v1/rep/ack", OWNER, { by: "yahya1", ids: ["msg-sess-0001"] });
+    await call(db, "POST", "/v1/rep/revoke", OWNER, { repId: "repA" });
+    expect((await call(db, "GET", "/v1/rep/box", MEMBER, null, { by: "yahya2" })).json.rows).toEqual([]);
+  });
+});

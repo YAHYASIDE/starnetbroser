@@ -86,9 +86,17 @@ export function RepSyncRunner() {
     void tick();
     const id = window.setInterval(() => void tick(), rep ? REP_EVERY_MS : OWNER_EVERY_MS);
     const beatId = bg ? 0 : window.setInterval(beat, 20_000);
+    // 🔑 back in the app (e.g. from a device's browser he signed into): a round at once - its session goes now, not 45 s later
+    const onVisible = () => {
+      if (document.visibilityState !== "visible") return;
+      beat();
+      void tick();
+    };
+    if (!bg) document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(id);
       if (beatId) window.clearInterval(beatId);
+      if (!bg) document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
   return null;

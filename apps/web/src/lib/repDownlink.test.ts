@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { WrongPasswordError } from "./backupCrypto";
 import {
-  buildRepInbox, dStateOf, decideRenewal, hasOpenRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, refuseRenewal, sealInbox, ageWords,
+  buildRepInbox, dStateOf, decideRenewal, latestDeviceShares, hasOpenRenewal, inboxSignature, leakProblems, mergeRenewalStates, openInbox, receiveRenewal, refuseRenewal, sealInbox, ageWords,
   type LedgerLike, type RenewRequest,
 } from "./repDownlink";
 
@@ -165,5 +165,43 @@ describe("🕒 «آخر تحديث من المسؤول: منذ X»", () => {
     expect(ageWords(at(5), NOW)).toBe("منذ 5 دقيقة");
     expect(ageWords(at(180), NOW)).toBe("منذ 3 ساعات");
     expect(ageWords(undefined, NOW)).toBe("لم يصل بعد");
+  });
+});
+
+describe("🧾💰 each device's debt and his commission (his Dec 22 2026 choice «الدين + عمولته»)", () => {
+  const toMru = (usd: number) => ({ MRU: usd * 40 });
+
+  it("his commission comes from the device's LATEST shipment: confirmed, or expected while its D is unpaid", () => {
+    const rows = [
+      { accountId: "d1", expectedRepShareUsd: 5 },
+      { accountId: "d1", repShareUsd: 3 },
+      { accountId: "d2", repShareUsd: 2 },
+      // the latest shipment of d3 can't be known yet: nothing - never the older one in its place
+      { accountId: "d3" },
+      { accountId: "d3", repShareUsd: 9 },
+    ];
+    expect(latestDeviceShares(rows, toMru)).toEqual({ d1: { amount: { MRU: 200 }, expected: true }, d2: { amount: { MRU: 80 } } });
+  });
+
+  it("only on his own devices, the debt per currency as recorded (a paid device shows none) - and still nothing secret", () => {
+    const inbox = buildRepInbox({
+      repId: "r1",
+      now: NOW,
+      accounts,
+      clients,
+      ledger,
+      currencies,
+      position: {
+        ...position,
+        owedByDevice: { d1: { MRU: 450, USD: 0 }, d3: { MRU: 0 }, dOther: { MRU: 77777 } },
+        deviceShares: { d1: { amount: { MRU: 200 }, expected: true }, dOther: { amount: { MRU: 77777 } } },
+      },
+      renewals: [],
+    });
+    expect(inbox.devices.d1).toEqual({ d: "owes", clientId: "c1", owed: { MRU: 450 }, share: { amount: { MRU: 200 }, expected: true } });
+    expect(inbox.devices.d3).toEqual({ d: "none" });
+    expect(Object.keys(inbox.devices)).not.toContain("dOther");
+    expect(leakProblems(inbox, ["999.5", "77777", "OTHER-REP-DEVICE", "dOther"])).toEqual([]);
+    expect(JSON.stringify(inbox)).not.toMatch(/starlinkCost|representativePriceUsd|saleRate|commission|profit/i);
   });
 });

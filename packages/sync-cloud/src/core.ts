@@ -64,6 +64,10 @@ export const REP_KEEP_DAYS = 14;
 /** «sessions» (Dec 21 2026): a device's Starlink session travels apart from its record - the operator's background page
  * (no access to the browsers) takes everything else and leaves these for the app (`/v1/rep/box?skip=sessions`). */
 export const REP_UP_KINDS = ["devices", "gone", "renew", "sessions"] as const;
+/** 🔑 «sessions» go to EVERY team phone (his Dec 22 2026 «كل هواتف الفريق»): a session lives in one phone's browser, so the first
+ * phone that took it must not take it from the others. A phone's ack notes it in `rep_taken` (it never gets it again); the row goes
+ * REP_SHARED_KEEP_MS after it was sent once some phone took it, and it no longer counts as waiting. */
+export const REP_SHARED_KEEP_MS = 2 * 86_400_000;
 export const REP_BOX_PAGE = 20;
 export const REP_BOX_CHARS = 1_400_000;
 
@@ -284,7 +288,9 @@ async function repRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res
   if (who === "revoked") return err(401, "revoked", "this rep's link was cancelled by the operator");
   if (!who) return err(401, "unauthorized", "wrong rep token");
   const day = dayOf(now);
-  const pending = async () => (await db.prepare("SELECT COUNT(*) AS n FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(who.repId).first<{ n: number }>())?.n ?? 0;
+  // waiting = not taken yet by any phone (a session one phone took stays for the others, it is not waiting any more)
+  const pending = async () =>
+    (await db.prepare("SELECT COUNT(*) AS n FROM rep_box b WHERE b.rep_id = ?1 AND b.dir = 'up' AND NOT EXISTS (SELECT 1 FROM rep_taken t WHERE t.id = b.id)").bind(who.repId).first<{ n: number }>())?.n ?? 0;
   if (path === "/v1/rep/me" && req.method === "GET") {
     await db.prepare("UPDATE rep_tokens SET last_seen = ?1 WHERE rep_id = ?2").bind(now.toISOString(), who.repId).run();
     return res(200, { ok: true, repId: who.repId, pending: await pending() });
@@ -314,7 +320,13 @@ async function repRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res
     if (today + clean.length > REP_MAX_PER_DAY) return err(429, "day_limit", "too many messages today from this rep");
     if ((await pending()) + clean.length > REP_MAX_PENDING) return err(429, "box_full", "the operator has not taken the earlier messages yet");
     const cutoff = new Date(now.getTime() - REP_KEEP_DAYS * 86_400_000).toISOString();
-    const statements: Stmt[] = [db.prepare("DELETE FROM rep_box WHERE at < ?1").bind(cutoff)];
+    const sharedCutoff = new Date(now.getTime() - REP_SHARED_KEEP_MS).toISOString();
+    const statements: Stmt[] = [
+      db.prepare("DELETE FROM rep_box WHERE at < ?1").bind(cutoff),
+      db.prepare("DELETE FROM rep_box WHERE kind = 'sessions' AND at < ?1 AND EXISTS (SELECT 1 FROM rep_taken t WHERE t.id = rep_box.id)").bind(sharedCutoff),
+      db.prepare("DELETE FROM rep_taken WHERE NOT EXISTS (SELECT 1 FROM rep_box b WHERE b.id = rep_taken.id)"),
+    ];
+    const cleanups = statements.length;
     for (const m of clean) {
       statements.push(
         db
@@ -330,7 +342,7 @@ async function repRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res
         .bind(day, clean.length * WRITES_PER_RECORD + 3),
     );
     const out = await db.batch(statements);
-    const accepted = clean.map((_, i) => (out[i + 1]?.meta.changes ?? 0) > 0);
+    const accepted = clean.map((_, i) => (out[i + cleanups]?.meta.changes ?? 0) > 0);
     return res(200, { ok: true, accepted, duplicates: accepted.filter((a) => !a).length, pending: await pending() });
   }
   return err(404, "not_found", "unknown path");
@@ -351,6 +363,7 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
     if (!isRepId(body.repId)) return err(400, "bad_request", "repId is not valid");
     await db.batch([
       db.prepare("UPDATE rep_tokens SET revoked = 1 WHERE rep_id = ?1").bind(body.repId),
+      db.prepare("DELETE FROM rep_taken WHERE id IN (SELECT id FROM rep_box WHERE rep_id = ?1)").bind(body.repId),
       db.prepare("DELETE FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(body.repId),
       db.prepare("DELETE FROM rep_inbox WHERE rep_id = ?1").bind(body.repId),
     ]);
@@ -368,7 +381,9 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
   }
   if (path === "/v1/rep/list" && req.method === "GET") {
     const reps = (await db.prepare("SELECT rep_id, created, revoked, last_seen FROM rep_tokens").all<{ rep_id: string; created: string; revoked: number; last_seen: string | null }>()).results;
-    const counts = (await db.prepare("SELECT rep_id, COUNT(*) AS n FROM rep_box WHERE dir = 'up' GROUP BY rep_id").all<{ rep_id: string; n: number }>()).results;
+    const counts = (
+      await db.prepare("SELECT rep_id, COUNT(*) AS n FROM rep_box b WHERE dir = 'up' AND NOT EXISTS (SELECT 1 FROM rep_taken t WHERE t.id = b.id) GROUP BY rep_id").all<{ rep_id: string; n: number }>()
+    ).results;
     return res(200, { ok: true, reps: reps.map((r) => ({ repId: r.rep_id, created: r.created, revoked: r.revoked === 1, lastSeen: r.last_seen, pending: counts.find((c) => c.rep_id === r.rep_id)?.n ?? 0 })) });
   }
   if (path === "/v1/rep/box" && req.method === "GET") {
@@ -378,11 +393,15 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
     // `skip`: kinds this phone can't apply now (the background page skips «sessions») - they stay for the app, and never
     // hold back the messages after them
     const skip = typeof req.query.skip === "string" ? req.query.skip.split(",").filter((k) => (REP_UP_KINDS as readonly string[]).includes(k)).join(",") : "";
+    // 🔑 a «sessions» row is for every phone (a claim never hides it), until THIS phone took it; `taken` = how many phones did
+    // already (the record part was applied there - lib repSyncRun.ts puts in only the session then)
     const rows = (
       await db
-        .prepare("SELECT id, rep_id, kind, at, iv, data FROM rep_box WHERE dir = 'up' AND (claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?2) AND (?4 = '' OR instr(',' || ?4 || ',', ',' || kind || ',') = 0) ORDER BY seq LIMIT ?3")
+        .prepare(
+          "SELECT b.id, b.rep_id, b.kind, b.at, b.iv, b.data, (SELECT COUNT(*) FROM rep_taken t WHERE t.id = b.id) AS taken FROM rep_box b WHERE b.dir = 'up' AND (b.kind = 'sessions' OR b.claimed_by IS NULL OR b.claimed_by = ?1 OR b.claimed_at < ?2) AND (?4 = '' OR instr(',' || ?4 || ',', ',' || b.kind || ',') = 0) AND NOT EXISTS (SELECT 1 FROM rep_taken t WHERE t.id = b.id AND t.member = ?1) ORDER BY b.seq LIMIT ?3",
+        )
         .bind(me, cutoff, REP_BOX_PAGE, skip)
-        .all<{ id: string; rep_id: string; kind: string; at: string; iv: string; data: string }>()
+        .all<{ id: string; rep_id: string; kind: string; at: string; iv: string; data: string; taken: number }>()
     ).results;
     const page: typeof rows = [];
     let chars = 0;
@@ -391,7 +410,11 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
       if (page.length > 0 && chars > REP_BOX_CHARS) break;
       page.push(row);
     }
-    return res(200, { ok: true, rows: page.map((r) => ({ id: r.id, repId: r.rep_id, kind: r.kind, at: r.at, iv: r.iv, data: r.data })), more: rows.length > page.length });
+    return res(200, {
+      ok: true,
+      rows: page.map((r) => ({ id: r.id, repId: r.rep_id, kind: r.kind, at: r.at, iv: r.iv, data: r.data, ...(r.taken > 0 ? { taken: r.taken } : {}) })),
+      more: rows.length > page.length,
+    });
   }
   if (path === "/v1/rep/claim" && req.method === "POST") {
     const by = typeof body.by === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.by) ? body.by : "";
@@ -402,7 +425,7 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
     const claimed: string[] = [];
     for (const id of ids) {
       const done = await db
-        .prepare("UPDATE rep_box SET claimed_by = ?1, claimed_at = ?2 WHERE id = ?3 AND (claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?4)")
+        .prepare("UPDATE rep_box SET claimed_by = ?1, claimed_at = ?2 WHERE id = ?3 AND (kind = 'sessions' OR claimed_by IS NULL OR claimed_by = ?1 OR claimed_at < ?4)")
         .bind(by, now.toISOString(), id, cutoff)
         .run();
       if ((done.meta.changes ?? 0) > 0) claimed.push(id);
@@ -412,7 +435,19 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
   if (path === "/v1/rep/ack" && req.method === "POST") {
     const ids = Array.isArray(body.ids) ? (body.ids as unknown[]).filter(isMsgId).slice(0, REP_BOX_PAGE) : [];
     if (ids.length === 0) return err(400, "bad_request", "ids are needed");
-    await db.batch(ids.map((id) => db.prepare("DELETE FROM rep_box WHERE id = ?1").bind(id)));
+    const by = typeof body.by === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(body.by) ? body.by : "";
+    // an older app names no phone: everything it took goes (as before)
+    if (!by) {
+      await db.batch(ids.map((id) => db.prepare("DELETE FROM rep_box WHERE id = ?1").bind(id)));
+      return res(200, { ok: true, removed: ids.length });
+    }
+    // 🔑 a session is noted as taken by this phone (the others still get it); everything else goes
+    const statements: Stmt[] = [];
+    for (const id of ids) {
+      statements.push(db.prepare("INSERT OR IGNORE INTO rep_taken (id, member, at) SELECT id, ?2, ?3 FROM rep_box WHERE id = ?1 AND kind = 'sessions'").bind(id, by, now.toISOString()));
+      statements.push(db.prepare("DELETE FROM rep_box WHERE id = ?1 AND kind <> 'sessions'").bind(id));
+    }
+    await db.batch(statements);
     return res(200, { ok: true, removed: ids.length });
   }
   return err(404, "not_found", "unknown path");
