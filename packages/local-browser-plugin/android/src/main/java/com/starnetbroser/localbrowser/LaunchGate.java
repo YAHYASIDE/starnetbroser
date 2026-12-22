@@ -6,9 +6,10 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * 👆 Repeated taps on «افتح» opened the same account's browser again and again: several sessions, then the phone asks
- * to close the app (his Dec 2026 report). Two guards, no Android types so they can be unit-tested:
- * a request for the same key within {@link #REPEAT_WINDOW_MS} is a repeat, and a key whose browser is already open is
- * not opened a second time.
+ * to close the app (his Dec 2026 report). No Android types so it can be unit-tested: a request for the same key within
+ * {@link #REPEAT_WINDOW_MS} is a repeat. A key whose browser is already open is always let through - the launch brings
+ * that same window to the front (no MULTIPLE_TASK flag, so never a second one); blocking it made the button do nothing
+ * (his Dec 22 2026 «بكل ضغط يفتح»).
  */
 final class LaunchGate {
 
@@ -22,7 +23,7 @@ final class LaunchGate {
     /** True when this launch may go ahead. The caller passes a monotonic clock (SystemClock.elapsedRealtime). */
     static boolean mayOpen(String key, long now) {
         if (key == null) return true;
-        if (isOpen(key)) return false;
+        if (isOpen(key)) return true;
         final boolean[] allowed = {false};
         lastRequest.compute(key, (k, last) -> {
             if (last != null && now - last < REPEAT_WINDOW_MS) return last;
@@ -37,10 +38,14 @@ final class LaunchGate {
         if (key != null) openNow.put(key, new WeakReference<>(activity));
     }
 
-    /** Forgets the browser for this key once its activity is destroyed. */
+    /** Forgets the browser for this key once its activity is destroyed - the next tap opens at once. */
     static void closed(String key, Object activity) {
         if (key == null) return;
-        openNow.computeIfPresent(key, (k, ref) -> ref.get() == null || ref.get() == activity ? null : ref);
+        openNow.computeIfPresent(key, (k, ref) -> {
+            if (ref.get() != null && ref.get() != activity) return ref;
+            lastRequest.remove(k);
+            return null;
+        });
     }
 
     static boolean isOpen(String key) {

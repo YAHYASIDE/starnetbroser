@@ -1051,7 +1051,7 @@ public class LocalBrowserPlugin extends Plugin {
             call.reject("Invalid accountId: " + ex.getMessage());
             return;
         }
-        // 👆 a repeated tap, or this account's browser already on screen, opens nothing new (LaunchGate)
+        // 👆 a repeated tap while it is still opening is ignored; an open one comes to the front (LaunchGate)
         if (!LaunchGate.mayOpen("account:" + accountId, SystemClock.elapsedRealtime())) {
             call.resolve();
             return;
@@ -1134,11 +1134,11 @@ public class LocalBrowserPlugin extends Plugin {
         // task in Recents (see documentLaunchMode="intoExisting" on this Activity in the
         // manifest) - two different accounts get two independently split-screenable windows,
         // while reopening the SAME account brings its own already-open one back to front instead
-        // of spawning a duplicate. FLAG_ACTIVITY_MULTIPLE_TASK is the documented companion flag
-        // for NEW_DOCUMENT, so this account's task is never merged into whichever task the "فتح"
-        // tap itself came from.
+        // of spawning a duplicate (the already-open one gets onNewIntent). Never add
+        // FLAG_ACTIVITY_MULTIPLE_TASK here: it makes a NEW window on every launch - several sessions
+        // of one device at once (his Dec 2026 report).
         intent.setData(Uri.parse("starnet-account://" + Uri.encode(accountId)));
-        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_MULTIPLE_TASK);
+        intent.addFlags(Intent.FLAG_ACTIVITY_NEW_DOCUMENT | Intent.FLAG_ACTIVITY_SINGLE_TOP);
         // 🤖 The Starlink sign-in pressed through by itself (after the automatic mailbox sign-in).
         if (options.optBoolean("autoLogin", false)) intent.putExtra(AccountBrowserActivity.EXTRA_AUTO_LOGIN, true);
         // 🛑 «إلغاء الاشتراك» (the operator pressed the card's button and confirmed).

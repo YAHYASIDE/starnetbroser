@@ -607,6 +607,14 @@ public class AccountBrowserActivity extends AppCompatActivity {
         super.onNewIntent(intent);
         setIntent(intent);
         if (intent.getBooleanExtra(EXTRA_AUTO_LOGIN, false)) autoLogin = true;
+        // 🆕 «إنشاء حساب جديد» while this window was open: its activation page, filled as on a fresh open
+        if (intent.getStringExtra(EXTRA_ACTIVATION_KIT) != null && webView != null) {
+            activationScript = SignupFill.starlinkScript(intent.getStringExtra(EXTRA_ACTIVATION_KIT),
+                intent.getStringExtra(EXTRA_ACTIVATION_FIRST_NAME), intent.getStringExtra(EXTRA_ACTIVATION_LAST_NAME),
+                intent.getStringExtra(EXTRA_ACTIVATION_EMAIL), intent.getStringExtra(EXTRA_ACTIVATION_PHONE),
+                intent.getStringExtra(EXTRA_LOGIN_PASSWORD));
+            openPage(intent.getStringExtra(EXTRA_URL));
+        }
         startCancel(intent.getStringExtra(EXTRA_CANCEL_REASON));
         if (intent.getBooleanExtra(EXTRA_AUTO_SYNC, false)) startAutoSync(intent.getStringExtra(EXTRA_AUTO_SYNC_LABEL), intent.getBooleanExtra(EXTRA_AUTO_SYNC_HOME_ONLY, false));
         // 💰 entered again (its window was still open): a fresh read, unless one was just made
