@@ -104,6 +104,10 @@ plus the rules learned from real misreads; keep it updated when you learn a new 
 - Balance currency SYMBOLS, not just ISO codes: «Balance Due ₱5,999.00» (Philippine peso) came back
   as «not found» because only the code `PHP` was listed, never the ₱ symbol the page prints. `money.ts`
   `CURRENCY_TOKEN` now also covers ₱/₹/₦ (and $/€/£). Add the symbol when a new market surfaces.
+- **A «$» is not always US dollars** (real, confirmed, Dec 23 2026: «CA$91.78» was read as 91.78 USD; the
+  card paid 64.68). `money.ts` `DOLLAR_PREFIXES` names CA$, A$, NZ$, HK$, MX$, R$ and the rest, plus
+  «91,78 $ CA». The prefix is matched even glued to a button's word - the visible text gives
+  «PayCA$91.78» when the «Pay» button sits before the amount - so never require a space before it.
 - Dates: normalize digits (Arabic numerals) and never store a truncated date.
 - **The renewal (billing) day is always 1-28** - the operator's rule: Starlink never bills on the
   29th-31st, so such a date is a misread (a device once showed 2026/10/31). It is rejected in the

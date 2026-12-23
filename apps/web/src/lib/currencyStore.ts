@@ -84,6 +84,8 @@ const STARTER_CURRENCIES: UpsertCurrencyInput[] = [
   { code: "ARS", name: "بيزو أرجنتيني", symbol: "ARS", rateFromUsd: 1424.5 },
   { code: "WST", name: "تالا ساموي", symbol: "WST", rateFromUsd: 2.633 },
   { code: "PHP", name: "بيزو فلبيني", symbol: "PHP", rateFromUsd: 61.65 },
+  // 🍁 what his card paid on Dec 23 2026: CA$91.78 = 64.68 USD
+  { code: "CAD", name: "دولار كندي", symbol: "CAD", rateFromUsd: 1.419 },
 ];
 
 export function withStarterCurrencies(store: CurrencyStore): CurrencyStore {
