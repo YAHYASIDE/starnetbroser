@@ -1,12 +1,12 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { AccountCard } from "./AccountCard";
 import { allStoredAllocations, type AllocationsByAccount } from "@/lib/paymentAllocationStore";
 import type { ClientStore } from "@/lib/clientStore";
-import { loadCurrencyStore } from "@/lib/currencyStore";
+import { CURRENCIES_EVENT, loadCurrencyStore } from "@/lib/currencyStore";
 import { activateDeviceHref, homeSearchHref } from "@/lib/homeActions";
 import { isPendingActivation } from "@/lib/saleDevices";
 import { PendingDeviceCard } from "./PendingDeviceCard";
@@ -37,7 +37,12 @@ export function ClientDeviceCard({
   onPatch?: (device: StarlinkAccountSummary, patch: Partial<StarlinkAccountSummary>) => void;
 }) {
   const router = useRouter();
-  const [currencyStore] = useState(loadCurrencyStore);
+  const [currencyStore, setCurrencyStore] = useState(loadCurrencyStore);
+  useEffect(() => {
+    const read = () => setCurrencyStore(loadCurrencyStore());
+    window.addEventListener(CURRENCIES_EVENT, read);
+    return () => window.removeEventListener(CURRENCIES_EVENT, read);
+  }, []);
   const allocations = useMemo(() => allStoredAllocations(allocationStore), [allocationStore]);
   const onHome = () => router.push(homeSearchHref(device.expectedEmail?.trim() || device.name));
   const rep = getRepresentative(representatives, device.representativeId);

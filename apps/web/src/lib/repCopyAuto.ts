@@ -138,6 +138,12 @@ export interface RepSendRow {
   note: string;
 }
 
+/** 🔄 A rep on the sync gets the rates through it whatever happened to the bot copy (`synced` = whose inbox just went). */
+export function withSyncedRates(rows: RepSendRow[], synced: string[]): RepSendRow[] {
+  const got = new Set(synced);
+  return rows.map((r) => (got.has(r.repId) ? { ...r, status: "sent" as const, note: `الأسعار وصلت بالمزامنة · النسخة: ${r.note}` } : r));
+}
+
 /** The result as words: «✓ 3 أُرسل · ⏭️ 1 غير مربوط · ✗ 0 فشل». */
 export function repSendSummary(rows: RepSendRow[]): string {
   const n = (s: RepSendRow["status"]) => rows.filter((r) => r.status === s).length;

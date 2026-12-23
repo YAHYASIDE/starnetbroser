@@ -4079,6 +4079,11 @@ is never pressed while a field is empty - it refills and saves on the next try (
   phone holds now (enabled ones, 📌 for pinned: `ratesLines`), then `sendRatesToAllReps` sends every rep his copy (with those rates)
   one after the other, only through the bot to a rep whose phone is linked (never the share sheet); the result per rep
   (`repSendSummary`: ✓ sent / ⏭️ not linked / ✗ failed). Works in the safe mode (a direct tap).
+- 💱 Dec 23 2026 (الحافظ saw «USD 166.66» with no أوقية / سيفا after 🙈, even after this button): (1) reps on the sync now get
+  the rates at once through their inbox from this same button (`pushInboxes(..., force, resend)`), no file to open;
+  (2) a rep's open screen re-reads the rates when they arrive (`CURRENCIES_EVENT`) - before, it kept the old ones until the app
+  restarted; (3) the rep's phone MIRRORS the operator's rates, a 📌 pinned one included (`saveCurrencyStore(.., {mirror})`);
+  (4) with no rates on a phone the card says «أسعار العملات لم تصلك بعد», never a blank.
 - Open: the automatic copy on a rate change stays off while «المندوبون» is stopped (it is not always-on - only the bots and the
   team link are). Decide with him after the speed work whether it joins the always-on parts.
 

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { AUTO_COPY_QUIET_MS, AUTO_COPY_RETRY_MS, autoCopyKey, decideAutoCopy, ratesLines, repSendSummary } from "./repCopyAuto";
+import { AUTO_COPY_QUIET_MS, AUTO_COPY_RETRY_MS, autoCopyKey, decideAutoCopy, ratesLines, repSendSummary, withSyncedRates } from "./repCopyAuto";
 
 const MIN = 60_000;
 
@@ -89,3 +89,16 @@ describe("💱📤 أرسل العملات لكل المندوبين الآن (h
   });
 });
 
+
+describe("🔄 the rates reach a rep on the sync even without the bot (his Dec 23 2026 report)", () => {
+  it("marks the synced reps as sent and keeps what happened to their copy", () => {
+    const rows = [
+      { repId: "a", name: "مندوب أ", status: "skipped" as const, note: "غير مربوط بالبوت" },
+      { repId: "b", name: "مندوب ب", status: "failed" as const, note: "لا اتصال" },
+    ];
+    expect(withSyncedRates(rows, ["a"])).toEqual([
+      { repId: "a", name: "مندوب أ", status: "sent", note: "الأسعار وصلت بالمزامنة · النسخة: غير مربوط بالبوت" },
+      rows[1],
+    ]);
+  });
+});

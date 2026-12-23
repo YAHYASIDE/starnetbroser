@@ -139,7 +139,7 @@ import { loadRepLedgerBook, saveRepLedgerBook } from "@/lib/repLedgers";
 import { syncRepTravelLedgers, travelLedgerKeys } from "@/lib/repTravelLedger";
 import { buildTravelBook, lockRepTravelPercent, lockTravelPrice, matchesTravelGroup, travelStateOf, type TravelGroup } from "@/lib/travelBook";
 import { TravelBookPanel } from "@/components/TravelBookPanel";
-import { CurrencyStore, getCurrency, loadCurrencyStore, saveCurrencyStore, upsertCurrency, UpsertCurrencyInput } from "@/lib/currencyStore";
+import { CURRENCIES_EVENT, CurrencyStore, getCurrency, loadCurrencyStore, saveCurrencyStore, upsertCurrency, UpsertCurrencyInput } from "@/lib/currencyStore";
 import { countFaultCategories, FAULT_CATEGORIES, faultCategory, isFaulty, isUnderRepair, oldestOpenDebt, openDebtEntries, removeFaultPatch, restoreWaivedDebts, waiveOpenDebts } from "@/lib/deviceFault";
 import type { DeviceFaultReason } from "@starnet/shared";
 import { growOpenD, planGrowOpenD } from "@/lib/growOpenD";
@@ -814,7 +814,12 @@ export function HomeView({
   // stores above. LedgerDialog reads it to prefill/lock exchange rates for shipments and Starlink
   // cost settlements; the Settings page owns its own management UI for it, this is just a reader.
   const [currencyStore, setCurrencyStore] = useState<CurrencyStore>({});
-  useEffect(() => setCurrencyStore(loadCurrencyStore()), []);
+  useEffect(() => {
+    const read = () => setCurrencyStore(loadCurrencyStore());
+    read();
+    window.addEventListener(CURRENCIES_EVENT, read);
+    return () => window.removeEventListener(CURRENCIES_EVENT, read);
+  }, []);
   // 📱 On a rep's phone: devices with something he recorded that the operator hasn't confirmed.
   const [repPendingIds, setRepPendingIds] = useState<Set<string>>(() => new Set());
   const [repWorkspace, setRepWorkspace] = useState(false);
