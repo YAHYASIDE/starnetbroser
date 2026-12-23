@@ -140,14 +140,20 @@ export function keepPins(stored: CurrencyStore, next: CurrencyStore): CurrencySt
   return out;
 }
 
-export function saveCurrencyStore(input: CurrencyStore): void {
+/** Fired on window after every save: a screen already open reads the new rates (his Dec 23 2026 report - on a rep's phone
+ * the rates arrived but his open screen kept the old ones, so 🙈 showed nothing). */
+export const CURRENCIES_EVENT = "starnet:currencies";
+
+/** `mirror` (the rep's phone only): the operator's rates exactly as they are, pins included - his phone never pins. */
+export function saveCurrencyStore(input: CurrencyStore, opts: { mirror?: boolean } = {}): void {
   if (typeof window === "undefined") return;
   const before = storedBefore(STORAGE_KEY);
   const stored = (before && typeof before === "object" ? before : {}) as CurrencyStore;
-  const store = keepPins(stored, input);
+  const store = opts.mirror ? input : keepPins(stored, input);
   window.localStorage.setItem(STORAGE_KEY, JSON.stringify(store));
   // 🔔 «تم تغيير سعر العملة» (his Oct 14 2026 ask)
   noteChanges("rates", before, store);
+  window.dispatchEvent(new Event(CURRENCIES_EVENT));
 }
 
 // ---- Pure logic below - independent of localStorage, so this is what is actually unit-tested. ----

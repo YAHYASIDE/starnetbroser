@@ -387,7 +387,7 @@ export async function runOwnerPull(now: Date = new Date(), opts: { background?: 
   // an older Worker ignores `skip`: the background page leaves session messages (and those it already found carrying one) alone
   const rows = box.value.rows.filter((r) => !background || (r.kind !== "sessions" && !leftForApp.has(r.id)));
   // 📥 the reps' read-only inboxes (phase 2): the changed snapshots go out each round, whether or not anything came in
-  await pushInboxes(cfg, loadRepSyncTokens(), now).catch(() => 0);
+  await pushInboxes(cfg, loadRepSyncTokens(), now).catch(() => []);
   if (rows.length === 0) {
     notePull({ at: now.toISOString(), handled: 0, waiting: 0 });
     return { handled: 0 };

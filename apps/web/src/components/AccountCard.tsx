@@ -1153,6 +1153,10 @@ export function AccountCard({
                     <bdi dir="ltr">{formatAmount(p.amount)}</bdi> {currencyLabel(p.currency)}
                   </span>
                 ))}
+                {/* never a silent blank: no rates on this phone says so */}
+                {balanceUsd > 0 && !currentMruRate && !getCurrency(currencyStore, "SIFA")?.rateFromUsd && (
+                  <span>{repLocked ? "أسعار العملات لم تصلك بعد" : "أضف سعر الأوقية والسيفا في «العملات»"}</span>
+                )}
               </span>
             )}
             <span className="account-card-balance-line">

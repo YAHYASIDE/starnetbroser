@@ -2,15 +2,20 @@
 
 import { useMemo, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
+import { loadCfConfig } from "@/lib/cfSync";
 import { loadCurrencyStore } from "@/lib/currencyStore";
-import { ratesLines, repSendSummary, type RepSendRow } from "@/lib/repCopyAuto";
+import { browserLinkStorage } from "@/lib/deviceLink";
+import { ratesLines, repSendSummary, withSyncedRates, type RepSendRow } from "@/lib/repCopyAuto";
 import { sendRatesToAllReps } from "@/lib/repCopySend";
+import { pushInboxes } from "@/lib/repDownlinkRun";
+import { loadRepSyncTokens } from "@/lib/repSyncRun";
 import type { Representative } from "@/lib/repStore";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
 /**
  * 💱📤 «أرسل العملات لكل المندوبين الآن» (his Nov 27 2026): shows the rates this phone (the main one) holds, then sends every
- * linked rep his copy with those rates through the reps bot, and says who got it and who is not linked.
+ * linked rep his copy with those rates through the reps bot, and says who got it and who is not linked. Reps on the sync get the
+ * rates at once through it, with nothing to open (his Dec 23 2026 report: الحافظ saw no أوقية / سيفا after sending).
  */
 export function SendRatesToReps({ reps, accounts }: { reps: Representative[]; accounts: StarlinkAccountSummary[] }) {
   const [open, setOpen] = useState(false);
@@ -22,15 +27,18 @@ export function SendRatesToReps({ reps, accounts }: { reps: Representative[]; ac
   async function send() {
     setBusy(true);
     setRows(null);
+    setProgress("🔄 يرسل الأسعار بالمزامنة…");
+    const cfg = loadCfConfig(browserLinkStorage());
+    const synced = cfg?.url && cfg.secret && cfg.enabled ? await pushInboxes(cfg, loadRepSyncTokens(), new Date(), true, true).catch(() => []) : [];
     const result = await sendRatesToAllReps(reps, accounts, setProgress);
-    setRows(result);
+    setRows(withSyncedRates(result, synced));
     setProgress("");
     setBusy(false);
   }
 
   return (
     <>
-      <button type="button" className="dialog-secondary" onClick={() => setOpen(true)}>
+      <button type="button" className="dialog-secondary" data-tour="send-rates" onClick={() => setOpen(true)}>
         💱 أرسل العملات لكل المندوبين الآن
       </button>
       {open && (
@@ -46,7 +54,7 @@ export function SendRatesToReps({ reps, accounts }: { reps: Representative[]; ac
             ))}
             {lines.length === 0 && <li>لا توجد عملات.</li>}
           </ul>
-          <p className="settings-hint">المندوبون: {reps.length}. من لم يربط بوته وهاتفه لا يصله شيء.</p>
+          <p className="settings-hint">المندوبون: {reps.length}. من على المزامنة تصله الأسعار وحدها خلال دقيقة، ومن ليس عليها يحتاج بوته وهاتفه مربوطين.</p>
           <button type="button" className="dialog-primary" disabled={busy || reps.length === 0} onClick={() => void send()}>
             {busy ? progress || "⏳ يرسل…" : "📤 أرسل الآن"}
           </button>

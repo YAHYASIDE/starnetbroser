@@ -166,17 +166,18 @@ const REFRESH_MS = 6 * 3_600_000;
 let lastBuilt: { signal: Map<string, string>; at: number } | null = null;
 const REBUILD_MS = 30 * 60_000;
 
-/** Puts each linked rep's CHANGED snapshot in his inbox (sealed with his device code). Rate-limited; `force` skips the limit. */
-export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens: Record<string, string>, now: Date = new Date(), force = false): Promise<number> {
-  if (!force && now.getTime() - lastPushRound < PUSH_EVERY_MS) return 0;
+/** Puts each linked rep's CHANGED snapshot in his inbox (sealed with his device code). Rate-limited; `force` skips the limit,
+ * `resend` sends it even unchanged (his phone takes it again). Returns the reps it went to. */
+export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens: Record<string, string>, now: Date = new Date(), force = false, resend = false): Promise<string[]> {
+  if (!force && now.getTime() - lastPushRound < PUSH_EVERY_MS) return [];
   lastPushRound = now.getTime();
   const signal = businessSignature(window.localStorage, { reps: Object.keys(tokens).sort().join(","), codes: Object.keys(tokens).map((id) => (repDeviceCode(id) ? "1" : "0")).join("") });
-  if (!force && !refreshDue(lastBuilt, signal, now.getTime(), REBUILD_MS)) return 0;
+  if (!force && !refreshDue(lastBuilt, signal, now.getTime(), REBUILD_MS)) return [];
   let clean = true;
   const store = loadRepresentativeStore();
   const reps = listRepresentatives(store);
   const pushed = readJson<Record<string, { sig: string; at: string }>>(PUSHED_KEY, {});
-  let sent = 0;
+  const sent: string[] = [];
   for (const rep of reps) {
     if (!tokens[rep.id]) continue;
     const code = repDeviceCode(rep.id);
@@ -187,7 +188,7 @@ export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens:
       if (leakProblems(inbox).length > 0) continue;
       const sig = inboxSignature(inbox);
       const before = pushed[rep.id];
-      if (before && before.sig === sig && now.getTime() - Date.parse(before.at) < REFRESH_MS) continue;
+      if (!resend && before && before.sig === sig && now.getTime() - Date.parse(before.at) < REFRESH_MS) continue;
       const data = await sealInbox(inbox, code);
       const got = await cfCall(cfg, "POST", "/v1/rep/inbox", timedFetch, { body: { repId: rep.id, at: inbox.at, data } });
       if (!got.ok) {
@@ -195,7 +196,7 @@ export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens:
         continue;
       }
       pushed[rep.id] = { sig, at: inbox.at };
-      sent += 1;
+      sent.push(rep.id);
     } catch {
       // next round
       clean = false;
@@ -254,7 +255,8 @@ export async function pullRepInbox(cfg: { url: string; token: string }, code: st
   if (!inbox) return { changed: false, error: "ملف غير صالح" };
   if (!writeJson(INBOX_KEY, { at: got.value.at, gotAt: new Date().toISOString(), inbox } satisfies StoredInbox)) return { changed: false, error: "الذاكرة ممتلئة" };
   const rates = applyInboxRates(loadCurrencyStore(), inbox);
-  if (rates !== undefined && JSON.stringify(rates) !== JSON.stringify(loadCurrencyStore())) saveCurrencyStore(rates);
+  // 📌 mirrored: a rate pinned in the copy he got must still follow the operator's new one
+  if (JSON.stringify(rates) !== JSON.stringify(loadCurrencyStore())) saveCurrencyStore(rates, { mirror: true });
   writeJson(RENEW_STATES_KEY, mergeRenewalStates(loadRenewStates(), inbox.renewals));
   tell();
   return { changed: true };
