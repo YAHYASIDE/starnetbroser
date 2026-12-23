@@ -1,5 +1,15 @@
 import { toWesternDigits } from "./arabicNumerals";
 
+// 🍁 Dollars (and the real) written with «$» that are NOT American - the letters in front say which (the English page
+// writes CA$, A$, NZ$, MX$, R$…). His Dec 23 2026 report: a Canadian account's «CA$91.78» was read as 91.78 US dollars
+// (the «$» inside it), so the bill, its أوقية / سيفا and the profit were all wrong - the card paid 64.68 USD.
+const DOLLAR_PREFIXES: Record<string, string> = {
+  CA: "CAD", C: "CAD", CAD: "CAD", AU: "AUD", A: "AUD", AUD: "AUD", NZ: "NZD", HK: "HKD", SG: "SGD", S: "SGD", MX: "MXN", R: "BRL", NT: "TWD",
+  CL: "CLP", CO: "COP", COL: "COP", AR: "ARS", RD: "DOP", J: "JMD", TT: "TTD", BZ: "BZD", FJ: "FJD", WS: "WST", T: "TOP", BD: "BBD", EC: "XCD",
+};
+// Longest first. No «not after a letter» rule here: the page's text glues a button to the amount («PayCA$91.78»).
+const PREFIXED_DOLLAR = `(?:${Object.keys(DOLLAR_PREFIXES).sort((a, b) => b.length - a.length).join("|")})\\$`;
+
 // Longest/most specific tokens first - "USDT" must be tried before "USD" or "10 USDT" would
 // incorrectly match "USD" and leave a stray "T". Starlink bills in whatever currency the account's
 // own country uses, never just USD - ARS was a real, confirmed miss (an Argentina-billed account's
@@ -12,7 +22,9 @@ const CURRENCY_TOKEN =
   // "not found" because only the code "PHP" was recognized, never the symbol the page actually
   // prints. ₹ (INR) and ₦ (NGN) are the same shape of bug waiting to happen for markets already
   // in the list above, so they are covered here too.
-  "|US\\$|\\$US|\\$|€|£|₱|₹|₦|ريال|ر\\.س)";
+  // «CA$» before the bare «$» inside it, and the French-Canadian «91,78 $ CA»
+  `|${PREFIXED_DOLLAR}|\\$\\s?CA(?![A-Za-z])` +
+  "|U\\$S|US\\$|\\$US|\\$|€|£|₱|₹|₦|ريال|ر\\.س)";
 // A whole number, optionally grouped into 3-digit chunks by "." or "," (either can be the
 // thousands separator depending on locale - Starlink's page isn't always US-style), with an
 // optional final 1-2 digit fractional part. Must start and end on a digit so a trailing/leading
@@ -53,7 +65,8 @@ export function parseMoney(text: string): ParsedMoney | null {
   const numeric = parseAmountToken(amountToken);
   if (Number.isNaN(numeric)) return null;
 
-  return { amount: numeric.toFixed(2), currency: normalizeCurrency(currencyToken) };
+  const tokenAt = currencyA ? match.index : match.index + match[0].length - currencyToken.length;
+  return { amount: numeric.toFixed(2), currency: normalizeCurrency(currencyToken, normalized.charAt(tokenAt - 1)) };
 }
 
 // The Arabic thousands separator (٬, U+066C) and decimal separator (٫, U+066B) - toWesternDigits
@@ -77,9 +90,17 @@ function parseAmountToken(token: string): number {
   return Number(`${wholePart.replace(/[.,]/g, "")}.${fractionPart}`);
 }
 
-function normalizeCurrency(token: string): string {
+/** `charBefore` = the letter the token was glued to, if any. */
+function normalizeCurrency(token: string, charBefore = ""): string {
   const upper = token.toUpperCase();
-  if (upper === "$" || upper === "US$" || upper === "$US" || upper === "USD") return "USD";
+  if (upper === "$" || upper === "US$" || upper === "$US" || upper === "U$S" || upper === "USD") return "USD";
+  if (/^\$\s?CA$/i.test(token)) return token.endsWith("CA") ? "CAD" : "USD";
+  if (token.length > 1 && token.endsWith("$")) {
+    // a prefix is written in capitals («Extra$5» is not Australian), and a single letter must not be the tail of a word
+    const prefix = token.slice(0, -1);
+    const real = prefix === prefix.toUpperCase() && (prefix.length > 1 || !/[A-Z]/.test(charBefore));
+    return (real && DOLLAR_PREFIXES[prefix]) || "USD";
+  }
   if (token === "€") return "EUR";
   if (token === "£") return "GBP";
   if (token === "₱") return "PHP";

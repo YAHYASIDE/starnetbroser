@@ -835,3 +835,16 @@ describe("🛂 travel registration in French (a rep's devices, read without swit
     expect(extractFrom(`<div>Accueil</div><div>Demo Starlink • ACC-DF-00000000-00000-00</div>`).travelRegistrationRequired).toBe(false);
   });
 });
+
+describe("🍁 a Canadian account's Home page (his Dec 23 2026 report)", () => {
+  it("reads «Balance Due CA$91.78» as Canadian dollars, not the CA$200 referral banner", () => {
+    document.body.innerHTML = `
+      <div><div>You &amp; your friend each get CA$200</div><button>Refer Now</button></div>
+      <h1>Home</h1>
+      <div><div>Balance Due</div><button>Pay</button><div>CA$91.78</div></div>
+    `;
+    const fields = extractStarlinkFields(document);
+    expect(fields.balanceDue).toBe("91.78");
+    expect(fields.currency).toBe("CAD");
+  });
+});

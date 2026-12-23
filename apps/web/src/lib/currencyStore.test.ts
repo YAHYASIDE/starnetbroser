@@ -196,7 +196,7 @@ describe("convertAmount", () => {
 describe("withStarterCurrencies", () => {
   it("adds every starter currency to an empty/default store", () => {
     const next = withStarterCurrencies(defaultCurrencyStore());
-    for (const code of ["ALL", "EUR", "HNL", "ARS", "WST", "PHP"]) {
+    for (const code of ["ALL", "EUR", "HNL", "ARS", "WST", "PHP", "CAD"]) {
       expect(next[code]).toBeDefined();
       expect(next[code].rateFromUsd).toBeGreaterThan(0);
     }
