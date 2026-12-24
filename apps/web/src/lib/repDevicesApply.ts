@@ -96,8 +96,8 @@ export async function applyRepDevices(repId: string): Promise<{ ok: boolean; mes
   let copyNote = "";
   if (plan.install.length > 0) {
     const copy = await sendRepCopy(rep, loadDemoAccounts(demoAccounts));
-    if (copy.ok) lines.push("📋 وصلتك نسخة جديدة - افتحها.");
-    else copyNote = ` - لم تُرسل له نسخة جديدة: ${copy.message}`;
+    if (copy.ok && copy.via !== "sync") lines.push("📋 وصلتك نسخة جديدة - افتحها.");
+    else if (!copy.ok) copyNote = ` - لم تُرسل له نسخة جديدة: ${copy.message}`;
   }
   await sendRepText(repId, lines.join("\n"));
   return {

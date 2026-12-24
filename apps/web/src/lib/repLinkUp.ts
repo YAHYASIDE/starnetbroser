@@ -331,7 +331,12 @@ export function upOutcome(rows: UpDeviceRow[], plan: IncomingPlan, owners: Starl
   const foreign = new Set(plan.foreign.map((d) => d.id));
   const byId = new Map(owners.map((a) => [a.id, a]));
   const notes: Record<string, UpNote> = {};
-  const o: MessageOutcome = { installed: [], lent: [], kept: [], edited: [...plan.customers.creates.map((c) => c.name), ...plan.customers.patches.map((p) => p.name)], rejected: [], notices: [], refused: 0, lines: [] };
+  const o: MessageOutcome = { installed: [], lent: [], kept: [], edited: [...plan.customers.creates.map((c) => c.name), ...plan.customers.patches.map((p) => p.name)], rejected: [], notices: [], refused: 0, no: [], lines: [] };
+  const refuse = (id: string, name: string, why: string) => {
+    o.refused += 1;
+    o.rejected.push({ name, reason: why });
+    o.no!.push({ id, name, why });
+  };
   for (const { id, value } of rows) {
     const name = nameOf(value.device);
     if (installed.has(id)) {
@@ -340,15 +345,13 @@ export function upOutcome(rows: UpDeviceRow[], plan: IncomingPlan, owners: Starl
       o.lines.push(`📡 ${name}: ثُبّت عندك باسمه`);
     } else if (trashed.has(id)) {
       notes[id] = { s: "no", why: WHY.trashed };
-      o.refused += 1;
-      o.rejected.push({ name, reason: "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»" });
+      refuse(id, name, "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»");
       o.lines.push(`🗑️ ${name}: رُفض - في محذوفاتك`);
     } else if (foreign.has(id)) {
       const theirs = byId.get(plan.matches[id]?.ownerId ?? "");
       const why = theirs?.representativeId ? "الجهاز عندك لمندوب آخر" : `عندك باسم «${nameOf(theirs as unknown as Rec)}» وليس مربوطًا بهذا المندوب - اربطه به إن كان له`;
       notes[id] = { s: "no", why: WHY.foreign };
-      o.refused += 1;
-      o.rejected.push({ name, reason: why });
+      refuse(id, name, why);
       o.lines.push(`⛔ ${name}: رُفض - ${why}`);
     } else {
       const ownerId = plan.matches[id]?.ownerId ?? id;

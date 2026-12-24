@@ -1,74 +1,78 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import { partRuns } from "@/lib/backgroundParts";
+import { LinkLines, LinkVerdict } from "@/components/LinkLines";
+import { RepPairPaste } from "@/components/RepPairPaste";
 import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBackground";
 import { applyLinkBackground } from "@/lib/linkBackgroundNative";
+import { requestDataReload } from "@/lib/dataReload";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
-import { lowNetOn } from "@/lib/lowNet";
-import { loadRepCopy } from "@/lib/repCopy";
-import { loadRepMode } from "@/lib/repDeviceTransfer";
-import { loadRepSyncState, REP_SYNC_EVENT, runRepSend, sendResultText, stateForLink, type RepSyncState } from "@/lib/repSyncRun";
+import { phoneLinkView, runRepLinkRound, type PhoneLinkView } from "@/lib/repLinkPhone";
+import { phonePanel, phoneRoundText } from "@/lib/repLinkSheet";
+import { REP_LINK_EVENT } from "@/lib/repLinkState";
+import { REP_MODE_EVENT } from "@/lib/repDeviceTransfer";
+import { REP_WORKSPACE_EVENT } from "@/lib/repCopyApply";
+import { runRepTick } from "@/lib/repSyncRun";
 
-/** 🔄 The rep's line: the automatic sync of his devices + sessions to the operator (nothing about money goes through it). */
+/**
+ * 🔗 The rep's own line about his link with the operator (lib/repLinkPhone.ts): matched or not, what waits, what was not accepted and why - and
+ * the place to paste the operator's code. Nothing about money goes through it.
+ */
 export function RepSyncPanel() {
-  const [state, setState] = useState<RepSyncState | null>(null);
-  const [linked, setLinked] = useState(false);
+  const [view, setView] = useState<PhoneLinkView | null>(null);
   const [busy, setBusy] = useState(false);
   const [result, setResult] = useState<string | null>(null);
   const [bgOn, setBgOn] = useState(false);
   const [native, setNative] = useState(false);
   useEffect(() => {
-    setBgOn(loadLinkBackgroundWanted());
-    setNative(isRunningInAndroidApp());
-  }, []);
-  useEffect(() => {
+    let timer = 0;
     const read = () => {
-      const link = loadRepCopy()?.repSync;
-      const code = loadRepMode()?.code;
-      // a new copy (new token or code) is not «cancelled» any more, even before its first round saved that
-      setState(link && code ? stateForLink(loadRepSyncState(), link.token, code) : loadRepSyncState());
-      setLinked(Boolean(link));
+      timer = 0;
+      setView(phoneLinkView());
       setBgOn(loadLinkBackgroundWanted());
     };
+    // several saves in one round: read once, a moment later
+    const soon = () => {
+      if (!timer) timer = window.setTimeout(read, 400);
+    };
+    setNative(isRunningInAndroidApp());
     read();
-    window.addEventListener(REP_SYNC_EVENT, read);
-    return () => window.removeEventListener(REP_SYNC_EVENT, read);
+    const every = window.setInterval(read, 30_000);
+    for (const e of [REP_LINK_EVENT, REP_MODE_EVENT, REP_WORKSPACE_EVENT]) window.addEventListener(e, soon);
+    return () => {
+      window.clearInterval(every);
+      window.clearTimeout(timer);
+      for (const e of [REP_LINK_EVENT, REP_MODE_EVENT, REP_WORKSPACE_EVENT]) window.removeEventListener(e, soon);
+    };
   }, []);
-  if (!state) return null;
-  const when = (iso?: string) => (iso ? iso.slice(0, 16).replace("T", " ") : "");
+  if (!view) return null;
+  const panel = phonePanel(view, new Date());
+
+  async function now() {
+    setBusy(true);
+    setResult(null);
+    const round = await runRepLinkRound({ force: true, back: true });
+    // the operator's phones do not speak the new way yet: the first version, as before
+    const old = !round.v2 && !round.error && !round.skipped ? await runRepTick({}).catch(() => null) : null;
+    setBusy(false);
+    setView(phoneLinkView());
+    setResult(phoneRoundText(round));
+    if (round.changed || old?.changed) requestDataReload();
+  }
+
   return (
-    <div className="rep-pair" data-tour="rep-sync">
-      <p className="settings-hint">
-        {!linked
-          ? "🔄 المزامنة التلقائية مع المسؤول: لم تُفعَّل بعد - تصلك مع نسخة منه."
-          : state.revoked
-            ? "🚫 أُلغي ربط المزامنة من المسؤول - أرسل أجهزتك بالطريقة اليدوية."
-            : state.lastOkAt
-              ? `🔄 المزامنة التلقائية: آخر إرسال ${when(state.lastOkAt)}${state.lastError ? ` · ⚠️ ${state.lastError}` : ""}`
-              : state.lastError
-                ? `🔄 المزامنة التلقائية: ⚠️ ${state.lastError}`
-                : "🔄 المزامنة التلقائية: في الانتظار - تُرسل أجهزتك وجلساتها وحدها."}
-      </p>
-      {linked && !state.revoked && (
-        <button
-          type="button"
-          className="dialog-secondary"
-          disabled={busy}
-          onClick={async () => {
-            setBusy(true);
-            const got = await runRepSend(true).catch(() => ({ sent: 0, error: "لا اتصال" }));
-            setBusy(false);
-            setResult(sendResultText(got));
-          }}
-        >
-          {busy ? "⏳ …" : "🔄 أرسل الآن"}
+    <div className="rep-link-panel" data-tour="rep-sync">
+      <LinkVerdict line={panel.verdict} />
+      <LinkLines lines={panel.lines} />
+      {panel.pair ? (
+        <RepPairPaste />
+      ) : (
+        <button type="button" className="dialog-secondary" disabled={busy} onClick={() => void now()}>
+          {busy ? "⏳ يقارن ويرسل…" : "🔄 زامن الآن"}
         </button>
       )}
-      {linked && !state.revoked && lowNetOn() && <p className="settings-hint">📶 وضع «إنترنت ضعيف» يعمل - المزامنة التلقائية تنتظر حتى تطفئه</p>}
-      {linked && !state.revoked && !partRuns("reps") && <p className="settings-hint">⏸️ أعمال الخلفية «🤝 المندوبين» متوقفة - المزامنة التلقائية لا تعمل حتى تشغّلها</p>}
       {result && <p className="settings-hint">{result}</p>}
-      {linked && !state.revoked && native && (
+      {view.linked && !view.stopped && native && (
         <>
           <label className="toggle-switch-row" data-tour="rep-sync-background">
             <span>🔔 المزامنة تعمل والتطبيق مغلق</span>
@@ -85,8 +89,14 @@ export function RepSyncPanel() {
               <span className="toggle-switch-thumb" />
             </span>
           </label>
-          <p className="settings-hint">أجهزتك وزبائنك وطلبات التجديد تصل المسؤول، وتحديثاته تصلك، وأنت لا تفتح التطبيق. جلسات Starlink فقط تُرسل حين تفتحه.</p>
+          <p className="settings-hint">أجهزتك وزبائنك وطلبات التجديد تصل المسؤول، وتحديثاته تصلك، وأنت لا تفتح التطبيق. جلسات Starlink فقط تنتقل حين تفتحه.</p>
         </>
+      )}
+      {!panel.pair && (
+        <details className="rep-link-again">
+          <summary>📋 عندك رسالة ربط جديدة؟</summary>
+          <RepPairPaste />
+        </details>
       )}
     </div>
   );

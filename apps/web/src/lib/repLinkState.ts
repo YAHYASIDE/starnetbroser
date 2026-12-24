@@ -13,7 +13,7 @@ import { ensureRepPhoneKey, loadRepMode } from "./repDeviceTransfer";
 
 const STATE_KEY = "starnet.repLink";
 const TICK_KEY = "starnet.repLinkTick";
-/** The state changed (the rep's line shows it again). */
+/** The state changed (the rep's line shows it again). `detail: "tick"` = only the time of the last round. */
 export const REP_LINK_EVENT = "starnet:rep-link";
 /** Something of his should go now (a new device, a renewal request, «أرسل الآن») - not at the next round. */
 export const REP_LINK_NOW_EVENT = "starnet:rep-link-now";
@@ -113,7 +113,7 @@ export const loadRepLinkTick = (): RepLinkTick => readJson<RepLinkTick>(TICK_KEY
 export function saveRepLinkTick(tick: RepLinkTick): void {
   try {
     window.localStorage.setItem(TICK_KEY, JSON.stringify(tick));
-    window.dispatchEvent(new Event(REP_LINK_EVENT));
+    window.dispatchEvent(new CustomEvent(REP_LINK_EVENT, { detail: "tick" }));
   } catch {
     // only the «last contact» line is lost
   }

@@ -5,7 +5,7 @@ import { Share } from "@capacitor/share";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { loadCurrencyStore } from "./currencyStore";
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
-import { buildRepCopy, buildRepCopyFileSliced, copySnapshot, loadRepCopySentDevices, sessionIdsNeeded, markRepCopySent, markRepCopySentDevices, repCopyFileName } from "./repCopy";
+import { buildRepCopy, buildRepCopyFileSliced, copySnapshot, loadRepCopySentDevices, sessionIdsNeeded, markRepCopySent, markRepCopySentDevices, repCopyAccounts, repCopyFileName } from "./repCopy";
 import { ensureRepDeviceCode, repPhoneKey } from "./repDeviceTransfer";
 import { readStores, repStoreSlice } from "./repWorkspace";
 import { rejectedVersions } from "./repChanges";
@@ -20,6 +20,7 @@ import { loadLiveSyncConfig, newSpaceId } from "./liveSyncConfig";
 import { newLinkKey } from "./deviceSyncCrypto";
 import { loadCallTurnText } from "./callIceLoad";
 import { repSeenDevices, repSyncFor } from "./repSyncRun";
+import { REP_TEAM_NOW_EVENT, repOnLink } from "./repSyncStore";
 import { writeInPieces } from "./backupShared";
 import { pagePace } from "./pacer";
 
@@ -39,14 +40,20 @@ export function flagLinkFor(repId: string) {
   return { ...firebase, ...channel };
 }
 
-export type SendCopyResult = { ok: true; devices: number; via: "bot" | "share" } | { ok: false; message: string };
+/** «sync» = his phone is on the link: nothing was sent as a file, everything of his goes there by itself. */
+export type SendCopyResult = { ok: true; devices: number; via: "bot" | "share" | "sync" } | { ok: false; message: string };
 
 /**
  * 📤 «إرسال نسخته»: the rep's devices (with every operation, the customer, the rates and each
  * device's Starlink + mailbox session) encrypted with his code, sent to his chat through the reps
  * bot - or, when he isn't linked to the bot, handed to the share sheet (WhatsApp…).
+ * 🔗 A rep whose phone is on the link gets no file (his Dec 24 2026 «بدون البوت»): only when he asks for one (`file`, the reserve way).
  */
-export async function sendRepCopy(rep: Representative, accounts: StarlinkAccountSummary[]): Promise<SendCopyResult> {
+export async function sendRepCopy(rep: Representative, accounts: StarlinkAccountSummary[], opts: { file?: boolean } = {}): Promise<SendCopyResult> {
+  if (!opts.file && repOnLink(rep.id)) {
+    window.dispatchEvent(new Event(REP_TEAM_NOW_EVENT));
+    return { ok: true, devices: repCopyAccounts(accounts, rep.id).length, via: "sync" };
+  }
   if (!isRunningInAndroidApp()) return { ok: false, message: "الإرسال يعمل داخل تطبيق Android فقط" };
   // 🔗 Only to his own phone: until it's linked, no copy leaves (a file + code alone open nowhere).
   const phoneKey = repPhoneKey(rep.id);

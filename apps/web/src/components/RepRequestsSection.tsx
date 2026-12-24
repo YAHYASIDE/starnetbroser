@@ -968,7 +968,7 @@ function DeviceRequestCard({
     <li className="rep-request">
       <RequestHead request={request} rep={rep} />
       {request.codeMismatch ? (
-        <p className="settings-hint telegram-stopped">🔒 لا يُفتح الملف برمز هذا المندوب - أرسل له رمزه من جديد («إدارة» ← رمز تطبيق المندوب) ثم يعيد الإرسال.</p>
+        <p className="settings-hint telegram-stopped">🔒 لا يُفتح الملف برمز هذا المندوب - أرسل له رمزه من جديد («إدارة» ← تطبيق المندوب) ثم يعيد الإرسال.</p>
       ) : (
         <p className="rep-request-text">
           جهاز مسجَّل الدخول إلى Starlink

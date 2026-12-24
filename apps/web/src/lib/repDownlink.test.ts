@@ -162,8 +162,11 @@ describe("🕒 «آخر تحديث من المسؤول: منذ X»", () => {
     const at = (min: number) => new Date(NOW.getTime() - min * 60000).toISOString();
     expect(ageWords(at(0), NOW)).toBe("الآن");
     expect(ageWords(at(2), NOW)).toBe("منذ دقيقتين");
-    expect(ageWords(at(5), NOW)).toBe("منذ 5 دقيقة");
+    expect(ageWords(at(5), NOW)).toBe("منذ 5 دقائق");
+    expect(ageWords(at(25), NOW)).toBe("منذ 25 دقيقة");
     expect(ageWords(at(180), NOW)).toBe("منذ 3 ساعات");
+    expect(ageWords(at(14 * 60), NOW)).toBe("منذ 14 ساعة");
+    expect(ageWords(at(12 * 24 * 60), NOW)).toBe("منذ 12 يومًا");
     expect(ageWords(undefined, NOW)).toBe("لم يصل بعد");
   });
 });

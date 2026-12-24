@@ -8,6 +8,7 @@ import { useRepInbox } from "@/components/useRepInbox";
 import { loadRepCopy } from "@/lib/repCopy";
 import { loadRepMode } from "@/lib/repDeviceTransfer";
 import { requestRenewal } from "@/lib/repDownlinkRun";
+import { loadRepLinkTick, REP_LINK_EVENT, repLinkOn } from "@/lib/repLinkState";
 
 /** Amounts per currency, each as it is (never mixed): «5,000 MRU · 10 USD». */
 function moneyWords(b: Balances | undefined): string {
@@ -23,15 +24,21 @@ function signedWords(b: Balances | undefined): string {
 
 const D_WORDS: Record<DState, string> = { owes: "🅳 عليه", awaiting: "⏳ D ينتظر الفاتورة", settled: "✅ D سُدّد", none: "" };
 
-/** «آخر تحديث من المسؤول: منذ X» (his Dec 20 2026 decision). */
+/** «آخر تحديث من المسؤول: منذ X» (his Dec 20 2026 decision). On the link: when this phone last found everything of the operator's here - an
+ * amount that did not change for a week is not a week old. */
 export function InboxAge() {
   const { stored } = useRepInbox();
   const [, tick] = useState(0);
   useEffect(() => {
-    const id = window.setInterval(() => tick((n) => n + 1), 30_000);
-    return () => window.clearInterval(id);
+    const again = () => tick((n) => n + 1);
+    const id = window.setInterval(again, 30_000);
+    window.addEventListener(REP_LINK_EVENT, again);
+    return () => {
+      window.clearInterval(id);
+      window.removeEventListener(REP_LINK_EVENT, again);
+    };
   }, []);
-  return <small className="settings-hint rep-inbox-age">آخر تحديث من المسؤول: {ageWords(stored?.inbox.at)}</small>;
+  return <small className="settings-hint rep-inbox-age">آخر تحديث من المسؤول: {ageWords(repLinkOn() ? loadRepLinkTick().lastOkAt : stored?.inbox.at)}</small>;
 }
 
 /** 🔁 «اطلب تجديد»: asks the operator; changes nothing here and records no money. */
@@ -39,7 +46,7 @@ export async function askRenewal(deviceId: string, deviceName: string): Promise<
   const copy = loadRepCopy();
   const mode = loadRepMode();
   if (!copy?.repSync || !mode) {
-    window.alert("المزامنة مع المسؤول غير مفعّلة على هاتفك بعد - اطلب منه تفعيلها وإرسال نسخة جديدة.");
+    window.alert("هاتفك غير مربوط بالمسؤول بعد - اطلب منه رسالة الربط، ثم الصقها: الإعدادات ← «📋 الصق كود الربط».");
     return;
   }
   if (!window.confirm(`أرسل للمسؤول طلب تجديد «${deviceName}»؟ لا يتغير شيء عندك قبل أن يقرّر.`)) return;

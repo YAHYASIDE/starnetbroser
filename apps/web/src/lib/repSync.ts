@@ -428,8 +428,16 @@ export interface MessageOutcome {
   notices: string[];
   /** Devices refused whole (his trash, another rep's). */
   refused: number;
+  /** … each of them by its id on the rep's phone. */
+  no?: RefusedDevice[];
   /** One line per device that arrived - every one of them, whatever happened to it. */
   lines: string[];
+}
+
+export interface RefusedDevice {
+  id: string;
+  name: string;
+  why: string;
 }
 
 /**
@@ -521,10 +529,12 @@ export interface RepSyncLogEntry {
   refused?: number;
   /** One line per device that arrived. */
   lines?: string[];
+  /** 🚫 The devices refused, by their id on his phone: his sheet says why they are there and not here. */
+  no?: RefusedDevice[];
 }
 
 export function logEntryOf(id: string, repId: string, sentAt: string, appliedAt: string, devices: number, o: MessageOutcome): RepSyncLogEntry {
-  return { id, repId, sentAt, appliedAt, devices, installed: o.installed.length, lent: o.lent.length, kept: o.kept.length, edited: o.edited.length, rejected: o.rejected, notices: o.notices, refused: o.refused, lines: o.lines.slice(0, 60) };
+  return { id, repId, sentAt, appliedAt, devices, installed: o.installed.length, lent: o.lent.length, kept: o.kept.length, edited: o.edited.length, rejected: o.rejected, notices: o.notices, refused: o.refused, lines: o.lines.slice(0, 60), ...(o.no?.length ? { no: o.no.slice(0, 60) } : {}) };
 }
 
 /** A message that could not be used at all (wrong code, not a devices file, money inside…). */
@@ -539,6 +549,13 @@ export function appendLog(log: RepSyncLogEntry[], entry: RepSyncLogEntry): RepSy
   const next = [...log.filter((e) => e.id !== entry.id), entry];
   let over = next.filter((e) => e.repId === entry.repId).length - LOG_MAX_PER_REP;
   return over <= 0 ? next : next.filter((e) => e.repId !== entry.repId || over-- <= 0);
+}
+
+/** Why each device on his phone was not taken (his last word on it: one taken later is not here). */
+export function refusedDevices(log: RepSyncLogEntry[], repId: string): Map<string, RefusedDevice> {
+  const out = new Map<string, RefusedDevice>();
+  for (const e of log) if (e.repId === repId) for (const d of e.no ?? []) out.set(d.id, d);
+  return out;
 }
 
 /** «آخر مزامنة: …» for the rep's card: since the last one, the sums of what arrived. */

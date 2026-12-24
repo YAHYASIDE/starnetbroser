@@ -13,6 +13,7 @@ import {
   sessionIdsNeeded,
   isOlderCopy,
   isRepCopyFile,
+  keepSyncLink,
   NotARepCopyError,
   OtherPhoneError,
   readRepCopyFile,
@@ -159,5 +160,20 @@ describe("📋 is the rep's copy still current", () => {
     const gaps = copyGaps(sent, now, "r1");
     expect(gaps).toEqual({ missing: 1, relinked: 1, removed: 1 });
     expect(copyGapsText(gaps!)).toBe("⚠️ نسخته قديمة: 1 جهاز لم يصله · 1 تغيّر زبونه · 1 لم يعد له - أرسل نسخة جديدة");
+  });
+});
+
+describe("🔄 a copy without the sync link never cuts the rep off", () => {
+  type Linked = { repId: string; devices?: unknown[]; repSync?: { url: string; token: string } };
+  const link = { url: "https://demo.invalid", token: "demo-token-1" };
+  const copy = (c: Linked): Linked => c;
+  it("keeps the link this phone has when the new copy has none (sent from the operator's other phone)", () => {
+    expect(keepSyncLink({ repId: "r1", repSync: link }, copy({ repId: "r1", devices: [] })).repSync).toEqual(link);
+  });
+  it("a copy with its own (new) link replaces it; another rep's link is never kept", () => {
+    const fresh = { url: "https://demo.invalid", token: "demo-token-2" };
+    expect(keepSyncLink({ repId: "r1", repSync: link }, { repId: "r1", repSync: fresh }).repSync).toEqual(fresh);
+    expect(keepSyncLink({ repId: "r2", repSync: link }, copy({ repId: "r1" })).repSync).toBeUndefined();
+    expect(keepSyncLink(null, copy({ repId: "r1" })).repSync).toBeUndefined();
   });
 });

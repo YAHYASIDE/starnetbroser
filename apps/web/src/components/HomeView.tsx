@@ -10,6 +10,9 @@ import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
 import { currentRepPending } from "@/lib/repWorkspace";
+import { RepLinkBanner } from "@/components/RepLinkBanner";
+import { phonePending } from "@/lib/repLinkPhone";
+import { REP_LINK_EVENT, repLinkOn } from "@/lib/repLinkState";
 import { loadRepChangesSent, shareRepChanges, type RepChangesSent } from "@/lib/repChangesSend";
 import { REP_INBOX_EVENT, repInboxCount } from "@/lib/repInbox";
 import { CSSProperties, MouseEvent as ReactMouseEvent, ReactNode, useDeferredValue, useEffect, useMemo, useRef, useState } from "react";
@@ -821,7 +824,8 @@ export function HomeView({
     return () => window.removeEventListener(CURRENCIES_EVENT, read);
   }, []);
   // 📱 On a rep's phone: devices with something he recorded that the operator hasn't confirmed.
-  const [repPendingIds, setRepPendingIds] = useState<Set<string>>(() => new Set());
+  /** 📱 His own devices the operator does not have yet: what each one's chip says. */
+  const [repPendingIds, setRepPendingIds] = useState<Map<string, string>>(() => new Map());
   const [repWorkspace, setRepWorkspace] = useState(false);
   const [repPendingCount, setRepPendingCount] = useState(0);
   const [repSent, setRepSent] = useState<RepChangesSent | null>(null);
@@ -1454,6 +1458,8 @@ export function HomeView({
       for (const id of [...repAwaitingLogin.current]) {
         if ((await checkAccountSession(id)) !== "loggedIn") continue;
         repAwaitingLogin.current.clear();
+        // 🔗 on the link it goes by itself (components/RepSyncRunner.tsx does a round when he comes back to the app)
+        if (repLinkOn()) return pushToast("✓ دخلت إلى Starlink - يصل الجهاز وجلسته إلى المسؤول وحدهما");
         pushToast("✓ دخلت إلى Starlink - اختر بوت المندوبين في تيليغرام واضغط «إرسال»");
         await sendRepChangesRef.current();
         return;
@@ -1473,12 +1479,33 @@ export function HomeView({
   useEffect(() => {
     const rep = isRepWorkspace();
     setRepWorkspace(rep);
-    if (rep) {
+    if (!rep) return;
+    const read = () => {
+      // 🔗 on the link nothing is sent by hand: only the chip on a device the operator does not have yet
+      if (repLinkOn()) {
+        setRepPendingIds(phonePending());
+        return setRepPendingCount(0);
+      }
       const pending = currentRepPending();
-      setRepPendingIds(pending.accountIds);
+      setRepPendingIds(new Map([...pending.accountIds].map((id) => [id, "⏳ بانتظار المسؤول"])));
       setRepPendingCount(pending.count);
       setRepSent(loadRepChangesSent());
-    }
+    };
+    read();
+    let timer = 0;
+    const soon = (event: Event) => {
+      // (the time of the last round alone changes nothing here)
+      if (timer || (event as CustomEvent).detail === "tick") return;
+      timer = window.setTimeout(() => {
+        timer = 0;
+        read();
+      }, 1500);
+    };
+    window.addEventListener(REP_LINK_EVENT, soon);
+    return () => {
+      window.clearTimeout(timer);
+      window.removeEventListener(REP_LINK_EVENT, soon);
+    };
   }, [accounts, ledgerStore]);
   // 🚨 وضع المحيط: devices with the maritime switch ON. The full-screen alarm comes back on every
   // app open, and for any device that newly turns ON, until Starlink reads it OFF.
@@ -2959,7 +2986,7 @@ export function HomeView({
     <AccountCard
       key={account.id}
       account={account}
-      repPending={repPendingIds.has(account.id)}
+      repPending={repPendingIds.get(account.id)}
       context={viewMode}
       onEdit={(selected) => setDialog({ mode: "edit", account: selected })}
       ledgerEntries={getAccountEntries(ledgerStore, account.id)}
@@ -3528,6 +3555,7 @@ export function HomeView({
       );
     })}
 
+    {repWorkspace && <RepLinkBanner />}
     {repWorkspace && repPendingCount > 0 && (
       <button
         type="button"

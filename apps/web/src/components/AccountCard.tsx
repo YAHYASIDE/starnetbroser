@@ -194,8 +194,8 @@ interface Props {
   onRestore: (account: StarlinkAccountSummary) => void;
   /** Trash context only - the original permanent delete (with the Starlink-session prompt). */
   onPermanentDelete?: (account: StarlinkAccountSummary) => void;
-  /** 📱 Rep's app: something on this device was recorded by the rep and awaits the operator. */
-  repPending?: boolean;
+  /** 📱 Rep's app: something on this device was recorded by the rep and awaits the operator (what the chip says). */
+  repPending?: string;
   /** Applies the confirmed new renewal date, then opens the ledger dialog for this account so the
    * operator can record the actual shipment/payment. */
   /** `payOpenD`: he chose «دفعت D لستارلينك» on a device with open D's - they're settled (from the
@@ -300,7 +300,7 @@ export function AccountCard({
   account, onEdit, ledgerEntries, allocations, onLedger, onSettleD, onDeviceStatement, client, onOpenClient, currencyStore,
   context = "active", onSetDeviceFault, onSetRepair, onPatch, onTravelPrice, unregisteredCard = false, onFinishCreation, allAccounts = [], mailSignedIn = false, onArchive, onSoftDelete, onRestore, onPermanentDelete, onConfirmRenewal,
   sessionNeedsLogin = false,
-  repPending = false,
+  repPending,
   previousDebts = [],
   onAddPreviousDebt,
   onAddToPreviousDebt,
@@ -1119,8 +1119,8 @@ export function AccountCard({
             </button>
           )}
           {repPending && (
-            <span className="rep-pending-chip" title="سجّلته أنت - ينتظر تثبيت المسؤول">
-              ⏳ بانتظار المسؤول
+            <span className="rep-pending-chip" title="سجّلته أنت">
+              {repPending}
             </span>
           )}
         </div>

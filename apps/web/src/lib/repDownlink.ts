@@ -268,11 +268,12 @@ export function ageWords(iso: string | undefined, now: Date = new Date()): strin
   if (!iso) return "لم يصل بعد";
   const minutes = Math.max(0, Math.round((now.getTime() - Date.parse(iso)) / 60000));
   if (minutes < 1) return "الآن";
-  if (minutes < 60) return minutes === 1 ? "منذ دقيقة" : minutes === 2 ? "منذ دقيقتين" : `منذ ${minutes} دقيقة`;
+  // «دقيقة · دقيقتين · 3 دقائق · 11 دقيقة»
+  const say = (n: number, one: string, two: string, few: string, many: string) => `منذ ${n === 1 ? one : n === 2 ? two : `${n} ${n <= 10 ? few : many}`}`;
+  if (minutes < 60) return say(minutes, "دقيقة", "دقيقتين", "دقائق", "دقيقة");
   const hours = Math.round(minutes / 60);
-  if (hours < 24) return hours === 1 ? "منذ ساعة" : hours === 2 ? "منذ ساعتين" : `منذ ${hours} ساعات`;
-  const days = Math.round(hours / 24);
-  return days === 1 ? "منذ يوم" : days === 2 ? "منذ يومين" : `منذ ${days} أيام`;
+  if (hours < 24) return say(hours, "ساعة", "ساعتين", "ساعات", "ساعة");
+  return say(Math.round(hours / 24), "يوم", "يومين", "أيام", "يومًا");
 }
 
 export type RenewIntake = { ok: true; list: RenewRequest[]; request: RenewRequest } | { ok: false; reason: string; duplicate?: boolean; toRep?: string };

@@ -102,7 +102,7 @@ export async function receiveRepChanges(text: string, fromRepId?: string): Promi
     setRepPhoneKey(repId, payload.phoneKey);
     await tellOwner(`🔗 رُبط هاتف المندوب ${rep.name} - نسخه تُفتح على هاتفه فقط من الآن.`);
     const copy = await sendRepCopy(rep, loadDemoAccounts(demoAccounts));
-    await sendRepText(repId, `🔗 رُبط هاتفك ✓ - نسخ أجهزتك تُفتح على هذا الهاتف فقط.${copy.ok ? "\n📋 وصلتك نسختك - افتحها." : ""}`);
+    await sendRepText(repId, `🔗 رُبط هاتفك ✓ - نسخ أجهزتك تُفتح على هذا الهاتف فقط.${copy.ok && copy.via !== "sync" ? "\n📋 وصلتك نسختك - افتحها." : ""}`);
     if (fileRep === PAIRING_REP) return { ok: true, message: `🔗 رُبط هاتف ${rep.name}` };
   }
   if (fileRep === PAIRING_REP) return { ok: true, message: `هاتف ${rep.name} مربوط من قبل` };
@@ -342,7 +342,7 @@ export async function decideRepItems(
     linked.length ? `🔗 ثبّت المسؤول جهازك مكان المسجّل عنده من قبل: ${describeItems(linked)}` : "",
     rejected.length ? `❌ رفض: ${rejected.map((i) => (i.duplicateOf ? `${i.title} (مسجّل عند المسؤول من قبل)` : i.title)).join("، ")}` : "",
     left ? `⏳ ما زال ${left} بانتظار المسؤول` : "",
-    copy.ok ? "📋 وصلتك نسخة جديدة - افتحها." : "",
+    copy.ok && copy.via !== "sync" ? "📋 وصلتك نسخة جديدة - افتحها." : "",
   ].filter(Boolean);
   await sendRepText(repId, lines.join("\n"));
   const parts = [

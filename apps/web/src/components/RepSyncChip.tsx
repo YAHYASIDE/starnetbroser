@@ -1,157 +1,223 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useCallback, useEffect, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
-import { loadDemoAccounts } from "@/lib/demoAccountStore";
-import { demoAccounts } from "@/lib/demoData";
-import { checkRepSync, issueAndSend, lastSyncOf, loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, revokeRepSync, runOwnerPull } from "@/lib/repSyncRun";
-import { checkVerdict, type CheckLine } from "@/lib/repSyncCheck";
-
-const CHECK_ICON: Record<CheckLine["level"], string> = { bad: "❌", warn: "⚠️", ok: "✓", info: "ℹ️" };
+import { LinkLines, LinkVerdict } from "@/components/LinkLines";
+import { RepPairSheet } from "@/components/RepPairSheet";
+import { requestDataReload } from "@/lib/dataReload";
+import { ageWords } from "@/lib/repDownlink";
+import { repChip, type RepSheet } from "@/lib/repLinkSheet";
+import { allowLeave, askServerReps, loadTeamLink, readRepSheet, REP_TEAM_EVENT, repairRep, repRow, sessionsTaken } from "@/lib/repLinkTeam";
+import { updateMessage } from "@/lib/repPair";
+import { loadRepresentativeStore } from "@/lib/repStore";
+import { loadRepSyncLog, REP_SYNC_EVENT, revokeRepSync, runOwnerPull } from "@/lib/repSyncRun";
+import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 /**
- * 🔄 On the rep's card: «آخر مزامنة: متى، كم جهازًا وصل، كم جلسة ثُبّتت، كم رُفض ولماذا» - and the one-tap issue / cancel of his
- * sync token (his Dec 20 2026 decision; lib/repSync.ts). Opens a bottom sheet so the card does not grow.
+ * 🔄 On the rep's card: does his phone hold the same devices, and when was it last here - and the sheet behind it: one answer on top, his
+ * numbers, «🔎 قارن وأصلح» and «🔗 اربط هاتفه» (his Dec 24 2026 «إصلاح شامل… لتكون دقيقة وبدون البوت»; the words: lib/repLinkSheet.ts).
  */
-export function RepSyncChip({ repId, repName }: { repId: string; repName: string }) {
-  const [, setTick] = useState(0);
+export function RepSyncChip({ repId, repName, here }: { repId: string; repName: string; /** His devices here (not archived). */ here: string[] }) {
+  const [version, setVersion] = useState(0);
   const [open, setOpen] = useState(false);
-  const [busy, setBusy] = useState(false);
-  const [message, setMessage] = useState<string | null>(null);
-  const [check, setCheck] = useState<CheckLine[] | null>(null);
   useEffect(() => {
-    const on = () => setTick((n) => n + 1);
-    window.addEventListener(REP_SYNC_EVENT, on);
-    return () => window.removeEventListener(REP_SYNC_EVENT, on);
+    const on = () => setVersion((n) => n + 1);
+    for (const e of [REP_SYNC_EVENT, REP_TEAM_EVENT]) window.addEventListener(e, on);
+    return () => {
+      for (const e of [REP_SYNC_EVENT, REP_TEAM_EVENT]) window.removeEventListener(e, on);
+    };
   }, []);
-  const hasToken = Boolean(loadRepSyncTokens()[repId]);
-  const last = lastSyncOf(repId);
-  const when = (iso: string) => iso.slice(0, 16).replace("T", " ");
-  const entries = loadRepSyncLog().filter((e) => e.repId === repId).slice(-12).reverse();
+  const chip = repChip(repRow(repId, here), new Date());
   return (
     <>
-      <button type="button" className={`party-chip${last && last.rejected.length > 0 ? " party-chip-alert" : ""}`} data-tour="rep-sync-chip" onClick={() => setOpen(true)}>
-        🔄 {hasToken ? (last ? `آخر مزامنة ${when(last.at)}` : "مزامنة · لم يصل شيء بعد") : "مزامنة · غير مفعّلة"}
+      <button type="button" className={`party-chip${chip.alert ? " party-chip-alert" : ""}`} data-tour="rep-sync-chip" onClick={() => setOpen(true)}>
+        {chip.text}
       </button>
-      {open && (
-        <PartySheet title={`🔄 مزامنة ${repName}`} onClose={() => setOpen(false)}>
-          <p className="settings-hint">أجهزته وجلساتها وحدها تصلك تلقائيًا ويدخل ما يصلح مباشرة. لا مال ولا زبائن تمرّ من هنا أبدًا - المال عبر بوت المال فقط.</p>
-          {last ? (
-            <div className="rep-sync-last">
-              <strong>آخر مزامنة: {when(last.at)}</strong>
-              <p>{last.line}</p>
-              {last.rejected.length > 0 && (
-                <ul>
-                  {last.rejected.map((r, i) => (
-                    <li key={i}>
-                      ⚠️ {r.name}: {r.reason}
-                    </li>
-                  ))}
-                </ul>
+      {open && <RepSyncSheet repId={repId} repName={repName} version={version} onClose={() => setOpen(false)} />}
+    </>
+  );
+}
+
+function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; repName: string; /** Something of the sync changed on this phone. */ version: number; onClose: () => void }) {
+  const [sheet, setSheet] = useState<RepSheet | null>(null);
+  /** The server answered the last time it was asked (null = not asked yet). */
+  const [asked, setAsked] = useState<boolean | null>(null);
+  const [pairing, setPairing] = useState(false);
+  const [busy, setBusy] = useState<"repair" | "cancel" | null>(null);
+  const [message, setMessage] = useState<string | null>(null);
+
+  const read = useCallback(async (answered: boolean) => setSheet(await readRepSheet(repId, { asked: answered })), [repId]);
+  const ask = useCallback(async () => {
+    const ok = await askServerReps();
+    setAsked(ok);
+    await read(ok);
+  }, [read]);
+  // what is known already at once, then what the server says now
+  useEffect(() => {
+    void read(true).then(ask);
+  }, [read, ask]);
+  useEffect(() => {
+    if (asked !== null && !busy) void read(asked);
+    // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of the sync only: the rest reads by itself
+  }, [version]);
+
+  async function repair() {
+    setBusy("repair");
+    setMessage(null);
+    let text: string;
+    if (sheet?.v2) {
+      const got = await repairRep(repId);
+      text = got.ok ? got.message : `⚠️ ${got.message}`;
+      if (got.round.changed) requestDataReload();
+    } else {
+      // his app is not updated yet: what the first version left in his box
+      const got = await runOwnerPull().catch(() => null);
+      text = got?.error ? `⚠️ ${got.error}` : got && got.handled > 0 ? `✓ دخل ${got.handled}` : "✓ لا جديد منه الآن";
+      if (got && got.handled > 0) requestDataReload();
+    }
+    await ask();
+    setMessage(text);
+    setBusy(null);
+  }
+
+  /** His phone is linked and his app is old: the update link is all he needs. */
+  function sendUpdate() {
+    const text = updateMessage(repName);
+    window.open(buildWhatsAppLink(loadRepresentativeStore()[repId]?.phone, text) ?? `https://wa.me/?text=${encodeURIComponent(text)}`, "_blank", "noopener,noreferrer");
+  }
+
+  async function cancel() {
+    if (!window.confirm(`إلغاء ربط ${repName}؟ يتوقف هاتفه فورًا: لا يصله شيء ولا يصلك منه شيء، حتى تربطه من جديد.`)) return;
+    setBusy("cancel");
+    const got = await revokeRepSync(repId).catch(() => ({ ok: false as const, message: "لا اتصال" }));
+    await ask();
+    setMessage(got.ok ? `✓ أُلغي ربط ${repName}` : `⚠️ ${got.message}`);
+    setBusy(null);
+  }
+
+  const leave = loadTeamLink().leave?.[repId];
+  const log = loadRepSyncLog().filter((e) => e.repId === repId).slice(-12).reverse();
+  const signed = sessionsTaken(repId).slice(0, 12);
+  const first = sheet?.first ?? "none";
+  return (
+    <>
+      <PartySheet title={`🔄 مزامنة ${repName}`} onClose={onClose}>
+        {!sheet ? (
+          <p className="settings-hint">⏳ يقرأ…</p>
+        ) : (
+          <>
+            <LinkVerdict line={sheet.verdict} tour="rep-link-verdict" />
+            {sheet.tiles.length > 0 && (
+              <dl className="link-tiles">
+                {sheet.tiles.map((t) => (
+                  <div key={t.label} className={`link-tile link-tile-${t.level}`}>
+                    <dt>{t.label}</dt>
+                    <dd>{t.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {leave && (
+              <div className="link-leave">
+                <p>لم يخرج شيء بعد. إن كنت حذفت هذه الأجهزة أو نقلتها أو أرشفتها بنفسك فوافق، وإلا فلا تفعل شيئًا وافحص أجهزتك أولًا.</p>
+                <button
+                  type="button"
+                  className="dialog-danger"
+                  disabled={busy !== null}
+                  onClick={() => {
+                    if (!window.confirm(`إخراج ${leave.n} من أجهزة ${repName} من هاتفه مع جلساتها؟`)) return;
+                    allowLeave(repId);
+                    void repair();
+                  }}
+                >
+                  ✓ نعم، أخرجها من هاتفه
+                </button>
+              </div>
+            )}
+            <div className="link-actions">
+              {first === "update" && (
+                <button type="button" className="dialog-primary" data-tour="rep-update" onClick={sendUpdate}>
+                  📲 أرسل له رابط التحديث
+                </button>
+              )}
+              {(first === "repair" || first === "update" || (first === "pair" && sheet.v2)) && (
+                <button type="button" className={first === "repair" ? "dialog-primary" : "dialog-secondary"} data-tour="rep-sync-check" disabled={busy !== null} onClick={() => void repair()}>
+                  {busy === "repair" ? "⏳ يقارن…" : sheet.v2 ? "🔎 قارن وأصلح" : "📥 خذ ما أرسله"}
+                </button>
+              )}
+              {(first === "repair" || first === "update" || first === "pair") && (
+                <button type="button" className={first === "pair" ? "dialog-primary" : "dialog-secondary"} data-tour="rep-pair" disabled={busy !== null} onClick={() => setPairing(true)}>
+                  {first === "pair" ? "🔗 اربط هاتفه" : "🔗 هاتف جديد له"}
+                </button>
               )}
             </div>
-          ) : (
-            <p className="settings-hint">{hasToken ? "لم يصلك منه شيء بعد." : "لم تُفعَّل المزامنة له بعد."}</p>
-          )}
-          {entries.length > 0 && (
-            <details>
-              <summary>السجل ({entries.length}) - كل جهاز وماذا حدث له</summary>
-              <ul>
-                {entries.map((e) => (
-                  <li key={e.id}>
-                    <strong>
-                      {when(e.appliedAt)} · {e.devices} جهاز = ثُبّت {e.installed} + جلسة {e.lent} + بلا تغيير {e.kept} + رُفض {e.refused ?? e.rejected.length}
-                      {e.edited ? ` · زبائن ${e.edited}` : ""}
-                    </strong>
-                    {(e.lines ?? []).map((l, i) => (
-                      <div key={`l${i}`}>{l}</div>
-                    ))}
-                    {e.rejected.map((r, i) => (
-                      <div key={`r${i}`}>⚠️ {r.name}: {r.reason}</div>
-                    ))}
-                    {e.notices.map((n, i) => (
-                      <div key={`n${i}`}>{n}</div>
-                    ))}
-                  </li>
+            {message && (
+              <p className="link-result" role="status">
+                {message}
+              </p>
+            )}
+            <LinkLines lines={sheet.lines} />
+          </>
+        )}
+        {(log.length > 0 || signed.length > 0) && (
+          <details className="link-log">
+            <summary>📜 ما وصل منه</summary>
+            {signed.length > 0 && (
+              <p>
+                🔑 جلسات دخلت هذا الهاتف:{" "}
+                {signed.map((s, n) => (
+                  <span key={`${s.name}${s.at}`}>
+                    {n > 0 && "، "}
+                    <bdi>{s.name}</bdi> ({ageWords(s.at)})
+                  </span>
                 ))}
-              </ul>
-            </details>
-          )}
-          <div className="rep-sync-check" data-tour="rep-sync-check">
-            <button
-              type="button"
-              className="dialog-secondary"
-              disabled={busy}
-              onClick={async () => {
-                setBusy(true);
-                setCheck(await checkRepSync(repId).catch(() => [{ level: "bad" as const, text: "تعذّر الفحص - لا اتصال" }]));
-                setBusy(false);
-              }}
-            >
-              {busy ? "⏳ …" : "🔎 افحص المزامنة"}
-            </button>
-            {check && (
-              <>
-                <strong>{checkVerdict(check)}</strong>
-                <ul>
-                  {check.map((l, i) => (
-                    <li key={i} className={`rep-sync-check-${l.level}`}>
-                      {CHECK_ICON[l.level]} {l.text}
-                    </li>
+              </p>
+            )}
+            <ul>
+              {log.map((e) => (
+                <li key={e.id}>
+                  <strong>
+                    {ageWords(e.appliedAt)}: ثُبّت {e.installed}
+                    {e.lent ? ` · جلسات ${e.lent}` : ""}
+                    {e.kept ? ` · بلا تغيير ${e.kept}` : ""}
+                    {e.rejected.length ? ` · رُفض ${e.refused ?? e.rejected.length}` : ""}
+                    {e.edited ? ` · زبائن ${e.edited}` : ""}
+                  </strong>
+                  {(e.lines ?? []).map((l, n) => (
+                    <div key={`l${n}`}>{l}</div>
                   ))}
-                </ul>
-              </>
-            )}
-          </div>
-          <div className="rep-sync-actions">
-            <button
-              type="button"
-              className="dialog-secondary"
-              disabled={busy}
-              onClick={async () => {
-                if (hasToken && !window.confirm(`إصدار رمز جديد يُبطل رمز ${repName} الحالي ويحتاج إرسال نسخة جديدة له. متابعة؟`)) return;
-                setBusy(true);
-                const result = await issueAndSend(repId, loadDemoAccounts(demoAccounts));
-                setBusy(false);
-                setMessage(result.message);
-              }}
-            >
-              {busy ? "⏳ …" : hasToken ? "♻️ رمز جديد وإرسال نسخة" : "🔑 تفعيل المزامنة وإرسال نسخة"}
+                  {e.rejected.map((r, n) => (
+                    <div key={`r${n}`}>
+                      ⚠️ {r.name}: {r.reason}
+                    </div>
+                  ))}
+                  {e.notices.map((x, n) => (
+                    <div key={`n${n}`}>{x}</div>
+                  ))}
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {(first === "repair" || first === "update") && (
+          <details className="link-log">
+            <summary>🚫 إيقاف ربطه</summary>
+            <p>ضاع هاتفه أو ترك العمل؟ الإلغاء يوقف هاتفه فورًا. وإن غيّر هاتفه فقط فاستعمل «🔗 هاتف جديد له».</p>
+            <button type="button" className="dialog-secondary" disabled={busy !== null} onClick={() => void cancel()}>
+              {busy === "cancel" ? "⏳ …" : "🚫 ألغِ ربطه"}
             </button>
-            {hasToken && (
-              <>
-                <button
-                  type="button"
-                  className="dialog-secondary"
-                  disabled={busy}
-                  onClick={async () => {
-                    setBusy(true);
-                    const got = await runOwnerPull().catch(() => null);
-                    setBusy(false);
-                    setMessage(got?.error ? `⚠️ ${got.error}` : got && got.handled > 0 ? `✓ دخل ${got.handled}` : "لا جديد الآن");
-                  }}
-                >
-                  📥 اسحب الآن
-                </button>
-                <button
-                  type="button"
-                  className="dialog-secondary"
-                  disabled={busy}
-                  onClick={async () => {
-                    if (!window.confirm(`إلغاء رمز ${repName}؟ يتوقف إرساله فورًا وتُحذف رسائله المنتظرة.`)) return;
-                    setBusy(true);
-                    const result = await revokeRepSync(repId);
-                    setBusy(false);
-                    setMessage(result.ok ? "🚫 أُلغي رمزه" : result.message);
-                  }}
-                >
-                  🚫 إلغاء رمزه
-                </button>
-              </>
-            )}
-          </div>
-          {message && <p className="settings-hint">{message}</p>}
-        </PartySheet>
+          </details>
+        )}
+      </PartySheet>
+      {pairing && (
+        <RepPairSheet
+          repId={repId}
+          linkedNow={first !== "pair"}
+          onClose={() => {
+            setPairing(false);
+            void ask();
+          }}
+        />
       )}
     </>
   );

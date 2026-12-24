@@ -15,6 +15,7 @@ import { repNeedsFlagLink } from "@/lib/repFlags";
 import { repPhoneKey } from "@/lib/repDeviceTransfer";
 import { isRepWorkspace } from "@/lib/repMode";
 import { listRepresentatives, loadRepresentativeStore } from "@/lib/repStore";
+import { repOnLink } from "@/lib/repSyncStore";
 import { loadScheduledSyncs } from "@/lib/scheduledSyncs";
 import { loadRepChats } from "@/lib/telegram";
 
@@ -26,7 +27,7 @@ const EVERY_MS = 15_000;
 const FULL_EVERY_MS = 3 * 60_000;
 
 /** 📤 «نسخة المندوب تلقائيًا» (lib/repCopyAuto.ts): once a minute while the app is open, each rep
- * whose copy is out of date and unchanged for 10 minutes gets his copy through the reps bot. */
+ * whose copy is out of date and unchanged for 10 minutes gets his copy through the reps bot - only a rep whose phone is not linked yet. */
 export function RepCopyAutoRunner() {
   useEffect(() => {
     if (!isRunningInAndroidApp() || isRepWorkspace()) return;
@@ -58,6 +59,8 @@ export function RepCopyAutoRunner() {
           // ⚡ one rep at a time - the screen gets a turn between them (a copy is built per rep)
           if (!first) await new Promise<void>((resolve) => window.setTimeout(resolve, 0));
           first = false;
+          // 🔗 his phone is on the link: everything reaches it by itself, no copy goes through the bot (his Dec 24 2026 «بدون البوت»)
+          if (repOnLink(rep.id)) continue;
           // Only by the bot, to his own linked phone - never the share sheet.
           if (!chats[rep.id] || !repPhoneKey(rep.id)) continue;
           if (repNeedsFlagLink(rep.id, hasFirebase) && now - (linkTried[rep.id] ?? 0) > 10 * 60_000) {

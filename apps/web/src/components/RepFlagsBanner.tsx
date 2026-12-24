@@ -209,7 +209,7 @@ export function RepFlagsBanner() {
   if (repStuck !== null) {
     return (
       <p className="rep-stuck-note" role="alert">
-        ⚠️ تنبيهاتك والدردشة لا تصل للمسؤول{repStuck > 0 ? ` (${repStuck} تنتظر)` : ""} - افتح آخر ملف نسخة أرسله لك في تيليغرام ← «فتح بـ STAR NET»، أو اطلب منه «📋 أرسل نسخته».
+        ⚠️ تنبيهاتك والدردشة لا تصل للمسؤول{repStuck > 0 ? ` (${repStuck} تنتظر)` : ""} - اطلب منه رسالة ربط جديدة والصقها في الإعدادات ← «🔗 المزامنة مع المسؤول».
       </p>
     );
   }

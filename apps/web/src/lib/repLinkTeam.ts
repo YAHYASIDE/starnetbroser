@@ -20,6 +20,7 @@
  */
 
 import { announce } from "./appEvents";
+import { CURRENT_COMMIT } from "./appUpdate";
 import { loadCallTurnText } from "./callIceLoad";
 import { cfHints } from "./cfHints";
 import { cfCall, cfOn, hasUnsent, loadCfConfig, loadCfState, unsentRecords, type CfConfig, type CfResult } from "./cfSync";
@@ -46,6 +47,7 @@ import {
   type DownKind, type HeldDown, type WantedDown,
 } from "./repLinkDown";
 import type { PhoneReport } from "./repLinkPhone";
+import { extraOf, repSheet, type RepRow, type RepSheet } from "./repLinkSheet";
 import {
   compareList, customerBase, devName, idOf, identityOf, LIST_NAME, payloadOf, readUpDevice, sesName, sessionStep, sessionTarget, sessionVersion, splitLeft, upOutcome,
   type DeviceCookies, type ListGaps, type UpDeviceRow, type UpKind, type UpList, type UpNote, type UpRenewal, type UpSession,
@@ -53,7 +55,7 @@ import {
 import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
 import { isRepWorkspace } from "./repMode";
 import { listRepresentatives, loadRepresentativeStore, type Representative } from "./repStore";
-import { acceptPayload, appendLog, logEntryOf, openedRecently, planIncoming, refusedEntry, type RepSyncBase, type RepSyncLogEntry } from "./repSync";
+import { acceptPayload, appendLog, logEntryOf, openedRecently, planIncoming, refusedDevices, refusedEntry, type RepSyncBase, type RepSyncLogEntry } from "./repSync";
 import { loadRepSyncLog, loadRepSyncTokens, loadServerReps, saveRepSyncLog, saveServerReps, type ServerRepInfo } from "./repSyncStore";
 import { ACCOUNTS_KEY, CLIENTS_KEY, readStores, type StoreValues } from "./repWorkspace";
 import { isSignedInSession } from "./sessionTicket";
@@ -1203,6 +1205,8 @@ export interface RepLinkView {
   report: PhoneReport | null;
   /** Records given to him that his phone did not take yet (0 = it has everything). */
   untaken: number;
+  /** Devices changed here that are not on the server in this version yet (they go within a round or two). */
+  notGiven: number;
   /** Devices waiting for a sign-in on this phone. */
   waitingSessions: number;
   leave: { n: number; had: number; at: string } | null;
@@ -1223,6 +1227,12 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
   if (server?.state) report = await openRec<PhoneReport>(rep.keys, server.state).then((r) => r.value).catch(() => null);
   const seen = loadRepLists()[repId];
   const gaps = compareList(seen?.list ?? null, byId);
+  const held = loadDown().reps[repId]?.k ?? {};
+  let notGiven = 0;
+  for (const [id, h] of Object.entries(byId)) {
+    const there = held[await recKey(rep.keys, devName(id))];
+    if (!there || there[1] === 1 || there[0] !== h) notGiven += 1;
+  }
   // a list from before the last record given to him says nothing about its version: his phone sends a list of new versions minutes later
   const judged = Boolean(seen && server?.topAt && seen.at > server.topAt);
   return {
@@ -1233,9 +1243,35 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
     serverAt: info?.at ?? null,
     report,
     untaken: server && server.top > server.got ? server.top - server.got : 0,
+    notGiven,
     waitingSessions: loadSes().wait.filter((w) => w.repId === repId).length,
     leave: loadTeamLink().leave?.[repId] ?? null,
   };
+}
+
+/** What «🔄 مزامنة» on his card says now, from what this phone knows. `asked`: the server answered just before. */
+export async function readRepSheet(repId: string, opts: { asked?: boolean; now?: Date } = {}): Promise<RepSheet> {
+  const view = await repLinkView(repId).catch(() => null);
+  const accounts = loadDemoAccounts(demoAccounts);
+  return repSheet({
+    now: opts.now ?? new Date(),
+    repName: loadRepresentativeStore()[repId]?.name ?? "المندوب",
+    cloudflare: cfOn(browserLinkStorage()),
+    asked: opts.asked ?? true,
+    linked: Boolean(loadRepSyncTokens()[repId]),
+    server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null,
+    view,
+    team: loadTeamLink(),
+    commit: CURRENT_COMMIT,
+    archivedHere: accounts.filter((a) => a.representativeId === repId && a.archivedAt && !a.deletedAt).length,
+    extra: extraOf(view?.gaps?.extra ?? [], loadRepLists()[repId]?.list ?? null, accounts, refusedDevices(loadRepSyncLog(), repId)),
+  });
+}
+
+/** One rep's line, for his card and for «حالة مزامنة المندوبين» (`here`: the devices on his card). */
+export function repRow(repId: string, here: string[]): RepRow {
+  const seen = loadRepLists()[repId];
+  return { linked: Boolean(loadRepSyncTokens()[repId]), server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null, list: seen?.list ?? null, listAt: seen?.at ?? null, here };
 }
 
 /**
