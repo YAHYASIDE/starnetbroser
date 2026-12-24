@@ -505,7 +505,7 @@ async function takeRows(ctx: Ctx, rep: LinkedRep, rows: UpRow[]): Promise<void> 
     log(refusedEntry(`v2-key-${rep.id}`, rep.id, ctx.now.toISOString(), "رمز المندوب لا يفتح ما أرسله هاتفه - اربط هاتفه من جديد"));
     if (ctx.now.getTime() - (wrongCodeTold.get(rep.id) ?? 0) >= 3_600_000) {
       wrongCodeTold.set(rep.id, ctx.now.getTime());
-      announce(`🚫 مزامنة ${rep.name}: ما أرسله هاتفه مختوم برمز غير رمزه عندك - اربط هاتفه من جديد («🔄 مزامنة» على بطاقته)`, "/representatives", ctx.now.getTime());
+      announce(`🚫 مزامنة ${rep.name}: ما أرسله هاتفه مختوم برمز غير رمزه عندك - اربط هاتفه من جديد (المندوبون ← «⋯» على بطاقته ← «مزامنة هاتفه»)`, "/representatives", ctx.now.getTime());
     }
     // his phone is told, and sends everything again after the new link
     await answer(ctx, rep, unread.map((row) => ({ row, text: "!key" })));

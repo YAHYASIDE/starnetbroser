@@ -764,6 +764,14 @@ export function phoneLinkTrouble(): string | null {
   return state.unread || state.badKey ? WRONG_CODE : null;
 }
 
+/** 🔑 His devices with no sign-in on this phone (the last time each was read). */
+export function phoneSignedOut(): string[] {
+  const link = phoneLink();
+  const state = loadRepLink();
+  if (!link || state.mark !== linkMark(link.token, link.code)) return [];
+  return Object.entries(state.signed).flatMap(([id, at]) => (at === 0 ? [id] : []));
+}
+
 /** 📱 What the chip on a device says while the operator does not have it from him yet, or did not accept it. Not in it = nothing to say. */
 export function phonePending(): Map<string, string> {
   const { notes, sent } = loadRepLink();

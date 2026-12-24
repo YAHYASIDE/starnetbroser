@@ -98,12 +98,11 @@ export function BottomNav() {
 
 type Tab = { href: string; label: string; icon: IconName };
 
+// 📱 The rep's four buttons with «المزيد» (Dec 24 2026): التذكيرات and خطة اليوم are inside it.
 const REP_TABS: Tab[] = [
-  { href: "/", label: "الرئيسية", icon: "home" },
-  { href: "/clients", label: "الزبائن", icon: "people" },
-  { href: "/representatives", label: "تقاريري", icon: "chart" },
-  { href: "/reminders", label: "التذكيرات", icon: "bell" },
-  { href: "/tools", label: "الأدوات", icon: "tools" },
+  { href: "/", label: "أجهزتي", icon: "dish" },
+  { href: "/clients", label: "زبائني", icon: "people" },
+  { href: "/representatives", label: "أرباحي", icon: "chart" },
 ];
 
 // His Oct 9 2026 order: «حسابي» where «التقارير» was, «التقارير» where «المتجر» was, and «المتجر»
@@ -116,10 +115,11 @@ const OWNER_TABS: Tab[] = [
   { href: "/reports", label: "التقارير", icon: "chart" },
 ];
 
-/** The top «المزيد» without what the bottom already has (lib/moreMenu.ts). */
+/** The top «المزيد» without what the bottom already has (lib/moreMenu.ts). None for a rep: his bottom one has everything of his. */
 function topMoreItems(rep: boolean): MoreItem[] {
-  const bottom = [...(rep ? repTabs() : OWNER_TABS).map((t) => t.href), ...(rep ? repMoreItems(true) : bottomMoreItems(true)).flatMap((i) => ("href" in i ? [i.href] : []))];
-  return withoutBottomDuplicates(rep ? allowedForRep([...REP_TOP_MORE_ITEMS, ...REP_EXTRA_PAGES]) : TOP_MORE_ITEMS, bottom, (i) => ("href" in i ? i.href : undefined));
+  if (rep) return [];
+  const bottom = [...OWNER_TABS.map((t) => t.href), ...bottomMoreItems(true).flatMap((i) => ("href" in i ? [i.href] : []))];
+  return withoutBottomDuplicates(TOP_MORE_ITEMS, bottom, (i) => ("href" in i ? i.href : undefined));
 }
 
 function bottomMoreItems(inApp: boolean): MoreItem[] {
@@ -156,9 +156,6 @@ function allowedForRep(items: MoreItem[]): MoreItem[] {
   });
 }
 
-/** 🔑 Extra pages for a rep: none any more (his Dec 20 2026 final decision - store, card, «حسابي», archive and trash are never a rep's). */
-const REP_EXTRA_PAGES: MoreItem[] = [];
-
 /** 📱 The rep's «المزيد»: the allowed pages and actions, plus sending new devices to the operator. */
 function repMoreItems(inApp: boolean): MoreItem[] {
   return allowedForRep([
@@ -166,21 +163,13 @@ function repMoreItems(inApp: boolean): MoreItem[] {
     { label: "إضافة حساب", icon: "plus", color: "#2f80ff", tint: "#d6e6ff", action: "add-account" },
     ...(inApp ? [{ label: "مزامنة الآن", icon: "sync" as const, color: "#10b8cc", tint: "#d2f4f8", action: "sync" as const }] : []),
     { label: "خطة اليوم", icon: "tools", color: "#0e9f6e", tint: "#dcf5ea", href: "/tools#today" },
+    { label: "التذكيرات", icon: "bell", color: "#f0455f", tint: "#ffd9df", href: "/reminders" },
     { label: "العملات", icon: "coins", color: "#22c55e", tint: "#d4f7e1", href: "/currencies" },
     { label: "البريد المسجّل", icon: "mail", color: "#0891b2", tint: "#dbf3f9", href: "/mailboxes" },
     { label: "📱 أجهزة للإرسال", icon: "handshake", color: "#f97316", tint: "#ffe4cc", event: REP_SENDER_EVENT },
     { label: "الإعدادات", icon: "settings", color: "#f5a524", tint: "#ffecc7", href: "/settings" },
   ]);
 }
-
-/** The rep's top «المزيد». */
-const REP_TOP_MORE_ITEMS: MoreItem[] = [
-  { label: "📊 تقاريري", icon: "chart", color: "#1668e3", tint: "#d6e3fb", href: "/representatives" },
-  { label: "الأدوات والتوقعات", icon: "tools", color: "#8b5cf6", tint: "#ece4ff", href: "/tools" },
-  { label: "العملات", icon: "coins", color: "#22c55e", tint: "#d4f7e1", href: "/currencies" },
-  { label: "البريد المسجّل", icon: "mail", color: "#0891b2", tint: "#dbf3f9", href: "/mailboxes" },
-  { label: "الإعدادات", icon: "settings", color: "#f5a524", tint: "#ffecc7", href: "/settings" },
-];
 
 /** The top "المزيد" (home page header): the other half, same look. */
 const TOP_MORE_ITEMS: MoreItem[] = [

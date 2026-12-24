@@ -21859,3 +21859,86 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .rep-link-banner {
   text-decoration: none;
 }
+
+/* 🏠 «أجهزتي»: the rep's home page (Dec 24 2026) - three numbers, one sync line, his devices. */
+.rep-home-title { margin: 4px 0 10px; font-size: 1.35rem; }
+.rep-home-tiles { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 10px 0 8px; }
+.rep-home-tile { --ink: var(--brand); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; min-width: 0; min-height: 76px; padding: 10px 4px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); color: var(--text); font: inherit; cursor: pointer; }
+.rep-home-tile strong { color: var(--ink); font-size: 1.6rem; font-variant-numeric: tabular-nums; line-height: 1.1; }
+.rep-home-tile span { font-size: 0.8rem; overflow-wrap: anywhere; text-align: center; }
+.rep-home-tile-soon { --ink: var(--red); }
+.rep-home-tile-debt { --ink: var(--yellow); }
+.rep-home-tile.is-zero { --ink: var(--text-muted); }
+.rep-home-tile.is-active { border-color: var(--ink); box-shadow: 0 0 0 2px var(--ink); }
+.rep-home-sync { display: block; margin: 0 0 8px; padding: 6px 2px; color: var(--text-muted); font-size: 0.86rem; font-weight: 600; text-decoration: none; overflow-wrap: anywhere; }
+.rep-home-sync-ok { color: var(--green); }
+.rep-home-sync-warn { color: var(--yellow); }
+.rep-home-sync-bad { padding: 10px 12px; border: 1px solid var(--red); border-radius: var(--radius-md); background: var(--red-bg); color: var(--red); }
+.rep-home-days { margin: 0 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); padding: 0 10px; }
+.rep-home-days > summary { padding: 10px 2px; font-size: 0.9rem; font-weight: 700; cursor: pointer; }
+.rep-home-days[open] { padding-bottom: 10px; }
+.account-card-one-row .card-action.card-act-ask { flex: 1.3 1 0; padding-inline: 4px; font-size: 0.76rem; letter-spacing: 0; }
+.rep-home-title ~ .conn-row:empty { display: none; }
+.rep-share-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 0; }
+.rep-share-row + .rep-share-row { border-top: 1px solid var(--border); }
+.rep-share-row strong { font-size: 1.1rem; text-align: end; }
+
+/* 🤝 «المندوبون» simpler (Dec 24 2026): what needs him, folded totals, a card with one number, and a page for each rep. */
+.rep-attention { margin: 0 0 12px; padding: 10px 12px; border: 1px solid var(--yellow); border-radius: var(--radius-lg); background: var(--yellow-bg); }
+.rep-attention-title { color: var(--yellow); }
+.rep-attention ul { display: flex; flex-direction: column; margin: 4px 0 0; padding: 0; list-style: none; }
+.rep-attention li button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 40px; padding: 6px 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 0.9rem; text-align: start; cursor: pointer; }
+.rep-attention li + li { border-top: 1px solid var(--border); }
+.rep-attention li button > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.rep-totals { margin: 0 0 10px; padding: 0 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.rep-totals > summary { padding: 12px 0; font-size: 0.92rem; font-weight: 700; cursor: pointer; }
+.rep-totals[open] { padding-bottom: 12px; }
+.rep-card-slim { gap: 8px; }
+.rep-slim-head { display: flex; align-items: center; gap: 10px; width: 100%; min-width: 0; padding: 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.rep-slim-head .party-avatar { width: 38px; height: 38px; font-size: 0.85rem; }
+.rep-slim-head strong { flex: 1; min-width: 0; overflow: hidden; font-size: 1.08rem; text-overflow: ellipsis; white-space: nowrap; }
+.rep-slim-devices { flex-shrink: 0; color: var(--text-muted); font-size: 0.84rem; }
+.rep-slim-number { --ink: var(--text-muted); display: flex; align-items: center; justify-content: space-between; gap: 12px; width: 100%; padding: 4px 0; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.rep-slim-due { --ink: var(--red); }
+.rep-slim-credit { --ink: var(--green); }
+.rep-slim-number > span:first-child { flex-shrink: 0; color: var(--text-muted); font-size: 0.9rem; }
+.rep-slim-values { display: flex; flex-direction: column; align-items: flex-end; min-width: 0; text-align: end; }
+.rep-slim-values strong, .party-card-list .rep-card .rep-slim-values .rep-stat-value { color: var(--ink); font-size: 1.35rem; font-variant-numeric: tabular-nums; line-height: 1.3; overflow-wrap: anywhere; }
+.rep-slim-values strong small, .party-card-list .rep-card .rep-slim-values .rep-stat-value small { font-size: 0.8rem; }
+.rep-slim-values > small { color: var(--text-muted); font-size: 0.8rem; }
+.rep-card-slim > .party-chip { align-self: flex-start; min-height: 32px; border: 0; font: inherit; font-size: 0.82rem; font-weight: 700; text-align: start; cursor: pointer; }
+.rep-slim-actions { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr) 52px; gap: 8px; }
+.rep-slim-actions button { min-width: 0; min-height: 44px; padding: 6px 8px; white-space: nowrap; }
+.rep-slim-more { font-size: 1.2rem; line-height: 1; }
+.rep-page-holder { margin: 0; padding: 0; list-style: none; }
+.rep-page { min-width: 0; }
+.rep-page-head .section-title { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.rep-tabs { position: sticky; top: calc(var(--safe-top, 0px) + 4px); z-index: 5; display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 4px; margin: 0 0 12px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.rep-tab { display: flex; align-items: center; justify-content: center; gap: 4px; min-width: 0; min-height: 42px; padding: 4px 2px; border: 0; border-radius: var(--radius-md); background: none; color: var(--text-muted); font: inherit; font-size: 0.86rem; font-weight: 700; cursor: pointer; }
+.rep-tab small { font-size: 0.7rem; font-variant-numeric: tabular-nums; opacity: 0.85; }
+.rep-tab.is-active { background: var(--brand); color: var(--brand-contrast); }
+.rep-page-chips { margin-bottom: 12px; }
+.rep-page-chips > button.party-chip { min-height: 32px; border: 0; font: inherit; font-size: 0.82rem; font-weight: 700; cursor: pointer; }
+.rep-page .rep-now-value { font-size: 1.4rem; }
+.rep-page-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin: 0 0 16px; }
+.rep-page-actions button { min-height: 46px; }
+.rep-last { display: flex; flex-direction: column; margin: 8px 0 14px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); list-style: none; overflow: hidden; }
+.rep-last li + li { border-top: 1px solid var(--border); }
+.rep-last button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 10px 12px; border: 0; background: none; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.rep-last-what { display: flex; flex-direction: column; min-width: 0; }
+.rep-last-what strong { font-size: 0.88rem; overflow-wrap: anywhere; }
+.rep-last-what small, .rep-last-move small { color: var(--text-muted); font-size: 0.76rem; font-weight: 400; }
+.rep-last-move { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rep-last-move .rep-now-for { color: var(--green); }
+.rep-last-move .rep-now-on { color: var(--red); }
+.rep-review { display: flex; flex-direction: column; gap: 2px; width: 100%; margin: 0 0 14px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.rep-review small { color: var(--text-muted); font-size: 0.82rem; }
+.rep-review.has-some { border-color: var(--yellow); background: var(--yellow-bg); }
+.rep-review.has-some strong { color: var(--yellow); }
+.rep-page-more .report-section-title { margin: 8px 0 0; }
+.rep-figures > :not(summary) { margin-top: 8px; }
+.rep-page-head .section-title { margin: 0; }
+.rep-page .report-section-title { margin: 0; }
+.rep-send-options { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.rep-send-options button { min-width: 0; min-height: 48px; padding: 8px 6px; }
+.rep-transfer-btn { width: 100%; min-height: 42px; margin-bottom: 8px; }
