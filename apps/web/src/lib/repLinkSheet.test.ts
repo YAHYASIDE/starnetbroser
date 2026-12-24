@@ -1,10 +1,13 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { closeWorld, openWorld, type FakePhone, type World } from "../testkit/phones";
 import {
-  addOnRep, chipsOf, device, devicesOn, editDevices, joinOffice, linkRep, liveIds, officeData, openOffice, pairMessageFor, panelOf, paste, repPhone, repRecord, repRound, settle, sheetOf, signIn, teamRound, teamSync, write,
+  addOnRep, chipsOf, device, devicesOn, editDevices, joinOffice, linkRep, liveIds, officeData, openAll, openOffice, pairMessageFor, panelOf, paste, repPhone, repRecord, repRound, settle, sheetOf, signIn, teamRound, teamSync, write,
 } from "../testkit/repTeam";
 import { changesWord, devicesWord, extraOf, phonePanel, phoneRoundText, repChip, repSheet, repsLines, type RepRow, type RepSheetInput } from "./repLinkSheet";
 import type { PhoneLinkView } from "./repLinkPhone";
+import type * as Cf from "./cfSync";
+import type * as LinkLib from "./deviceLink";
+import type * as Team from "./repLinkTeam";
 import type { RepLinkView } from "./repLinkTeam";
 import type { UpList } from "./repLinkUp";
 import type * as Run from "./repSyncRun";
@@ -26,6 +29,7 @@ const view = (over: Partial<RepLinkView> = {}): RepLinkView => ({
   notGiven: 0,
   waitingSessions: 0,
   leave: null,
+  left: [],
   ...over,
 });
 const input = (over: Partial<RepSheetInput> = {}): RepSheetInput => ({ now: NOW, repName: "مندوب أ", cloudflare: true, asked: true, linked: true, server: server(), view: view(), team: {}, commit: "abc1234", archivedHere: 0, extra: [], ...over });
@@ -87,6 +91,23 @@ describe("🔄 what the sheet says (the words)", () => {
     const s = repSheet(input({ view: view({ leave: { n: 90, had: 283, at: ago(5) } }) }));
     expect(s.verdict.text).toBe("90 جهازًا من 283 ستخرج من هاتف مندوب أ دفعة واحدة - تنتظر موافقتك");
     expect(s.verdict.level).toBe("bad");
+  });
+
+  it("many devices vanished on the operator's own phone: nothing else is said before he answers", () => {
+    const s = repSheet(input({ team: { lost: { n: 300, had: 943 } }, view: view({ gaps: gaps({ extra: ["x1"], there: 4 }) }), extra: [{ id: "x1", own: true }] }));
+    expect(s.verdict).toEqual({ level: "bad", text: "اختفت من هاتفك هذا 300 جهاز من 943 دفعة واحدة - لم يخرج شيء من هواتف المندوبين ولا من الفريق. هل حذفتها أنت؟" });
+    expect([s.first, s.lines]).toEqual(["lost", []]);
+  });
+
+  it("a device he added: on its way for ten minutes, then something to press - and his phone's own when the server never got it", () => {
+    const added = (listAt: string, over: Partial<RepSheetInput> = {}) => repSheet(input({ view: view({ listAt, gaps: gaps({ extra: ["x1", "x2"], there: 5 }) }), extra: [{ id: "x1", own: true }, { id: "x2", own: true }], ...over })).verdict;
+    expect(added(ago(3))).toEqual({ level: "wait", text: "أجهزتك كلها على هاتفه (3)، وأضاف هو جهازان في الطريق إليك" });
+    expect(added(ago(12))).toEqual({ level: "bad", text: "على هاتفه جهازان أضافها هو وليست عندك - اضغط «🔎 قارن وأصلح» لتأخذها" });
+    // asked, and the server has nothing of them: no press can bring them
+    expect(added(ago(12), { notSent: new Set(["x1", "x2"]) })).toEqual({ level: "wait", text: "أجهزتك كلها على هاتفه (3)، وأضاف هو جهازان لم يرسلها هاتفه بعد - تصل حين يفتح تطبيقه" });
+    expect(added(ago(12), { notSent: new Set(["x1"]) }).text).toContain("على هاتفه جهاز واحد أضافها هو");
+    // what already waits at the server comes first
+    expect(added(ago(12), { server: server({ waiting: 2 }) }).text).toBe("وصل منه تغييران ولم يأخذها هاتفك بعد - اضغط «🔎 قارن وأصلح»");
   });
 
   it("the server did not answer: said, and the last known stays", () => {
@@ -347,6 +368,120 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
     // updated
     await settle(w, [main], [rep], 2);
     expect(await sheetOf(w, main, "A")).toMatchObject({ first: "repair", v2: true, verdict: { level: "ok" } });
+  });
+
+  const press = (w: World, p: FakePhone) => w.on(p, async (lib) => (await lib<typeof Team>("repLinkTeam")).repairRep("A"));
+
+  it("«قارن وأصلح» says what it did, and «✓» only when all of it was done", async () => {
+    const { w, main, code, rep } = await linked();
+    const second = await joinOffice(w, code, "المسؤول 2");
+    await settle(w, [main, second], [rep], 2);
+    expect(await press(w, main)).toMatchObject({ ok: true, message: "✓ كل شيء مرسل - لا نقص عند الخادم" });
+    // two devices more and one that is not his any more
+    editDevices(main, (list) => [...list.map((d) => (d.id === "a001" ? { ...d, representativeId: "B" } : d)), device("a101", "A"), device("a102", "A")]);
+    await teamSync(w, main);
+    expect((await press(w, main)).message).toBe("✓ أُرسل له جهازان · يخرج من هاتفه جهاز واحد - يصل هاتفه عند فتح التطبيق أو خلال دقائق");
+    // another phone of the team changed something this one did not read yet
+    await teamSync(w, second);
+    editDevices(second, (list) => [...list, device("a103", "A")]);
+    await teamSync(w, second);
+    expect(await press(w, main)).toMatchObject({ ok: false, message: "هذا الهاتف لم يستلم بعد كل تغييرات الفريق - أعد الضغط بعد دقيقة" });
+    // … or is at work for him
+    await teamSync(w, main);
+    w.raw.exec(`UPDATE lease SET holder = 'other', until = '2099-01-01T00:00:00.000Z' WHERE name = 'reps'`);
+    expect(await press(w, main)).toMatchObject({ ok: false, message: "هاتف آخر من هواتفك يعمل له الآن - أعد الضغط بعد دقيقة" });
+    w.raw.exec("UPDATE lease SET until = '2000-01-01T00:00:00.000Z' WHERE name = 'reps'");
+    expect((await press(w, main)).message).toBe("✓ أُرسل له جهاز واحد - يصل هاتفه عند فتح التطبيق أو خلال دقائق");
+    await settle(w, [main, second], [rep], 2);
+    expect(liveIds(rep)).toEqual([...ids("a", 12).slice(1), "a101", "a102", "a103"]);
+  });
+
+  it("the reason of a refusal was forgotten (the log keeps his last lines only): one press, and it is said again", async () => {
+    const { w, main, rep } = await linked();
+    addOnRep(rep, "theirs", { name: "لغيره", kitNumber: "KITB001000", expectedEmail: "b001@demo.test" });
+    await settle(w, [main], [rep], 10);
+    expect((await textsOf(w, main)).verdict.text).toContain("متطابق");
+    write(main, "starnet_rep_sync_log_v1", { entries: [] });
+    await teamSync(w, main);
+    w.wait(11 * 60_000);
+    expect((await textsOf(w, main)).verdict).toMatchObject({ level: "bad", text: "على هاتفه جهاز واحد أضافها هو وليست عندك - اضغط «🔎 قارن وأصلح» لتأخذها" });
+    expect(await press(w, main)).toMatchObject({ ok: true, message: "✓ أُخذ منه تغيير واحد" });
+    const s = await textsOf(w, main);
+    expect(s.verdict.text).toContain("متطابق: الأجهزة نفسها عندك وعلى هاتفه (12)");
+    expect(s.all).toContain("لغيره: الجهاز عندك لمندوب آخر");
+    expect(devicesOn(main).some((d) => d.id === "theirs")).toBe(false);
+  });
+
+  it("a device he added that got lost here comes back with its sign-in; one the server never got is his phone's to send", async () => {
+    const { w, main, rep } = await linked();
+    for (const n of [1, 2]) {
+      addOnRep(rep, `x${n}`, { name: `جديد ${n}` });
+      signIn(w, rep, `x${n}`, `t-x${n}`);
+    }
+    await repRound(w, rep);
+    for (let i = 0; i < 2; i++) await teamRound(w, main);
+    // taken - then this phone's list was written again as it was before (an old screen), and nothing of them had been given back to him
+    w.raw.exec("DELETE FROM rep_down WHERE kind = 'dev' AND seq > (SELECT MAX(seq) - 2 FROM rep_down WHERE kind = 'dev')");
+    main.data.delete("starnet.repLinkDown");
+    editDevices(main, (list) => list.filter((d) => !d.id.startsWith("x")));
+    for (const n of [1, 2]) main.browsers.delete(`x${n}`);
+    await teamSync(w, main);
+    // … and the server has nothing of the second one
+    const rows = await openAll(w, main, "rep_up", "A");
+    w.raw.exec(`DELETE FROM rep_up WHERE k = '${rows.find((r) => r.name === "dev:x2")!.k}'`);
+    w.wait(11 * 60_000);
+    expect((await textsOf(w, main)).verdict.text).toContain("على هاتفه جهازان أضافها هو وليست عندك");
+    expect(await press(w, main)).toMatchObject({ ok: true, message: "✓ أُخذ منه تغيير واحد. على هاتفه جهاز واحد لم يرسلها بعد - تصل حين يفتح تطبيقه" });
+    expect(liveIds(main).filter((id) => id.startsWith("x"))).toEqual(["x1"]);
+    expect((await textsOf(w, main)).verdict.text).toContain("وأضاف هو جهاز واحد لم يرسلها هاتفه بعد - تصل حين يفتح تطبيقه");
+    await settle(w, [main], [rep], 2);
+    expect(main.browsers.get("x1")).toBeTruthy();
+    // his app looks at what the server holds of his now and then, and sends what is not there
+    w.wait(31 * 60_000);
+    await settle(w, [main], [rep], 3);
+    expect(liveIds(main).filter((id) => id.startsWith("x"))).toEqual(["x1", "x2"]);
+    expect((await textsOf(w, main)).verdict.text).toContain("متطابق: الأجهزة نفسها عندك وعلى هاتفه (14)");
+  });
+
+  it("devices the operator deleted for good are not taken again from his phone", async () => {
+    const { w, main, rep } = await linked();
+    addOnRep(rep, "x1", { name: "جديد 1" });
+    await repRound(w, rep);
+    await teamRound(w, main);
+    await teamRound(w, main);
+    expect(liveIds(main, "A")).toContain("x1");
+    // his phone sent its list and went off; the operator removes the device, out of the trash too
+    editDevices(main, (list) => list.filter((d) => d.id !== "x1"));
+    await teamRound(w, main);
+    w.wait(11 * 60_000);
+    expect((await textsOf(w, main)).all).toContain("أخرجتَها من أجهزته، وتخرج من هاتفه عند اتصاله: جهاز واحد");
+    await press(w, main);
+    expect(devicesOn(main).some((d) => d.id === "x1")).toBe(false);
+    await settle(w, [main], [rep], 2);
+    expect(devicesOn(rep).some((d) => d.id === "x1")).toBe(false);
+  });
+
+  it("many devices vanished on the operator's phone: the reps keep theirs, he is asked, and «أعدها» puts everything back", async () => {
+    const { w, main, code, rep } = await linked(40);
+    const second = await joinOffice(w, code, "المسؤول 2");
+    await settle(w, [main, second], [rep], 2);
+    editDevices(main, (list) => list.slice(0, 5));
+    await teamRound(w, main);
+    const s = await sheetOf(w, main, "A");
+    expect(s.first).toBe("lost");
+    expect(s.verdict.text).toContain("اختفت من هاتفك هذا 38 جهازًا من 43 دفعة واحدة");
+    expect(await press(w, main)).toMatchObject({ ok: false, message: "اختفت من هذا الهاتف 38 جهازًا من 43 دفعة واحدة، فلا يُرسَل منه للمندوبين شيء حتى تقول إن كنت حذفتها" });
+    await settle(w, [main, second], [rep], 2);
+    expect([liveIds(rep).length, devicesOn(second).length]).toEqual([40, 43]);
+    const back = await w.on(main, async (lib) => {
+      const storage = (await lib<typeof LinkLib>("deviceLink")).browserLinkStorage();
+      return (await lib<typeof Cf>("cfSync")).bringBackHeld(storage, "starnet_demo_accounts_v1");
+    });
+    expect(back).toMatchObject({ ok: true, n: 38 });
+    expect(await press(w, main)).toMatchObject({ ok: true, message: "✓ كل شيء مرسل - لا نقص عند الخادم" });
+    expect((await sheetOf(w, main, "A")).verdict.text).toContain("متطابق: الأجهزة نفسها عندك وعلى هاتفه (40)");
+    await settle(w, [main, second], [rep], 2);
+    expect([devicesOn(main).length, devicesOn(second).length, liveIds(rep).length]).toEqual([43, 43, 40]);
   });
 
   it("no internet on the operator's phone: said, with what was last known", async () => {

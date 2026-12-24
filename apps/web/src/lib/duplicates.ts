@@ -101,6 +101,12 @@ export function knownDevicesOf(accounts: StarlinkAccountSummary[], except: Set<s
   return { emails: [...emails], kits: [...kits] };
 }
 
+/**
+ * What a rep's phone is given about a KIT that is not his: the end of its print only. Enough to warn him («مسجّل عند المسؤول» - a wrong warning
+ * once in some two thousand devices), too little to try all the KIT numbers until one fits: dozens of them fit each print.
+ */
+export const shortPrint = (print: string): string => print.slice(-4);
+
 /** Which of the operator's devices (non-deleted, not `id`) is the same device: same email or KIT. */
 export function sameDeviceAs(
   draft: Pick<StarlinkAccountSummary, "expectedEmail" | "starlinkAccountEmail" | "extraEmails" | "kitNumber"> & { id?: string },
@@ -163,7 +169,9 @@ export function findDeviceDuplicates(draft: DeviceDraft, accounts: StarlinkAccou
   if (known) {
     const knownEmails = new Set(known.emails);
     if ([...emails].some((e) => knownEmails.has(deviceFingerprint(e)))) hits.push({ field: "email", owner: "المسؤول", kind: "owner" });
-    if (draftKit.length >= 4 && known.kits.includes(deviceFingerprint(draftKit))) hits.push({ field: "kit", owner: "المسؤول", kind: "owner" });
+    // (whole in a copy file of the bot, its end only over the link)
+    const print = deviceFingerprint(draftKit);
+    if (draftKit.length >= 4 && known.kits.some((k) => k === print || k === shortPrint(print))) hits.push({ field: "kit", owner: "المسؤول", kind: "owner" });
   }
   return hits;
 }

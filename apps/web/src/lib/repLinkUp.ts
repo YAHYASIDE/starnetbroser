@@ -349,7 +349,7 @@ export function payloadOf(rows: UpDeviceRow[], repId: string, id: string, at: st
   return { id, repId, sentAt: at, changes: {}, sessions: {}, deviceIds: [], devices: Object.fromEntries(rows.map((r) => [r.id, r.value.device])), syncClients, syncDeviceClients };
 }
 
-const WHY = {
+export const WHY = {
   trashed: "الجهاز في محذوفات المسؤول - لا يعود إلا إذا استرجعه هو",
   archived: "الجهاز في أرشيف المسؤول - يعود إليك إذا أعاده هو من أرشيفه",
   foreign: "الجهاز مسجّل عند المسؤول من قبل وليس باسمك",

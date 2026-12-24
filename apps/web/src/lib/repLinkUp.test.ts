@@ -1,9 +1,10 @@
 import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import {
-  compareList, devicesHere, devName, editedFields, identityOf, listMembers, lostHere, planPut, readUpDevice, reviewHeld, sesName, sessionStep, sessionsToPut, sessionTarget, sessionVersion, splitLeft, wantedDevices, wantedList, wantedRenewals,
+  compareList, correctedFields, devicesHere, devName, editedFields, fieldsMark, identityOf, listMembers, lostHere, mayTakeBack, payloadOf, planPut, readUpDevice, reviewHeld, sesName, sessionStep, sessionsToPut, sessionTarget, sessionVersion, splitLeft, tellsFix, upOutcome, wantedDevices, wantedList, wantedRenewals, WHY, withFixes,
   type SentMap, type UpDevice,
 } from "./repLinkUp";
+import { acceptPayload, planIncoming } from "./repSync";
 import { ACCOUNTS_KEY, CLIENTS_KEY, type StoreValues } from "./repWorkspace";
 
 const given = (id: string, over: Record<string, unknown> = {}) => ({ id, name: `جهاز ${id}`, kitNumber: `KIT-${id}`, representativeId: "A", ...over });
@@ -76,6 +77,37 @@ describe("📤 what the rep's phone has to say", () => {
   });
 });
 
+describe("✏️ a device he corrected after it went out", () => {
+  const wrong = given("mine", { kitNumber: "KIT-WRONG" });
+  const right = given("mine", { kitNumber: "KIT-RIGHT" });
+
+  it("what he changed since is named; the version that went out, or a field he left empty, is no correction", () => {
+    expect(correctedFields(right, wrong, fieldsMark(wrong))).toEqual(["kitNumber"]);
+    expect(correctedFields(wrong, given("mine", { kitNumber: "KIT-WRONG", name: "سمّاه المسؤول" }), fieldsMark(wrong))).toEqual([]);
+    expect(correctedFields(given("mine", { kitNumber: "" }), wrong, fieldsMark(wrong))).toEqual([]);
+  });
+
+  it("goes with the device's record once, and is not repeated when the record itself says it all", () => {
+    const fixes = { mine: { f: ["kitNumber"], d: { id: "mine", name: "جهاز mine", kitNumber: "KIT-RIGHT" } } };
+    const alone = withFixes({}, fixes)[devName("mine")]!;
+    expect(alone.value).toEqual({ device: fixes.mine.d, g: 1, edits: ["kitNumber"] });
+    expect(tellsFix(alone.v)).toBe(true);
+    // his own again (the operator does not have it): the whole device goes, with the right number
+    const whole = wantedDevices(phone([right]), base());
+    expect(withFixes(whole, fixes)).toEqual(whole);
+    expect(withFixes(whole, undefined)).toBe(whole);
+    expect(tellsFix(whole[devName("mine")]!.v)).toBe(false);
+  });
+});
+
+describe("🧷 may his device's record be taken back from the server", () => {
+  it("only for a known reason: the operator has it or answered, or he deleted / archived it - never because it is just not here", () => {
+    const stores = phone([given("del", { deletedAt: "2026-12-01" }), given("arc", { archivedAt: "2026-12-01" }), given("live")]);
+    const may = (id: string) => mayTakeBack(id, stores, base(given("a1")), { told: { s: "no" } });
+    expect(["a1", "told", "del", "arc", "live", "vanished"].map(may)).toEqual([true, true, true, true, false, false]);
+  });
+});
+
 describe("🔑 which sign-ins go, and when", () => {
   const now = new Date("2026-12-24T10:00:00.000Z");
   const ago = (min: number) => new Date(now.getTime() - min * 60_000).toISOString();
@@ -110,6 +142,10 @@ describe("🔑 which sign-ins go, and when", () => {
     expect(sessionTarget("x3", {}, "A", list)).toBeNull();
     expect(sessionTarget("his-id", identityOf(given("his-id", { kitNumber: "KIT-SAME" })), "A", list)).toBe("x4");
     expect(sessionTarget("his-id", identityOf(given("his-id", { kitNumber: "KIT-NONE" })), "A", list)).toBeNull();
+    // in his archive, or two dishes on one e-mail: not there either
+    const more = [given("x5", { kitNumber: "KIT-ARCH", archivedAt: "2026-12-01" }), given("x6", { kitNumber: "KIT-0006", expectedEmail: "two@demo.test" })] as unknown as StarlinkAccountSummary[];
+    expect(sessionTarget("his-id", identityOf(given("his-id", { kitNumber: "KIT-ARCH" })), "A", more)).toBeNull();
+    expect(sessionTarget("his-id", identityOf(given("his-id", { kitNumber: "KIT-0007", expectedEmail: "two@demo.test" })), "A", more)).toBeNull();
   });
 });
 
@@ -145,5 +181,16 @@ describe("🚪 at the operator's", () => {
     const got = splitLeft(rows, [given("a1"), given("a2", { representativeId: "B" })] as unknown as StarlinkAccountSummary[], "A");
     expect(got.rows.map((r) => r.id)).toEqual(["a1", "new"]);
     expect(got.left.a2).toMatchObject({ s: "no" });
+  });
+
+  it("one line per device: taken, there already, in the trash, in the archive, another rep's - and the rep is answered on each", () => {
+    const owners = [given("same"), given("r-bin", { deletedAt: "2026-12-01" }), given("arc", { archivedAt: "2026-12-01" }), given("his", { representativeId: "B" })] as unknown as StarlinkAccountSummary[];
+    const rows = ["new", "same", "bin", "arc", "his"].map((id) => ({ id: `r-${id}`, value: { device: given(`r-${id}`, { kitNumber: `KIT-${id}` }) } }));
+    const accepted = acceptPayload(payloadOf(rows, "A", "m1", "2026-12-24T10:00:00.000Z"), "A");
+    if (!accepted.ok) throw new Error(accepted.reason);
+    const got = upOutcome(rows, planIncoming(accepted, owners, new Set(), {}, "A"), owners);
+    expect(got.notes).toEqual({ "r-new": { s: "in" }, "r-same": { s: "ok", as: "same" }, "r-bin": { s: "no", why: WHY.trashed }, "r-arc": { s: "no", why: WHY.archived }, "r-his": { s: "no", why: WHY.foreign } });
+    expect(got.outcome.lines).toHaveLength(5);
+    expect([got.outcome.installed.length, got.outcome.kept.length, got.outcome.refused, got.outcome.no!.map((d) => d.id).sort()]).toEqual([1, 1, 3, ["r-arc", "r-bin", "r-his"]]);
   });
 });

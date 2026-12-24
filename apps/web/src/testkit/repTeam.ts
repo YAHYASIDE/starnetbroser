@@ -164,6 +164,7 @@ export function signIn(w: World, phone: FakePhone, id: string, ticket: string, o
 export const endSignIn = (w: World, ticket: string) => void w.starlink.delete(ticket);
 
 export interface ServerRow {
+  k: string;
   name: string;
   kind: string;
   d: boolean;
@@ -179,10 +180,10 @@ export const openAll = (w: World, main: FakePhone, table: "rep_up" | "rep_down",
     const keys = await repLinkKeys(repId, code, token);
     const out: ServerRow[] = [];
     for (const r of w.raw.prepare(`SELECT k, kind, d, data FROM ${table} WHERE rep_id = '${repId}' ORDER BY seq`).all()) {
-      if (r.d === 1) out.push({ name: "", kind: String(r.kind), d: true, value: null });
+      if (r.d === 1) out.push({ k: String(r.k), name: "", kind: String(r.kind), d: true, value: null });
       else {
         const got = await openRec(keys, String(r.data), String(r.k));
-        out.push({ name: got.name, kind: String(r.kind), d: false, value: got.value });
+        out.push({ k: String(r.k), name: got.name, kind: String(r.kind), d: false, value: got.value });
       }
     }
     return out;

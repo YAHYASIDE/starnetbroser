@@ -7,6 +7,7 @@ import { requestDataReload } from "@/lib/dataReload";
 import { browserLinkStorage } from "@/lib/deviceLink";
 import { loadCfRecovered, type CfRecovery } from "@/lib/cfRecovery";
 import { cfBackToFirebase, cfCreate, cfJoin, cfJoinRecovered, cfReset, cfResume, cfSeed, cfShareCode, cfUsage, loadCfConfig, loadCfState, PRE_JOIN, usageLine, type CfConfig, type CfState } from "@/lib/cfSync";
+import { HeldDeletions } from "@/components/HeldDeletions";
 import { RepsSyncOverview } from "@/components/RepsSyncOverview";
 
 /**
@@ -217,6 +218,7 @@ export function CfSyncSection() {
               🔄 مزامنة الآن
             </button>
           </div>
+          <HeldDeletions />
           {state?.audit && (
             <div className={state.audit.sent + state.audit.pulled + state.audit.unresolved + state.audit.refused > 0 ? "account-card-alert" : "settings-hint"} data-tour="cf-audit">
               <p>

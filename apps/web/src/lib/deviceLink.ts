@@ -1202,13 +1202,31 @@ export function replaceStamps(s: LinkStorage, stamps: Stamps): void {
 }
 
 /**
+ * 🛑 What a round saw held, of the stores it looked at (`looked`, null = all): the line of another store stays as it was - a round about one
+ * store used to wipe it. His «نعم حذفتها» holds until the deletion really went out (`unsent`: stores with something still to send).
+ */
+export function noteHeld(s: LinkStorage, held: HeldDeletion[], looked: ReadonlySet<string> | null, unsent: ReadonlySet<string> = new Set()): void {
+  const st = loadLinkState(s);
+  const next = heldAfter(st, held, looked, unsent);
+  if (JSON.stringify([st.held, st.confirmed]) !== JSON.stringify([next.held, next.confirmed])) saveLinkState(s, { ...st, ...next });
+}
+
+function heldAfter(st: LinkState, held: HeldDeletion[], looked: ReadonlySet<string> | null, unsent: ReadonlySet<string>): Pick<LinkState, "held" | "confirmed"> {
+  const seen = (k: string) => looked === null || looked.has(k);
+  return {
+    held: [...st.held.filter((h) => !seen(h.k)), ...held],
+    confirmed: st.confirmed.filter((k) => !seen(k) || unsent.has(k) || held.some((h) => h.k === k)),
+  };
+}
+
+/**
  * What a Cloudflare round leaves behind, exactly as the Firebase round does (so «⚖️ تعارضات», «سجّله …», the team log and
  * the status line read the same): the record times, the conflicts, who did what, the held deletions and the last result.
  * Returns what the other members did this round (the notification).
  */
 export function recordCfRound(
   s: LinkStorage,
-  r: { at: string; flat: FlatData; merged: MergeResult; localCount: number; applyOps: (SyncOp & { by: string })[]; stamps: Stamps; held: HeldDeletion[]; nameOf: (id: string) => string; ok: boolean; message: string },
+  r: { at: string; flat: FlatData; merged: MergeResult; localCount: number; applyOps: (SyncOp & { by: string })[]; stamps: Stamps; held: HeldDeletion[]; /** See `noteHeld`. */ looked?: ReadonlySet<string> | null; unsent?: ReadonlySet<string>; nameOf: (id: string) => string; ok: boolean; message: string },
 ): TeamActivity[] {
   const { merged, at } = r;
   if (merged.stamps !== r.stamps && (r.localCount > 0 || r.applyOps.length > 0 || s.getSetting(STAMPS) === null)) s.setSetting(STAMPS, JSON.stringify(trimStamps(merged.stamps)));
@@ -1231,7 +1249,7 @@ export function recordCfRound(
     appendLog(s, incoming, Date.parse(at) || Date.now());
   }
   const st = loadLinkState(s);
-  saveLinkState(s, { ...st, confirmed: st.confirmed.filter((k) => r.held.some((h) => h.k === k)), held: r.held, lastAt: at, lastOk: r.ok, lastMessage: r.message });
+  saveLinkState(s, { ...st, ...heldAfter(st, r.held, r.looked ?? null, r.unsent ?? new Set()), lastAt: at, lastOk: r.ok, lastMessage: r.message });
   return incoming;
 }
 

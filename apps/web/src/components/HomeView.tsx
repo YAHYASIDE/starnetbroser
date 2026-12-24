@@ -10,6 +10,7 @@ import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
 import { currentRepPending } from "@/lib/repWorkspace";
+import { HeldDeletions } from "@/components/HeldDeletions";
 import { RepLinkBanner } from "@/components/RepLinkBanner";
 import { RepPairBanner } from "@/components/RepPairBanner";
 import { phonePending } from "@/lib/repLinkPhone";
@@ -422,6 +423,8 @@ function matchesStatFilter(account: StarlinkAccountSummary, kind: StatFilterKind
 
 /** 👆 How long a newly shown banner ignores taps. */
 const FRESH_BANNER_MS = 1200;
+/** 🛑 What is worth asking him about on the first page when much of it vanished at once (lib/deviceSync.ts `diff`). */
+const HELD_ON_HOME = ["starnet_demo_accounts_v1", "starnet_clients_v1", "starnet_customer_ledger_v1"];
 
 /** 📸 A «لقطة ذكية» action staged by a device's browser (not a Starlink read). */
 function isShotAction(sync: { fields?: unknown }): boolean {
@@ -3557,6 +3560,7 @@ export function HomeView({
       );
     })}
 
+    {!repWorkspace && <HeldDeletions only={HELD_ON_HOME} />}
     {repWorkspace ? <RepLinkBanner /> : <RepPairBanner />}
     {repWorkspace && repPendingCount > 0 && (
       <button

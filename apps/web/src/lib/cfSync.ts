@@ -21,7 +21,7 @@ import { baselineOf, combineSingle, datedOps, diff, flattenAll, flattenKey, flat
 import { openText, sealText } from "./deviceSyncCrypto";
 import { CF_CONFIG_KEY, clearCfRecovered, loadCfRecovered } from "./cfRecovery";
 import { bytesToBase64 } from "./base64";
-import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMPS_KEY, loadLinkConfig, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
+import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMPS_KEY, loadLinkConfig, noteHeld, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
 import { isQuotaError } from "./storageGuard";
 import { timedFetch } from "./lowNet";
@@ -812,6 +812,42 @@ export function vanishedHere(s: LinkStorage, k: string): HeldDeletion | null {
   return diff({ [k]: baseline[k]! }, flattenSome(raw === null ? {} : { [k]: raw }, baseline), "", confirmedKeys(s)).held[0] ?? null;
 }
 
+/**
+ * ↩️ «لا، أعدها»: he did not delete what vanished here. The team still has it (nothing of a held deletion was ever sent): those records are read from
+ * the server's copy and put back in their store - and only once they are here does the link stop asking, so nothing leaves the team or the reps'
+ * phones in between.
+ */
+export async function bringBackHeld(s: LinkStorage, k: string, fetchFn: FetchFn = timedFetch): Promise<{ ok: boolean; n: number; message: string }> {
+  const fail = (message: string) => ({ ok: false, n: 0, message });
+  const cfg = loadCfConfig(s);
+  if (!cfg?.enabled || !cfg.ready) return fail("ربط Cloudflare غير مفعّل على هذا الهاتف");
+  const all = await pullAll(cfg, fetchFn);
+  if (!all.ok) return fail(all.message);
+  // (read after the network, in one go with the write: whatever a round or a screen wrote meanwhile stays)
+  const baseline = cachedBaseline(s);
+  const agreed = baseline[k];
+  if (!agreed) return fail("لا شيء محفوظ عن هذه القائمة على هذا الهاتف");
+  const raw = s.read(k);
+  const flat = raw === null ? undefined : flattenSome({ [k]: raw }, baseline)[k];
+  const whole: FlatKey = { shape: flat?.shape ?? agreed.shape, records: { ...flat?.records }, order: [...(flat?.order ?? [])] };
+  const hashes = { ...agreed.hashes };
+  let n = 0;
+  for (const op of all.value.ops) {
+    if (op.k !== k || op.v === null || op.r in whole.records || !(op.r in hashes)) continue;
+    whole.records[op.r] = op.v;
+    whole.order.push(op.r);
+    hashes[op.r] = hashText(op.v);
+    n += 1;
+  }
+  if (n === 0) return fail("ليس عند الفريق أيضًا - لا شيء يعود منه");
+  s.write(k, unflattenKey(whole));
+  if (!(await savedToDisk())) return fail(STORAGE_FULL_MESSAGE);
+  saveBaseline(s, { ...cachedBaseline(s), [k]: { ...agreed, hashes } });
+  const still = vanishedHere(s, k);
+  noteHeld(s, still ? [still] : [], new Set([k]));
+  return { ok: true, n, message: `✓ عاد ${n}` };
+}
+
 /** Does this phone still hold a change of these stores that the team did not get yet? */
 export const hasUnsent = (s: LinkStorage, keys: readonly string[]): boolean => unsentRecords(s, keys).size > 0;
 
@@ -1033,6 +1069,8 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   if (opts.stop?.()) return { ok: true, message: state.lastMessage ?? "✓ متزامن (Cloudflare)", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
   // 😴 nothing written here, nothing new from the server: the round never touches the data (only the cursor is kept)
   if (localOps.length === 0 && held.length === 0 && remote.length === 0 && !behind) {
+    // (what was held may be back: the list was written again as it was)
+    if (scope === null || scope.size > 0) noteHeld(s, held, scope);
     const quiet: RoundResult & { audit?: CfAudit } = { ok: true, message: audit ? auditLine(audit) : state.lastOk === false || !state.lastMessage ? "✓ متزامن (Cloudflare)" : state.lastMessage, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [], ...(audit ? { audit } : {}) };
     if (audit) {
       saveCfState(s, { ...state, cursor, readsPending: state.readsPending + rowsRead, lastAt: at, lastOk: true, lastMessage: quiet.message, audit, rejected: [] });
@@ -1191,7 +1229,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
   const base0 =
     sendError ?? (behind ? "⏳ يستلم البيانات…" : tooBig.length ? `⚠️ ${tooBig.length} سجل أكبر من أن يُخزَّن (يبقى في هذا الهاتف)` : level === "full" ? "⛔ بلغ الحد المجاني اليومي في Cloudflare - يتوقف حتى منتصف الليل (UTC)" : level === "warn" ? "⚠️ اقترب من الحد المجاني اليومي في Cloudflare" : "✓ متزامن (Cloudflare)");
   const message = audit && !sendError ? (base0.startsWith("✓") ? auditLine(audit) : `${auditLine(audit)} · ${base0}`) : base0;
-  const incoming = recordCfRound(s, { at, flat, merged, localCount: localOps.length, applyOps: remote, stamps, held, nameOf, ok: !sendError, message });
+  const incoming = recordCfRound(s, { at, flat, merged, localCount: localOps.length, applyOps: remote, stamps, held, looked: scope === null ? null : new Set([...scope, ...Object.keys(flat)]), unsent: new Set(unsent.map((o) => o.k)), nameOf, ok: !sendError, message });
   const result: RoundResult & { audit?: CfAudit } = {
     ok: !sendError,
     message,
