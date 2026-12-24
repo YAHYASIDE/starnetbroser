@@ -21,6 +21,7 @@ import { bigStore } from "./bigStorage";
 import { cfCall, type CfResult } from "./cfSync";
 import type { FetchFn } from "./firestoreRest";
 import { deleteIsolatedAccountSession, exportAccountSessions, importAccountSessions, isRunningInAndroidApp } from "./localBrowser";
+import { loadLinkBackgroundWanted } from "./linkBackground";
 import { markLiveSyncRebaseline } from "./liveSync";
 import { timedFetch } from "./lowNet";
 import { makePacer, pagePace } from "./pacer";
@@ -34,7 +35,7 @@ import { absorbTwins, foldDown, INBOX_NAME, INDEX_NAME, KNOWN_NAME, MAIN_NAME, R
 import { freshRepLink, loadRepLink, loadRepLinkTick, phoneLink, repPhoneId, saveRepLink, saveRepLinkTick, type PhoneLink, type RepLinkState } from "./repLinkState";
 import {
   devicesHere, devName, idOf, LIST_NAME, listMembers, lostHere, planPut, renName, reviewHeld, sesName, sessionsToPut, signedOf, wantedDevices, wantedList, wantedRenewals, identityOf,
-  type DeviceCookies, type HeldUp, type UpKind, type UpNote, type UpSession, type WantedUp,
+  type DeviceCookies, type HeldUp, type UpDevice, type UpKind, type UpNote, type UpSession, type WantedUp,
 } from "./repLinkUp";
 import { moveModeDevices } from "./repModeMove";
 import { EDIT_FIELDS, openedRecently } from "./repSync";
@@ -580,7 +581,10 @@ export interface PhoneReport {
   unknown: number;
   /** Still to read / to send. */
   left: number;
+  /** Made by the background page. */
   bg: boolean;
+  /** His phone syncs with the app closed too. */
+  on?: boolean;
   /** This phone's own key: a copy file (the reserve way) opens on it alone. */
   pk: string;
   unread?: number;
@@ -588,6 +592,9 @@ export interface PhoneReport {
   errAt?: string;
 }
 export const REPORT_NAME = "state";
+
+/** An error worth telling the operator: it lasted, and it is not just «no internet» (his phone could not tell it then either). */
+const lasting = (tick: { error?: string; errorAt?: string }, now: Date) => Boolean(tick.error && !tick.error.startsWith("لا اتصال") && due(tick.errorAt, REPORT_MIN_MS, now));
 
 async function sendReport(ctx: Ctx): Promise<void> {
   const { state } = ctx;
@@ -604,9 +611,10 @@ async function sendReport(ctx: Ctx): Promise<void> {
     unknown: here.filter((d) => state.signed[d.id] === undefined).length,
     left: state.walk?.length ?? 0,
     bg: ctx.background,
+    on: ctx.background || loadLinkBackgroundWanted(),
     pk: ensureRepPhoneKey(),
     ...(state.unread ? { unread: state.unread } : {}),
-    ...(tick.error ? { err: tick.error, errAt: tick.errorAt } : {}),
+    ...(lasting(tick, ctx.now) ? { err: tick.error, errAt: tick.errorAt } : {}),
   };
   const { at: _at, bg: _bg, left: _left, ...steady } = report;
   void [_at, _bg, _left];
@@ -625,6 +633,78 @@ const STOP_WORDS: Record<NonNullable<RepLinkState["stopped"]>, string> = {
   other_phone: "رُبط هاتف آخر باسمك فتوقف هذا الهاتف - إن كان هذا هاتفك اطلب من المسؤول ربطًا جديدًا",
 };
 export const stopWords = (why: NonNullable<RepLinkState["stopped"]>) => STOP_WORDS[why];
+const WRONG_CODE = "رمز هاتفك ليس رمزك عند المسؤول - اطلب منه ربطًا جديدًا";
+
+/** Something only the operator can fix (his link stopped, or his code is another one), in words - cheap enough for his home page. */
+export function phoneLinkTrouble(): string | null {
+  const link = phoneLink();
+  const state = loadRepLink();
+  if (!link || state.mark !== linkMark(link.token, link.code)) return null;
+  if (state.stopped) return STOP_WORDS[state.stopped];
+  return state.unread || state.badKey ? WRONG_CODE : null;
+}
+
+/** 📱 What the chip on a device says while the operator does not have it from him yet, or did not accept it. Not in it = nothing to say. */
+export function phonePending(): Map<string, string> {
+  const { notes, sent } = loadRepLink();
+  const out = new Map<string, string>();
+  for (const [name, w] of Object.entries(wantedDevices(hisStores(), givenBase()))) {
+    const id = idOf(name);
+    const note = notes[id];
+    if (note?.s === "no") out.set(id, `🚫 لم يقبله المسؤول${note.why ? `: ${note.why}` : ""}`);
+    else if (sent[name]?.v !== w.v) out.set(id, "⏳ في الطريق إلى المسؤول");
+    else if (!note && (w.value as UpDevice).g !== 1) out.set(id, "⏳ ينتظر هاتف المسؤول");
+  }
+  return out;
+}
+
+/** What the rep's own screen says about his link (from what this phone holds - no request). */
+export interface PhoneLinkView {
+  linked: boolean;
+  /** Why it stopped, in words. */
+  stopped: string | null;
+  /** The operator's side speaks this version: his devices came over it. */
+  listed: boolean;
+  /** His code is not the one the operator has for him. */
+  wrongCode: boolean;
+  devices: number;
+  /** Names of the devices that are signed out here. */
+  signedOut: string[];
+  /** Sign-ins still to read. */
+  left: number;
+  /** Devices and requests of his that the server does not have yet. */
+  waiting: number;
+  refused: { name: string; why: string }[];
+  /** This phone last took everything of the operator's / the last round without an error. */
+  lastOkAt: string | null;
+  error: string | null;
+  errorAt: string | null;
+}
+
+export function phoneLinkView(): PhoneLinkView {
+  const link = phoneLink();
+  const state = loadRepLink();
+  const tick = loadRepLinkTick();
+  const mine = Boolean(link && state.mark === linkMark(link.token, link.code));
+  const listed = mine && state.listed === true;
+  const names = new Map(devicesNow().map((a) => [a.id, String(a.name || "جهاز")]));
+  const here = link ? devicesHere(hisStores(), givenBase()).filter((d) => !d.archived) : [];
+  const plan = listed ? planPut({ ...wantedDevices(hisStores(), givenBase()), ...wantedRenewals(loadRenewStates()) }, state.sent, ["dev", "ren"]) : { put: [], gone: [] };
+  return {
+    linked: link !== null,
+    stopped: mine && state.stopped ? STOP_WORDS[state.stopped] : null,
+    listed,
+    wrongCode: mine && Boolean(state.unread || state.badKey),
+    devices: here.length,
+    signedOut: here.filter((d) => state.signed[d.id] === 0).map((d) => names.get(d.id) ?? "جهاز"),
+    left: listed ? (state.walk?.length ?? 0) : 0,
+    waiting: plan.put.length + plan.gone.length,
+    refused: listed ? Object.entries(state.notes).flatMap(([id, n]) => (n.s === "no" && names.has(id) ? [{ name: names.get(id)!, why: n.why ?? "" }] : [])) : [],
+    lastOkAt: mine ? (tick.lastOkAt ?? null) : null,
+    error: mine ? (tick.error ?? null) : null,
+    errorAt: mine ? (tick.errorAt ?? null) : null,
+  };
+}
 
 let line: Promise<unknown> = Promise.resolve();
 
@@ -678,7 +758,7 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
       saveRepLink(state);
     }
     // the operator's phone does not speak this version yet: the first one goes on (repSyncRun.ts)
-    if (!state.listed) return done(state.unread ? "رمز هاتفك ليس رمزك عند المسؤول - اطلب منه ربطًا جديدًا" : undefined);
+    if (!state.listed) return done(state.unread ? WRONG_CODE : undefined);
     await tidyBrowsers(ctx);
     await takeOldSender(ctx);
     const quiet = () => {
@@ -693,7 +773,7 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
       settled = (await sendList(ctx)) && !state.pausedUntil ? { texts, state: JSON.stringify(state) } : null;
     }
     await sendReport(ctx);
-    return done(state.unread || state.badKey ? "رمز هاتفك ليس رمزك عند المسؤول - اطلب منه ربطًا جديدًا" : undefined);
+    return done(state.unread || state.badKey ? WRONG_CODE : undefined);
   } catch (err) {
     if (err instanceof Yielded) return { v2: state.listed === true, changed: ctx.changed, sent: ctx.sent };
     if (err instanceof RoundStopped) {
@@ -701,6 +781,8 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
       // an older server knows nothing of these addresses and answers «unauthorized»: that is no cancelled link
       const why = code === "revoked" || (code === "unauthorized" && state.listed) ? "revoked" : code === "other_phone" ? "other_phone" : null;
       if (why) {
+        // said once: his devices stay on his phone, and nothing on the screen would tell him that they stopped moving
+        if (state.stopped !== why) announce(`🔗 توقفت المزامنة مع المسؤول\n${STOP_WORDS[why]}`, "/settings", now.getTime());
         state.stopped = why;
         state.stoppedAt = now.toISOString();
         saveRepLink(state);

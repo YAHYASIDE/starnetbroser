@@ -6,6 +6,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HomeAction, homeActionHref, REMINDER_COUNT_EVENT } from "@/lib/homeActions";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { isRepAllowedPath, isRepWorkspace, repCan, REP_SENDER_EVENT } from "@/lib/repMode";
+import { repLinkOn } from "@/lib/repLinkState";
 import { withoutBottomDuplicates } from "@/lib/moreMenu";
 
 type MoreItem = { label: string; icon: IconName; color: string; tint: string } & ({ href: string } | { action: HomeAction } | { event: string });
@@ -147,7 +148,8 @@ function repTabs(): Tab[] {
 function allowedForRep(items: MoreItem[]): MoreItem[] {
   return items.filter((item) => {
     if ("href" in item) return isRepAllowedPath(item.href.split("#")[0]);
-    if ("event" in item) return item.event !== REP_SENDER_EVENT || repCan("act:send-devices");
+    // 📱 «أجهزة للإرسال» (files for the bot): not on a phone that is linked - a new device goes by itself
+    if ("event" in item) return item.event !== REP_SENDER_EVENT || (repCan("act:send-devices") && !repLinkOn());
     if (item.action === "add-account") return repCan("act:add-device");
     if (item.action === "sync") return repCan("sync:now");
     return true;

@@ -15,13 +15,11 @@ import { loadDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
 import { announce } from "./appEvents";
 import { exportAccountSessions, importAccountSessions } from "./localBrowser";
-import { partRuns } from "./backgroundParts";
-import { lowNetOn, timedFetch } from "./lowNet";
+import { timedFetch } from "./lowNet";
 import { browserLinkStorage } from "./deviceLink";
 import { applyIncoming } from "./repApply";
 import { readRepChangesFile, sessionsFor } from "./repChanges";
 import { loadRepCopy } from "./repCopy";
-import { sendRepCopy } from "./repCopySend";
 import { loadRepMode, repDeviceCode } from "./repDeviceTransfer";
 import { matchOwners, sessionsToImport } from "./repDevices";
 import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
@@ -30,12 +28,11 @@ import { linkMark } from "./repLinkCrypto";
 import { repPhoneId } from "./repLinkState";
 import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
-import { repsOverview, repSyncChecklist, type CheckLine, type OwnerPullState, type ServerRep, type ServerView } from "./repSyncCheck";
 import { loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, saveRepSyncLog, saveRepSyncTokens } from "./repSyncStore";
 import { readStores } from "./repWorkspace";
 import { loadRecentLog } from "./recentDevices";
 import {
-  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, openedRecently, outcomeOf, planIncoming, planSend, refusedEntry, sharedSessionPlan, splitPicks, summarizeLog,
+  acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, openedRecently, outcomeOf, planIncoming, planSend, refusedEntry, sharedSessionPlan, splitPicks,
   type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
 } from "./repSync";
 
@@ -127,10 +124,6 @@ function loadBase(): BaseStore {
 /** The device ids this rep has sent through his sync - he holds them (and their sessions) himself. */
 export function repSeenDevices(repId: string): string[] | undefined {
   return loadBase().seen[repId];
-}
-
-export function lastSyncOf(repId: string) {
-  return summarizeLog(loadRepSyncLog(), repId);
 }
 
 // ---------------------------------------------------------------- the rep's phone
@@ -344,23 +337,14 @@ export async function runOwnerPull(now: Date = new Date(), opts: { background?: 
   const box = await cfCall<{ rows: { id: string; repId: string; kind: string; at: string; data: string; taken?: number }[] }>(cfg, "GET", "/v1/rep/box", timedFetch, {
     query: { by: cfg.memberId, ...(background ? { skip: "sessions" } : {}) },
   });
-  if (!box.ok) {
-    notePull({ at: now.toISOString(), error: box.message });
-    return { handled: 0, error: box.message };
-  }
+  if (!box.ok) return { handled: 0, error: box.message };
   // an older Worker ignores `skip`: the background page leaves session messages (and those it already found carrying one) alone
   const rows = box.value.rows.filter((r) => !background || (r.kind !== "sessions" && !leftForApp.has(r.id)));
   // 📥 the reps' read-only inboxes (phase 2): the changed snapshots go out each round, whether or not anything came in
   await pushInboxes(cfg, loadRepSyncTokens(), now).catch(() => []);
-  if (rows.length === 0) {
-    notePull({ at: now.toISOString(), handled: 0, waiting: 0 });
-    return { handled: 0 };
-  }
+  if (rows.length === 0) return { handled: 0 };
   const claim = await cfCall<{ claimed: string[] }>(cfg, "POST", "/v1/rep/claim", timedFetch, { body: { by: cfg.memberId, ids: rows.map((r) => r.id) } });
-  if (!claim.ok) {
-    notePull({ at: now.toISOString(), error: claim.message, waiting: rows.length });
-    return { handled: 0, error: claim.message };
-  }
+  if (!claim.ok) return { handled: 0, error: claim.message };
   const mine = new Set(claim.value.claimed);
   const finished: string[] = [];
   for (const row of rows.filter((r) => mine.has(r.id))) {
@@ -373,60 +357,7 @@ export async function runOwnerPull(now: Date = new Date(), opts: { background?: 
   }
   // 🔑 named by this phone: a session stays for the team's other phones (lib/sync-cloud `rep_taken`), the rest goes
   if (finished.length > 0) await cfCall(cfg, "POST", "/v1/rep/ack", timedFetch, { body: { ids: finished, by: cfg.memberId } });
-  notePull({ at: now.toISOString(), handled: finished.length, waiting: rows.length });
   return { handled: finished.length };
-}
-
-const PULL_KEY = "starnet.repPullState";
-
-/** 🔎 What this phone last saw when it pulled the reps' box (shown by «افحص المزامنة»; a phone-only note, not backed up). */
-export function loadOwnerPullState(): OwnerPullState | null {
-  const got = readJson<Partial<OwnerPullState>>(PULL_KEY, {});
-  return typeof got.at === "string" ? (got as OwnerPullState) : null;
-}
-
-function notePull(state: OwnerPullState): void {
-  writeJson(PULL_KEY, state);
-}
-
-/** 🤝 Every rep's sync in one place (the team link section): the Worker's list, by name. */
-export async function checkAllReps(now: Date = new Date()): Promise<{ ok: true; lines: CheckLine[] } | { ok: false; message: string }> {
-  const cfg = loadCfConfig(browserLinkStorage());
-  if (!cfg?.url || !cfg.secret) return { ok: false, message: "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
-  const got = await cfCall<{ reps: ServerRep[] }>(cfg, "GET", "/v1/rep/list", timedFetch);
-  if (!got.ok) return { ok: false, message: got.message };
-  const names = Object.fromEntries(Object.values(loadRepresentativeStore()).map((r) => [r.id, r.name]));
-  return { ok: true, lines: repsOverview(got.value.reps ?? [], names, now) };
-}
-
-/**
- * 🔎 «افحص المزامنة» (his Dec 21 2026 report «مازالت المزامنة لا تعمل بيني وبين المندوبين»): this phone, the Worker's view of the
- * rep (his link, when his phone last reached it, what waits in his box) and this phone's last pull - as lines (lib/repSyncCheck.ts).
- */
-export async function checkRepSync(repId: string, now: Date = new Date()): Promise<CheckLine[]> {
-  const cfg = loadCfConfig(browserLinkStorage());
-  const cloudflare = Boolean(cfg?.url && cfg.secret && cfg.enabled);
-  let server: ServerView = { error: "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
-  if (cfg?.url && cfg.secret) {
-    const got = await cfCall<{ reps: { repId: string; created?: string; revoked: boolean; lastSeen: string | null; pending: number }[] }>(cfg, "GET", "/v1/rep/list", timedFetch);
-    if (!got.ok) server = { error: got.message };
-    else {
-      const row = (got.value.reps ?? []).find((r) => r.repId === repId);
-      server = row ? { found: true, revoked: row.revoked, ...(row.created ? { created: row.created } : {}), lastSeen: row.lastSeen, pending: row.pending } : { found: false };
-    }
-  }
-  const last = lastSyncOf(repId);
-  return repSyncChecklist({
-    now,
-    repName: loadRepresentativeStore()[repId]?.name ?? "المندوب",
-    cloudflare,
-    partOn: partRuns("reps"),
-    lowNet: lowNetOn(),
-    tokenHere: Boolean(loadRepSyncTokens()[repId]),
-    server,
-    pull: loadOwnerPullState(),
-    ...(last ? { lastArrived: last.at } : {}),
-  });
 }
 
 // ---------------------------------------------------------------- the operator: issue / cancel a rep's token
@@ -458,14 +389,21 @@ export async function revokeRepSync(repId: string): Promise<{ ok: true } | { ok:
   return { ok: true };
 }
 
-/** Issues the token and sends the rep's copy that carries it (he needs the updated app, then opens that copy). */
-export async function issueAndSend(repId: string, accounts: Parameters<typeof sendRepCopy>[1]): Promise<{ ok: boolean; message: string }> {
-  const rep = loadRepresentativeStore()[repId];
-  if (!rep) return { ok: false, message: "المندوب غير موجود" };
-  const made = await issueRepSync(repId);
-  if (!made.ok) return made;
-  const copy = await sendRepCopy(rep, accounts);
-  return copy.ok ? { ok: true, message: `✓ صدر رمز المزامنة وأُرسلت نسخة ${rep.name} وفيها الرمز - يحدّث تطبيقه ثم يفتح النسخة` } : { ok: false, message: `صدر الرمز لكن النسخة لم تُرسل: ${copy.message}` };
+const DROP_KEY = "starnet.repLinkDrop";
+
+/** 🚫 The rep was deleted: his phone's link is cancelled too - now, or by the first round that has internet (there is no card left to retry from). */
+export function dropRepLink(repId: string): void {
+  if (!loadRepSyncTokens()[repId]) return;
+  writeJson(DROP_KEY, [...new Set([...readJson<string[]>(DROP_KEY, []), repId])]);
+  void runRepDrops();
+}
+
+export async function runRepDrops(): Promise<void> {
+  for (const id of readJson<string[]>(DROP_KEY, [])) {
+    // (he came back - a backup was restored: his link stays)
+    const done = Boolean(loadRepresentativeStore()[id]) || (await revokeRepSync(id).catch(() => null))?.ok;
+    if (done) writeJson(DROP_KEY, readJson<string[]>(DROP_KEY, []).filter((x) => x !== id));
+  }
 }
 
 /** 📲 The rep's round: his changed devices (and customers) go out, and his inbox from the operator is read. */
@@ -487,19 +425,3 @@ export async function runRepTick(opts: { background?: boolean } = {}): Promise<{
 }
 
 const ME_EVERY_MS = 30 * 60_000;
-
-/** 🔄 «أرسل الآن» on the rep's phone: what happened, in his words (it used to say nothing at all). Pure. */
-export function sendResultText(r: RepSendResult): string {
-  if (r.error) return `⚠️ لم يُرسل: ${r.error}`;
-  if (r.sent > 0) return `✓ أُرسل ${r.sent} جهاز إلى المسؤول`;
-  switch (r.skipped) {
-    case "no-link":
-      return "لا ربط مزامنة في نسختك - اطلب من المسؤول «🔑 تفعيل المزامنة وإرسال نسخة» ثم افتح النسخة";
-    case "revoked":
-      return "🚫 أُلغي ربطك - اطلب من المسؤول نسخة جديدة";
-    case "no-devices":
-      return "لا أجهزة عندك لإرسالها";
-    default:
-      return "✓ لا جديد - كل أجهزتك وجلساتها عند المسؤول";
-  }
-}

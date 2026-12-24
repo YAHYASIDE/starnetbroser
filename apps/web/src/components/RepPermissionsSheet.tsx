@@ -12,12 +12,15 @@ import type { Representative } from "@/lib/repStore";
 export function RepPermissionsSheet({
   rep,
   deviceCount,
+  synced = false,
   busy,
   onSend,
   onClose,
 }: {
   rep: Representative;
   deviceCount: number;
+  /** His phone is on the link: the choice reaches it by itself, no copy is sent. */
+  synced?: boolean;
   busy: boolean;
   onSend: (permissions: string[]) => void;
   onClose: () => void;
@@ -47,7 +50,7 @@ export function RepPermissionsSheet({
           </button>
         </div>
         <p className="sync-choice-hint">
-          ✓ = ما يفتحه في تطبيقه. المعلَّم الآن هو ما عنده اليوم - علّم ما تريد إضافته ثم أرسل. ({chosen.size} من {REP_FEATURES.length})
+          ✓ = ما يفتحه في تطبيقه. المعلَّم الآن هو ما عنده اليوم - علّم ما تريد إضافته ثم {synced ? "احفظ: يصل هاتفه وحده" : "أرسل"}. ({chosen.size} من {REP_FEATURES.length})
         </p>
         <input
           className="search-input"
@@ -85,7 +88,7 @@ export function RepPermissionsSheet({
           </p>
         )}
         <button type="button" className="dialog-primary" disabled={busy} onClick={() => onSend([...chosen])}>
-          {busy ? "⏳ جارِ التجهيز…" : `📤 أرسل نسخته بهذه الصلاحيات (${deviceCount} جهاز)`}
+          {busy ? "⏳ جارِ التجهيز…" : synced ? "💾 احفظ الصلاحيات" : `📤 أرسل نسخته بهذه الصلاحيات (${deviceCount} جهاز)`}
         </button>
       </div>
     </div>

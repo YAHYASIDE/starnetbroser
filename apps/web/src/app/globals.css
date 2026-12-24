@@ -11816,18 +11816,6 @@ button.today-tile {
   flex: none;
 }
 
-/* 📋 «إرسال نسخته» (RepAppCodePanel). */
-.rep-copy-send {
-  display: flex;
-  flex-direction: column;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 12px;
-  border-radius: 14px;
-  border: 1px solid color-mix(in srgb, var(--brand) 30%, var(--border));
-  background: color-mix(in srgb, var(--brand) 6%, var(--surface));
-}
-
 /* 📋 «أجهزتي» in «وضع المندوب» (RepCopyView.tsx). */
 .rep-mode-tabs {
   margin-bottom: 10px;
@@ -21665,34 +21653,190 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   margin: 12px 0 4px;
 }
 
-/* 🔎 «افحص المزامنة» on a rep's sync sheet: the chain, the first broken link on top */
-.rep-sync-check {
+/* 🔗 the reps' link (components/RepSyncChip, RepSyncPanel, RepsSyncOverview, RepPairSheet): one answer on top, then only what matters now */
+.rep-sync-check,
+.rep-link-panel,
+.rep-pair-paste {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.link-verdict {
+  margin: 0;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+  border-inline-start: 4px solid var(--border);
+  color: var(--text);
+  font-size: 1rem;
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.link-verdict-ok {
+  background: var(--green-bg);
+  border-color: var(--green);
+}
+.link-verdict-warn {
+  background: var(--yellow-bg);
+  border-color: var(--yellow);
+}
+.link-verdict-bad {
+  background: var(--red-bg);
+  border-color: var(--red);
+}
+.link-tiles {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px;
+  margin: 0;
+}
+.link-tile {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  padding: 10px 12px;
+  border-radius: var(--radius-md);
+  background: var(--surface-alt);
+}
+.link-tile dt {
+  color: var(--text-muted);
+  font-size: 0.8rem;
+}
+.link-tile dd {
+  margin: 0;
+  color: var(--text);
+  font-size: 1.15rem;
+  font-weight: 800;
+  overflow-wrap: anywhere;
+}
+.link-tile-warn dd {
+  color: var(--orange);
+}
+.link-tile-ok dd {
+  color: var(--green);
+}
+.link-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.link-actions > button {
+  flex: 1 1 130px;
+  min-height: 44px;
+}
+.link-leave {
   display: grid;
   gap: 8px;
-  margin: 10px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--red);
+  border-radius: var(--radius-md);
+  color: var(--text);
+  font-size: 0.92rem;
+  line-height: 1.6;
 }
-.rep-sync-check ul {
-  list-style: none;
+.link-leave p {
   margin: 0;
-  padding: 0;
+}
+.link-result {
+  margin: 0;
+  color: var(--text);
+  font-weight: 700;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.link-lines {
   display: grid;
   gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
 }
-.rep-sync-check li {
+.link-lines > li {
   padding: 8px 10px;
   border-radius: var(--radius-sm);
   background: var(--surface-alt);
   color: var(--text);
   font-size: 0.92rem;
-  line-height: 1.5;
+  line-height: 1.6;
   overflow-wrap: anywhere;
 }
-.rep-sync-check li.rep-sync-check-bad {
+.link-lines > li.link-line-bad {
   background: var(--red-bg);
 }
-.rep-sync-check li.rep-sync-check-warn {
+.link-lines > li.link-line-warn {
   background: var(--yellow-bg);
 }
-.rep-sync-check li.rep-sync-check-ok {
+.link-lines > li.link-line-ok {
   background: var(--green-bg);
+}
+.link-names {
+  margin-top: 4px;
+  font-size: 0.86rem;
+  font-weight: 400;
+}
+.link-names > summary,
+.link-log > summary,
+.rep-link-again > summary {
+  min-height: 32px;
+  padding: 4px 0;
+  color: var(--brand);
+  font-weight: 700;
+  cursor: pointer;
+}
+.link-names ul {
+  display: grid;
+  gap: 3px;
+  max-height: 220px;
+  margin: 4px 0 0;
+  padding: 0;
+  overflow-y: auto;
+  list-style: none;
+}
+.link-log {
+  color: var(--text);
+  font-size: 0.88rem;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+}
+.link-log p {
+  margin: 4px 0 8px;
+}
+.link-log ul {
+  display: grid;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.link-log li {
+  padding: 8px 10px;
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+}
+.rep-link-again[open] {
+  display: grid;
+  gap: 10px;
+}
+.rep-pair-paste > button {
+  min-height: 48px;
+}
+.rep-pair-preview {
+  max-height: 34vh;
+  overflow-y: auto;
+}
+.rep-app-part {
+  display: grid;
+  gap: 8px;
+}
+.rep-app-part + .rep-app-part {
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+.rep-app-part > p {
+  margin: 0;
+}
+.rep-link-banner {
+  text-decoration: none;
 }

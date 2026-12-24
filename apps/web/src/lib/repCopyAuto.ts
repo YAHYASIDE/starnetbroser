@@ -144,6 +144,17 @@ export function withSyncedRates(rows: RepSendRow[], synced: string[]): RepSendRo
   return rows.map((r) => (got.has(r.repId) ? { ...r, status: "sent" as const, note: `الأسعار وصلت بالمزامنة · النسخة: ${r.note}` } : r));
 }
 
+/** 🔗 The reps whose phones are on the link: the round that just ran gave them the rates (or says why not). `tokens`: the links this phone holds. */
+export function linkedRates(reps: { id: string; name: string }[], round: { error?: string; skipped?: string }, tokens: string[]): RepSendRow[] {
+  return reps.map((r) => {
+    const row = (status: RepSendRow["status"], note: string): RepSendRow => ({ repId: r.id, name: r.name, status, note });
+    if (round.error) return row("failed", round.error);
+    if (round.skipped === "no-cloudflare") return row("failed", "مزامنة Cloudflare غير مفعّلة على هذا الهاتف");
+    // his link is on another phone of the team: that one gives him the rates once they reach it
+    return row("sent", tokens.includes(r.id) ? "الأسعار عند الخادم - تصل هاتفه خلال دقيقة" : "تصله من هاتفك الآخر بعد مزامنة الفريق");
+  });
+}
+
 /** The result as words: «✓ 3 أُرسل · ⏭️ 1 غير مربوط · ✗ 0 فشل». */
 export function repSendSummary(rows: RepSendRow[]): string {
   const n = (s: RepSendRow["status"]) => rows.filter((r) => r.status === s).length;

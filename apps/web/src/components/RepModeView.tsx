@@ -1,6 +1,7 @@
 "use client";
 
 import { useCallback, useEffect, useRef, useState } from "react";
+import { usePathname, useRouter } from "next/navigation";
 import type { SessionStatus } from "@starnet/local-browser-plugin";
 import { checkAccountSession, deleteIsolatedAccountSession, openIsolatedAccountBrowser, openIsolatedMailbox } from "@/lib/localBrowser";
 import { isGmail } from "@/lib/mailboxes";
@@ -8,6 +9,7 @@ import { RepCopyView } from "@/components/RepCopyView";
 import { RepPairButton } from "@/components/RepPairButton";
 import { RepSyncPanel } from "@/components/RepSyncPanel";
 import { forgetRepDeviceFile, shareRepDevice } from "@/lib/repDeviceShare";
+import { phoneLink } from "@/lib/repLinkState";
 import {
   addRepModeDevice,
   cleanRepDeviceDetails,
@@ -21,11 +23,17 @@ import {
 const EMPTY_FORM = { clientName: "", phone: "", email: "", emailPassword: "", wifiPassword: "", kit: "", deviceName: "" };
 
 /**
- * 📱 وضع المندوب - the whole app on a rep's phone: add a customer's device, sign in to Starlink
- * in its own isolated browser, send it to the operator (encrypted, through the reps bot), then
- * delete it here once it arrived. No operator data ever lives on this phone.
+ * 📱 وضع المندوب before his devices are here: his link with the operator (components/RepSyncPanel.tsx) - they arrive by themselves, then the app is
+ * his own (RepModeGate). Under it, folded, the way of before: a copy file from the bot, and devices sent one by one through it.
  */
 export function RepModeView({ settings, onExit, onBack }: { settings: RepModeSettings; onExit: () => void; onBack?: () => void }) {
+  // his devices arrive while this is on the screen: the app then opens on the home page, not where the code was pasted
+  const router = useRouter();
+  const pathname = usePathname();
+  useEffect(() => {
+    if (!onBack && pathname !== "/") router.replace("/");
+  }, [onBack, pathname, router]);
+  const [linked] = useState(() => phoneLink() !== null);
   const [devices, setDevices] = useState<RepModeDevice[]>([]);
   const [sessions, setSessions] = useState<Record<string, SessionStatus>>({});
   const [adding, setAdding] = useState(false);
@@ -138,9 +146,11 @@ export function RepModeView({ settings, onExit, onBack }: { settings: RepModeSet
         <h1>📱 وضع المندوب</h1>
         {settings.name && <p>أهلاً {settings.name}</p>}
       </header>
-      <RepPairButton />
       <RepSyncPanel />
 
+      <details className="rep-mode-entry" open={!linked || Boolean(onBack)}>
+      <summary>📦 الطريقة القديمة: ملفات عبر البوت</summary>
+      <RepPairButton />
       <div className="report-tabs rep-mode-tabs" role="tablist">
         <button type="button" role="tab" aria-selected={tab === "mine"} className={`report-tab${tab === "mine" ? " report-tab-active" : ""}`} onClick={() => setTab("mine")}>
           📋 أجهزتي
@@ -267,6 +277,7 @@ export function RepModeView({ settings, onExit, onBack }: { settings: RepModeSet
 
       </>
       )}
+      </details>
 
       <button type="button" className="text-action rep-mode-exit" onClick={exit}>
         الخروج من وضع المندوب

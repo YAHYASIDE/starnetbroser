@@ -203,7 +203,7 @@ export default function ChatPage() {
       {targets.length === 0 ? (
         <p className="party-empty">
           {rep
-            ? "الدردشة وتنبيهاتك تحتاج نسخة جديدة من المسؤول: افتح آخر ملف نسخة أرسله لك في تيليغرام ← «فتح بـ STAR NET». إن لم يكن عندك، اطلب منه «📋 أرسل نسخته»."
+            ? "الدردشة وتنبيهاتك تحتاج ربط هاتفك من جديد: اطلب من المسؤول رسالة ربط، والصقها في الإعدادات ← «🔗 المزامنة مع المسؤول»."
             : "الدردشة تحتاج «🔗 ربط الأجهزة (الفريق)» في الإعدادات ← النسخ الاحتياطي (Firebase)."}
         </p>
       ) : (
@@ -313,7 +313,7 @@ export default function ChatPage() {
                       className="text-action"
                       onClick={async () => {
                         setCopyNote((c) => ({ ...c, [r.id]: "⏳ تُرسل نسخته…" }));
-                        const res = await sendRepCopy(r, loadDemoAccounts(demoAccounts));
+                        const res = await sendRepCopy(r, loadDemoAccounts(demoAccounts), { file: true });
                         setCopyNote((c) => ({ ...c, [r.id]: res.ok ? "✓ وصلته نسخته - يفتحها فتظهر الدردشة هنا" : `لم تُرسل: ${res.message}` }));
                         if (res.ok) setTargets(chatTargets());
                       }}

@@ -119,6 +119,8 @@ import { partyHue, partyInitials } from "@/lib/partyColor";
 import { buildRepSummaryMessage, buildWhatsAppLink } from "@/lib/whatsapp";
 import { ActionFace, PartySheet } from "@/components/AccountsSection";
 import { RepSyncChip } from "@/components/RepSyncChip";
+import { dropRepLink } from "@/lib/repSyncRun";
+import { repOnLink } from "@/lib/repSyncStore";
 import { RenewRequestsSection } from "@/components/RenewRequestsSection";
 import { RepAuditSheet } from "@/components/RepAuditSheet";
 import { repDevicesDebt } from "@/lib/repDebts";
@@ -510,6 +512,8 @@ function RepresentativesPageInner() {
     saveInvoices(plan.invoices);
     setAccounts(isDemoMode() ? commitDemoAccounts(accounts, plan.accounts, "rep-delete") : plan.accounts);
     saveReps(deleteRepresentative(representativeStore, repId));
+    // 🚫 his phone stops too: no link outlives the rep
+    dropRepLink(repId);
   }
 
   return (
@@ -891,7 +895,8 @@ function RepCard({
   // His live devices - the same ones «📤 إرسال نسخته» sends (deleted / archived ones are not).
   const devices = accounts.filter((a) => a.representativeId === rep.id && !a.deletedAt && !a.archivedAt);
   // 📋 What his phone lacks since the last copy he was sent (his choice: «أرسلها بيدي» + a warning).
-  const gaps = copyGaps(loadRepCopySentDevices()[rep.id], accounts, rep.id);
+  // 🔗 A rep whose phone is on the link gets everything by itself: no file to send, nothing to warn about.
+  const gaps = repOnLink(rep.id) ? null : copyGaps(loadRepCopySentDevices()[rep.id], accounts, rep.id);
   const retiredCount = accounts.filter((a) => a.representativeId === rep.id && (a.deletedAt || a.archivedAt)).length;
   // 🔄 After his reset («من 0 إلى 0») his customer lines read only the later operations, like his share.
   const ledgerNow = useMemo(() => ledgerAfterRepReset(rep.resetFrom, ledgerStore), [rep.resetFrom, ledgerStore]);
@@ -1123,7 +1128,7 @@ function RepCard({
         <div className="party-chips">
           {customersHidden && <span className="party-chip rep-chip-hidden">🔒 زبائنه عنده فقط</span>}
           {rep.autoStatement && <AutoStatementChip repId={rep.id} />}
-          {!readOnly && <RepSyncChip repId={rep.id} repName={rep.name} />}
+          {!readOnly && <RepSyncChip repId={rep.id} repName={rep.name} here={devices.map((d) => d.id)} />}
         </div>
       )}
 
@@ -1865,8 +1870,8 @@ function RepCard({
             <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "appCode" })}>
               <span aria-hidden="true">📱</span>
               <span>
-                <strong>رمز تطبيق المندوب</strong>
-                <small>يضيف أجهزته ويسجّل دخولها من هاتفه، وتصلك جاهزة</small>
+                <strong>تطبيق المندوب</strong>
+                <small>ربط هاتفه برسالة واحدة، وصلاحيات تطبيقه</small>
               </span>
             </button>
             {onSetCustomersStay && (

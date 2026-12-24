@@ -199,8 +199,8 @@ function RepInboxCard({ view, busy, onDecide }: { view: RepInboxView; busy: bool
                     onClick={() =>
                       confirmThen(
                         item.duplicateOf
-                          ? `رفض «${item.title}»؟ يُبلَّغ المندوب أنه مسجّل عندك من قبل، ويُحذف من هاتفه مع نسخته القادمة.`
-                          : `رفض «${item.title}»؟ يُحذف من هاتف المندوب مع نسخته القادمة.`,
+                          ? `رفض «${item.title}»؟ يُبلَّغ المندوب أنه مسجّل عندك من قبل، ويُحذف من هاتفه.`
+                          : `رفض «${item.title}»؟ يُحذف من هاتف المندوب.`,
                         () => onDecide([], [item.key]),
                       )
                     }

@@ -10,6 +10,7 @@ import { groupForHash, loadRememberedGroup, rememberGroup, SETTINGS_GROUPS, type
 import { RepExtraBotsSettings } from "@/components/RepExtraBotsSettings";
 import { RepModeEntrySection } from "@/components/RepModeEntrySection";
 import { RepPairButton } from "@/components/RepPairButton";
+import { RepSyncPanel } from "@/components/RepSyncPanel";
 import { ActivationCostsSection } from "@/components/ActivationCostsSection";
 import { PhoneShortcutsSection } from "@/components/PhoneShortcutsSection";
 import { FloatingAssistantSection } from "@/components/FloatingAssistantSection";
@@ -253,6 +254,11 @@ export default function SettingsPage() {
     return (
       <main className="home">
         <h1 className="section-title">الإعدادات</h1>
+        {/* 🔗 his link with the operator, without the bot (his Dec 24 2026 decision) */}
+        <section className="section">
+          <h2 className="section-title">🔗 المزامنة مع المسؤول</h2>
+          <RepSyncPanel />
+        </section>
         <section className="section">
           <h2 className="section-title">المظهر</h2>
           <div className="theme-option-row">
@@ -291,7 +297,10 @@ export default function SettingsPage() {
           <p className="settings-hint">
             هذا التطبيق يعمل على نسخة أجهزتك من المسؤول. الخروج يحذف النسخة من هاتفك (تبقى أجهزتك غير المرسلة).
           </p>
-          <RepPairButton />
+          <details className="rep-mode-entry">
+            <summary>📦 الطريقة القديمة: ملفات عبر البوت</summary>
+            <RepPairButton />
+          </details>
           <button
             type="button"
             className="dialog-danger"

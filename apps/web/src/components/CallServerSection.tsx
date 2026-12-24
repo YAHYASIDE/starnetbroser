@@ -35,7 +35,7 @@ export function CallServerSection() {
         <li>
           في لوحة الحساب: <b>TURN Server</b> ← <b>Add Credential</b>، ثم انسخ رابط <b>API</b> (ينتهي بـ <bdi dir="ltr">apiKey=…</bdi>).
         </li>
-        <li>الصقه هنا واضغط «حفظ» ثم «🧪 اختبار». يصل لكل الفريق وحده، وللمندوب مع نسخته القادمة.</li>
+        <li>الصقه هنا واضغط «حفظ» ثم «🧪 اختبار». يصل وحده لكل الفريق وللمندوبين المربوطة هواتفهم.</li>
       </ol>
       <textarea
         className="msg-input call-server-input"

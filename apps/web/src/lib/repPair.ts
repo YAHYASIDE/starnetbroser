@@ -23,7 +23,7 @@ import { markFlagLinkSent, type FlagLink } from "./repFlags";
 import { linkAgain, REP_LINK_NOW_EVENT, repPhoneId } from "./repLinkState";
 import { loadRepresentativeStore } from "./repStore";
 import { issueRepSync } from "./repSyncRun";
-import { loadRepSyncTokens } from "./repSyncStore";
+import { loadRepSyncTokens, type ServerRepInfo } from "./repSyncStore";
 import { ACCOUNTS_KEY, hasRepWorkspace } from "./repWorkspace";
 import { APK_DOWNLOAD_URL } from "./appUpdate";
 
@@ -108,6 +108,17 @@ export function pairMessage(repName: string, code: string): string {
   ].join("\n");
 }
 
+/** His phone is linked already and only his app is old: the update is enough (no code, no new link). */
+export function updateMessage(repName: string): string {
+  return [
+    `📲 مرحبًا ${repName}، حدّث تطبيق STAR NET من هذا الرابط:`,
+    APK_DOWNLOAD_URL,
+    "",
+    "ثبّته فوق القديم، ولا تحذف القديم.",
+    "ثم افتح التطبيق واتركه مفتوحًا دقيقة - أجهزتك وجلساتها تصل وحدها بعدها، بلا بوت وبلا ملفات.",
+  ].join("\n");
+}
+
 // ---------------------------------------------------------------- sealing what waits on the server
 
 interface PairData {
@@ -148,18 +159,35 @@ async function openPair(secret: string, text: string): Promise<PairData | null> 
 
 // ---------------------------------------------------------------- the operator
 
-export type PairMade = { ok: true; message: string; exp: string } | { ok: false; message: string };
+/** `elsewhere`: his phone is linked by another phone of the team, and this one did not get that link yet. */
+export type PairMade = { ok: true; message: string; exp: string } | { ok: false; message: string; elsewhere?: true };
+
+const SERVER_OLD = "خادم المزامنة لم يتحدّث بعد - أعد المحاولة بعد دقائق";
+
+/** The last message made for him: still waiting for his phone (until `exp`), or taken. Null = none, or the server did not answer. */
+export async function pairState(repId: string, opts: { fetchFn?: FetchFn } = {}): Promise<{ exp: string; takenAt: string | null } | null> {
+  const cfg = loadCfConfig(browserLinkStorage());
+  if (!cfg?.url || !cfg.secret) return null;
+  const got = await cfCall<{ pair: { exp: string; takenAt: string | null } | null }>(cfg, "GET", "/v1/r2/pair", opts.fetchFn ?? timedFetch, { query: { repId } });
+  return got.ok ? got.value.pair : null;
+}
 
 /**
  * «🔗 اربط هاتفه»: the message to send him. Any phone of the team can make it; a newer one closes the one before. His token is made only when
  * he has none (or it was cancelled).
  */
-export async function makeRepPair(repId: string, opts: { fetchFn?: FetchFn } = {}): Promise<PairMade> {
+export async function makeRepPair(repId: string, opts: { fetchFn?: FetchFn; renew?: boolean } = {}): Promise<PairMade> {
   const fetchFn = opts.fetchFn ?? timedFetch;
   const cfg = loadCfConfig(browserLinkStorage());
   if (!cfg?.url || !cfg.secret) return { ok: false, message: "فعّل مزامنة Cloudflare على هذا الهاتف أولًا (الإعدادات ← النسخ)" };
   const rep = loadRepresentativeStore()[repId];
   if (!rep) return { ok: false, message: "المندوب غير موجود" };
+  // a new token stops the phone he works with: never made only because this phone did not hear of his link yet
+  if (!loadRepSyncTokens()[repId] && !opts.renew) {
+    const got = await cfCall<{ reps: ServerRepInfo[] }>(cfg, "GET", "/v1/r2/reps", fetchFn);
+    if (!got.ok) return { ok: false, message: got.code === "not_found" ? SERVER_OLD : got.message };
+    if (got.value.reps.some((r) => r.repId === repId && !r.revoked)) return { ok: false, elsewhere: true, message: `ربط ${rep.name} موجود على هاتف آخر من هواتفك ولم يصل هذا الهاتف بعد - يصل مع مزامنة الفريق خلال دقائق` };
+  }
   const code = ensureRepDeviceCode(repId);
   const flagLink = flagLinkFor(repId);
   const send = async (): Promise<{ got: CfResult<{ exp: string }>; text: string }> => {
@@ -182,7 +210,7 @@ export async function makeRepPair(repId: string, opts: { fetchFn?: FetchFn } = {
     if (!made.ok) return made;
     sent = await send();
   }
-  if (!sent.got.ok) return { ok: false, message: sent.got.code === "not_found" ? "خادم المزامنة لم يتحدّث بعد - أعد المحاولة بعد دقائق" : sent.got.message };
+  if (!sent.got.ok) return { ok: false, message: sent.got.code === "not_found" ? SERVER_OLD : sent.got.message };
   if (flagLink) markFlagLinkSent(repId, flagLink.spaceId);
   return { ok: true, message: sent.text, exp: sent.got.value.exp };
 }

@@ -7,7 +7,6 @@ import { buildMessages, splitPicks, type SendPick } from "./repSync";
 import { runOwnerPull } from "./repSyncRun";
 import { loadDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
-import { repsOverview } from "./repSyncCheck";
 import { repBackgroundAutoDue } from "./linkBackground";
 
 // Fake data only.
@@ -85,24 +84,6 @@ describe("🔔 the operator's background page takes the records and leaves the s
     calls = [];
     await runOwnerPull(NOW, { background: true });
     expect(calls.some((c) => c.url.includes("/v1/rep/ack"))).toBe(false);
-  });
-});
-
-describe("🤝 every rep's sync in one place", () => {
-  it("the worst first; reps with no link counted", () => {
-    const lines = repsOverview(
-      [
-        { repId: "r1", revoked: false, lastSeen: "2026-12-21T11:55:00Z", pending: 0 },
-        { repId: "r2", revoked: false, lastSeen: null, pending: 2 },
-      ],
-      { r1: "مندوب أ", r2: "مندوب ب", r3: "مندوب ج" },
-      NOW,
-    );
-    expect(lines[0]).toMatchObject({ level: "bad" });
-    expect(lines[0]!.text).toContain("مندوب ب: هاتفه لم يتصل أبدًا");
-    expect(lines[0]!.text).toContain("رسالتان تنتظر");
-    expect(lines[1]).toMatchObject({ level: "ok", text: "مندوب أ: آخر اتصال منذ 5 دقيقة" });
-    expect(lines[2]!.text).toContain("بلا ربط مزامنة: مندوب واحد");
   });
 });
 

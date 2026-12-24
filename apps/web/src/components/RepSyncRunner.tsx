@@ -16,7 +16,7 @@ import { runRepLinkRound } from "@/lib/repLinkPhone";
 import { REP_LINK_NOW_EVENT } from "@/lib/repLinkState";
 import { runRepTeamRound } from "@/lib/repLinkTeam";
 import { OLD_REP_MS, oldBoxDue, paceMs } from "@/lib/repSyncPace";
-import { runOwnerPull, runRepTick } from "@/lib/repSyncRun";
+import { runOwnerPull, runRepDrops, runRepTick } from "@/lib/repSyncRun";
 import { loadRepSyncTokens, REP_TEAM_NOW_EVENT, repOnLink } from "@/lib/repSyncStore";
 import { tracked } from "@/lib/workSpans";
 
@@ -85,6 +85,7 @@ export function RepSyncRunner() {
     };
 
     const teamRound = async (ask: Ask): Promise<boolean> => {
+      await runRepDrops();
       const round = await runRepTeamRound({ background: bg, soon: Boolean(ask.soon), stop });
       const hint = cfHints(45_000)?.b ?? null;
       const oldReps = Object.keys(loadRepSyncTokens()).some((id) => !repOnLink(id));
