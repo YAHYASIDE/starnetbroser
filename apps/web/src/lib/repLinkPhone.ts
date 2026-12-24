@@ -8,9 +8,11 @@
  *  1. takes what the operator changed (only while he is not in the middle of something - his screens are never written under him);
  *  2. sends what is new here: a device, a customer's name, a renewal request - each confirmed on its own, so closing the app in the middle
  *     loses nothing and starts nothing over;
- *  3. sends the sign-ins of his devices (the app only: the background page can't reach the browsers), a few devices at a time;
+ *  3. takes the sign-ins the operator gave, a page at a time, and sends those of his devices, a few devices at a time (the app only: the
+ *     background page can't reach the browsers);
  *  4. sends the list of what is on this phone, and how it is doing;
  *  5. every half hour compares both sides with the server, record by record, and repairs what differs.
+ * On a slow line one part that fails does not hold back the others; on a full phone what he added still goes out.
  *
  * The first version (repSyncRun.ts) keeps working until the operator's phone speaks this one: `v2: false`.
  */
@@ -18,7 +20,7 @@
 import { announce } from "./appEvents";
 import { noteRepDocs } from "./cfHints";
 import { CURRENT_COMMIT } from "./appUpdate";
-import { savedToDisk } from "./bigStorage";
+import { bigStore, savedToDisk } from "./bigStorage";
 import { cfCall, type CfResult } from "./cfSync";
 import type { FetchFn } from "./firestoreRest";
 import { deleteIsolatedAccountSession, exportAccountSessions, importAccountSessions, isRunningInAndroidApp } from "./localBrowser";
@@ -35,16 +37,17 @@ import { contentHash, linkMark, openRec, recKey, repLinkKeys, sealRec, type RepL
 import { absorbTwins, foldDown, INBOX_NAME, INDEX_NAME, KNOWN_NAME, MAIN_NAME, RATES_NAME, readAgainFrom, type DownKind, type DownRow, type Folded } from "./repLinkDown";
 import { freshRepLink, loadRepLink, loadRepLinkTick, phoneLink, repPhoneId, saveRepLink, saveRepLinkTick, type PhoneLink, type RepLinkState } from "./repLinkState";
 import {
-  devicesHere, devName, idOf, LIST_NAME, listMembers, lostHere, planPut, renName, reviewHeld, sesName, sessionsToPut, signedOf, wantedDevices, wantedList, wantedRenewals, identityOf,
+  correctedFields, devicesHere, devName, fieldsMark, givenDevices, idOf, LIST_NAME, listMembers, lostHere, mayTakeBack, planPut, renName, reviewHeld, sesName, sessionsToPut, signedOf, tellsFix, wantedDevices, wantedList, wantedRenewals, withFixes, identityOf,
   type DeviceCookies, type HeldUp, type UpDevice, type UpKind, type UpNote, type UpSession, type WantedUp,
 } from "./repLinkUp";
 import { moveModeDevices } from "./repModeMove";
-import { EDIT_FIELDS, openedRecently } from "./repSync";
-import { ACCOUNTS_KEY, applyRepWorkspace, CLIENTS_KEY, readStores, recordHash, REP_BASE_KEY, type StoreValues } from "./repWorkspace";
+import { EDIT_FIELDS, FIELD_WORDS, openedRecently } from "./repSync";
+import { ACCOUNTS_KEY, applyRepWorkspace, CLIENTS_KEY, DEVICE_ALERTS_STORE_KEY, readStores, recordHash, REP_BASE_KEY, type StoreValues } from "./repWorkspace";
 import { isSignedInSession } from "./sessionTicket";
 
 const GROUP_RECS = 50;
-const GROUP_CHARS = 650_000;
+/** What fits a weak line inside a request's time (the server's own answers are as small). */
+const GROUP_CHARS = 150_000;
 /** The server's limit of one sealed record (packages/sync-cloud/src/base.ts MAX_DATA_CHARS). */
 const RECORD_CHARS = 1_200_000;
 const MAX_PAGES = 60;
@@ -62,6 +65,8 @@ const REPORT_MS = 30 * 60_000;
 const REPORT_MIN_MS = 2 * 60_000;
 /** A cancelled link (or another phone took his name) is asked again this often - never every few seconds. */
 const STOPPED_MS = 30 * 60_000;
+/** The phone had no room for what came: it is asked for again this often (the same records every few seconds would help nobody). */
+const NO_ROOM_MS = 5 * 60_000;
 
 export interface PhoneRound {
   /** The operator's side speaks the second version: the first one is not used on this phone any more. */
@@ -116,6 +121,10 @@ class RoundStopped extends Error {
 }
 /** The app in front took over: nothing went wrong. */
 class Yielded extends Error {}
+/** The phone could not save. */
+class NoRoom extends Error {}
+const NO_ROOM_TAKE = "ذاكرة الهاتف ممتلئة - لم يُحفظ ما أرسله المسؤول. أفرغ مساحة فيأتي وحده";
+const NO_ROOM_SENT = "ذاكرة الهاتف ممتلئة - ما أضفته أُرسل إلى المسؤول، لكن هاتفك لا يحفظه: أفرغ مساحة";
 
 const due = (at: string | undefined, ms: number, now: Date) => {
   const age = at ? now.getTime() - Date.parse(at) : Infinity;
@@ -127,6 +136,8 @@ async function ask<T>(ctx: Ctx, method: "GET" | "POST", path: string, opts: { bo
   if (ctx.stop()) throw new Yielded();
   const got = await cfCall<T>({ url: ctx.link.url, secret: ctx.link.token }, method, path, ctx.fetchFn, { ...opts, query: { ...opts.query, p: ctx.phone } });
   if (!got.ok) throw new RoundStopped(got);
+  // the app came to the screen while this was read: it reads for itself, and nothing old is laid over what he does now
+  if (method === "GET" && ctx.stop()) throw new Yielded();
   return got.value;
 }
 
@@ -169,8 +180,8 @@ const devicesNow = (): DeviceRec[] => {
 const liveIds = (): Set<string> => new Set(devicesNow().map((a) => a.id));
 
 /** 💾 What was just written must be on the phone's disk before the note «applied» is. */
-async function onDisk(): Promise<void> {
-  if (!(await savedToDisk())) throw new Error("تعذّر الحفظ على ذاكرة الهاتف - تُعاد وحدها");
+async function onDisk(words: string = NO_ROOM_TAKE): Promise<void> {
+  if (!(await savedToDisk())) throw new NoRoom(words);
 }
 
 // ---------------------------------------------------------------- what the operator gave him
@@ -185,25 +196,43 @@ interface PulledRow {
   data: string;
 }
 
-/** Every record after `after`. A page that fails leaves the ones before it (they are applied; the next round goes on from there). */
-async function pullAll(ctx: Ctx, after: number, query: Record<string, string>): Promise<{ rows: PulledRow[]; seq: number; reset: boolean; failed?: RoundStopped }> {
+interface PulledPage {
+  rows: PulledRow[];
+  seq: number;
+  more: boolean;
+  /** The last record of the kind that was asked to stay out (`skip`). */
+  left?: number;
+  reset?: boolean;
+  docs?: number;
+}
+
+/** One page of what was given to him. 💬 It also says whether his chat has something new (DocsRunner looks then). */
+async function pullPage(ctx: Ctx, after: number, query: Record<string, string>): Promise<PulledPage> {
+  const got = await ask<PulledPage>(ctx, "GET", "/v1/r2/pull", { query: { after, got: ctx.state.cur, ...query } });
+  noteRepDocs(got.docs, ctx.now.getTime());
+  return got;
+}
+
+/** Every record after `after` but the sign-ins (`left`: the last of those). A page that fails leaves the ones before it (they are applied; the
+ * next round goes on from there). */
+async function pullAll(ctx: Ctx, after: number): Promise<{ rows: PulledRow[]; seq: number; left: number; reset: boolean; failed?: RoundStopped }> {
   const rows: PulledRow[] = [];
   let seq = after;
+  let left = 0;
   for (let page = 0; page < MAX_PAGES; page++) {
     try {
-      const got = await ask<{ rows: PulledRow[]; seq: number; more: boolean; reset?: boolean; docs?: number }>(ctx, "GET", "/v1/r2/pull", { query: { after: seq, got: ctx.state.cur, ...query } });
-      // 💬 something new in his chat? (DocsRunner looks then)
-      noteRepDocs(got.docs, ctx.now.getTime());
-      if (got.reset) return { rows: [], seq: 0, reset: true };
+      const got = await pullPage(ctx, seq, { skip: "ses" });
+      if (got.reset) return { rows: [], seq: 0, left: 0, reset: true };
       rows.push(...got.rows);
       seq = got.seq;
-      if (!got.more) return { rows, seq, reset: false };
+      left = Math.max(left, got.left ?? 0);
+      if (!got.more) break;
     } catch (err) {
-      if (err instanceof RoundStopped && rows.length > 0) return { rows, seq, reset: false, failed: err };
+      if (err instanceof RoundStopped && rows.length > 0) return { rows, seq, left, reset: false, failed: err };
       throw err;
     }
   }
-  return { rows, seq, reset: false };
+  return { rows, seq, left, reset: false };
 }
 
 /** Every record name this phone can speak of, by its key on the server (a name itself is never there). */
@@ -256,29 +285,70 @@ function followCopy(fold: Folded, at: string): void {
   saveRepCopy(next);
 }
 
+/**
+ * ✏️ His own devices whose place the operator's version takes now: what he corrected after they went out (a KIT typed wrong, a name) is noted
+ * before it is replaced, and goes to the operator with the device's record - a correction must not vanish without a word on either phone.
+ */
+function noteFixes(ctx: Ctx, next: StoreValues): void {
+  const { state } = ctx;
+  const before = givenDevices(givenBase());
+  const here = new Map(devicesNow().map((a) => [a.id, a]));
+  const told: string[] = [];
+  for (const [id, given] of givenDevices(next)) {
+    const his = here.get(id);
+    const sent = state.sent[devName(id)];
+    if (!his || before.has(id) || !sent) continue;
+    const f = correctedFields(his, given, sent.o);
+    if (f.length === 0) continue;
+    state.fixes = { ...state.fixes, [id]: { f, d: identityOf(his) } };
+    told.push(`«${given.name || "جهاز"}» (${f.map((x) => FIELD_WORDS[x] ?? x).join("، ")})`);
+  }
+  if (told.length > 0) announce(`✏️ عدّلتَ بعد أن أخذ المسؤول الجهاز: ${told.join("، ")}\nبقيت بياناته هو، ووصله ما كتبته - هو يعدّله إن كان صحيحًا`, "/", ctx.now.getTime());
+}
+
+/** Takes devices of his OWN off this phone: the operator had them and they are not his any more. They are in no list he was given, so nothing
+ * else would take them away. */
+function dropOwn(ids: ReadonlySet<string>): void {
+  const stores = readStores();
+  const accounts = (Array.isArray(stores[ACCOUNTS_KEY]) ? (stores[ACCOUNTS_KEY] as DeviceRec[]) : []).filter((a) => !ids.has(a?.id));
+  window.localStorage.setItem(ACCOUNTS_KEY, JSON.stringify(accounts));
+  const alerts = stores[DEVICE_ALERTS_STORE_KEY];
+  if (alerts && typeof alerts === "object" && !Array.isArray(alerts)) window.localStorage.setItem(DEVICE_ALERTS_STORE_KEY, JSON.stringify(Object.fromEntries(Object.entries(alerts).filter(([id]) => !ids.has(id)))));
+}
+
 /** Lays what came over this phone's data. Throws when the phone has no room (nothing is counted as applied then). */
 function applyFold(ctx: Ctx, fold: Folded, newest: string): void {
   const { state } = ctx;
   const rejected = fold.main?.rejected ?? state.rejected ?? {};
+  const before = givenDevices(givenBase());
+  const here = liveIds();
+  const own = new Set(fold.taken.filter((id) => here.has(id) && !before.has(id)));
+  // 🧹 noted before anything is written: an app closed right after would forget whose browsers are still to be emptied
+  if (fold.removed.length + own.size > 0) state.gone = [...new Set([...(state.gone ?? []), ...fold.removed, ...own])];
+  if (fold.base) noteFixes(ctx, fold.base);
+  if (fold.base || own.size > 0) saveRepLink(state);
+  if (own.size > 0) dropOwn(own);
   if (fold.base) {
-    if (!applyRepWorkspace(fold.base, rejected, EDIT_FIELDS)) throw new Error("ذاكرة الهاتف ممتلئة - لم يُحفظ ما أرسله المسؤول");
+    if (!applyRepWorkspace(fold.base, rejected, EDIT_FIELDS)) throw new NoRoom(NO_ROOM_TAKE);
     const given = new Set((fold.base[ACCOUNTS_KEY] as { id: string }[]).map((a) => a.id));
     // 👯 a device of his that the operator gave him too: one of the two stays
     const twins = absorbTwins(readStores(), given);
     if (twins.moved.length > 0) {
-      for (const [key, value] of Object.entries(twins.stores)) window.localStorage.setItem(key, JSON.stringify(value));
       state.moves = [...(state.moves ?? []), ...twins.moved.map(({ from, to }) => ({ from, to }))];
+      saveRepLink(state);
+      for (const [key, value] of Object.entries(twins.stores)) window.localStorage.setItem(key, JSON.stringify(value));
       announce(`👯 ${twins.moved.length === 1 ? `الجهاز «${twins.moved[0]!.name}» كان` : `${twins.moved.length} أجهزة كانت`} عندك مرتين - بقي جهاز المسؤول ومعه زبونك`);
     }
+  }
+  if (fold.base || own.size > 0) {
     // the operator's values are not the rep's changes (lib/liveSync.ts)
     markLiveSyncRebaseline();
-    if (fold.removed.length > 0) state.gone = [...new Set([...(state.gone ?? []), ...fold.removed])];
     ctx.changed = true;
   }
   if (fold.main) state.rejected = fold.main.rejected;
   if (fold.base || fold.main || fold.known) followCopy(fold, newest);
   if (fold.inbox) {
-    if (!storeInbox(fold.inbox, newest, ctx.now)) throw new Error("ذاكرة الهاتف ممتلئة - لم يُحفظ ما أرسله المسؤول");
+    if (!storeInbox(fold.inbox, newest, ctx.now)) throw new NoRoom(NO_ROOM_TAKE);
     ctx.changed = true;
   }
   for (const [name, h] of Object.entries(fold.applied)) {
@@ -288,9 +358,8 @@ function applyFold(ctx: Ctx, fold: Folded, newest: string): void {
   // a device that left with the list has no version here any more (its own «gone» record may come later, or never)
   for (const id of fold.removed) delete state.have[devName(id)];
   if (fold.listed) state.listed = true;
-  if (!fold.base) return;
-  state.base = recordHash(textOf(REP_BASE_KEY));
-  window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
+  if (fold.base) state.base = recordHash(textOf(REP_BASE_KEY));
+  if (fold.base || own.size > 0) window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
 }
 
 let baseChecked = false;
@@ -308,42 +377,54 @@ function checkBase(state: RepLinkState): void {
 function bringBack(ctx: Ctx): void {
   const base = givenBase();
   if (!base || !ctx.state.listed || lostHere({ [ACCOUNTS_KEY]: storeOf(ACCOUNTS_KEY) }, base).length === 0) return;
-  if (!applyRepWorkspace(base, ctx.state.rejected ?? {}, EDIT_FIELDS)) throw new Error("ذاكرة الهاتف ممتلئة - لم تُحفظ أجهزتك");
+  if (!applyRepWorkspace(base, ctx.state.rejected ?? {}, EDIT_FIELDS)) throw new NoRoom(NO_ROOM_TAKE);
   ctx.changed = true;
   window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
 }
 
-/** 📥 What changed for him since the last round. */
+/** 📥 What changed for him since the last round. The sign-ins come apart, after it (`takeSignIns`): his devices never wait for them. */
 async function takeDown(ctx: Ctx): Promise<void> {
   const { state } = ctx;
   checkBase(state);
-  let got = await pullAll(ctx, state.cur, ctx.background ? { skip: "ses" } : {});
+  let got = await pullAll(ctx, state.cur);
   if (got.reset) {
     // the server's database is new: everything is read, and sent, from the first record
     Object.assign(state, { cur: 0, curSes: 0, have: {}, sent: {}, sesAt: {}, notes: {} });
-    got = await pullAll(ctx, 0, ctx.background ? { skip: "ses" } : {});
+    got = await pullAll(ctx, 0);
   }
-  // the sign-ins the background page left for the app
-  const late = !ctx.background && state.curSes < state.cur ? (await pullAll(ctx, state.curSes, { only: "ses" })).rows : [];
-  const main = got.rows.filter((r) => r.kind !== "ses");
-  const { opened, unread } = await openRows(ctx, main);
-  if (main.length > 0) {
+  const { opened, unread } = await openRows(ctx, got.rows);
+  if (got.rows.length > 0) {
     const fold = foldDown(opened, givenBase(), ctx.link.repId);
-    applyFold(ctx, fold, main.reduce((max, r) => (r.at > max ? r.at : max), ""));
+    applyFold(ctx, fold, got.rows.reduce((max, r) => (r.at > max ? r.at : max), ""));
     if (unread > 0) state.unread = unread;
     else if (opened.some((r) => !r.d)) delete state.unread;
   }
   bringBack(ctx);
   if (ctx.changed) await onDisk();
-  const from = state.cur;
+  // no sign-in among what was just read (and none left from before): there is nothing to ask for apart
+  if (state.curSes >= state.cur && got.left <= state.curSes) state.curSes = Math.max(state.curSes, got.seq);
   state.cur = got.seq;
-  if (!ctx.background) {
-    const bySession = new Map([...late, ...got.rows.filter((r) => r.kind === "ses")].map((r) => [r.k, r]));
-    if (bySession.size === 0 || (await takeSessions(ctx, [...bySession.values()]))) state.curSes = got.seq;
-    else state.curSes = Math.min(state.curSes, from);
-  }
   saveRepLink(state);
   if (got.failed) throw got.failed;
+}
+
+/**
+ * 🔑 The sign-ins the operator gave, a page at a time: each page goes into the browsers and is counted, then the next one is asked for - a line
+ * that breaks in the middle, or browsers that do not answer, lose nothing. Only up to what was read of the devices themselves: a sign-in given
+ * a moment later belongs to a device that may not be on this phone yet.
+ */
+async function takeSignIns(ctx: Ctx): Promise<void> {
+  const { state } = ctx;
+  if (ctx.background || !isRunningInAndroidApp()) return;
+  for (let page = 0; page < MAX_PAGES && state.curSes < state.cur; page++) {
+    const got = await pullPage(ctx, state.curSes, { only: "ses" });
+    // (a new database: the next round's own read sees it, and starts over)
+    if (got.reset) return;
+    const rows = got.rows.filter((r) => r.seq <= state.cur);
+    if (rows.length > 0 && !(await takeSessions(ctx, rows))) return;
+    state.curSes = got.more && rows.length === got.rows.length ? Math.min(got.seq, state.cur) : state.cur;
+    saveRepLink(state);
+  }
 }
 
 /** 🔑 The sign-ins the operator gave: only into a device that is signed out here. False = the browsers did not answer (tried again). */
@@ -375,8 +456,13 @@ async function tidyBrowsers(ctx: Ctx): Promise<void> {
   const { state } = ctx;
   if (ctx.background || !isRunningInAndroidApp() || (!state.gone?.length && !state.moves?.length)) return;
   const here = liveIds();
-  for (const { from, to } of state.moves ?? []) {
-    const both = await exportAccountSessions([from, to], true);
+  // each one is crossed off once it is done: an app closed in the middle goes on from there
+  for (const move of state.moves ?? []) {
+    const { from, to } = move;
+    let failed = false;
+    const both = await exportAccountSessions([from, to], true, { onError: () => (failed = true) });
+    // the browsers did not answer: nothing is emptied on a guess, it is tried again at the next round
+    if (failed) return;
     if (here.has(to) && isSignedInSession(both[from]) && !isSignedInSession(both[to])) {
       const pack: Record<string, DeviceCookies> = { [to]: both[from]! };
       if (both[`mail:${from}`]) pack[`mail:${to}`] = both[`mail:${from}`]!;
@@ -385,16 +471,21 @@ async function tidyBrowsers(ctx: Ctx): Promise<void> {
     }
     if (!here.has(from)) await deleteIsolatedAccountSession(from);
     delete state.signed[from];
+    state.moves = state.moves!.filter((m) => m !== move);
+    saveRepLink(state);
   }
+  delete state.moves;
   for (const id of state.gone ?? []) {
     // back again meanwhile: its sign-in stays
-    if (here.has(id)) continue;
-    await deleteIsolatedAccountSession(id);
-    delete state.signed[id];
-    delete state.sesAt[id];
+    if (!here.has(id)) {
+      await deleteIsolatedAccountSession(id);
+      delete state.signed[id];
+      delete state.sesAt[id];
+    }
+    state.gone = state.gone!.filter((x) => x !== id);
+    saveRepLink(state);
   }
   delete state.gone;
-  delete state.moves;
   saveRepLink(state);
 }
 
@@ -430,8 +521,9 @@ async function putRecs(ctx: Ctx, recs: OutRec[]): Promise<void> {
     delete state.pausedUntil;
     for (const { rec, h } of group) {
       if (rec.name === null) continue;
+      const o = rec.kind === "dev" && rec.value !== undefined && (rec.value as UpDevice).g !== 1 ? (state.sent[rec.name]?.o ?? fieldsMark((rec.value as UpDevice).device)) : undefined;
       if (rec.value === undefined) delete state.sent[rec.name];
-      else state.sent[rec.name] = { h, v: rec.v };
+      else state.sent[rec.name] = { h, v: rec.v, ...(o ? { o } : {}) };
       if (rec.kind === "ses" && rec.value !== undefined) state.sesAt[idOf(rec.name)] = ctx.now.toISOString();
       // his device went out: the operator's answer is read soon
       if (rec.kind === "dev" && rec.value !== undefined) state.mineAt = new Date(ctx.now.getTime() - REVIEW_MS + ANSWER_MS).toISOString();
@@ -455,12 +547,13 @@ async function putRecs(ctx: Ctx, recs: OutRec[]): Promise<void> {
   await flush();
 }
 
-async function outOf(ctx: Ctx, wanted: Record<string, WantedUp>, kinds: UpKind[]): Promise<OutRec[]> {
-  const plan = planPut(wanted, ctx.state.sent, kinds);
-  const out: OutRec[] = [];
-  for (const name of plan.put) out.push({ name, k: await recKey(ctx.keys, name), kind: wanted[name]!.kind, v: wanted[name]!.v, value: wanted[name]!.value });
-  for (const name of plan.gone) out.push({ name, k: await recKey(ctx.keys, name), kind: (name === LIST_NAME ? "lst" : name.slice(0, name.indexOf(":"))) as UpKind, v: "" });
-  return out;
+/** What of his devices, customers and requests the server lacks or should not hold any more (nothing is sent here). */
+function recordsPlan(state: RepLinkState): { wanted: Record<string, WantedUp>; put: string[]; gone: string[] } {
+  const stores = hisStores();
+  const base = givenBase();
+  const wanted = { ...withFixes(wantedDevices(stores, base), state.fixes), ...wantedRenewals(loadRenewStates()) };
+  const plan = planPut(wanted, state.sent, ["dev", "ren"]);
+  return { wanted, put: plan.put, gone: plan.gone.filter((name) => !name.startsWith("dev:") || mayTakeBack(idOf(name), stores, base, state.notes)) };
 }
 
 /** 📱 What he typed in «📱 أجهزة للإرسال» (it went out only as files through the bot) joins his app's own devices (repModeMove.ts). */
@@ -470,15 +563,18 @@ async function takeOldSender(ctx: Ctx): Promise<void> {
   const got = moveModeDevices(readStores(), list, ctx.now);
   if (!got) return;
   for (const [key, value] of Object.entries(got.stores)) window.localStorage.setItem(key, JSON.stringify(value));
-  await onDisk();
+  await onDisk("ذاكرة الهاتف ممتلئة - أفرغ مساحة ليُرسل ما أضفته إلى المسؤول");
   saveRepModeDevices(got.left);
   if (got.moved.length > 0) ctx.changed = true;
 }
 
 /** 📤 His devices, his customers' names, his renewal requests. */
 async function sendRecords(ctx: Ctx): Promise<void> {
-  const wanted = { ...wantedDevices(hisStores(), givenBase()), ...wantedRenewals(loadRenewStates()) };
-  await putRecs(ctx, await outOf(ctx, wanted, ["dev", "ren"]));
+  const { wanted, put, gone } = recordsPlan(ctx.state);
+  const recs: OutRec[] = [];
+  for (const name of put) recs.push({ name, k: await recKey(ctx.keys, name), kind: wanted[name]!.kind, v: wanted[name]!.v, value: wanted[name]!.value });
+  for (const name of gone) recs.push({ name, k: await recKey(ctx.keys, name), kind: name.slice(0, name.indexOf(":")) as UpKind, v: "" });
+  await putRecs(ctx, recs);
 }
 
 let openedRead = 0;
@@ -571,6 +667,13 @@ async function review(ctx: Ctx): Promise<void> {
     }
   }
   state.notes = notes;
+  // ✏️ a correction one of his phones read is told
+  const read = new Set(got.up.filter((r) => r.done).map((r) => `${r.k}|${r.h}`));
+  for (const id of Object.keys(state.fixes ?? {})) {
+    const sent = state.sent[devName(id)];
+    if (sent && tellsFix(sent.v) && read.has(`${names.get(devName(id))}|${sent.h}`)) delete state.fixes![id];
+  }
+  if (state.fixes && Object.keys(state.fixes).length === 0) delete state.fixes;
   if (badKey) state.badKey = true;
   else delete state.badKey;
   // what the operator gave that is not here (or in another version)
@@ -687,6 +790,8 @@ export interface PhoneLinkView {
   left: number;
   /** Devices and requests of his that the server does not have yet. */
   waiting: number;
+  /** Devices he added that are on the server, and no phone of the operator has answered yet. */
+  unanswered: number;
   refused: { name: string; why: string }[];
   /** This phone last took everything of the operator's / the last round without an error. */
   lastOkAt: string | null;
@@ -702,7 +807,8 @@ export function phoneLinkView(): PhoneLinkView {
   const listed = mine && state.listed === true;
   const names = new Map(devicesNow().map((a) => [a.id, String(a.name || "جهاز")]));
   const here = link ? devicesHere(hisStores(), givenBase()).filter((d) => !d.archived) : [];
-  const plan = listed ? planPut({ ...wantedDevices(hisStores(), givenBase()), ...wantedRenewals(loadRenewStates()) }, state.sent, ["dev", "ren"]) : { put: [], gone: [] };
+  const plan = listed ? recordsPlan(state) : { wanted: {}, put: [], gone: [] };
+  const going = new Set(plan.put);
   return {
     linked: link !== null,
     stopped: mine && state.stopped ? STOP_WORDS[state.stopped] : null,
@@ -712,12 +818,16 @@ export function phoneLinkView(): PhoneLinkView {
     signedOut: here.filter((d) => state.signed[d.id] === 0).map((d) => names.get(d.id) ?? "جهاز"),
     left: listed ? (state.walk?.length ?? 0) : 0,
     waiting: plan.put.length + plan.gone.length,
+    unanswered: Object.entries(plan.wanted).filter(([name, w]) => w.kind === "dev" && (w.value as UpDevice).g !== 1 && !going.has(name) && !state.notes[idOf(name)]).length,
     refused: listed ? Object.entries(state.notes).flatMap(([id, n]) => (n.s === "no" && names.has(id) ? [{ name: names.get(id)!, why: n.why ?? "" }] : [])).sort((a, b) => a.name.localeCompare(b.name, "ar")) : [],
     lastOkAt: mine ? (tick.lastOkAt ?? null) : null,
     error: mine ? (tick.error ?? null) : null,
     errorAt: mine ? (tick.errorAt ?? null) : null,
   };
 }
+
+/** The phone had no room for what the operator sent: not asked for again before `until`. */
+let noRoom: { until: number; text: string } | null = null;
 
 let line: Promise<unknown> = Promise.resolve();
 
@@ -762,31 +872,68 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
     saveRepLinkTick(error ? { ...tick, error, errorAt: tick.error === error && tick.errorAt ? tick.errorAt : now.toISOString() } : { ...rest, lastOkAt: now.toISOString() });
     return { v2: ctx.state.listed === true, changed: ctx.changed, sent: ctx.sent, ...(error ? { error } : {}) };
   };
+  /** What went wrong on the way, said at the end. */
+  let trouble: string | null = null;
+  let missed = false;
+  // one part that finds no line (a big answer on a slow one), or no room on the phone, does not hold back the others: what he added goes out all
+  // the same. A second part without a line ends the round
+  const part = async (run: () => Promise<unknown>): Promise<boolean> => {
+    try {
+      await run();
+      return true;
+    } catch (err) {
+      const full = err instanceof NoRoom;
+      if (!full && (missed || !(err instanceof RoundStopped) || err.fail.code !== "network")) throw err;
+      if (!full) missed = true;
+      trouble ??= (err as Error).message;
+      return false;
+    }
+  };
   try {
     // his screens are written only while he is not in the middle of something (a new phone has no screens yet)
-    if (background || ctx.force || ctx.idle() || !givenBase()) await takeDown(ctx);
-    if (state.stopped) {
-      delete state.stopped;
-      delete state.stoppedAt;
-      saveRepLink(state);
+    if (background || ctx.force || ctx.idle() || !givenBase()) {
+      // (the save that failed is tried again on the phone itself, without the internet: once it fits, what came is asked for again at once)
+      if (noRoom && !ctx.force && now.getTime() < noRoom.until && !(bigStore() && (await savedToDisk()))) trouble = noRoom.text;
+      else {
+        noRoom = null;
+        const read = await part(() =>
+          takeDown(ctx).catch((err: unknown) => {
+            if (err instanceof NoRoom) noRoom = { until: now.getTime() + NO_ROOM_MS, text: err.message };
+            throw err;
+          }),
+        );
+        if (read && state.stopped) {
+          delete state.stopped;
+          delete state.stoppedAt;
+          saveRepLink(state);
+        }
+      }
     }
+    // stopped, and not told otherwise: asked again later
+    if (state.stopped) return { ...done(trouble ?? STOP_WORDS[state.stopped]), v2: state.listed === true || state.stopped === "other_phone" };
     // the operator's phone does not speak this version yet: the first one goes on (repSyncRun.ts)
-    if (!state.listed) return done(state.unread ? WRONG_CODE : undefined);
-    await tidyBrowsers(ctx);
-    await takeOldSender(ctx);
+    if (!state.listed) return done(trouble ?? (state.unread ? WRONG_CODE : undefined));
+    // (his phone's own browsers: whatever they answer, what he added goes out)
+    await tidyBrowsers(ctx).catch(() => undefined);
+    await part(() => takeOldSender(ctx));
     const quiet = () => {
       const texts = madeFrom();
       return !ctx.force && settled !== null && settled.state === JSON.stringify(state) && settled.texts.every((t, i) => t === texts[i]);
     };
-    if (!quiet()) await sendRecords(ctx);
-    await review(ctx);
-    await sendSessions(ctx);
+    if (!quiet()) await part(() => sendRecords(ctx));
+    await part(() => takeSignIns(ctx));
+    await part(() => review(ctx));
+    await part(() => sendSessions(ctx));
     if (!quiet()) {
       const texts = madeFrom();
-      settled = (await sendList(ctx)) && !state.pausedUntil ? { texts, state: JSON.stringify(state) } : null;
+      let same = false;
+      await part(async () => (same = await sendList(ctx)));
+      settled = same && trouble === null && !state.pausedUntil ? { texts, state: JSON.stringify(state) } : null;
     }
-    await sendReport(ctx);
-    return done(state.unread || state.badKey ? WRONG_CODE : undefined);
+    await part(() => sendReport(ctx));
+    // what he added is with the operator - is it on his own phone too?
+    if (ctx.sent > 0 && !trouble && !(await savedToDisk())) trouble = NO_ROOM_SENT;
+    return done(trouble ?? (state.unread || state.badKey ? WRONG_CODE : undefined));
   } catch (err) {
     if (err instanceof Yielded) return { v2: state.listed === true, changed: ctx.changed, sent: ctx.sent };
     if (err instanceof RoundStopped) {

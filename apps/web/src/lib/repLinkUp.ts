@@ -17,11 +17,11 @@
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { sameDeviceAs } from "./duplicates";
+import { deviceEmails, sameDishAs } from "./duplicates";
 import type { RepChangesPayload } from "./repChanges";
 import type { InboxRenewal } from "./repDownlink";
 import {
-  EDIT_FIELDS, FIELD_WORDS, offeredClients, offeredDevices,
+  EDIT_FIELDS, FIELD_WORDS, IN_ARCHIVE, offeredClients, offeredDevices,
   type IncomingPlan, type MessageOutcome, type RepSyncBase, type RepSyncClient,
 } from "./repSync";
 import { ACCOUNTS_KEY, recordHash, repDeviceVersion, type StoreValues } from "./repWorkspace";
@@ -80,8 +80,9 @@ export interface WantedUp {
   value: unknown;
 }
 
-/** What the server confirmed, by record name: the hash it holds and the version text here. */
-export type SentMap = Record<string, { h: string; v: string }>;
+/** What the server confirmed, by record name: the hash it holds and the version text here. `o` (a device of his own): the operator's fields
+ * of it as they FIRST went out (`fieldsMark`) - another mark now = he corrected something since. */
+export type SentMap = Record<string, { h: string; v: string; o?: string }>;
 
 /** What names a device - enough for the operator's phone to find it under another id. */
 export function identityOf(device: Rec): Rec {
@@ -102,7 +103,41 @@ export function editedFields(device: Rec, given: Rec): string[] {
   return EDIT_FIELDS.filter((f) => !NOT_EDITS.has(f) && !(blank(device[f]) && blank(given[f])) && JSON.stringify(device[f] ?? null) !== JSON.stringify(given[f] ?? null));
 }
 
-const givenDevices = (base: StoreValues | null): Map<string, Rec> => new Map((Array.isArray(base?.[ACCOUNTS_KEY]) ? (base![ACCOUNTS_KEY] as unknown[]) : []).filter(isRec).map((a) => [String(a.id), a]));
+/** The fields only the operator changes, as they are on a device now. */
+export const fieldsMark = (device: Rec): string => recordHash(EDIT_FIELDS.map((f) => (blank(device[f]) ? null : device[f])));
+
+/**
+ * ✏️ A device he added himself, at the moment the operator's version of it takes its place: the fields he corrected after it went out, and that
+ * version does not have («بيانات الجهاز يعدّلها المسؤول فقط» - his correction is not applied, but it must not vanish without a word). A field he
+ * left empty is no correction.
+ */
+export function correctedFields(his: Rec, given: Rec, firstSent: string | undefined): string[] {
+  if (firstSent !== undefined && firstSent === fieldsMark(his)) return [];
+  return editedFields(his, given).filter((f) => !blank(his[f]));
+}
+
+const DEVICE_VERSION_FIX = "f:";
+/** A device's record tells one of these corrections (`v` = its version text). */
+export const tellsFix = (v: string | undefined) => v?.startsWith(DEVICE_VERSION_FIX) === true;
+
+/** The device records with what is still to be told (`fixes`: repLinkState.ts). A device that is his own again goes whole - it says it all. */
+export function withFixes(wanted: Record<string, WantedUp>, fixes: Record<string, { f: string[]; d: Rec }> | undefined): Record<string, WantedUp> {
+  if (!fixes) return wanted;
+  const out = { ...wanted };
+  for (const [id, fix] of Object.entries(fixes)) {
+    const now = wanted[devName(id)];
+    const value = now?.value as UpDevice | undefined;
+    if (value && value.g !== 1) continue;
+    out[devName(id)] = {
+      kind: "dev",
+      v: `${DEVICE_VERSION_FIX}${recordHash([fix.f, fix.d])}|${now?.v ?? ""}`,
+      value: { ...value, device: fix.d, g: 1, edits: [...new Set([...(value?.edits ?? []), ...fix.f])] } satisfies UpDevice,
+    };
+  }
+  return out;
+}
+
+export const givenDevices = (base: StoreValues | null): Map<string, Rec> => new Map((Array.isArray(base?.[ACCOUNTS_KEY]) ? (base![ACCOUNTS_KEY] as unknown[]) : []).filter(isRec).map((a) => [String(a.id), a]));
 
 export interface DeviceHere {
   id: string;
@@ -195,6 +230,17 @@ export function planPut(wanted: Record<string, WantedUp>, sent: SentMap, kinds: 
     put: Object.keys(wanted).filter((name) => mine(name) && sent[name]?.v !== wanted[name]!.v),
     gone: Object.keys(sent).filter((name) => mine(name) && !(name in wanted)),
   };
+}
+
+/**
+ * May the record of this device be taken back from the server, now that this phone has nothing to say in it? Only for a reason that is known: the
+ * operator has the device (it is among the ones he gave) or answered about it, or the rep deleted or archived it here. A device that is just NOT
+ * HERE - a full phone that never saved it, an old backup restored - may live nowhere else: its record stays until the operator's phone took it.
+ */
+export function mayTakeBack(id: string, stores: StoreValues, base: StoreValues | null, notes: Record<string, UpNote>): boolean {
+  if (notes[id] || givenDevices(base).has(id)) return true;
+  const here = (Array.isArray(stores[ACCOUNTS_KEY]) ? (stores[ACCOUNTS_KEY] as unknown[]) : []).find((a): a is Rec => isRec(a) && a.id === id);
+  return Boolean(here && (here.deletedAt || here.archivedAt));
 }
 
 // ---- 🔎 the comparison with the server: what it really holds from this phone ----
@@ -305,6 +351,7 @@ export function payloadOf(rows: UpDeviceRow[], repId: string, id: string, at: st
 
 const WHY = {
   trashed: "الجهاز في محذوفات المسؤول - لا يعود إلا إذا استرجعه هو",
+  archived: "الجهاز في أرشيف المسؤول - يعود إليك إذا أعاده هو من أرشيفه",
   foreign: "الجهاز مسجّل عند المسؤول من قبل وليس باسمك",
   left: "الجهاز لم يعد باسمك عند المسؤول",
 };
@@ -314,7 +361,7 @@ const WHY = {
  * done with it - above all it is never installed as a new device - and nothing is told to the operator: his phone is about to lose it.
  */
 export function splitLeft(rows: UpDeviceRow[], owners: StarlinkAccountSummary[], repId: string): { rows: UpDeviceRow[]; left: Record<string, UpNote> } {
-  const his = new Set(owners.filter((a) => a.representativeId === repId && !a.deletedAt).map((a) => a.id));
+  const his = new Set(owners.filter((a) => a.representativeId === repId && !a.deletedAt && !a.archivedAt).map((a) => a.id));
   const left: Record<string, UpNote> = {};
   const kept = rows.filter((r) => {
     if (r.value.g !== 1 || his.has(r.id)) return true;
@@ -324,11 +371,19 @@ export function splitLeft(rows: UpDeviceRow[], owners: StarlinkAccountSummary[],
   return { rows: kept, left };
 }
 
+/** Another device of the operator's on the same e-mail as one just installed (its KIT is another one - or it would have been the same dish). */
+function sameEmailOther(device: StarlinkAccountSummary, owners: StarlinkAccountSummary[]): StarlinkAccountSummary | undefined {
+  const mine = new Set(deviceEmails(device));
+  if (mine.size === 0) return undefined;
+  return owners.find((a) => a.id !== device.id && !a.deletedAt && !a.archivedAt && !a.notDuplicateOf?.includes(device.id) && !device.notDuplicateOf?.includes(a.id) && deviceEmails(a).some((e) => mine.has(e)));
+}
+
 /** The answers to the rep, and what the operator reads in the log - from the plan the rules made. */
 export function upOutcome(rows: UpDeviceRow[], plan: IncomingPlan, owners: StarlinkAccountSummary[]): { notes: Record<string, UpNote>; outcome: MessageOutcome } {
   const installed = new Set(plan.plan.install.map((d) => d.id));
   const trashed = new Set(plan.plan.trashed.map((d) => d.id));
   const foreign = new Set(plan.foreign.map((d) => d.id));
+  const archived = new Set(plan.archived.map((d) => d.id));
   const byId = new Map(owners.map((a) => [a.id, a]));
   const notes: Record<string, UpNote> = {};
   const o: MessageOutcome = { installed: [], lent: [], kept: [], edited: [...plan.customers.creates.map((c) => c.name), ...plan.customers.patches.map((p) => p.name)], rejected: [], notices: [], refused: 0, no: [], lines: [] };
@@ -342,7 +397,10 @@ export function upOutcome(rows: UpDeviceRow[], plan: IncomingPlan, owners: Starl
     if (installed.has(id)) {
       notes[id] = { s: "in" };
       o.installed.push(name);
-      o.lines.push(`📡 ${name}: ثُبّت عندك باسمه`);
+      // one e-mail, two dishes: both are here now, and he is told (the card offers «دمج» if they are one)
+      const twin = sameEmailOther({ ...(value.device as unknown as StarlinkAccountSummary), id }, owners);
+      o.lines.push(`📡 ${name}: ثُبّت عندك باسمه${twin ? ` - إيميله عندك أيضًا على «${nameOf(twin as unknown as Rec)}» برقم KIT آخر` : ""}`);
+      if (twin) o.notices.push(`👯 «${name}» إيميله عندك أيضًا على «${nameOf(twin as unknown as Rec)}» برقم KIT آخر - ثُبّت جهازًا ثانيًا. إن كانا جهازًا واحدًا فادمجهما من بطاقته`);
     } else if (trashed.has(id)) {
       notes[id] = { s: "no", why: WHY.trashed };
       refuse(id, name, "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»");
@@ -353,17 +411,24 @@ export function upOutcome(rows: UpDeviceRow[], plan: IncomingPlan, owners: Starl
       notes[id] = { s: "no", why: WHY.foreign };
       refuse(id, name, why);
       o.lines.push(`⛔ ${name}: رُفض - ${why}`);
+    } else if (archived.has(id)) {
+      notes[id] = { s: "no", why: WHY.archived };
+      refuse(id, name, IN_ARCHIVE);
+      o.lines.push(`📦 ${name}: رُفض - ${IN_ARCHIVE}`);
     } else {
       const ownerId = plan.matches[id]?.ownerId ?? id;
       const owner = byId.get(ownerId);
       notes[id] = { s: "ok", ...(ownerId !== id ? { as: ownerId } : {}) };
       o.kept.push(name);
-      const how = ownerId === id || !owner ? "" : sameDeviceAs({ ...(value.device as unknown as StarlinkAccountSummary), id }, [owner])?.field === "kit" ? " (نفس الـKIT)" : " (نفس الإيميل)";
+      const how = ownerId === id || !owner ? "" : sameDishAs({ ...(value.device as unknown as StarlinkAccountSummary), id }, [owner])?.field === "kit" ? " (نفس الـKIT)" : " (نفس الإيميل)";
       o.lines.push(ownerId === id ? `= ${name}: عندك من قبل` : `= ${name}: عندك باسم «${nameOf(owner as unknown as Rec)}»${how}`);
     }
     // 🚫 a device's data is the operator's: his phone's version of it is never taken, only told
-    if (value.edits?.length && !trashed.has(id) && !foreign.has(id)) {
-      o.rejected.push({ name, reason: `تعديل بيانات الجهاز (${value.edits.map((f) => FIELD_WORDS[f] ?? f).join("، ")}) مرفوض - بيانات الجهاز تعدّلها أنت فقط` });
+    if (value.edits?.length && !trashed.has(id) && !foreign.has(id) && !archived.has(id)) {
+      const owner = byId.get(plan.matches[id]?.ownerId ?? id) as unknown as Rec | undefined;
+      // what he wrote is shown where it is no secret: he may be right, and one tap away from the device
+      const word = (f: string) => ((f === "name" || f === "kitNumber") && !blank(value.device[f]) && value.device[f] !== owner?.[f] ? `${FIELD_WORDS[f]}: كتب «${str(value.device[f])}»` : (FIELD_WORDS[f] ?? f));
+      o.rejected.push({ name: owner ? nameOf(owner) : name, reason: `تعديل بيانات الجهاز (${value.edits.map(word).join("، ")}) مرفوض - بيانات الجهاز تعدّلها أنت فقط` });
     }
   }
   o.rejected.push(...plan.customers.rejected);
@@ -395,11 +460,11 @@ export function sessionStep(mine: DeviceCookies | undefined, theirs: UpSession):
 
 /** The operator's device a rep's session belongs to: the same id, else the same KIT / email - only a live device of THIS rep. */
 export function sessionTarget(id: string, identity: Rec | undefined, repId: string, accounts: StarlinkAccountSummary[]): string | null {
-  const usable = (a: StarlinkAccountSummary | undefined) => Boolean(a && !a.deletedAt && a.representativeId === repId);
+  const usable = (a: StarlinkAccountSummary | undefined) => Boolean(a && !a.deletedAt && !a.archivedAt && a.representativeId === repId);
   const byId = accounts.find((a) => a.id === id);
   if (byId) return usable(byId) ? byId.id : null;
   if (!identity) return null;
-  const same = sameDeviceAs({ ...(identity as unknown as StarlinkAccountSummary), id }, accounts.filter((a) => !a.deletedAt));
+  const same = sameDishAs({ ...(identity as unknown as StarlinkAccountSummary), id }, accounts.filter((a) => !a.deletedAt && !a.archivedAt));
   return same && usable(same.account) ? same.account.id : null;
 }
 

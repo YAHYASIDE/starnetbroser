@@ -33,7 +33,9 @@ export const LINK_MAX_RECS = 50;
 /** A rep's phone writes at most this many records a day (283 devices + their sessions, several times over). */
 export const LINK_MAX_PER_DAY = 5_000;
 export const LINK_PAGE = 200;
-export const LINK_PAGE_CHARS = 700_000;
+/** One answer must reach the phone within its 60 seconds on a weak line too (2.5 KB a second): many small pages, never a big one that is cut
+ * every time and holds back everything behind it. */
+export const LINK_PAGE_CHARS = 150_000;
 /** Names and hashes only: many fit in one answer. */
 export const LINK_DIGEST_PAGE = 2_000;
 export const LINK_LEASE_MAX_MS = 10 * 60_000;
@@ -46,6 +48,8 @@ export const SEEN_EVERY_MS = 3 * 60_000;
 
 const isKey = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{32}$/.test(v);
 const num = (v: unknown) => Math.max(0, Math.floor(Number(v ?? 0)) || 0);
+/** When a record was written, in seconds (a phone compares it with the time its own data changed). */
+const seconds = (iso: string) => Math.floor(Date.parse(iso) / 1000) || 0;
 /** `only` / `skip` of one kind («» = every kind). */
 const kindIn = (v: unknown, kinds: readonly string[]) => (typeof v === "string" && kinds.includes(v) ? v : "");
 
@@ -94,23 +98,26 @@ export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, r
     const top = await seqOf(db, "down");
     // the server knows less than this phone remembers (the database was made anew): it starts from the first record
     if (after > top) return res(200, { ok: true, reset: true, rows: [], seq: 0, more: false });
-    // `only` / `skip`: the background page can't reach the browsers - it leaves the sessions for the app
+    // `only` / `skip`: the sessions come apart, after everything else (and the background page can't reach the browsers at all)
     const only = kindIn(req.query.only, DOWN_KINDS);
     const skip = kindIn(req.query.skip, DOWN_KINDS);
     const rows = (
       await db
-        .prepare("SELECT k, kind, seq, h, at, d, data FROM rep_down WHERE rep_id = ?1 AND seq > ?2 AND (?3 = '' OR kind = ?3) AND (?4 = '' OR kind <> ?4) ORDER BY seq LIMIT ?5")
+        .prepare("SELECT k, kind, seq, h, at, d, CASE WHEN kind = ?4 THEN '' ELSE data END AS data FROM rep_down WHERE rep_id = ?1 AND seq > ?2 AND (?3 = '' OR kind = ?3) ORDER BY seq LIMIT ?5")
         .bind(repId, after, only, skip, LINK_PAGE + 1)
         .all<{ k: string; kind: string; seq: number; h: string; at: string; d: number; data: string }>()
     ).results;
     const { page, more } = pageOf(rows, LINK_PAGE, LINK_PAGE_CHARS, (r) => r.data.length);
+    // the last record left out of this answer: his phone asks for that kind only when there is one
+    const left = skip === "" ? 0 : page.reduce((last, r) => (r.kind === skip ? r.seq : last), 0);
     await seen(db, repId, phone, now, got);
     return res(200, {
       ok: true,
-      rows: page.map((r) => ({ ...r, d: r.d === 1 })),
+      rows: page.filter((r) => skip === "" || r.kind !== skip).map((r) => ({ ...r, d: r.d === 1 })),
       // everything before this number was looked at - another rep's records never make him look again
       seq: more ? page[page.length - 1]!.seq : Math.max(top, after),
       more,
+      ...(left > 0 ? { left } : {}),
       docs: await seqOf(db, `docs:${repId}`),
     });
   }
@@ -237,14 +244,16 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
     if (after > top) return res(200, { ok: true, reset: true, rows: [], seq: 0, more: false });
     const only = kindIn(req.query.only, UP_KINDS);
     const skip = kindIn(req.query.skip, UP_KINDS);
+    // `repId`: one rep's alone (his link reached this phone after the others' records were read)
+    const one = isRepId(req.query.repId) ? req.query.repId : "";
     const rows = (
       await db
         // a record the team already handled goes without its content (only its mark) - except a session: every phone takes it
         .prepare(
           `SELECT rep_id, k, kind, seq, h, at, d, CASE WHEN done_h = h THEN 1 ELSE 0 END AS done, CASE WHEN done_h = h AND kind IN ('dev', 'ren') THEN '' ELSE data END AS data
-           FROM rep_up WHERE seq > ?1 AND (?2 = '' OR kind = ?2) AND (?3 = '' OR kind <> ?3) ORDER BY seq LIMIT ?4`,
+           FROM rep_up WHERE ${one ? "rep_id = ?5 AND" : ""} seq > ?1 AND (?2 = '' OR kind = ?2) AND (?3 = '' OR kind <> ?3) ORDER BY seq LIMIT ?4`,
         )
-        .bind(after, only, skip, LINK_PAGE + 1)
+        .bind(after, only, skip, LINK_PAGE + 1, ...(one ? [one] : []))
         .all<{ rep_id: string; k: string; kind: string; seq: number; h: string; at: string; d: number; done: number; data: string }>()
     ).results;
     const { page, more } = pageOf(rows, LINK_PAGE, LINK_PAGE_CHARS, (r) => r.data.length);
@@ -336,16 +345,16 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
     const rows = (
       await db
         .prepare(
-          "SELECT d.rep_id, d.k, d.kind, d.h, d.d, d.seq FROM rep_tokens t CROSS JOIN rep_down d ON d.rep_id = t.rep_id AND d.seq > ?1 WHERE t.revoked = 0 ORDER BY d.seq LIMIT ?2",
+          "SELECT d.rep_id, d.k, d.kind, d.h, d.d, d.seq, d.at FROM rep_tokens t CROSS JOIN rep_down d ON d.rep_id = t.rep_id AND d.seq > ?1 WHERE t.revoked = 0 ORDER BY d.seq LIMIT ?2",
         )
         .bind(after, LINK_DIGEST_PAGE + 1)
-        .all<{ rep_id: string; k: string; kind: string; h: string; d: number; seq: number }>()
+        .all<{ rep_id: string; k: string; kind: string; h: string; d: number; seq: number; at: string }>()
     ).results;
     const more = rows.length > LINK_DIGEST_PAGE;
     const page = rows.slice(0, LINK_DIGEST_PAGE);
     return res(200, {
       ok: true,
-      rows: page.map((r) => ({ repId: r.rep_id, k: r.k, kind: r.kind, h: r.h, d: r.d === 1, seq: r.seq })),
+      rows: page.map((r) => ({ repId: r.rep_id, k: r.k, kind: r.kind, h: r.h, d: r.d === 1, seq: r.seq, t: seconds(r.at) })),
       seq: more ? page[page.length - 1]!.seq : Math.max(top, after),
       more,
     });
@@ -353,7 +362,7 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
 
   if (path === "/v1/r2/digest" && req.method === "GET") {
     if (!isRepId(req.query.repId)) return err(400, "bad_request", "repId is not valid");
-    const down = (await db.prepare("SELECT k, kind, h, d, seq FROM rep_down WHERE rep_id = ?1").bind(req.query.repId).all<{ k: string; kind: string; h: string; d: number; seq: number }>()).results;
+    const down = (await db.prepare("SELECT k, kind, h, d, seq, at FROM rep_down WHERE rep_id = ?1").bind(req.query.repId).all<{ k: string; kind: string; h: string; d: number; seq: number; at: string }>()).results;
     const up =
       req.query.up === "1"
         ? (
@@ -365,7 +374,7 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
         : null;
     return res(200, {
       ok: true,
-      down: down.map((r) => ({ ...r, d: r.d === 1 })),
+      down: down.map(({ at: written, ...r }) => ({ ...r, d: r.d === 1, t: seconds(written) })),
       ...(up ? { up: up.map((r) => ({ ...r, d: r.d === 1, done: r.done === 1 })) } : {}),
     });
   }

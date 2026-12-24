@@ -173,7 +173,7 @@ export function DeviceLinkRunner() {
       try {
         result = await tracked(onCf ? (scan?.all ? "ربط Cloudflare (فحص كامل)" : "ربط Cloudflare") : "ربط Firebase", () =>
           onCf
-            ? runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty, audit: auditWanted(storage, force) })
+            ? runCfRound(storage, timedFetch, new Date(), { sendOnly: !full, keys: scan && !scan.all ? scan.keys : undefined, onWrote: forgetDirty, audit: auditWanted(storage, force), stop: () => bg && appIsFrontNative() })
             : runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full }),
         );
         pausedUntil = result.storageFull ? Date.now() + STORAGE_FULL_PAUSE_MS : 0;

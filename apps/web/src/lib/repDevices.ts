@@ -13,7 +13,7 @@
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { sameDeviceAs } from "./duplicates";
+import { sameDishAs } from "./duplicates";
 import type { RepChangeSet } from "./repChanges";
 import { ACCOUNTS_KEY, CLIENTS_KEY, MONEY_DEVICE_FIELDS, withRepClientNames, type StoreValues } from "./repWorkspace";
 import { isSignedInSession } from "./sessionTicket";
@@ -42,24 +42,28 @@ export function hasDevicesList(devices: unknown): devices is Record<string, Rec>
 }
 
 export interface DeviceMatch {
-  /** The operator's device it is (same id, else the same email / KIT), or null for a new one. */
+  /** The operator's device it is (same id, else the same KIT / email), or null for a new one. */
   ownerId: string | null;
   /** The operator has it in his trash (by id): never brought back from here. */
   trashed: boolean;
+  /** The operator has it in his archive: he brings it back himself. */
+  archived?: true;
 }
 
-/** Which of the operator's devices each of the file's is. */
+/** Which of the operator's devices each of the file's is (one in his archive only when no other one is it). */
 export function matchOwners(devices: Record<string, Rec>, ownerAccounts: StarlinkAccountSummary[]): Record<string, DeviceMatch> {
-  const live = ownerAccounts.filter((a) => !a.deletedAt);
+  const live = ownerAccounts.filter((a) => !a.deletedAt && !a.archivedAt);
+  const archived = ownerAccounts.filter((a) => !a.deletedAt && a.archivedAt);
   const out: Record<string, DeviceMatch> = {};
   for (const [id, device] of Object.entries(devices)) {
     const byId = ownerAccounts.find((a) => a.id === id);
     if (byId) {
-      out[id] = byId.deletedAt ? { ownerId: null, trashed: true } : { ownerId: byId.id, trashed: false };
+      out[id] = byId.deletedAt ? { ownerId: null, trashed: true } : { ownerId: byId.id, trashed: false, ...(byId.archivedAt ? { archived: true as const } : {}) };
       continue;
     }
-    const same = sameDeviceAs({ ...(device as unknown as StarlinkAccountSummary), id }, live);
-    out[id] = { ownerId: same ? same.account.id : null, trashed: false };
+    const draft = { ...(device as unknown as StarlinkAccountSummary), id };
+    const same = sameDishAs(draft, live) ?? sameDishAs(draft, archived);
+    out[id] = { ownerId: same ? same.account.id : null, trashed: false, ...(same?.account.archivedAt ? { archived: true as const } : {}) };
   }
   return out;
 }

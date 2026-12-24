@@ -194,6 +194,31 @@ describe("BigStore - after the move", () => {
     expect(native.get(DIRTY_KEY)).toBeNull();
   });
 
+  it("🛟 no room when the app opens again: it opens with what he had saved, and writes it once there is room", async () => {
+    const { native, backend } = await moved();
+    const store = new BigStore(backend, native, limits, 0);
+    await store.init();
+    backend.failPut = true;
+    store.set("starnet.lang", "light");
+    store.remove("starnet_customer_ledger_v1");
+    await store.flush();
+    // written by something that ran before the big storage: too big for a copy, and the only one there is
+    native.set("starnet_new_v1", big(1500));
+    for (let i = 0; i < 2; i++) {
+      const again = new BigStore(backend, native, limits, 0);
+      expect(await again.init()).toEqual({ kind: "loaded" });
+      expect([again.get("starnet.lang"), again.get("starnet_customer_ledger_v1"), again.get("starnet_new_v1"), again.get("starnet_clients_v1")]).toEqual(["light", null, big(1500), big(3000)]);
+      expect(await again.flush()).toBe(false);
+      expect(JSON.parse(native.get(DIRTY_KEY) ?? "{}")).toEqual({ "starnet.lang": "m ", starnet_customer_ledger_v1: "d ", starnet_new_v1: "m " });
+    }
+    const last = new BigStore(backend, native, limits, 0);
+    await last.init();
+    backend.failPut = false;
+    expect(await last.flush()).toBe(true);
+    expect([backend.data.get("starnet.lang"), backend.data.has("starnet_customer_ledger_v1"), backend.data.get("starnet_new_v1")]).toEqual(["light", false, big(1500)]);
+    expect(native.get(DIRTY_KEY)).toBeNull();
+  });
+
   it("reads the journal an older build left (no version in its notes)", async () => {
     const { native, backend } = await moved();
     native.set("starnet.lang", "light");
@@ -470,6 +495,26 @@ describe("🔄 two pages on the same data (the app in front, the team link's bac
     await next.init();
     expect(ids(next)).toEqual(["d1", "d2", "mine", "rep1"]);
     expect(ids(backend)).toEqual(["d1", "d2", "mine", "rep1"]);
+  });
+
+  it("🛟 no room when the app opens again, and the background page had written that key since: both stay", async () => {
+    const { native, backend, front, bg } = await twoPages();
+    edit(bg, (l) => [...l, { id: "rep1" }]);
+    await bg.flush();
+    backend.failPut = true;
+    edit(front, (l) => [...l, { id: "mine" }]);
+    await front.flush();
+    const next = new BigStore(backend, native, limits, 0);
+    expect((await next.init()).kind).toBe("loaded");
+    expect(ids(next)).toEqual(["d1", "d2", "mine", "rep1"]);
+    // the background page writes once more before there is room for this one
+    backend.failPut = false;
+    await bg.syncFromOthers();
+    edit(bg, (l) => [...l, { id: "rep2" }]);
+    await bg.flush();
+    expect(await next.flush()).toBe(true);
+    expect(ids(next)).toEqual(["d1", "d2", "mine", "rep1", "rep2"]);
+    expect(ids(backend)).toEqual(["d1", "d2", "mine", "rep1", "rep2"]);
   });
 
   it("each page keeps its own journal: the background page's writes never forget what the app still has to write", async () => {

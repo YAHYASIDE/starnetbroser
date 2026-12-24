@@ -42,6 +42,9 @@ export interface RepLinkState {
   /** Left to the app by the background page: browsers of devices that left, and sign-ins that move to another record of the same device. */
   gone?: string[];
   moves?: { from: string; to: string }[];
+  /** What he had written on a device of his own when the operator's version of it took its place: told to the operator with the device's
+   * record, until one of his phones read it (`f` = the fields, `d` = what names the device as he wrote it). */
+  fixes?: Record<string, { f: string[]; d: Record<string, unknown> }>;
   /** The full read of the sessions goes in slices: the devices still to read (it goes on after the app was closed). */
   walk?: string[];
   sessAt?: string;
@@ -92,6 +95,8 @@ export const freshRepLink = (mark: string, before?: RepLinkState): RepLinkState 
   signed: before?.signed ?? {},
   ...(before?.gone ? { gone: before.gone } : {}),
   ...(before?.moves ? { moves: before.moves } : {}),
+  // what he wrote is still untold
+  ...(before?.fixes ? { fixes: before.fixes } : {}),
 });
 
 export function loadRepLink(): RepLinkState {

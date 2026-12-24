@@ -347,7 +347,8 @@ describe("📥 what the operator changes", () => {
     editDevices(repA, (list) => list.map((d) => (d.id === "a002" ? { ...d, name: "اسم من عنده", kitNumber: "KITX" } : d)));
     await settle(w, [main, second], [repA], 2);
     expect(devicesOn(main).find((d) => d.id === "a002")).toMatchObject({ name: "Demo a002", kitNumber: "KITA002000" });
-    expect(logOf(main).flatMap((e) => e.rejected).filter((r) => r.reason.includes("مرفوض"))).toHaveLength(1);
+    const refused = logOf(main).flatMap((e) => e.rejected).filter((r) => r.reason.includes("مرفوض"));
+    expect(refused).toEqual([{ name: "Demo a002", reason: "تعديل بيانات الجهاز (الاسم: كتب «اسم من عنده»، KIT: كتب «KITX») مرفوض - بيانات الجهاز تعدّلها أنت فقط" }]);
     // the next change of the operator's brings his own values back
     w.wait(60_000);
     editDevices(main, (list) => list.map((d) => (d.id === "a002" ? { ...d, phone: "111" } : d)));
@@ -491,7 +492,14 @@ describe("🛟 when things go wrong", () => {
     repA.quota = [...repA.data].reduce((n, [k, v]) => n + k.length + v.length, 0) + 2_000;
     const full = await repRound(w, repA);
     expect(full.error).toContain("ممتلئة");
+    // the same records are not downloaded again every few seconds: once in five minutes, or when he asks for it
+    const asked = () => repA.calls.filter((c) => c.path.startsWith("/v1/r2/pull")).length;
+    const before = asked();
+    w.wait(15_000);
+    expect((await repRound(w, repA)).error).toContain("ممتلئة");
+    expect(asked()).toBe(before);
     repA.quota = Infinity;
+    w.wait(5 * 60_000);
     await repRound(w, repA);
     expect(devicesOn(repA).every((d) => d.name.length > 4_000)).toBe(true);
   });

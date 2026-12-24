@@ -15,7 +15,7 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { isSignedInSession } from "./sessionTicket";
-import { sameDeviceAs } from "./duplicates";
+import { sameDeviceAs, sameDishAs } from "./duplicates";
 import { buildRepChangesFile, type RepChangesPayload } from "./repChanges";
 import { repDevicesOf, planRepDevices, matchOwners, type DeviceMatch, type RepDevicesPlan } from "./repDevices";
 import { currentRepOfClient } from "./repClients";
@@ -450,13 +450,17 @@ export function sharedSessionPlan(plan: RepDevicesPlan): { wait: boolean; plan: 
   return { wait: plan.install.length > 0, plan: { ...plan, install: [] } };
 }
 
+/** He added again a device the operator put away: the operator decides whether it comes back. */
+export const IN_ARCHIVE = "في أرشيفك - أعِده من «الأرشيف» إن رجع إلى العمل";
+
 /**
  * The reasons a device is not taken, in his words - for the rep's card («كم رُفض ولماذا»). `foreign`: the operator has the device
  * for another rep (the rep never moves or touches it).
  */
-export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, customers: CustomerPlan, foreign: { id: string; name: string }[], gone: { id: string; name: string }[]): MessageOutcome {
+export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, customers: CustomerPlan, foreign: { id: string; name: string }[], gone: { id: string; name: string }[], archived: { id: string; name: string }[] = []): MessageOutcome {
   const rejected: Rejection[] = [
     ...plan.trashed.map((d) => ({ name: d.name, reason: "في محذوفاتك - لا يعود إلا بـ«↩️ استرجاع»" })),
+    ...archived.map((d) => ({ name: d.name, reason: IN_ARCHIVE })),
     ...foreign.map((d) => ({ name: d.name, reason: "الجهاز عندك لمندوب آخر" })),
     ...edits.rejected.map((e) => ({ name: e.name, reason: `تعديل بيانات الجهاز (${e.fields.join("، ")}) مرفوض - بيانات الجهاز تعدّلها أنت فقط` })),
     ...customers.rejected,
@@ -473,7 +477,7 @@ export function outcomeOf(plan: RepDevicesPlan, edits: EditPlan, customers: Cust
     edited: [...customers.creates.map((c) => c.name), ...customers.patches.map((p) => p.name)],
     rejected,
     notices,
-    refused: plan.trashed.length + foreign.length,
+    refused: plan.trashed.length + foreign.length + archived.length,
     lines: [],
   };
 }
@@ -500,12 +504,13 @@ export function deviceLines(
     const inst = installed.get(id);
     const match = matches[id];
     const owner = match?.ownerId ? owners.find((a) => a.id === match.ownerId) : undefined;
-    const how = !owner ? "" : owner.id === id ? "نفس المعرّف" : sameDeviceAs({ ...(device as unknown as StarlinkAccountSummary), id }, [owner])?.field === "kit" ? "نفس الـKIT" : "نفس الإيميل";
+    const how = !owner ? "" : owner.id === id ? "نفس المعرّف" : sameDishAs({ ...(device as unknown as StarlinkAccountSummary), id }, [owner])?.field === "kit" ? "نفس الـKIT" : "نفس الإيميل";
     const ownerText = owner ? `«${owner.name || "جهاز"}»${owner.representativeId ? "" : " (ليس مربوطًا بمندوب)"}` : "";
     if (inst) out.push(inst.bare ? `📡 ${name}: ثُبّت عندك بلا جلسة` : `📡 ${name}: ثُبّت عندك مع جلسته`);
     else if (lent.has(id)) out.push(`🔑 ${name}: أخذ جهازك ${ownerText} جلسته (${how})`);
     else if (trashed.has(id)) out.push(`🗑️ ${name}: رُفض - في محذوفاتك`);
     else if (foreignIds.has(id)) out.push(`⛔ ${name}: رُفض - الجهاز عندك لمندوب آخر`);
+    else if (match?.archived) out.push(`📦 ${name}: رُفض - ${IN_ARCHIVE}`);
     else if (noSessionOnOwner.has(id)) out.push(`= ${name}: عندك ${ownerText} (${how}) وخارج الجلسة وملفه بلا جلسة - بلا تغيير`);
     else out.push(`= ${name}: عندك ${ownerText} (${how}) وجلسته سليمة - بلا تغيير`);
   }
@@ -582,6 +587,8 @@ export interface IncomingPlan {
   edits: EditPlan;
   customers: CustomerPlan;
   foreign: { id: string; name: string }[];
+  /** His device that the operator has in his archive (under him): not installed twice, and told. */
+  archived: { id: string; name: string }[];
   matches: Record<string, DeviceMatch>;
 }
 
@@ -599,11 +606,16 @@ export function planIncoming(
 ): IncomingPlan {
   const matches = matchOwners(accepted.devices, ownerAccounts);
   const foreign: { id: string; name: string }[] = [];
+  const archived: { id: string; name: string }[] = [];
   const usable: Record<string, Rec> = {};
   for (const [id, device] of Object.entries(accepted.devices)) {
     const owner = matches[id]?.ownerId ? ownerAccounts.find((a) => a.id === matches[id]!.ownerId) : undefined;
     if (owner && owner.representativeId !== repId) {
       foreign.push({ id, name: nameOf(device) });
+      continue;
+    }
+    if (matches[id]?.archived) {
+      archived.push({ id, name: nameOf(device) });
       continue;
     }
     usable[id] = device;
@@ -621,7 +633,7 @@ export function planIncoming(
   }
   const ownerDeviceClient = Object.fromEntries(ownerAccounts.map((a) => [a.id, a.clientId]));
   const customers = planCustomers(accepted, ownerClients, ownerDeviceClient, targets, edits.nextBase, repId);
-  return { plan, edits: { ...edits, nextBase: customers.nextBase }, customers, foreign, matches };
+  return { plan, edits: { ...edits, nextBase: customers.nextBase }, customers, foreign, archived, matches };
 }
 
 /** Kept for the guard test: the store key a devices message may ever touch. */

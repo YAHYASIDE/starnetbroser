@@ -318,8 +318,11 @@ export async function cfCall<T = Record<string, unknown>>(
     });
     status = res.status;
     json = (await res.json()) as Record<string, unknown>;
-  } catch {
-    return { ok: false, code: "network", status, message: status ? "ردّ الخادم بشيء غير مفهوم" : "لا اتصال بخادم Cloudflare" };
+  } catch (err) {
+    // a line that is slow or was cut is not a missing one: he reads which of them it was
+    const name = (err as { name?: string } | null)?.name;
+    const why = name === "TimeoutError" || name === "AbortError" ? "الإنترنت بطيء - لم يكتمل الردّ في وقته" : !status ? "لا اتصال بخادم Cloudflare" : name === "SyntaxError" ? "ردّ الخادم بشيء غير مفهوم" : "انقطع الاتصال قبل أن يكتمل الردّ";
+    return { ok: false, code: "network", status, message: why };
   }
   if (status === 200 && json.ok !== false) return { ok: true, value: json as T };
   const code = String(json.code ?? "error");
@@ -799,6 +802,14 @@ export function recordsHere(s: LinkStorage, names: Iterable<string>): Set<string
     for (const n of list) if (n.slice(k.length + 1) in records) out.add(n);
   }
   return out;
+}
+
+/** 🛑 So many records of this store vanished here at once that the link waits for his word before the team is told (deviceSync.ts `diff`). */
+export function vanishedHere(s: LinkStorage, k: string): HeldDeletion | null {
+  const baseline = cachedBaseline(s);
+  if (!baseline[k]) return null;
+  const raw = s.read(k);
+  return diff({ [k]: baseline[k]! }, flattenSome(raw === null ? {} : { [k]: raw }, baseline), "", confirmedKeys(s)).held[0] ?? null;
 }
 
 /** Does this phone still hold a change of these stores that the team did not get yet? */

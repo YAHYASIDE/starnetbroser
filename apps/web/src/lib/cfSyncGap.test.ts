@@ -146,17 +146,26 @@ describe("🔎 «مزامنة الآن» compares every record with the server",
     expect(JSON.stringify(ledgerOf(yoube))).toBe(before);
   });
 
-  it("never sends a deletion by itself: a record only the server has is counted, not pulled back or deleted", async () => {
+  it("a record the team has and this phone knows nothing of comes in, and is never deleted from the team; a deletion made here is not undone", async () => {
     const { cf, yahya, yoube } = await team();
-    const l = ledgerOf(yoube);
-    l.d1 = l.d1!.filter((e) => e.id !== "e2");
-    yoube.write(LEDGER, JSON.stringify(l));
-    absorb(yoube); // a deletion that was swallowed
+    const without = () => {
+      const l = ledgerOf(yoube);
+      l.d1 = l.d1!.filter((e) => e.id !== "e2");
+      yoube.write(LEDGER, JSON.stringify(l));
+    };
+    without();
+    absorb(yoube); // the agreed copy lost it too: this phone was killed right after it read it
     const r = await runCfRound(yoube, cf.fetchFn, at(2), { audit: true });
-    expect(r.audit).toMatchObject({ sent: 0, serverOnly: 1 });
-    expect(ids(yoube)).not.toContain("e2");
+    expect(r.audit).toMatchObject({ sent: 0, pulled: 1, serverOnly: 0 });
+    expect(ids(yoube)).toContain("e2");
     await runCfRound(yahya, cf.fetchFn, at(3));
     expect(ids(yahya)).toContain("e2");
+    // he deletes it, and presses «مزامنة الآن»
+    without();
+    expect((await runCfRound(yoube, cf.fetchFn, at(4), { audit: true })).audit).toMatchObject({ pulled: 0 });
+    expect(ids(yoube)).not.toContain("e2");
+    await runCfRound(yahya, cf.fetchFn, at(5));
+    expect(ids(yahya)).not.toContain("e2");
   });
 });
 

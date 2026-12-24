@@ -42,6 +42,17 @@ describe("rebase on a new copy (rep side)", () => {
     starnet_currencies_v1: { MRU: 400 },
   };
 
+  it("🔗 the first list over the link: what his phone had recorded before it came stays his own, a new app's samples go", () => {
+    const current = { [ACCOUNTS_KEY]: [acc("demo-1"), acc("mine", { clientId: "c1" }), acc("gone", { deletedAt: "2026-12-24" }), acc("a1", { clientId: "c1" })] };
+    const next = { [ACCOUNTS_KEY]: [acc("a1", { name: "اسم المسؤول" }), acc("a2")] };
+    const ids = (values: Record<string, unknown>) => (values[ACCOUNTS_KEY] as { id: string }[]).map((a) => a.id);
+    const merged = rebaseWorkspace(current, null, next, {}, false, ["name"]);
+    expect(ids(merged)).toEqual(["a1", "a2", "mine"]);
+    expect(merged[ACCOUNTS_KEY]).toContainEqual(expect.objectContaining({ id: "a1", name: "اسم المسؤول" }));
+    // a copy file (the way of before) replaces what the phone had, as it always did
+    expect(ids(rebaseWorkspace(current, null, next))).toEqual(["a1", "a2"]);
+  });
+
   it("keeps what the rep recorded, takes the operator's news; only a new device or a name is pending", () => {
     const current = {
       ...base,

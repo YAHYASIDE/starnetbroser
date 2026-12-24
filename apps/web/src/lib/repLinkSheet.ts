@@ -277,6 +277,8 @@ export function phonePanel(v: PhoneLinkView, now: Date): { verdict: SheetLine; l
   if (v.left > 0) lines.push({ level: "info", text: `تُقرأ جلسات أجهزتك: بقي ${v.left}` });
   if (error) return { verdict: { level: "warn", text: `${error} - يُعاد وحده${last ? `. آخر مزامنة ${last}` : ""}` }, lines, pair: false };
   if (v.waiting > 0) return { verdict: { level: "wait", text: "ما أضفته في الطريق إلى المسؤول" }, lines, pair: false };
+  // (sent is not arrived: nobody took it yet)
+  if (v.unanswered > 0) return { verdict: { level: "wait", text: `أُرسل ما أضفته (${devicesWord(v.unanswered)}) - يصل المسؤول حين يفتح تطبيقه` }, lines, pair: false };
   return { verdict: { level: "ok", text: `متطابق مع المسؤول: ${devicesWord(v.devices)}${last ? ` · ${last}` : ""}` }, lines, pair: false };
 }
 
