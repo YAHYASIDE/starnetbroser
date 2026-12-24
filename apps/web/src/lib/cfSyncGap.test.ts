@@ -1,10 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { handle } from "../../../../packages/sync-cloud/src/core";
 import { testDb } from "../../../../packages/sync-cloud/src/testDb";
-import { isLinkedKey, type LinkStorage } from "./deviceLink";
+import { confirmHeldDeletion, isLinkedKey, loadLinkState, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 import { baselineOf, flattenAll } from "./deviceSync";
-import { CF_BASE_KEY, cfCreate, cfJoin, cfSeed, loadCfState, runCfRound } from "./cfSync";
+import { bringBackHeld, CF_BASE_KEY, cfCreate, cfJoin, cfSeed, loadCfState, runCfRound, vanishedHere } from "./cfSync";
 
 // 🔎 His Dec 15 2026 report: an operation recorded on one phone ("✓ متزامن") never reached the others - it entered the agreed
 // copy (cfBase) without being sent. Fake data only. These tests reproduce each way that could happen.
@@ -166,6 +166,73 @@ describe("🔎 «مزامنة الآن» compares every record with the server",
     expect(ids(yoube)).not.toContain("e2");
     await runCfRound(yahya, cf.fetchFn, at(5));
     expect(ids(yahya)).not.toContain("e2");
+  });
+});
+
+describe("🛑 many records vanished here at once", () => {
+  const lose = async () => {
+    const t = await team();
+    const l = ledgerOf(t.yahya);
+    l.d9 = Array.from({ length: 30 }, (_, i) => entry(`m${i}`, i));
+    t.yahya.write(LEDGER, JSON.stringify(l));
+    await runCfRound(t.yahya, t.cf.fetchFn, at(1));
+    await runCfRound(t.yoube, t.cf.fetchFn, at(2));
+    expect(ids(t.yoube, "d9")).toHaveLength(30);
+    expect(vanishedHere(t.yoube, LEDGER)).toBeNull();
+    // an old screen writes the list it had: his new operation is in it, 30 others are not
+    const old = ledgerOf(t.yoube);
+    delete old.d9;
+    old.d2!.push(entry("mine", 5));
+    t.yoube.write(LEDGER, JSON.stringify(old));
+    return t;
+  };
+
+  it("↩️ «لا، أعدها» brings them back from the team: nothing of it was sent, and nobody else lost anything", async () => {
+    const { cf, yahya, yoube } = await lose();
+    expect(vanishedHere(yoube, LEDGER)).toMatchObject({ count: 30 });
+    expect((await runCfRound(yoube, cf.fetchFn, at(3))).held).toMatchObject([{ k: LEDGER, count: 30 }]);
+    // «مزامنة الآن» alone neither deletes nor undoes: it waits for his word
+    const looked = await runCfRound(yoube, cf.fetchFn, at(4), { audit: true });
+    expect([looked.held.length, looked.audit?.serverOnly, ids(yoube, "d9").length]).toEqual([1, 30, 0]);
+    // no internet: nothing changes, and he is still asked
+    const offline = (() => Promise.reject(new Error("no net"))) as unknown as typeof cf.fetchFn;
+    expect((await bringBackHeld(yoube, LEDGER, offline)).ok).toBe(false);
+    expect(vanishedHere(yoube, LEDGER)).toMatchObject({ count: 30 });
+    // another phone changed one of them meanwhile: its version is the one that comes
+    const theirs = ledgerOf(yahya);
+    theirs.d9![0] = entry("m0", 777);
+    yahya.write(LEDGER, JSON.stringify(theirs));
+    await runCfRound(yahya, cf.fetchFn, at(5));
+    expect(await bringBackHeld(yoube, LEDGER, cf.fetchFn)).toMatchObject({ ok: true, n: 30 });
+    expect([vanishedHere(yoube, LEDGER), loadLinkState(yoube).held]).toEqual([null, []]);
+    expect(ids(yoube, "d9")).toHaveLength(30);
+    expect(ids(yoube, "d2")).toContain("mine");
+    const back = await runCfRound(yoube, cf.fetchFn, at(6));
+    expect([back.held.length, back.sent]).toEqual([0, 0]);
+    await runCfRound(yahya, cf.fetchFn, at(7));
+    expect([ids(yahya, "d9").length, ids(yahya, "d2")]).toEqual([30, ["e3", "mine"]]);
+    for (const p of [yahya, yoube]) expect(ledgerOf(p).d9!.find((e) => e.id === "m0")).toEqual(entry("m0", 777));
+  });
+
+  it("the question stays while rounds about other stores go on, and «نعم حذفتها» holds until the deletion really went out", async () => {
+    const { cf, yahya, yoube } = await lose();
+    await runCfRound(yoube, cf.fetchFn, at(3));
+    expect(loadLinkState(yoube).held).toMatchObject([{ k: LEDGER, count: 30 }]);
+    yoube.write("starnet_clients_v1", JSON.stringify([{ id: "c1", name: "زبون" }]));
+    await runCfRound(yoube, cf.fetchFn, at(4), { keys: ["starnet_clients_v1"] });
+    expect(loadLinkState(yoube).held).toMatchObject([{ k: LEDGER, count: 30 }]);
+    confirmHeldDeletion(yoube, LEDGER);
+    expect(vanishedHere(yoube, LEDGER)).toBeNull();
+    // the push fails: he is not asked a second time
+    const noPush: typeof cf.fetchFn = (url, init) => (String(url).includes("/v1/push") ? Promise.reject(new Error("no net")) : cf.fetchFn(url, init));
+    expect((await runCfRound(yoube, noPush, at(5))).ok).toBe(false);
+    expect([loadLinkState(yoube).confirmed, vanishedHere(yoube, LEDGER)]).toEqual([[LEDGER], null]);
+    const sent = await runCfRound(yoube, cf.fetchFn, at(6));
+    expect([sent.ok, sent.held.length]).toEqual([true, 0]);
+    await runCfRound(yahya, cf.fetchFn, at(7));
+    expect(ids(yahya, "d9")).toHaveLength(0);
+    // his word was about that deletion only: the next one is asked about again
+    expect(loadLinkState(yoube)).toMatchObject({ confirmed: [], held: [] });
   });
 });
 

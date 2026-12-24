@@ -21,7 +21,7 @@
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { Currency } from "./currencyStore";
 import { canonical, recordInGroup, type Stamps } from "./deviceSync";
-import { knownDevicesOf, sameDishAs, type KnownDevices } from "./duplicates";
+import { knownDevicesOf, sameDishAs, shortPrint, type KnownDevices } from "./duplicates";
 import { mergeDevices } from "./deviceMerge";
 import { leakProblems, type RepInbox } from "./repDownlink";
 import { permissionsOf } from "./repPermissions";
@@ -293,7 +293,7 @@ export function wantedSettings({ rep, stores, callTurn, rejected }: MainInput): 
 export function wantedKnown(stores: StoreValues, repId: string): WantedDown {
   const mine = new Set(devicesOfRep(stores, repId).map((a) => String(a.id)));
   const known = knownDevicesOf(asList(stores[ACCOUNTS_KEY]) as unknown as StarlinkAccountSummary[], mine);
-  const sorted: KnownDevices = { emails: [...known.emails].sort(), kits: [...known.kits].sort() };
+  const sorted: KnownDevices = { emails: [...known.emails].sort(), kits: [...new Set(known.kits.map(shortPrint))].sort() };
   return { kind: "set", text: canonical(sorted), value: sorted };
 }
 

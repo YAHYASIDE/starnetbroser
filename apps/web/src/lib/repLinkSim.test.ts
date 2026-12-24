@@ -558,6 +558,24 @@ describe("🛟 when things go wrong", () => {
     expect((await sheetOf(w, main, "A")).lines.map((n) => n.text).join()).not.toContain("حدّثه");
   });
 
+  it("a device whose record is too big for the server: the others go, and it asks for no request until it changes", async () => {
+    const w = await openWorld();
+    const { main, second, repA, repB } = await team(w);
+    editDevices(main, (list) => list.map((d) => (d.id === "a001" ? { ...d, alertReason: "م".repeat(700_000) } : d.id === "a002" ? { ...d, name: "اسم جديد" } : d)));
+    await settle(w, [main, second], [repA, repB], 3);
+    expect(devicesOn(repA).find((d) => d.id === "a002")?.name).toBe("اسم جديد");
+    const before = [main, second].map((p) => kinds(p, "/v1/r2/down") + kinds(p, "/v1/r2/lease"));
+    for (let i = 0; i < 12; i++) {
+      w.wait(15_000);
+      for (const p of [main, second]) await teamRound(w, p);
+    }
+    expect([main, second].map((p) => kinds(p, "/v1/r2/down") + kinds(p, "/v1/r2/lease"))).toEqual(before);
+    // made shorter again: it goes
+    editDevices(main, (list) => list.map((d) => (d.id === "a001" ? { ...d, alertReason: "قصير", name: "عاد" } : d)));
+    await settle(w, [main, second], [repA, repB], 3);
+    expect(devicesOn(repA).find((d) => d.id === "a001")?.name).toBe("عاد");
+  });
+
   it("«🔎 قارن وأصلح»: what is missing on the server is given again, at once", async () => {
     const w = await openWorld();
     const { main, second, repA } = await team(w);

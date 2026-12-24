@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
+import { HeldAnswers } from "@/components/HeldDeletions";
 import { LinkLines, LinkVerdict } from "@/components/LinkLines";
 import { RepPairSheet } from "@/components/RepPairSheet";
 import { requestDataReload } from "@/lib/dataReload";
@@ -11,6 +12,7 @@ import { allowLeave, askServerReps, loadTeamLink, readRepSheet, REP_TEAM_EVENT, 
 import { updateMessage } from "@/lib/repPair";
 import { loadRepresentativeStore } from "@/lib/repStore";
 import { loadRepSyncLog, REP_SYNC_EVENT, revokeRepSync, runOwnerPull } from "@/lib/repSyncRun";
+import { ACCOUNTS_KEY } from "@/lib/repWorkspace";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
 /**
@@ -61,9 +63,10 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of the sync only: the rest reads by itself
   }, [version]);
 
-  async function repair() {
+  /** `before`: what was just done, said together with what this did. */
+  async function repair(before?: string) {
     setBusy("repair");
-    setMessage(null);
+    setMessage(before ?? null);
     let text: string;
     if (sheet?.v2) {
       const got = await repairRep(repId);
@@ -76,7 +79,7 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
       if (got && got.handled > 0) requestDataReload();
     }
     await ask();
-    setMessage(text);
+    setMessage(before ? `${before}. ${text}` : text);
     setBusy(null);
   }
 
@@ -95,7 +98,8 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
     setBusy(null);
   }
 
-  const leave = loadTeamLink().leave?.[repId];
+  const { leave: leaves, lost } = loadTeamLink();
+  const leave = leaves?.[repId];
   const log = loadRepSyncLog().filter((e) => e.repId === repId).slice(-12).reverse();
   const signed = sessionsTaken(repId).slice(0, 12);
   const first = sheet?.first ?? "none";
@@ -117,7 +121,17 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
                 ))}
               </dl>
             )}
-            {leave && (
+            {first === "lost" && lost && (
+              <HeldAnswers
+                held={{ k: ACCOUNTS_KEY, count: lost.n, total: lost.had }}
+                disabled={busy !== null}
+                onAnswer={(done, text) => {
+                  setMessage(text);
+                  if (done) void repair(text);
+                }}
+              />
+            )}
+            {leave && first !== "lost" && (
               <div className="link-leave">
                 <p>لم يخرج شيء بعد. إن كنت حذفت هذه الأجهزة أو نقلتها أو أرشفتها بنفسك فوافق، وإلا فلا تفعل شيئًا وافحص أجهزتك أولًا.</p>
                 <button

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  absorbTwins, deviceText, diffDown, downLeaks, foldDown, INDEX_NAME, inOrder, MAIN_NAME, RATES_NAME, readAgainFrom, safeCurrencies, safeDevice, safeRep, tooManyLeave, wantedDeviceRecords, wantedKnown, wantedSettings, whoWrites, YIELD_MS,
+  absorbTwins, changedAt, deviceText, diffDown, downLeaks, foldDown, INDEX_NAME, INBOX_NAME, inOrder, MAIN_NAME, RATES_NAME, readAgainFrom, safeCurrencies, safeDevice, safeRep, tooManyLeave, wantedDeviceRecords, wantedKnown, wantedSettings, whoWrites, YIELD_MS,
   type DownKind, type DownRow, type HeldDown,
 } from "./repLinkDown";
 import type { Representative } from "./repStore";
@@ -38,6 +38,13 @@ describe("🔒 what may leave", () => {
     const known = JSON.stringify(wantedKnown(stores, "A").value);
     expect(known).not.toContain("one@demo.test");
     expect((wantedKnown(stores, "A").value as { emails: string[] }).emails).toHaveLength(1);
+  });
+
+  it("of the others' KITs only the end of the print goes: enough for a warning, too little to try numbers until one fits", () => {
+    const stores: StoreValues = { [ACCOUNTS_KEY]: [dev("a1"), dev("b1", { representativeId: "B" }), dev("b2", { representativeId: "B" }), dev("b3", { representativeId: undefined, kitNumber: "KIT-b1" })] };
+    const { kits } = wantedKnown(stores, "A").value as { kits: string[] };
+    expect(kits.map((k) => k.length)).toEqual([4, 4]);
+    expect(kits).toEqual([...kits].sort());
   });
 
   it("the settings: only refusals of devices, and the permissions in one order on every phone", () => {
@@ -83,6 +90,28 @@ describe("🧮 what must be written", () => {
     expect(go({ "k-set:rates": "mine" }, first.away, true, 1_000 + YIELD_MS - 1).diff.put).toEqual([]);
     expect(go({ "k-set:rates": "mine" }, first.away, true, 1_000 + YIELD_MS).diff.put).toHaveLength(1);
     expect(go({ "k-set:rates": "mine" }, first.away, false, 1_000 + 9 * YIELD_MS).diff.put).toEqual([]);
+  });
+
+  it("a value that comes back after another phone wrote over it goes out once more - when it changed here after that", () => {
+    const wanted = [item("a", "old")];
+    const k: HeldDown = { "k-a": ["new", 0, "dev", 100] };
+    const go = (changed: number, again?: number) => whoWrites(diffDown(wanted, k, true), wanted, { k, mine: { "k-a": "old" }, away: {}, ...(again ? { again: { "k-a": again } } : {}) }, false, 5, () => changed).diff.put.length;
+    expect([go(0), go(100), go(101), go(101, 101), go(205, 101)]).toEqual([0, 0, 1, 0, 1]);
+  });
+
+  it("a device agreed to be gone is noted as gone: when it returns it is news again, whatever the clocks say", () => {
+    const gone: HeldDown = { "k-a": ["g", 1, "dev"] };
+    const left = whoWrites(diffDown([], gone, true), [], { k: gone, mine: { "k-a": "1" }, away: {} }, false, 5);
+    expect(left.mine).toEqual({ "k-a": "" });
+    const back = [item("a", "1")];
+    expect(whoWrites(diffDown(back, gone, true), back, { k: gone, mine: left.mine, away: {} }, false, 5).diff.put).toHaveLength(1);
+  });
+
+  it("when a record's data last changed here: a device with its alerts, the list with any device, the rates with the currencies", () => {
+    const stamps = { [ACCOUNTS_KEY]: { a1: 10, a2: 30 }, [DEVICE_ALERTS_STORE_KEY]: { ["a1\u001fw1"]: 20, ["a2\u001fw1"]: 40 }, starnet_currencies_v1: { MRU: 50 }, starnet_representatives_v1: { A: 60, B: 90 } };
+    const at = (name: string) => changedAt(name, stamps, "A");
+    expect([at("dev:a1"), at("dev:a2"), at("dev:none"), at(INDEX_NAME), at(RATES_NAME), at(MAIN_NAME), at("other")]).toEqual([20, 40, 0, 30, 50, 60, 0]);
+    expect(at(INBOX_NAME)).toBe(90);
   });
 
   it("nothing moved = the very same notes (nothing is written to the phone)", () => {

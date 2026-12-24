@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { activityNotification } from "./teamActivity";
-import { chunkOps, compareCounts, headAge, HEARTBEAT_MS, isLinkedKey, loadPendingDeletions, joinAsLaptop, joinParts, splitOp, joinAsMember, linkCode, linkPending, loadActivityLog, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins, loadTeam, newPhoneLink, readLinkCode, runLinkRound, startAsPhone, type LinkStorage } from "./deviceLink";
+import { chunkOps, compareCounts, headAge, HEARTBEAT_MS, isLinkedKey, loadPendingDeletions, joinAsLaptop, joinParts, splitOp, joinAsMember, linkCode, linkPending, loadActivityLog, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins, loadTeam, newPhoneLink, noteHeld, confirmHeldDeletion, readLinkCode, runLinkRound, startAsPhone, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 
 /** Firestore + anonymous sign-in, in memory - only what firestoreRest.ts calls. */
@@ -568,5 +568,33 @@ describe("linkPending (ما في الطريق)", () => {
     const log = JSON.parse(phone.data.get("starnet_deleted_ops_v1") ?? "[]") as { store: string; accountId: string; record: { id: string } }[];
     expect(log).toHaveLength(1);
     expect(log[0]).toMatchObject({ store: "ledger", accountId: "d1", record: { id: "e2" } });
+  });
+});
+
+describe("🛑 the question about many records that vanished at once", () => {
+  const held = (k: string, count: number) => ({ k, count, total: 40 });
+
+  it("stays through rounds that looked at other stores, and goes when its own store is looked at and is whole again", () => {
+    const s = memory();
+    noteHeld(s, [held("starnet_a_v1", 30)], null);
+    noteHeld(s, [], new Set(["starnet_b_v1"]));
+    expect(loadLinkState(s).held).toEqual([held("starnet_a_v1", 30)]);
+    noteHeld(s, [held("starnet_a_v1", 35)], new Set(["starnet_a_v1"]));
+    expect(loadLinkState(s).held).toEqual([held("starnet_a_v1", 35)]);
+    noteHeld(s, [], new Set(["starnet_a_v1"]));
+    expect(loadLinkState(s).held).toEqual([]);
+  });
+
+  it("his «نعم حذفتها» holds until the deletion went out, then ends: a later loss is asked about again", () => {
+    const s = memory();
+    noteHeld(s, [held("starnet_a_v1", 30)], null);
+    confirmHeldDeletion(s, "starnet_a_v1");
+    const yes = () => loadLinkState(s).confirmed;
+    expect(yes()).toEqual(["starnet_a_v1"]);
+    noteHeld(s, [], new Set(["starnet_b_v1"]));
+    noteHeld(s, [], new Set(["starnet_a_v1"]), new Set(["starnet_a_v1"])); // the send failed
+    expect(yes()).toEqual(["starnet_a_v1"]);
+    noteHeld(s, [], new Set(["starnet_a_v1"]));
+    expect(yes()).toEqual([]);
   });
 });

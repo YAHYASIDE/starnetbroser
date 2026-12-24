@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { deviceTwins, isMarkedNotDuplicate, mergeDevices, replaceWithNew } from "./deviceMerge";
-import { deviceFingerprint, findDeviceDuplicates, knownDevicesOf, sameDeviceAs } from "./duplicates";
+import { deviceFingerprint, findDeviceDuplicates, knownDevicesOf, sameDeviceAs, sameDishAs, shortPrint } from "./duplicates";
 import type { LedgerEntry } from "./ledgerStore";
 
 // Fake devices only.
@@ -77,6 +77,38 @@ describe("the rep's app knows the operator's devices by fingerprint only", () =>
     expect(hits).toEqual([{ field: "email", owner: "المسؤول", kind: "owner" }]);
     expect(findDeviceDuplicates({ name: "X", kitNumber: "kit-1111-2222" }, [], known).map((h) => h.field)).toEqual(["kit"]);
     expect(findDeviceDuplicates({ name: "X", expectedEmail: "new@example.com" }, [], known)).toEqual([]);
+  });
+
+  it("the end of a KIT's print alone (what the link gives a rep) warns as well; another KIT does not", () => {
+    const known = knownDevicesOf([dev("o1", { kitNumber: "KIT11112222" })], new Set());
+    const short = { ...known, kits: known.kits.map(shortPrint) };
+    expect(short.kits[0]).toHaveLength(4);
+    expect(findDeviceDuplicates({ name: "X", kitNumber: "kit-1111-2222" }, [], short).map((h) => h.field)).toEqual(["kit"]);
+    expect(findDeviceDuplicates({ name: "X", kitNumber: "KIT11112223" }, [], short)).toEqual([]);
+  });
+});
+
+describe("the same dish (what the reps' phones send)", () => {
+  const owner = [dev("o1", { kitNumber: "KIT 1111-2222", expectedEmail: "one@example.com" }), dev("o2", { expectedEmail: "two@example.com" })];
+  const same = (over: Partial<StarlinkAccountSummary>) => {
+    const got = sameDishAs(dev("new", over), owner);
+    return got && [got.account.id, got.field];
+  };
+
+  it("the KIT decides, written any way; the e-mail only where one of the two has no KIT", () => {
+    expect(same({ kitNumber: "11112222" })).toEqual(["o1", "kit"]);
+    expect(same({ kitNumber: "KIT99998888", expectedEmail: "one@example.com" })).toBeNull();
+    expect(same({ expectedEmail: "ONE@example.com " })).toEqual(["o1", "email"]);
+    expect(same({ kitNumber: "KIT99998888", expectedEmail: "two@example.com" })).toEqual(["o2", "email"]);
+    // half of the KIT, typed by hand
+    expect(same({ kitNumber: "2222", expectedEmail: "one@example.com" })).toEqual(["o1", "email"]);
+    expect(same({ kitNumber: "KIT99998888", expectedEmail: "new@example.com" })).toBeNull();
+  });
+
+  it("«ليس مكرّرًا» on either side, or a deleted device, is no match", () => {
+    expect(same({ kitNumber: "11112222", notDuplicateOf: ["o1"] })).toBeNull();
+    expect(sameDishAs(dev("new", { kitNumber: "11112222" }), [{ ...owner[0]!, notDuplicateOf: ["new"] }])).toBeNull();
+    expect(sameDishAs(dev("new", { kitNumber: "11112222" }), [{ ...owner[0]!, deletedAt: "2026-12-01" }])).toBeNull();
   });
 });
 

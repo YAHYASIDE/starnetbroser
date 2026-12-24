@@ -61,15 +61,18 @@ export interface ExtraDevice {
 
 type Known = { id: string; name?: string; representativeId?: string; deletedAt?: string | null; archivedAt?: string | null };
 /** What the operator knows of each of them: his own list first (the truth now), then what he answered when it came (repSync.ts `refusedDevices`). */
-export function extraOf(ids: string[], list: UpList | null, accounts: Known[], refused: ReadonlyMap<string, { name: string; why: string }>): ExtraDevice[] {
+export function extraOf(ids: string[], list: UpList | null, accounts: Known[], refused: ReadonlyMap<string, { name: string; why: string }>, left: readonly string[] = []): ExtraDevice[] {
   if (ids.length === 0) return [];
   const byId = new Map(accounts.map((a) => [a.id, a]));
+  // (his phone calls it his own until it reads what the operator gave back: a device taken and deleted since is not one he added - unless he added
+  // it again and was refused)
+  const ours = new Set(left.filter((id) => !refused.has(id)));
   return ids.map((id) => {
     const a = byId.get(id);
     const no = refused.get(id);
     const why = a ? (a.deletedAt ? "في محذوفاتك" : a.archivedAt ? "في أرشيفك" : "ليس باسمه عندك") : no?.why;
     const name = a?.name || no?.name;
-    return { id, own: list?.d[id]?.[2] === 1, ...(name ? { name } : {}), ...(why ? { why } : {}) };
+    return { id, own: list?.d[id]?.[2] === 1 && !ours.has(id), ...(name ? { name } : {}), ...(why ? { why } : {}) };
   });
 }
 
@@ -84,7 +87,9 @@ export interface RepSheetInput {
   linked: boolean;
   server: ServerRepInfo | null;
   view: RepLinkView | null;
-  team: Pick<TeamLinkState, "error" | "errorAt" | "olderAt">;
+  team: Pick<TeamLinkState, "error" | "errorAt" | "olderAt" | "lost">;
+  /** Devices he added that the server has nothing of, as last asked (none = not asked since his list). */
+  notSent?: ReadonlySet<string>;
   /** This phone's build. */
   commit: string;
   /** Devices of his that are in the operator's archive. */
@@ -96,8 +101,8 @@ export interface RepSheet {
   verdict: SheetLine;
   tiles: { label: string; value: string; level: SheetLevel }[];
   lines: SheetLine[];
-  /** What the sheet offers first («update» = his phone is linked, only his app is old). */
-  first: "cloudflare" | "pair" | "update" | "repair" | "none";
+  /** What the sheet offers first («update» = his phone is linked, only his app is old; «lost» = did he delete what vanished on this phone?). */
+  first: "cloudflare" | "pair" | "update" | "repair" | "lost" | "none";
   /** His phone speaks the second version. */
   v2: boolean;
 }
@@ -151,6 +156,8 @@ export function repSheet(i: RepSheetInput): RepSheet {
     { label: "آخر اتصال منه", value: seen ? age(seen).replace(/^منذ /, "") : "؟", level: quiet ? "warn" : "ok" },
   ];
 
+  // this phone's own devices are in doubt: nothing it says about his is worth reading before that is settled
+  if (i.team.lost) return out({ level: "bad", text: `اختفت من هاتفك هذا ${devicesWord(i.team.lost.n)} من ${i.team.lost.had} دفعة واحدة - لم يخرج شيء من هواتف المندوبين ولا من الفريق. هل حذفتها أنت؟` }, "lost", tiles);
   if (report?.unread) return out({ level: "bad", text: `رمز هاتف ${name} غير رمزه عندك، فلا يفتح ما ترسله - اربط هاتفه من جديد` }, "pair", tiles);
   if (report?.err) add("warn", `على هاتفه: ${report.err}${report.errAt ? ` (${age(report.errAt)})` : ""}`);
   if (quiet && report?.on === false) add("warn", "المزامنة عنده تتوقف حين يغلق التطبيق - يشغّل «🔔 المزامنة تعمل والتطبيق مغلق» في إعداداته");
@@ -176,8 +183,13 @@ export function repSheet(i: RepSheetInput): RepSheet {
   }
   if (gaps.old.length > 0) return out({ level: "bad", text: `على هاتفه بيانات أقدم: ${devicesWord(gaps.old.length)} - اضغط «🔎 قارن وأصلح»`, names: namesOf(gaps.old) }, "repair", tiles);
   if (server.waiting > 0) return out({ level: "warn", text: `وصل منه ${changesWord(server.waiting)} ولم يأخذها هاتفك بعد - اضغط «🔎 قارن وأصلح»` }, "repair", tiles);
-  // (his phone says it has them, and they did not reach the server: they go with its next round)
-  if (coming.length > 0) return out({ level: soon, text: `أجهزتك كلها على هاتفه (${here})، وأضاف هو ${devicesWord(coming.length)} في الطريق إليك` }, "repair", tiles);
+  if (coming.length > 0) {
+    // his phone sends what he added before its list: ten minutes after the list, with nothing waiting, they are not on their way any more
+    const lost = coming.filter((x) => !i.notSent?.has(x.id)).length;
+    if (lost > 0 && since(view.listAt) >= FRESH_MS) return out({ level: "bad", text: `على هاتفه ${devicesWord(lost)} أضافها هو وليست عندك - اضغط «🔎 قارن وأصلح» لتأخذها` }, "repair", tiles);
+    const how = lost > 0 ? "في الطريق إليك" : "لم يرسلها هاتفه بعد - تصل حين يفتح تطبيقه";
+    return out({ level: soon, text: `أجهزتك كلها على هاتفه (${here})، وأضاف هو ${devicesWord(coming.length)} ${how}` }, "repair", tiles);
+  }
   if (quiet) return out({ level: "warn", text: `كان متطابقًا عند آخر اتصال (${age(seen!)}) - ما أضافه بعدها يصل حين يفتح تطبيقه` }, "repair", tiles);
   // (he took it all when his phone says so, or when his list - it carries the version of each device - came after it)
   if (view.notGiven > 0 || (server.top > server.got && afterList(server, view.listAt))) return out({ level: "ok", text: `الأجهزة نفسها على الهاتفين (${here}) - وآخر تعديلاتك في الطريق إليه` }, "repair", tiles);
@@ -195,20 +207,27 @@ export interface RepRow {
   here: string[];
   /** Devices held on his phone until the operator says they may leave it. */
   leave?: number;
+  /** Many devices vanished on this phone at once: nothing it says about his is worth reading before he answered. */
+  vanished?: boolean;
   /** Devices he added himself that the operator has already answered: they stay on his phone, nothing waits. */
   settled?: ReadonlySet<string>;
+  /** … and the ones the server has nothing of yet: only his phone can send them. */
+  notSent?: ReadonlySet<string>;
 }
 
 /** Device by device, not number against number: 283 here and 283 there can be two different lists. */
-function compareRow(r: RepRow): { text: string; same: boolean; late: boolean } | null {
+function compareRow(r: RepRow, now: Date): { text: string; same: boolean; late: boolean } | null {
   if (!r.server || !r.list?.d) return null;
+  if (r.vanished) return { text: "أجهزة اختفت من هاتفك أنت", same: false, late: true };
   if (r.leave) return { text: `${devicesWord(r.leave)} تنتظر موافقتك لتخرج من هاتفه`, same: false, late: true };
   const mine = new Set(r.here);
   const missing = r.here.filter((id) => !r.list!.d[id]).length;
-  const extra = Object.entries(r.list.d).filter(([id, row]) => row[3] !== 1 && !mine.has(id) && !r.settled?.has(id)).length;
+  const extra = Object.entries(r.list.d).filter(([id, row]) => row[3] !== 1 && !mine.has(id) && !r.settled?.has(id));
   const way = onItsWay(r.server, r.listAt);
   if (missing > 0) return { text: `${way ? "في الطريق إليه" : "ينقص هاتفه"} ${devicesWord(missing)}`, same: false, late: !way };
-  if (extra > 0) return { text: `عندك ${r.here.length} · عنده ${listCount(r.list)}`, same: false, late: false };
+  // added by him, sent long ago, and not here (the sheet says the same)
+  const lost = r.server.waiting === 0 && now.getTime() - Date.parse(r.listAt ?? "") >= FRESH_MS && extra.some(([id, row]) => row[2] === 1 && !r.notSent?.has(id));
+  if (extra.length > 0) return { text: `عندك ${r.here.length} · عنده ${listCount(r.list)}`, same: false, late: lost };
   return { text: `متطابق ${r.here.length}`, same: true, late: false };
 }
 
@@ -221,7 +240,7 @@ export function repChip(r: RepRow, now: Date): { text: string; alert: boolean } 
   const age = ageWords(s.seen, now);
   if (s.v < 2) return { text: `📲 تطبيقه قديم · ${age}`, alert: true };
   const quiet = now.getTime() - Date.parse(s.seen) > DAY;
-  const got = compareRow(r);
+  const got = compareRow(r, now);
   if (!got) return { text: `🔄 مربوط · ${age}`, alert: quiet };
   return { text: `🔄 ${got.text}${got.same ? " ✓" : ""} · ${age}`, alert: quiet || got.late };
 }
@@ -240,7 +259,7 @@ export function repsLines(rows: (RepRow & { name: string })[], now: Date): Sheet
     else {
       const age = `آخر اتصال ${ageWords(s.seen, now)}${s.waiting > 0 ? ` · ينتظر هاتفك منه ${changesWord(s.waiting)}` : ""}`;
       const quiet = now.getTime() - Date.parse(s.seen) > DAY;
-      const got = compareRow(r);
+      const got = compareRow(r, now);
       if (s.v < 2) say("warn", `تطبيقه قديم - يحدّثه مرة واحدة · ${age}`);
       else if (!got) say(quiet ? "warn" : "wait", `قائمته لم تصل بعد · ${age}`);
       else say(got.late ? "bad" : quiet ? "warn" : !got.same || s.waiting > 0 ? "wait" : "ok", `${got.text} · ${age}`);

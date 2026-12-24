@@ -468,6 +468,7 @@ async function tidyBrowsers(ctx: Ctx): Promise<void> {
       if (both[`mail:${from}`]) pack[`mail:${to}`] = both[`mail:${from}`]!;
       if (!(await importAccountSessions(pack)).ok) return;
       state.signed[to] = 1;
+      state.next = [...(state.next ?? []), to];
     }
     if (!here.has(from)) await deleteIsolatedAccountSession(from);
     delete state.signed[from];
@@ -585,8 +586,9 @@ async function sendSessions(ctx: Ctx): Promise<void> {
   const { state } = ctx;
   const devices = new Map(devicesNow().filter((a) => !a.archivedAt).map((a) => [a.id, a]));
   const again = ctx.back || ctx.force || Math.abs(ctx.now.getTime() - openedRead) >= OPENED_MS;
-  const opened = again ? openedRecently([...devices.keys()], loadRecentLog(), ctx.now) : [];
-  if (opened.length > 0) openedRead = ctx.now.getTime();
+  const used = again ? openedRecently([...devices.keys()], loadRecentLog(), ctx.now) : [];
+  if (used.length > 0) openedRead = ctx.now.getTime();
+  const opened = [...new Set([...used, ...(state.next ?? []).filter((id) => devices.has(id))])];
   if (!state.walk?.length && (ctx.force || due(state.sessAt, SESSIONS_MS, ctx.now))) state.walk = [...devices.keys()];
   const first = new Set(opened);
   const queue = [...opened, ...(state.walk ?? []).filter((id) => devices.has(id) && !first.has(id))];
@@ -609,8 +611,10 @@ async function sendSessions(ctx: Ctx): Promise<void> {
       recs.push({ name: sesName(p.id), k: await recKey(ctx.keys, sesName(p.id)), kind: "ses", v: p.v, value });
     }
     await putRecs(ctx, recs);
+    const did = new Set(ids);
+    if (state.next) state.next = state.next.filter((id) => !did.has(id) && devices.has(id));
+    if (!state.next?.length) delete state.next;
     if (state.walk) {
-      const did = new Set(ids);
       state.walk = state.walk.filter((id) => !did.has(id) && devices.has(id));
       if (state.walk.length === 0) {
         delete state.walk;

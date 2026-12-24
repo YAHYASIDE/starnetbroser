@@ -24,7 +24,6 @@ import {
   MAIN_MEMBER,
   rejectPendingDeletion,
   type PendingDeletion,
-  confirmHeldDeletion,
   joinAsMember,
   linkCode,
   loadActivityLog,
@@ -49,6 +48,8 @@ import { readDocument, writeDocument } from "@/lib/firestoreRest";
 import { loadLiveSyncConfig } from "@/lib/liveSyncConfig";
 import { CloudDbSection } from "@/components/CloudDbSection";
 import { TeamLog } from "@/components/TeamLog";
+import { HeldDeletions } from "@/components/HeldDeletions";
+import { storeName } from "@/lib/storeNames";
 
 const RULES = `rules_version = '2';
 service cloud.firestore {
@@ -58,19 +59,6 @@ service cloud.firestore {
     }
   }
 }`;
-
-/** Store keys → what he calls them (the conflicts list). */
-const STORE_NAMES: Record<string, string> = {
-  starnet_demo_accounts_v1: "الأجهزة",
-  starnet_clients_v1: "الزبائن",
-  starnet_customer_ledger_v1: "عمليات الأجهزة",
-  starnet_store_invoices_v1: "الفواتير",
-  starnet_store_items_v1: "أصناف المتجر",
-  starnet_cash_entries_v1: "الكاش",
-  starnet_rep_settlements_v1: "تسويات المندوبين",
-  starnet_representatives_v1: "المندوبون",
-};
-const storeName = (key: string) => STORE_NAMES[key] ?? key.replace(/^starnet_/, "").replace(/_v\d+$/, "");
 
 async function testConnection(config: LinkConfig): Promise<{ ok: true } | { ok: false; message: string }> {
   const path = `starnet/${config.spaceId}/tests/ping`;
@@ -378,24 +366,7 @@ export function DeviceLinkSection() {
             <TeamLog log={log} />
           )}
 
-          {(state?.held ?? []).map((h) => (
-            <div key={h.k} className="account-card-alert device-link-held">
-              <span>
-                ⚠️ حُذف {h.count} من {h.total} في «{storeName(h.k)}» دفعة واحدة - لم يُرسل للفريق حتى تؤكد أنك حذفتها فعلًا.
-              </span>
-              <button
-                type="button"
-                className="dialog-secondary"
-                onClick={() => {
-                  confirmHeldDeletion(browserLinkStorage(), h.k);
-                  window.dispatchEvent(new Event(DEVICE_LINK_NOW_EVENT));
-                  refresh();
-                }}
-              >
-                نعم حذفتها
-              </button>
-            </div>
-          ))}
+          {!onCloud && <HeldDeletions />}
 
           {conflicts.length > 0 && (
             <details className="device-link-conflicts">

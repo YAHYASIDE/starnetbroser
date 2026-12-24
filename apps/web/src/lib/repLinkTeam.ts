@@ -48,7 +48,7 @@ import {
   type DownKind, type HeldDown, type WantedDown,
 } from "./repLinkDown";
 import type { PhoneReport } from "./repLinkPhone";
-import { extraOf, repSheet, type RepRow, type RepSheet } from "./repLinkSheet";
+import { changesWord, devicesWord, extraOf, repSheet, type RepRow, type RepSheet } from "./repLinkSheet";
 import {
   compareList, customerBase, devName, idOf, identityOf, LIST_NAME, payloadOf, readUpDevice, sesName, sessionStep, sessionTarget, sessionVersion, splitLeft, upOutcome,
   type DeviceCookies, type ListGaps, type UpDeviceRow, type UpKind, type UpList, type UpNote, type UpRenewal, type UpSession,
@@ -125,6 +125,8 @@ export interface TeamLinkState {
   olderAt?: string;
   /** Many devices vanished on this phone at once, and he did not say yet whether he deleted them: it gives the reps nothing meanwhile. */
   lost?: { n: number; had: number };
+  /** Devices a rep added whose record the server does not have, as last asked («قارن وأصلح»): only his phone can send them. */
+  notSent?: Record<string, { ids: string[]; at: string }>;
 }
 
 interface DownCache {
@@ -222,8 +224,11 @@ export interface TeamRound {
   handled: number;
   /** Sign-ins that went into this phone's browsers. */
   sessions: number;
-  /** Records given to the reps. */
+  /** Records given to the reps … */
   given: number;
+  /** … the devices among them, and the ones taken off their phones. */
+  devices: number;
+  left: number;
   changed: boolean;
   /** Nothing went wrong, but this phone could not do its part now (what «قارن وأصلح» must say instead of «✓»). */
   held?: "behind" | "busy" | "lost";
@@ -538,7 +543,10 @@ async function takeUp(ctx: Ctx): Promise<void> {
       let got = await waiting(after);
       if (!locked && fresh(got.rows).length > 0) {
         // another phone is on it: looked at again next round
-        if (!(await lease(ctx))) return;
+        if (!(await lease(ctx))) {
+          ctx.out.held = "busy";
+          return;
+        }
         locked = true;
         // read again under the lease: what the other phone finished meanwhile is not taken twice
         got = await waiting(after);
@@ -554,6 +562,7 @@ async function takeUp(ctx: Ctx): Promise<void> {
   } catch (err) {
     if (err instanceof RoundStopped && err.fail.code === "behind") {
       behindAt = { cursor: teamCursor(ctx), at: nowMs };
+      ctx.out.held = "behind";
       return;
     }
     throw err;
@@ -832,6 +841,7 @@ let digestAt = 0;
 /** Tests only: this page forgets everything it worked out (a phone started again). */
 export function resetRepTeamMemory(): void {
   parsed.clear();
+  unsendable.clear();
   hashes.clear();
   plans.clear();
   wrongCodeTold.clear();
@@ -1012,7 +1022,7 @@ async function toGive(ctx: Ctx, rep: LinkedRep, cache: DownCache): Promise<{ put
   const diff = diffDown(items, entry.k, true);
   const idx = await recKey(rep.keys, INDEX_NAME);
   const { state } = ctx;
-  let { put } = diff;
+  let put = diff.put.filter((p) => unsendable.get(`${rep.id}|${p.name}`) !== p.h);
   let gone = [...diff.gone, ...(await straysOf(rep, entry.k))];
   // the list was given once under this code: from then on a device that leaves is judged (records of an older code just go)
   const had = Object.values(entry.k).filter(([, d, kind]) => kind === "dev" && d === 0).length;
@@ -1067,11 +1077,17 @@ async function push(ctx: Ctx, rep: LinkedRep, recs: { item: Item; data: string }
       writeJson(DOWN_KEY, { ...cache, reps: { ...cache.reps, [rep.id]: { ...entry, k, mine, away, ...(Object.keys(again).length > 0 ? { again } : {}) } } });
     }
     ctx.out.given += group.length;
+    const devices = group.filter(({ item }) => item.kind === "dev");
+    ctx.out.left += devices.filter(({ data }) => data === "").length;
+    ctx.out.devices += devices.filter(({ data }) => data !== "").length;
     group = [];
     chars = 0;
   };
   for (const r of recs) {
-    if (r.data.length > RECORD_CHARS) continue;
+    if (r.data.length > RECORD_CHARS) {
+      unsendable.set(`${rep.id}|${r.item.name}`, r.item.h);
+      continue;
+    }
     if (group.length >= GROUP_RECS || (group.length > 0 && chars + r.data.length > GROUP_CHARS)) await flush();
     group.push(r);
     chars += r.data.length + 200;
@@ -1080,7 +1096,10 @@ async function push(ctx: Ctx, rep: LinkedRep, recs: { item: Item; data: string }
   for (let i = 0; i < touch.length; i += 80) await flush(touch.slice(i, i + 80));
 }
 
+/** Told once per record (a field someone added without deciding whether a rep may see it). */
 const leaked = new Set<string>();
+/** Records that are never sent in this very version (too big, or with something he may not see): they ask for no request until they change. */
+const unsendable = new Map<string, string>();
 
 /** Seals and sends what differs - a group at a time, each remembered once confirmed; the list of his devices last. */
 async function give(ctx: Ctx, rep: LinkedRep, todo: { put: Item[]; gone: string[]; times: Map<string, number> }): Promise<void> {
@@ -1108,7 +1127,7 @@ async function give(ctx: Ctx, rep: LinkedRep, todo: { put: Item[]; gone: string[
     }
     const leaks = downLeaks(item.name, w.value);
     if (leaks.length > 0) {
-      // never sent; told once (a field someone added without deciding whether a rep may see it)
+      unsendable.set(`${rep.id}|${item.name}`, item.h);
       if (!leaked.has(`${rep.id}|${item.name}`)) announce(`🔒 سجل لم يُرسل إلى ${rep.name}: فيه ما لا يحق له (${leaks[0]})`, "/representatives", ctx.now.getTime());
       leaked.add(`${rep.id}|${item.name}`);
       continue;
@@ -1288,7 +1307,7 @@ function inLine<T>(run: () => Promise<T>): Promise<T> {
 export const runRepTeamRound = (opts: TeamRoundOptions = {}): Promise<TeamRound> => inLine(() => teamRound(opts));
 
 async function teamRound(opts: TeamRoundOptions): Promise<TeamRound> {
-  const out: TeamRound = { handled: 0, sessions: 0, given: 0, changed: false };
+  const out: TeamRound = { handled: 0, sessions: 0, given: 0, devices: 0, left: 0, changed: false };
   if (typeof window === "undefined" || isRepWorkspace()) return { ...out, skipped: "rep" };
   const storage = browserLinkStorage();
   const cfg = loadCfConfig(storage);
@@ -1360,6 +1379,8 @@ export interface RepLinkView {
   /** Devices waiting for a sign-in on this phone. */
   waitingSessions: number;
   leave: { n: number; had: number; at: string } | null;
+  /** On his phone, and not his here any more although they were: they leave it when it connects. */
+  left: string[];
 }
 
 /** Everything the sheet says about one rep, from what this phone last read (no request). */
@@ -1371,6 +1392,7 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
   const byId: Record<string, string> = {};
   for (const [name, w] of Object.entries(wanted)) if (name.startsWith("dev:")) byId[idOf(name)] = await hashOf(rep, name, w.text);
   const accounts = new Map(loadDemoAccounts(demoAccounts).map((a) => [a.id, a.name || "جهاز"]));
+  const refused = refusedDevices(loadRepSyncLog(), repId);
   const info = loadServerReps();
   const server = info?.reps.find((r) => r.repId === repId) ?? null;
   let report: PhoneReport | null = null;
@@ -1383,6 +1405,8 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
     const there = held[await recKey(rep.keys, devName(id))];
     if (!there || there[1] === 1 || there[0] !== h) notGiven += 1;
   }
+  const left: string[] = [];
+  for (const id of gaps?.extra ?? []) if (held[await recKey(rep.keys, devName(id))]) left.push(id);
   // a list from before the last record given to him says nothing about its version: his phone sends a list of new versions minutes later
   const judged = Boolean(seen && server?.topAt && seen.at > server.topAt);
   return {
@@ -1394,15 +1418,24 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
     report,
     untaken: server && server.top > server.got ? server.top - server.got : 0,
     notGiven,
-    waitingSessions: loadSes().wait.filter((w) => w.repId === repId).length,
+    // (one for a device that will not come - refused, or here and not his any more - waits for nothing)
+    waitingSessions: loadSes().wait.filter((w) => w.repId === repId && (w.why !== "device" || (!accounts.has(w.id) && !refused.has(w.id)))).length,
     leave: loadTeamLink().leave?.[repId] ?? null,
+    left,
   };
 }
+
+/** What the server did not have of his when last asked - until his phone sends a newer list (it sends what it holds before its list). */
+const notSentOf = (repId: string, team: TeamLinkState, listAt: string | null | undefined): ReadonlySet<string> => {
+  const n = team.notSent?.[repId];
+  return new Set(n && listAt && n.at >= listAt ? n.ids : []);
+};
 
 /** What «🔄 مزامنة» on his card says now, from what this phone knows. `asked`: the server answered just before. */
 export async function readRepSheet(repId: string, opts: { asked?: boolean; now?: Date } = {}): Promise<RepSheet> {
   const view = await repLinkView(repId).catch(() => null);
   const accounts = loadDemoAccounts(demoAccounts);
+  const team = loadTeamLink();
   return repSheet({
     now: opts.now ?? new Date(),
     repName: loadRepresentativeStore()[repId]?.name ?? "المندوب",
@@ -1411,10 +1444,11 @@ export async function readRepSheet(repId: string, opts: { asked?: boolean; now?:
     linked: Boolean(loadRepSyncTokens()[repId]),
     server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null,
     view,
-    team: loadTeamLink(),
+    team,
+    notSent: notSentOf(repId, team, view?.listAt),
     commit: CURRENT_COMMIT,
     archivedHere: accounts.filter((a) => a.representativeId === repId && a.archivedAt && !a.deletedAt).length,
-    extra: extraOf(view?.gaps?.extra ?? [], loadRepLists()[repId]?.list ?? null, accounts, refusedDevices(loadRepSyncLog(), repId)),
+    extra: extraOf(view?.gaps?.extra ?? [], loadRepLists()[repId]?.list ?? null, accounts, refusedDevices(loadRepSyncLog(), repId), view?.left),
   });
 }
 
@@ -1425,14 +1459,17 @@ export function repRow(repId: string, here: string[]): RepRow {
   // the devices he added that are not his here: refused when they came, or in the operator's list under another name
   const own = Object.entries(seen?.list?.d ?? {}).filter(([id, row]) => row[2] === 1 && !mine.has(id));
   const settled = own.length > 0 ? new Set([...refusedDevices(loadRepSyncLog(), repId).keys(), ...loadLiveAccountIds(demoAccounts)]) : undefined;
+  const team = loadTeamLink();
   return {
     linked: Boolean(loadRepSyncTokens()[repId]),
     server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null,
     list: seen?.list ?? null,
     listAt: seen?.at ?? null,
     here,
-    leave: loadTeamLink().leave?.[repId]?.n,
+    leave: team.leave?.[repId]?.n,
+    vanished: Boolean(team.lost),
     settled,
+    notSent: notSentOf(repId, team, seen?.at),
   };
 }
 
@@ -1442,39 +1479,118 @@ export function repRow(repId: string, here: string[]): RepRow {
  */
 export const repairRep = (repId: string, opts: { now?: Date; fetchFn?: FetchFn } = {}): Promise<{ ok: boolean; message: string; round: TeamRound }> => inLine(() => repair(repId, opts));
 
+/** One press reads at most this many of his records one by one (the next press goes on). */
+const MAX_LOST = 60;
+
+/**
+ * 🧲 Devices he added that his phone holds and this one knows nothing of. The server has them as taken: a phone of the team took them and they are
+ * nowhere here, or it refused them and only it knows why - taken (or refused, with the reason) again. It has no such record: only his phone can
+ * send it, and that is what the sheet says.
+ */
+async function takeLost(ctx: Ctx, rep: LinkedRep): Promise<void> {
+  const { all } = devicesNow();
+  const refused = refusedDevices(loadRepSyncLog(), rep.id);
+  const his = Object.entries(loadRepLists()[rep.id]?.list?.d ?? {}).filter(([id, row]) => row[2] === 1 && !all.has(id) && !refused.has(id)).map(([id]) => id);
+  const { [rep.id]: _before, ...others } = ctx.state.notSent ?? {};
+  void _before;
+  ctx.state.notSent = others;
+  if (his.length === 0) return;
+  const { up, down } = await ask<{ up: Pick<UpRow, "k" | "d" | "done">[]; down: { k: string }[] }>(ctx, "GET", "/v1/r2/digest", { query: { repId: rep.id, up: 1 } });
+  const there = new Map(up.map((r) => [r.k, r]));
+  // given back to him once = the team had it, and somebody deleted it here since: it leaves his phone, it is not taken again
+  const wasOurs = new Set(down.map((r) => r.k));
+  const answered = new Set(loadAnswers().filter((a) => a.repId === rep.id).map((a) => a.k));
+  const absent: string[] = [];
+  const found: { id: string; row: UpRow }[] = [];
+  for (const id of his) {
+    const k = await recKey(rep.keys, devName(id));
+    if (wasOurs.has(k)) continue;
+    const row = there.get(k);
+    if (!row) absent.push(id);
+    // (not taken yet = the round before this one was to take it · gone = he removed it since, and his next list says so)
+    if (!row || !row.done || row.d || answered.has(k) || found.length >= MAX_LOST) continue;
+    const got = await ask<{ row: UpRow | null }>(ctx, "GET", "/v1/r2/rec", { query: { repId: rep.id, k } });
+    if (got.row && !got.row.d) found.push({ id, row: got.row });
+  }
+  if (absent.length > 0) ctx.state.notSent = { ...others, [rep.id]: { ids: absent, at: ctx.now.toISOString() } };
+  if (found.length === 0) return;
+  if (!(await lease(ctx))) {
+    ctx.out.held = "busy";
+    return;
+  }
+  await takeRows(ctx, rep, found.map((f) => f.row));
+  // their sign-ins were passed while there was no device for them: looked at again, at the next round
+  const st = loadSes();
+  const at = ctx.now.toISOString();
+  const wait = [...st.wait];
+  for (const { id } of found) {
+    const k = await recKey(rep.keys, sesName(id));
+    if (there.has(k) && !there.get(k)!.d && !wait.some((w) => w.repId === rep.id && w.k === k)) wait.push({ repId: rep.id, k, id, since: at, triedAt: at, why: "device" });
+  }
+  if (wait.length > st.wait.length) {
+    writeJson(SES_KEY, { ...st, wait });
+    lookedIn = null;
+  }
+  if (ctx.out.changed) window.dispatchEvent(new Event(ACCOUNTS_CHANGED_EVENT));
+}
+
+/** Nothing went wrong, and yet not all of it could be done now: what he reads instead of «✓». */
+function heldWords(held: NonNullable<TeamRound["held"]>, lost: TeamLinkState["lost"]): string {
+  if (held === "lost") return `اختفت من هذا الهاتف ${lost ? `${devicesWord(lost.n)} من ${lost.had}` : "أجهزة كثيرة"} دفعة واحدة، فلا يُرسَل منه للمندوبين شيء حتى تقول إن كنت حذفتها`;
+  if (held === "behind") return "هذا الهاتف لم يستلم بعد كل تغييرات الفريق - أعد الضغط بعد دقيقة";
+  return "هاتف آخر من هواتفك يعمل له الآن - أعد الضغط بعد دقيقة";
+}
+
 async function repair(repId: string, opts: { now?: Date; fetchFn?: FetchFn }): Promise<{ ok: boolean; message: string; round: TeamRound }> {
   const now = opts.now ?? new Date();
   const fetchFn = opts.fetchFn ?? timedFetch;
   const round = await teamRound({ only: repId, now, fetchFn });
   if (round.skipped) return { ok: false, round, message: round.skipped === "no-reps" ? "لا ربط لهذا المندوب على هذا الهاتف" : "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
   if (round.error) return { ok: false, round, message: round.error };
-  const view = await repLinkView(repId);
-  const lacking = view?.gaps && view.untaken === 0 ? [...view.gaps.missing, ...view.gaps.old] : [];
+  const storage = browserLinkStorage();
+  const rep = (await linkedReps(repId)).get(repId)!;
+  const state = loadTeamLink();
+  const before = JSON.stringify(state);
+  const ctx: Ctx = { cfg: loadCfConfig(storage)!, storage, now, background: false, only: repId, soon: false, stop: () => false, fetchFn, reps: new Map([[repId, rep]]), state, leased: false, out: round };
   let again = 0;
-  if (lacking.length > 0) {
-    const storage = browserLinkStorage();
-    const cfg = loadCfConfig(storage)!;
-    const rep = (await linkedReps(repId)).get(repId)!;
-    const ctx: Ctx = { cfg, storage, now, background: false, only: repId, soon: false, stop: () => false, fetchFn, reps: new Map([[repId, rep]]), state: loadTeamLink(), leased: false, out: round };
-    try {
-      if (await lease(ctx)) {
-        const keys = await Promise.all(lacking.map((id) => recKey(rep.keys, devName(id))));
-        const held = loadDown().reps[repId]?.k ?? {};
-        const touch = keys.filter((k) => held[k]?.[1] === 0);
-        await push(ctx, rep, [], touch);
-        again = touch.length;
+  try {
+    if (!round.held) await takeLost(ctx, rep);
+    const view = await repLinkView(repId);
+    const lacking = !round.held && view?.gaps && view.untaken === 0 ? [...view.gaps.missing, ...view.gaps.old] : [];
+    if (lacking.length > 0) {
+      const keys = await Promise.all(lacking.map((id) => recKey(rep.keys, devName(id))));
+      const held = loadDown().reps[repId]?.k ?? {};
+      const touch = keys.filter((k) => held[k]?.[1] === 0);
+      if (touch.length > 0) {
+        if (await lease(ctx)) {
+          await push(ctx, rep, [], touch);
+          again = touch.length;
+        } else round.held = "busy";
       }
-    } catch (err) {
-      return { ok: false, round, message: err instanceof Error ? err.message : "تعذّر الإصلاح" };
-    } finally {
-      await freeLease(ctx);
     }
+  } catch (err) {
+    const code = err instanceof RoundStopped ? err.fail.code : "";
+    if (code !== "behind" && code !== "no_lease") return { ok: false, round, message: err instanceof Error && err.message ? err.message : "تعذّر الإصلاح" };
+    round.held = code === "behind" ? "behind" : "busy";
+  } finally {
+    await freeLease(ctx);
+    if (JSON.stringify(state) !== before) saveTeamLink(state);
   }
   const did = [
-    round.handled ? `أُخذ منه ${round.handled}` : "",
-    round.sessions ? `دخلت ${round.sessions} جلسة` : "",
-    round.given ? `أُرسل له ${round.given}` : "",
-    again ? `أُعيد له ${again}` : "",
+    round.handled ? `أُخذ منه ${changesWord(round.handled)}` : "",
+    round.sessions ? `دخلت جلسات منه: ${round.sessions}` : "",
+    round.devices ? `أُرسل له ${devicesWord(round.devices)}` : "",
+    round.left ? `يخرج من هاتفه ${devicesWord(round.left)}` : "",
+    again ? `أُعيد له ${devicesWord(again)}` : "",
   ].filter(Boolean);
-  return { ok: true, round, message: did.length ? `✓ ${did.join(" · ")} - يصل هاتفه عند فتح التطبيق أو خلال دقائق` : "✓ كل شيء مرسل - لا نقص عند الخادم" };
+  let sent = round.devices + round.left + again > 0;
+  if (did.length === 0 && round.given > 0) {
+    did.push("أُرسلت له آخر الأسعار والإعدادات");
+    sent = true;
+  }
+  if (round.held) return { ok: false, round, message: `${did.length ? `${did.join(" · ")} - لكن ` : ""}${heldWords(round.held, state.lost)}` };
+  const absent = state.notSent?.[repId]?.ids.length ?? 0;
+  const arrives = sent ? " - يصل هاتفه عند فتح التطبيق أو خلال دقائق" : "";
+  const rest = absent ? `${did.length ? ". " : "✓ كل ما عند الخادم عندك. "}على هاتفه ${devicesWord(absent)} لم يرسلها بعد - تصل حين يفتح تطبيقه` : "";
+  return { ok: true, round, message: did.length ? `✓ ${did.join(" · ")}${arrives}${rest}` : rest || "✓ كل شيء مرسل - لا نقص عند الخادم" };
 }
