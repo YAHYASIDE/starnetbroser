@@ -1,0 +1,298 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:orientation="vertical">
+
+    <androidx.appcompat.widget.Toolbar
+        android:id="@+id/starnet_toolbar"
+        android:layout_width="match_parent"
+        android:layout_height="?attr/actionBarSize"
+        android:background="#0B1220"
+        android:theme="@style/ThemeOverlay.AppCompat.Dark.ActionBar"
+        android:titleTextColor="#FFFFFF" />
+
+    <!-- 💰 The balance read from Billing (BalancePeek), its own line under the bar (his Nov 3 2026 ask):
+         the full amount; 🙈 shows its أوقية / سيفا price. Tapped = shown / hidden. -->
+    <TextView
+        android:id="@+id/starnet_balance_strip"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:background="#111A2E"
+        android:paddingStart="14dp"
+        android:paddingEnd="14dp"
+        android:paddingTop="3dp"
+        android:paddingBottom="4dp"
+        android:maxLines="2"
+        android:ellipsize="end"
+        android:textColor="#B8C4D6"
+        android:textSize="13sp"
+        android:textStyle="bold"
+        android:visibility="gone" />
+
+    <ProgressBar
+        android:id="@+id/starnet_progress"
+        style="?android:attr/progressBarStyleHorizontal"
+        android:layout_width="match_parent"
+        android:layout_height="3dp"
+        android:max="100"
+        android:visibility="gone" />
+
+    <FrameLayout
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.starnetbroser.localbrowser.TaskWebView
+            android:id="@+id/starnet_webview"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- 📌 «تثبيت - لم يُسجَّل الشحن بعد»: a small tab on the right edge, half-way down. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_pin_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:background="@drawable/starnet_pin_handle"
+            android:contentDescription="تثبيت الجهاز"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="📌"
+            android:textSize="14sp" />
+
+        <!-- ⏰ «تذكير» (his Oct 30 2026 ask): the same kind of tab, just under 📌. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_remind_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="45dp"
+            android:background="@drawable/starnet_remind_handle"
+            android:contentDescription="تذكير بالجهاز"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="⏰"
+            android:textSize="14sp" />
+
+        <!-- 🚩 «تنبيه ثابت / تنبيه للمسؤول» (his Nov 7 and Dec 14 2026): under ⏰; the red number = the device's persistent alerts. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_flag_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="90dp"
+            android:background="@drawable/starnet_remind_handle"
+            android:contentDescription="تنبيه للجهاز"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="🚩"
+            android:textSize="14sp" />
+
+        <!-- 🔴 the number of the device's persistent alerts, on the corner of 🚩 (hidden at 0) -->
+        <TextView
+            android:id="@+id/starnet_flag_badge"
+            android:layout_width="14dp"
+            android:layout_height="14dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="61dp"
+            android:layout_marginRight="20dp"
+            android:background="@drawable/starnet_alert_badge"
+            android:elevation="8dp"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:text="0"
+            android:textColor="#FFFFFF"
+            android:textSize="9sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <!-- 📸 «لقطة ذكية» (his Nov 7 2026 ask): under 🚩. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_shot_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="135dp"
+            android:background="@drawable/starnet_remind_handle"
+            android:contentDescription="لقطة ذكية"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="📸"
+            android:textSize="14sp" />
+
+        <!-- 🗂️ «لقطات متعددة»: each press adds one shot to the batch (the count shows on the tab); a long press sends them all. (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_multishot_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="180dp"
+            android:background="@drawable/starnet_remind_handle"
+            android:contentDescription="لقطات متعددة"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="🗂️"
+            android:textSize="12sp" />
+
+        <!-- 🛑 «STOP» (his Dec 14 2026): cancels this device's subscription after a clear confirmation (admins only - hidden in a rep's app). (tabs are 80% of their old size since the Dec 14 2026 sixth tab) -->
+        <TextView
+            android:id="@+id/starnet_stop_handle"
+            android:layout_width="27dp"
+            android:layout_height="37dp"
+            android:layout_gravity="right|center_vertical"
+            android:layout_marginTop="225dp"
+            android:background="@drawable/starnet_stop_handle"
+            android:contentDescription="إلغاء اشتراك الجهاز"
+            android:elevation="6dp"
+            android:gravity="center"
+            android:text="🛑"
+            android:textSize="14sp" />
+
+        <LinearLayout
+            android:id="@+id/starnet_error_overlay"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent"
+            android:orientation="vertical"
+            android:gravity="center"
+            android:padding="24dp"
+            android:background="#FFFFFF"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/starnet_error_text"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/starnet_load_error"
+                android:textAlignment="center"
+                android:textSize="16sp"
+                android:layout_marginBottom="16dp" />
+
+            <Button
+                android:id="@+id/starnet_error_retry"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/starnet_retry" />
+        </LinearLayout>
+    </FrameLayout>
+
+    <!-- Bottom bar: dark like the top bar, five equal buttons (a big icon over a small label, see
+         BrowserBar), the main action as a blue pill. -->
+    <View
+        android:layout_width="match_parent"
+        android:layout_height="1dp"
+        android:background="#1E2A3F" />
+
+    <LinearLayout
+        android:id="@+id/starnet_bottom_bar"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:weightSum="5"
+        android:paddingStart="5dp"
+        android:paddingEnd="5dp"
+        android:paddingTop="6dp"
+        android:paddingBottom="8dp"
+        android:background="#0B1220">
+
+        <Button
+            android:id="@+id/starnet_btn_back"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/starnet_bar_button"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:padding="2dp"
+            android:textAllCaps="false"
+            android:textColor="#DCE6F5"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/starnet_btn_refresh"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/starnet_bar_button"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:padding="2dp"
+            android:textAllCaps="false"
+            android:textColor="#DCE6F5"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/starnet_btn_home"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/starnet_bar_button"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:padding="2dp"
+            android:textAllCaps="false"
+            android:textColor="#DCE6F5"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/starnet_btn_close"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/starnet_bar_button"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:padding="2dp"
+            android:textAllCaps="false"
+            android:textColor="#DCE6F5"
+            android:textSize="11sp" />
+
+        <Button
+            android:id="@+id/starnet_btn_sync"
+            style="?android:attr/borderlessButtonStyle"
+            android:layout_width="0dp"
+            android:layout_height="56dp"
+            android:layout_weight="1"
+            android:layout_marginStart="3dp"
+            android:layout_marginEnd="3dp"
+            android:background="@drawable/starnet_bar_primary"
+            android:gravity="center"
+            android:includeFontPadding="false"
+            android:lineSpacingExtra="1dp"
+            android:maxLines="2"
+            android:minHeight="0dp"
+            android:minWidth="0dp"
+            android:padding="2dp"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="11sp" />
+    </LinearLayout>
+</LinearLayout>
