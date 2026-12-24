@@ -289,7 +289,20 @@ function applyFold(ctx: Ctx, fold: Folded, newest: string): void {
   // a device that left with the list has no version here any more (its own «gone» record may come later, or never)
   for (const id of fold.removed) delete state.have[devName(id)];
   if (fold.listed) state.listed = true;
-  if (fold.base) window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
+  if (!fold.base) return;
+  state.base = recordHash(textOf(REP_BASE_KEY));
+  window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
+}
+
+let baseChecked = false;
+/**
+ * 🧾 Once per start of the app: the note says up to where the operator's records were laid down - is what they were laid on still here? A disk
+ * that lost the last save would otherwise go on with older data for ever, «everything applied». It is read whole again then.
+ */
+function checkBase(state: RepLinkState): void {
+  if (baseChecked) return;
+  baseChecked = true;
+  if (state.base !== undefined && state.base !== recordHash(textOf(REP_BASE_KEY))) Object.assign(state, { cur: 0, have: {} });
 }
 
 /** 🩹 A device of the operator's that is not on this phone any more though it was given (he restored an old backup, say): it comes back. */
@@ -304,6 +317,7 @@ function bringBack(ctx: Ctx): void {
 /** 📥 What changed for him since the last round. */
 async function takeDown(ctx: Ctx): Promise<void> {
   const { state } = ctx;
+  checkBase(state);
   let got = await pullAll(ctx, state.cur, ctx.background ? { skip: "ses" } : {});
   if (got.reset) {
     // the server's database is new: everything is read, and sent, from the first record
@@ -778,8 +792,8 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
     if (err instanceof Yielded) return { v2: state.listed === true, changed: ctx.changed, sent: ctx.sent };
     if (err instanceof RoundStopped) {
       const code = err.fail.code;
-      // an older server knows nothing of these addresses and answers «unauthorized»: that is no cancelled link
-      const why = code === "revoked" || (code === "unauthorized" && state.listed) ? "revoked" : code === "other_phone" ? "other_phone" : null;
+      // «replaced» = a new link was made for him. An older server knows nothing of these addresses and answers «unauthorized»: no cancelled link
+      const why = code === "revoked" || code === "replaced" || (code === "unauthorized" && state.listed) ? "revoked" : code === "other_phone" ? "other_phone" : null;
       if (why) {
         // said once: his devices stay on his phone, and nothing on the screen would tell him that they stopped moving
         if (state.stopped !== why) announce(`🔗 توقفت المزامنة مع المسؤول\n${STOP_WORDS[why]}`, "/settings", now.getTime());

@@ -143,7 +143,7 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
 
   // 🤝 A rep's own token: only these two routes, only his own box - he reads nothing of the team's
   if (path === "/v1/rep/send" || path === "/v1/rep/me" || (path === "/v1/rep/inbox" && req.method === "GET")) {
-    const who = await repOfToken(db, req);
+    const who = await repOfToken(db, path, req);
     return "status" in who ? who : repRoutes(db, path, req, now, who.repId);
   }
 
@@ -151,7 +151,7 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
   if (path === "/v1/pair" && req.method === "POST") return takePair(db, req, now);
   if (REP_LINK_PATHS.has(path)) {
     if (!isPhone(req.query.p)) return err(400, "bad_request", "p (this phone) is missing");
-    const who = await repOfToken(db, req);
+    const who = await repOfToken(db, path, req);
     if ("status" in who) return who;
     return path.startsWith("/v1/r2/docs/") ? docRoutes(db, path.slice("/v1/r2".length), req, now, { repId: who.repId }) : repLinkRoutes(db, path, req, now, who.repId);
   }
@@ -259,7 +259,7 @@ const isMsgId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0
  * the first one that speaks the second version with his token, until another opens his one-time code (repLink.ts). Two phones on one link
  * would each «repair» what the other holds.
  */
-async function repOfToken(db: Db, req: Req): Promise<{ repId: string } | Res> {
+async function repOfToken(db: Db, path: string, req: Req): Promise<{ repId: string } | Res> {
   const bearer = req.bearer;
   const row =
     bearer && bearer.length >= 32 && bearer.length <= 256
@@ -268,7 +268,8 @@ async function repOfToken(db: Db, req: Req): Promise<{ repId: string } | Res> {
           .bind(await sha256Hex(bearer))
           .first<{ rep_id: string; revoked: number; phone: string | null }>()
       : null;
-  if (!row) return err(401, "unauthorized", "wrong rep token");
+  // the phones of the first version know only «unauthorized»; the second one must tell a new link from an older server's answer
+  if (!row) return err(401, path.startsWith("/v1/r2/") ? "replaced" : "unauthorized", "wrong rep token");
   if (row.revoked === 1) return err(401, "revoked", "this rep's link was cancelled by the operator");
   if (row.phone && row.phone !== req.query.p) return err(401, "other_phone", "this rep's link moved to another phone");
   return { repId: row.rep_id };

@@ -10,6 +10,7 @@ import type * as Run from "../lib/repSyncRun";
 import type * as Store from "../lib/repSyncStore";
 import type * as Team from "../lib/repLinkTeam";
 import type * as Transfer from "../lib/repDeviceTransfer";
+import { phonePanel } from "../lib/repLinkSheet";
 import type { FakePhone, World } from "./phones";
 
 export const ACCOUNTS = "starnet_demo_accounts_v1";
@@ -194,6 +195,27 @@ export const viewOf = (w: World, phone: FakePhone, repId: string) =>
     await t.askServerReps();
     return t.repLinkView(repId);
   });
+
+/** The sheet «🔄 مزامنة» on the rep's card, as it opens on that phone. `ask: false` = the server is not asked first. */
+export const sheetOf = (w: World, phone: FakePhone, repId: string, ask = true) =>
+  w.on(phone, async (lib) => {
+    const t = await lib<typeof Team>("repLinkTeam");
+    return t.readRepSheet(repId, { asked: ask ? await t.askServerReps() : true });
+  });
+
+/** The rep's own panel on his phone. */
+export const panelOf = (w: World, phone: FakePhone) => w.on(phone, async (lib) => phonePanel((await lib<typeof Phone>("repLinkPhone")).phoneLinkView(), w.now()));
+
+/** The chips on the devices of the rep's phone that the operator does not have yet. */
+export const chipsOf = (w: World, phone: FakePhone) => w.on(phone, async (lib) => Object.fromEntries((await lib<typeof Phone>("repLinkPhone")).phonePending()));
+
+/** His app writes a new device, with a customer on it (the customer carries things that must never leave his phone). */
+export function addOnRep(phone: FakePhone, id: string, over: Record<string, unknown> = {}, customer?: { id: string; name: string; phone?: string }): void {
+  const { clientId: _c, renewalPlan: _r, travelRegistrationPrice: _t, paymentCardLast4: _p, storeInvoiceId: _i, storeSaleUnitId: _u, representativeId: _rep, ...plain } = device(id, undefined);
+  void [_c, _r, _t, _p, _i, _u, _rep];
+  editDevices(phone, (list) => [...list, { ...plain, ...(customer ? { clientId: customer.id } : {}), ...over } as Device]);
+  if (customer) write(phone, CLIENTS, { ...read<Record<string, unknown>>(phone, CLIENTS, {}), [customer.id]: { ...customer, createdAt: "2026-12-24T08:00:00.000Z", updatedAt: "2026-12-24T08:00:00.000Z", creditLimit: 77, notes: "PRIVATE-note" } });
+}
 
 /** Changes the devices on a phone (as his app does: the whole list written again). */
 export const editDevices = (phone: FakePhone, change: (list: Device[]) => Device[]) => write(phone, ACCOUNTS, change(devicesOn(phone)));

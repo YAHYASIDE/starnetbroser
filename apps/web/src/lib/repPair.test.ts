@@ -3,6 +3,7 @@ import { closeWorld, openWorld, type FakePhone } from "../testkit/phones";
 import { ACCOUNTS, device, devicesOn, editDevices, joinOffice, linkRep, liveIds, officeData, openOffice, pairMessageFor, paste, read, repRecord, repRound, settle, signIn, teamRound, teamSync, viewOf, type Device } from "../testkit/repTeam";
 import { pairCode, pairMessage, readPairCode, repMark } from "./repPair";
 import type { RepCopy } from "./repCopy";
+import type * as Pair from "./repPair";
 import type * as Run from "./repSyncRun";
 
 const SECRET = new Uint8Array(16).map((_, i) => i * 7 + 3);
@@ -192,5 +193,35 @@ describe("🔗 linking a rep's phone with one message (whole phones, the real se
     expect((await paste(w, rep, text)).ok).toBe(true);
     await settle(w, [second, main], [rep], 3);
     expect(liveIds(rep)).toEqual(ids("a", 8));
+  });
+
+  it("this phone of the team did not hear of his link yet: it never cuts the phone he works with - unless the operator says so", async () => {
+    const { w, main, code } = await office();
+    const second = await joinOffice(w, code, "المسؤول 2");
+    const rep = w.phone("مندوب أ");
+    await paste(w, rep, await pairMessageFor(w, main, "A"));
+    // (the main phone's news did not reach the second one)
+    const make = (renew?: boolean) => w.on(second, async (lib) => (await lib<typeof Pair>("repPair")).makeRepPair("A", { renew }));
+    const got = await make();
+    expect(got).toMatchObject({ ok: false, elsewhere: true });
+    expect(read(second, "starnet.repSyncTokens", {})).toEqual({});
+    expect((await repRound(w, rep)).error).toBeUndefined();
+    // «نعم، ربط جديد»
+    expect((await make(true)).ok).toBe(true);
+    expect((await repRound(w, rep)).error).toContain("أُلغي ربط هاتفك");
+  });
+
+  it("the operator sees whether the message was used: waiting, taken, or none", async () => {
+    const { w, main } = await office();
+    const state = () => w.on(main, async (lib) => (await lib<typeof Pair>("repPair")).pairState("A"));
+    expect(await state()).toBeNull();
+    const text = await pairMessageFor(w, main, "A");
+    const waiting = await state();
+    expect(waiting?.takenAt).toBeNull();
+    expect(Date.parse(waiting!.exp)).toBeGreaterThan(w.now().getTime() + 47 * 3_600_000);
+    await paste(w, w.phone("مندوب أ"), text);
+    expect((await state())?.takenAt).toBeTruthy();
+    main.drop = () => true;
+    expect(await state()).toBeNull();
   });
 });

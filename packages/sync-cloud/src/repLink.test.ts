@@ -286,6 +286,9 @@ describe("who may do what", () => {
     expect(count()).toBe(1);
     await call(db, "POST", "/v1/rep/token", OWNER, { repId: "A", tokenHash: await sha256Hex("c".repeat(64)) });
     expect(count()).toBe(0);
+    // the phone with the old one is told so - not «unauthorized», which an older server answers to these addresses
+    expect((await call(db, "GET", "/v1/r2/pull", TOKEN_A)).json.code).toBe("replaced");
+    expect((await call(db, "GET", "/v1/rep/me", TOKEN_A)).json.code).toBe("unauthorized");
   });
 });
 
