@@ -22,7 +22,7 @@ export interface SheetLine {
 export const SHEET_ICON: Record<SheetLevel, string> = { bad: "❌", warn: "⚠️", wait: "⏳", ok: "✓", info: "ℹ️" };
 
 const ORDER: SheetLevel[] = ["bad", "warn", "wait", "ok", "info"];
-const worstFirst = <T extends { level: SheetLevel }>(lines: T[]): T[] => lines.map((l, n) => ({ l, n })).sort((a, b) => ORDER.indexOf(a.l.level) - ORDER.indexOf(b.l.level) || a.n - b.n).map((x) => x.l);
+export const worstFirst = <T extends { level: SheetLevel }>(lines: T[]): T[] => lines.map((l, n) => ({ l, n })).sort((a, b) => ORDER.indexOf(a.l.level) - ORDER.indexOf(b.l.level) || a.n - b.n).map((x) => x.l);
 
 const DAY = 86_400_000;
 /** His phone was here a moment ago: what was just given is on its way, not late. */

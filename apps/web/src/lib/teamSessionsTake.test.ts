@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./firestoreRest";
 import type { LinkConfig, TeamMember } from "./deviceLink";
 import { parseSessionsStatus, SESSIONS_STATUS_KEY, statusLines } from "./sessionsStatus";
-import { runSessionRound, ticketFingerprint } from "./teamSessions";
+import { firebaseSessions, runSessionRound, ticketFingerprint } from "./teamSessions";
 
 // Fake data only - no real cookie. «stale» = a restored session Starlink has already ended (the phone keeps it a year).
 const fresh = { "https://starlink.com": "_ga=x; Starlink.Com.Access.V1=chunks-1; Starlink.Com.Access.V1C1=NEW" };
@@ -39,8 +39,7 @@ function phone(memberId: string, jar: Record<string, Record<string, string>>, ex
     settings,
     probed,
     deps: (fetchFn: FetchFn, now: number) => ({
-      config: { ...base, memberId, name: memberId } as LinkConfig,
-      team,
+      store: firebaseSessions({ ...base, memberId, name: memberId } as LinkConfig, team, fetchFn),
       accountIds: ["d1", "d2"],
       exportSessions: async (ids: string[]) => Object.fromEntries(ids.filter((id) => jar[id]).map((id) => [id, jar[id]!])),
       importSessions: async (s: Record<string, Record<string, string>>) => {
@@ -54,7 +53,6 @@ function phone(memberId: string, jar: Record<string, Record<string, string>>, ex
       ...(extra.fresh ? { isFresh: extra.fresh } : {}),
       getSetting: (k: string) => settings.get(k) ?? null,
       setSetting: (k: string, v: string | null) => (v === null ? settings.delete(k) : settings.set(k, v)),
-      fetchFn,
       now,
     }),
   };

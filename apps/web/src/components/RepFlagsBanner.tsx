@@ -2,42 +2,35 @@
 
 import { tracked } from "@/lib/workSpans";
 import { startFlagPulse } from "@/lib/linkPulse";
-import { notifyPhone } from "@/lib/appEvents";
-import { pushAlertWatch } from "@/lib/alertWatchRun";
 import { useEffect, useState } from "react";
 import { PartySheet } from "./AccountsSection";
+import { repIdOfConv } from "@/lib/chat";
+import { chatTargets, type FbRoute } from "@/lib/chatTransport";
+import { DOCS_WHO_EVENT } from "@/lib/docsState";
+import { sendWaitingFlags } from "@/lib/flagSend";
+import { takeRepFlags } from "@/lib/flagsIncoming";
+import { REP_LINK_EVENT } from "@/lib/repLinkState";
 import { loadRepresentativeStore } from "@/lib/repStore";
 import { isRepWorkspace } from "@/lib/repMode";
-import { loadRepCopy } from "@/lib/repCopy";
-import { browserLinkStorage, isMainMember, loadLinkConfig } from "@/lib/deviceLink";
-import { loadLiveSyncConfig } from "@/lib/liveSyncConfig";
+import { teamSelf } from "@/lib/teamSelf";
 import { FLAG_VISIBLE_MIN_MS, flagPollGap } from "@/lib/pollGap";
-import { sendRepText, sendTelegramText } from "@/lib/telegram";
+import { sendRepText } from "@/lib/telegram";
 import {
-  addIncomingFlags,
   canReviewFlag,
   flagsBarText,
-  flagsToAnnounce,
-  loadAnnouncedFlags,
-  saveAnnouncedFlags,
-  withAnnounced,
-  loadFlagChannels,
   loadOutbox,
   loadOwnerFlags,
-  markFlagSent,
   markOwnerFlagReviewed,
   openOwnerFlags,
   openFlagsOf,
-  ownerFirebase,
-  ownerFlagMessage,
   REP_FLAGS_CHANGED,
   repReviewedMessage,
-  saveOutbox,
   saveOwnerFlags,
   unsentFlags,
+  type FlagChannel,
   type OwnerFlag,
 } from "@/lib/repFlags";
-import { pullFlags, pushFlags } from "@/lib/repFlagLink";
+import { pullFlags } from "@/lib/repFlagLink";
 import { homeSearchHref } from "@/lib/homeActions";
 
 /** Anything (the card's red line) can open the list. */
@@ -71,9 +64,18 @@ const PULL_MS = 45_000;
 /** The rep's unsent warnings go again this soon (nothing to send = no network at all). */
 const PUSH_MS = 10_000;
 
+/** 🔥 The reps whose warnings may still come only over the older Firebase channels (lib/chatTransport.ts). */
+function oldChannels(): { firebase: FbRoute; channels: Record<string, FlagChannel> } | null {
+  const old = chatTargets().flatMap(({ conv, fb }) => {
+    const repId = repIdOfConv(conv);
+    return repId && fb ? [{ repId, fb }] : [];
+  });
+  return old.length > 0 ? { firebase: old[0]!.fb, channels: Object.fromEntries(old.map(({ repId, fb }) => [repId, { spaceId: fb.spaceId, key: fb.key }])) } : null;
+}
+
 /**
- * 🚩 The warnings' round while the app is open: on the rep's phone his outbox goes up (until it
- * arrives); on the operator's, every rep's channel is read - what came is kept, told on his own bot.
+ * 🚩 The warnings' round while the app is open: on the rep's phone his outbox goes up (until it arrives). On the operator's they come with
+ * the look at Cloudflare (DocsRunner); here only the older Firebase channels are read, as long as a rep needs them.
  */
 export function RepFlagRunner() {
   useEffect(() => {
@@ -87,60 +89,37 @@ export function RepFlagRunner() {
       if (busy || document.visibilityState !== "visible") return;
       busy = true;
       try {
-        if (rep) {
-          const link = loadRepCopy()?.flagLink;
-          const waiting = unsentFlags(loadOutbox());
-          if (!link || waiting.length === 0) return;
-          const { sent } = await pushFlags(link, waiting);
-          let outbox = loadOutbox();
-          for (const id of sent) outbox = markFlagSent(outbox, id);
-          if (sent.length) saveOutbox(outbox);
-          return;
-        }
-        const channels = loadFlagChannels();
-        if (Object.keys(channels).length === 0) return;
-        const firebase = ownerFirebase({ link: () => loadLinkConfig(browserLinkStorage()), live: loadLiveSyncConfig });
-        if (!firebase) return;
+        if (rep) return void (await sendWaitingFlags());
+        const old = oldChannels();
+        if (!old) return;
         lastRound = Date.now();
-        const { flags, sentAt } = await pullFlags(firebase, channels);
-        if (flags.length === 0) {
-          quiet += 1;
-          return;
-        }
+        const { flags, sentAt } = await pullFlags(old.firebase, old.channels);
         // 🔔 this phone rings for what it hasn't announced yet - even when another phone of the team read it first
-        const before = loadOwnerFlags();
-        const announce = flagsToAnnounce(flags, sentAt, loadAnnouncedFlags(), before);
-        const { store, added } = addIncomingFlags(before, flags);
-        quiet = added.length > 0 || announce.length > 0 ? 0 : quiet + 1;
-        if (added.length) saveOwnerFlags(store);
-        if (announce.length) saveAnnouncedFlags(withAnnounced(loadAnnouncedFlags(), announce.map((f) => f.id)));
-        const reps = loadRepresentativeStore();
-        const firstHere = new Set(added.map((f) => f.id));
-        for (const f of announce) {
-          const text = ownerFlagMessage(f, reps[f.repId]?.name ?? "");
-          if (firstHere.has(f.id)) void sendTelegramText(text); // the bot once (the phone that stored it first)
-          void notifyPhone(text);
-        }
+        quiet = takeRepFlags(flags, sentAt).fresh ? 0 : quiet + 1;
       } finally {
         busy = false;
       }
     };
     void tracked("تنبيهات المندوبين", round);
-    // 🔴🟡 the background service watches the same channels (and the team's alerts) while the app is closed
-    void pushAlertWatch(); // (a rep's phone: his chat with the operator)
-    // ⚡ the operator listens to the reps' channels: a warning comes in the moment it is written
-    let stopPulse: (() => void) | null = null;
-    if (!rep) {
-      const channels = Object.values(loadFlagChannels()).map((c) => c.spaceId);
-      const firebase = ownerFirebase({ link: () => loadLinkConfig(browserLinkStorage()), live: loadLiveSyncConfig });
-      if (firebase && channels.length > 0) {
-        stopPulse = startFlagPulse(firebase, channels, () => {
+    // ⚡ the operator listens to the reps' older channels: a warning comes in the moment it is written
+    let pulse: { spaces: string; stop: () => void } | null = null;
+    const startPulse = () => {
+      const old = rep ? null : oldChannels();
+      const spaces = Object.values(old?.channels ?? {}).map((c) => c.spaceId);
+      if (pulse?.spaces === spaces.join()) return;
+      pulse?.stop();
+      live = false;
+      pulse = old && {
+        spaces: spaces.join(),
+        stop: startFlagPulse(old.firebase, spaces, () => {
           lastRound = Date.now();
           quiet = 0;
           void tracked("تنبيهات المندوبين", round);
-        }, (state) => (live = state));
-      }
-    }
+        }, (state) => (live = state)),
+      };
+    };
+    startPulse();
+    window.addEventListener(DOCS_WHO_EVENT, startPulse);
     const timer = window.setInterval(() => {
       if (!rep && Date.now() - lastRound < flagPollGap(live, quiet)) return;
       lastRound = Date.now();
@@ -154,7 +133,8 @@ export function RepFlagRunner() {
     document.addEventListener("visibilitychange", onVisible);
     return () => {
       window.clearInterval(timer);
-      stopPulse?.();
+      pulse?.stop();
+      window.removeEventListener(DOCS_WHO_EVENT, startPulse);
       document.removeEventListener("visibilitychange", onVisible);
     };
   }, []);
@@ -170,18 +150,18 @@ export function RepFlagRunner() {
 export function RepFlagsBanner() {
   const [flags, setFlags] = useState<OwnerFlag[]>([]);
   const [open, setOpen] = useState(false);
-  // ⚠️ the rep's phone without his channel (an old copy): his warnings and the chat can't leave it - he must know
+  // ⚠️ the rep's phone with no way to the operator (never linked, or its link was cancelled): his warnings and the chat can't leave it - he
+  // must know
   const [repStuck, setRepStuck] = useState<number | null>(null);
 
   useEffect(() => {
     if (!isRepWorkspace()) return;
-    const check = () => setRepStuck(loadRepCopy()?.flagLink ? null : unsentFlags(loadOutbox()).length);
+    const check = () => setRepStuck(chatTargets().length > 0 ? null : unsentFlags(loadOutbox()).length);
+    const events = [REP_FLAGS_CHANGED, "starnet:rep-workspace", REP_LINK_EVENT];
     check();
-    window.addEventListener(REP_FLAGS_CHANGED, check);
-    window.addEventListener("starnet:rep-workspace", check);
+    for (const e of events) window.addEventListener(e, check);
     return () => {
-      window.removeEventListener(REP_FLAGS_CHANGED, check);
-      window.removeEventListener("starnet:rep-workspace", check);
+      for (const e of events) window.removeEventListener(e, check);
     };
   }, []);
 
@@ -216,9 +196,7 @@ export function RepFlagsBanner() {
   if (!flags.length) return null;
   const reps = loadRepresentativeStore();
   // 👥 a team alert is closed on YAHYA (his Nov 7 2026 choice)
-  const link = loadLinkConfig(browserLinkStorage());
-  const linked = Boolean(link?.enabled);
-  const main = Boolean(link && isMainMember(link.memberId));
+  const me = teamSelf();
 
   return (
     <>
@@ -259,7 +237,7 @@ export function RepFlagsBanner() {
                   >
                     📍 إظهار الجهاز
                   </button>
-                  {canReviewFlag(f, linked, main) ? (
+                  {canReviewFlag(f, Boolean(me), Boolean(me?.main)) ? (
                     <button
                       type="button"
                       className="dialog-primary"

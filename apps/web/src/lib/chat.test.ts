@@ -147,8 +147,12 @@ describe("💬 WhatsApp-like: reply, forward, delete, ✓✓", () => {
     expect(readerId(repConv("r1"), { rep: false, memberId: "phone" })).toBe("owner");
     expect(readerId(repConv("r1"), { rep: true, memberId: "" })).toBe("rep");
     const seen = { team: { phone: 100, m2: 50 } };
-    expect(isReadByOthers({ conv: TEAM_CONV, at: 40 }, seen, "phone")).toBe(true);
-    expect(isReadByOthers({ conv: TEAM_CONV, at: 60 }, seen, "phone")).toBe(false);
+    const me = { rep: false, memberId: "phone" };
+    expect(isReadByOthers({ conv: TEAM_CONV, at: 40 }, seen, me)).toBe(true);
+    expect(isReadByOthers({ conv: TEAM_CONV, at: 60 }, seen, me)).toBe(false);
+    // after the move to Cloudflare this phone has another name: what it read under the older one is still itself
+    expect(isReadByOthers({ conv: TEAM_CONV, at: 60 }, seen, { rep: false, memberId: "mabc", was: "phone" })).toBe(false);
+    expect(isReadByOthers({ conv: TEAM_CONV, at: 40 }, seen, { rep: false, memberId: "mabc", was: "phone" })).toBe(true);
   });
 
   it("day lines and steady name colors", () => {

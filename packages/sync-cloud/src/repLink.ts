@@ -464,5 +464,9 @@ export async function takePair(db: Db, req: Req, now: Date): Promise<Res> {
  * registered - the same one again keeps everything. */
 export function forgetRep(db: Db, repId: string, keepHash?: string): Stmt[] {
   const other = "NOT EXISTS (SELECT 1 FROM rep_tokens WHERE rep_id = ?1 AND token_hash = ?2 AND revoked = 0)";
-  return ["rep_up", "rep_down", "rep_state", "rep_pair"].map((table) => db.prepare(`DELETE FROM ${table} WHERE rep_id = ?1 AND ${other}`).bind(repId, keepHash ?? ""));
+  return [
+    ...["rep_up", "rep_down", "rep_state", "rep_pair"].map((table) => db.prepare(`DELETE FROM ${table} WHERE rep_id = ?1 AND ${other}`).bind(repId, keepHash ?? "")),
+    // … and the documents between them (chat, calls, warnings): each phone keeps what it read
+    db.prepare(`DELETE FROM docs WHERE col >= 'r/' || ?1 || '/' AND col < 'r/' || ?1 || '0' AND ${other}`).bind(repId, keepHash ?? ""),
+  ];
 }

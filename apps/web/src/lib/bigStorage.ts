@@ -534,6 +534,12 @@ export async function moneyWritesConfirmed(): Promise<boolean> {
   return installed ? installed.confirmFinancial() : true;
 }
 
+/** 💾 Everything saved up to now is on the phone's disk. Asked before noting «read up to here»: the big stores go to the disk a moment later
+ * than the small notes, and a phone killed in between would remember that it has what it lost. */
+export async function savedToDisk(): Promise<boolean> {
+  return installed ? installed.flush().catch(() => false) : true;
+}
+
 export function nativeStorageView(): Pick<Storage, "length" | "key" | "getItem"> {
   return installed ? installed.nativeView() : window.localStorage;
 }

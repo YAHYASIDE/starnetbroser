@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./firestoreRest";
 import type { LinkConfig, TeamMember } from "./deviceLink";
-import { SESSION_SLICE_MS, sessionPacer, candidatesToTake, cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionCandidates, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
+import { firebaseSessions, SESSION_SLICE_MS, sessionPacer, candidatesToTake, cleanSent, diagnoseSessions, isSignedInSession, runFastSessionRound, runSessionRound, sessionCandidates, sessionsNoteText, sessionFingerprint, sessionsToSend, sessionsToTake, ticketFingerprint } from "./teamSessions";
 
 // Fake data only - no real cookie.
 const IN = (v: string) => ({ "https://starlink.com": `_ga=x; Starlink.Com.Access.V1=chunks-2; Starlink.Com.Access.V1C1=${v}` });
@@ -32,8 +32,7 @@ function member(memberId: string, cookies: Record<string, Record<string, string>
   return {
     jar,
     deps: (fetchFn: FetchFn, now: number) => ({
-      config: { ...base, memberId, name: memberId } as LinkConfig,
-      team,
+      store: firebaseSessions({ ...base, memberId, name: memberId } as LinkConfig, team, fetchFn),
       accountIds: ["d1", "d2"],
       exportSessions: async (ids: string[]) => Object.fromEntries(ids.filter((id) => jar[id]).map((id) => [id, jar[id]!])),
       importSessions: async (s: Record<string, Record<string, string>>) => {
@@ -42,7 +41,6 @@ function member(memberId: string, cookies: Record<string, Record<string, string>
       },
       getSetting: (k: string) => settings.get(k) ?? null,
       setSetting: (k: string, v: string | null) => (v === null ? settings.delete(k) : settings.set(k, v)),
-      fetchFn,
       now,
     }),
   };
@@ -273,7 +271,7 @@ describe("📥 «خذ جلسات الفريق» searches every phone (fix after 
     expect(await runSessionRound(m1.deps(fb, 2000))).toMatchObject({ ok: true, sent: 1 });
     expect(await runSessionRound(m2.deps(fb, 1000))).toMatchObject({ ok: true, sent: 1 });
     const phone = member("phone", { d1: OUT });
-    const deps = { ...phone.deps(noM1, 3000), team: [...team, { id: "m2", name: "m2", at: "" }] };
+    const deps = { ...phone.deps(noM1, 3000), store: firebaseSessions({ ...base, memberId: "phone", name: "phone" } as LinkConfig, [...team, { id: "m2", name: "m2", at: "" }], noM1) };
     expect(await runSessionRound(deps, true)).toMatchObject({ ok: true, taken: 1, missing: [{ id: "d2", reason: "none" }] });
     expect(phone.jar.d1).toEqual(IN("2"));
   });

@@ -68,7 +68,8 @@ import { clientPickerInfo } from "@/lib/clientPicker";
 import { debtNeedsClient } from "@/lib/ledgerModes";
 import { remindersByAccount, type DeviceReminder } from "@/lib/deviceReminders";
 import { deviceOrigin, type Origin } from "@/lib/teamActivity";
-import { browserLinkStorage, isMainMember, loadActivityLog, loadLinkConfig, loadOrigins } from "@/lib/deviceLink";
+import { browserLinkStorage, loadActivityLog, loadOrigins } from "@/lib/deviceLink";
+import { teamSelf } from "@/lib/teamSelf";
 import { autoInstallWaitingRepFiles } from "@/lib/repChangesApply";
 import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { doneDeviceReminder, listDeviceReminders, prefetchAppUpdate } from "@/lib/localBrowser";
@@ -635,8 +636,8 @@ export function HomeView({
     };
     refresh();
     // 🤖 reps' devices already waiting go in by themselves - on the main phone (or one with no team link) only
-    const link = loadLinkConfig(browserLinkStorage());
-    if (!isRepWorkspace() && (!link || isMainMember(link.memberId)) && repInboxCount() > 0) {
+    const me = teamSelf();
+    if (!isRepWorkspace() && (!me || me.main) && repInboxCount() > 0) {
       void autoInstallWaitingRepFiles().then((n) => {
         if (n > 0) pushToast(`🤖 ثُبّتت ${n} من أجهزة المندوبين تلقائيًا`);
         refresh();

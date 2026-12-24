@@ -37,6 +37,8 @@ export interface FakePhone {
   checks: string[];
   /** Announcements (the app's event list). */
   told: string[];
+  /** 🔴🟡 What the phone's own service was told to watch while the app is closed (its last word). */
+  watch: string;
 }
 
 export interface World {
@@ -44,6 +46,8 @@ export interface World {
   url: string;
   /** Starlink's own truth: the tickets it still accepts. */
   starlink: Set<string>;
+  /** 🔥 The operator's older Firebase: path → document. */
+  firebase: Map<string, FireDoc>;
   phone(name: string, data?: Record<string, unknown>): FakePhone;
   /** Runs on that phone: `lib` loads one of the app's modules as that phone has it. */
   on<T>(phone: FakePhone, work: (lib: <M>(path: string) => Promise<M>) => Promise<T>): Promise<T>;
@@ -52,6 +56,37 @@ export interface World {
   /** Moves the clock. */
   wait(ms: number): void;
   now(): Date;
+}
+
+export interface FireDoc {
+  fields: Record<string, { stringValue: string }>;
+  createTime: string;
+}
+
+/** Firestore over HTTPS as the app asks it (lib/firestoreRest.ts): the anonymous sign-in, a document, a collection, a query by one text field. */
+function askFirebase(docs: Map<string, FireDoc>, method: string, u: URL, body: unknown): { status: number; json: unknown } {
+  if (!u.host.startsWith("firestore.")) return { status: 200, json: { idToken: "t", id_token: "t", refreshToken: "r", refresh_token: "r", expiresIn: "3600", expires_in: "3600" } };
+  const path = decodeURIComponent(u.pathname.split("/documents/")[1] ?? "");
+  const row = ([p, d]: [string, FireDoc]) => ({ name: `projects/demo/databases/(default)/documents/${p}`, ...d });
+  const inside = (col: string) => [...docs].filter(([p]) => p.startsWith(`${col}/`) && !p.slice(col.length + 1).includes("/"));
+  if (path.endsWith(":runQuery")) {
+    const { from, where } = (body as { structuredQuery: { from: { collectionId: string }[]; where: { fieldFilter: { field: { fieldPath: string }; op: string; value: { stringValue: string } } } } }).structuredQuery;
+    const { field, op, value } = where.fieldFilter;
+    const found = inside(`${path.slice(0, -":runQuery".length)}/${from[0]!.collectionId}`).filter(([, d]) => {
+      const v = d.fields[field.fieldPath]?.stringValue ?? "";
+      return op === "LESS_THAN" ? v < value.stringValue : v > value.stringValue;
+    });
+    return { status: 200, json: found.length ? found.map((f) => ({ document: row(f) })) : [{}] };
+  }
+  const had = docs.get(path);
+  if (method === "PATCH") {
+    docs.set(path, { fields: { ...(u.searchParams.has("updateMask.fieldPaths") ? had?.fields : {}), ...(body as FireDoc).fields }, createTime: had?.createTime ?? new Date().toISOString() });
+    return { status: 200, json: {} };
+  }
+  if (method === "DELETE") return docs.delete(path), { status: 200, json: {} };
+  if (had) return { status: 200, json: row([path, had]) };
+  if (path.split("/").length % 2 === 1) return { status: 200, json: { documents: inside(path).map(row) } };
+  return { status: 404, json: { error: { status: "NOT_FOUND" } } };
 }
 
 const current = new AsyncLocalStorage<FakePhone>();
@@ -132,6 +167,10 @@ function fakeBrowsers(starlink: Set<string>) {
     async deleteIsolatedAccountSession(id: string) {
       return here().browsers.delete(id);
     },
+    async setAlertWatch(json: string) {
+      here().watch = json;
+      return { running: true };
+    },
   };
 }
 
@@ -140,6 +179,7 @@ export async function openWorld(start = "2026-12-24T08:00:00.000Z"): Promise<Wor
   const db = await testDb();
   const url = "https://sync-test.example.workers.dev";
   const starlink = new Set<string>();
+  const firebase = new Map<string, FireDoc>();
   vi.useFakeTimers({ toFake: ["Date"], now: new Date(start) });
   const modules = new Map<FakePhone, Promise<Record<string, unknown>>>();
   Object.defineProperty(globalThis, "window", { configurable: true, get: () => current.getStore()?.window });
@@ -150,9 +190,10 @@ export async function openWorld(start = "2026-12-24T08:00:00.000Z"): Promise<Wor
     const call = { method: init?.method ?? "GET", path: u.pathname, n: phone.calls.length };
     if (phone.drop(call, "request")) throw new TypeError("no network");
     const auth = new Headers(init?.headers).get("Authorization") ?? "";
-    const body = init?.body ? (JSON.parse(String(init.body)) as unknown) : null;
+    const google = u.host.endsWith(".googleapis.com");
+    const body = init?.body && !String(init.body).startsWith("grant_type=") ? (JSON.parse(String(init.body)) as unknown) : null;
     const query = Object.fromEntries(u.searchParams);
-    const out = await handle(db, { method: call.method, path: u.pathname, query, bearer: auth.startsWith("Bearer ") ? auth.slice(7) : null, body, size: String(init?.body ?? "").length }, new Date());
+    const out = google ? askFirebase(firebase, call.method, u, body) : await handle(db, { method: call.method, path: u.pathname, query, bearer: auth.startsWith("Bearer ") ? auth.slice(7) : null, body, size: String(init?.body ?? "").length }, new Date());
     phone.calls.push({ method: call.method, path: u.pathname, query, body, status: out.status });
     if (phone.drop(call, "answer")) throw new TypeError("no network");
     return new Response(JSON.stringify(out.json), { status: out.status });
@@ -161,6 +202,7 @@ export async function openWorld(start = "2026-12-24T08:00:00.000Z"): Promise<Wor
     raw: db.raw,
     url,
     starlink,
+    firebase,
     phone(name, data = {}) {
       const phone: FakePhone = {
         name,
@@ -174,6 +216,7 @@ export async function openWorld(start = "2026-12-24T08:00:00.000Z"): Promise<Wor
         reads: [],
         checks: [],
         told: [],
+        watch: "",
         window: undefined as never,
       };
       phone.window = Object.assign(new EventTarget(), {
@@ -221,6 +264,8 @@ let loading: Promise<unknown> = Promise.resolve();
 const GRAPH = [
   "cfSync", "cfHints", "repLinkTeam", "repLinkPhone", "repLinkState", "repSyncRun", "repSyncStore", "repDownlinkRun", "repCopy", "repDeviceTransfer", "repWorkspace", "repStore", "repMode",
   "demoAccountStore", "clientStore", "deviceLink", "repSync", "repLinkCrypto", "recentDevices", "currencyStore", "repCopyApply", "repPair", "repCopySend",
+  "cloudDocs", "docsState", "docsRound", "chat", "chatIncoming", "chatOutbox", "chatTransport", "teamSelf", "repFlags", "flagSend", "flagsIncoming", "repFlagLink", "teamSessions", "cloudSessions", "sessionPlaces",
+  "callLink", "alertWatchRun", "teamFirebase", "firestoreRest", "localBrowser",
 ] as const;
 
 function load(phone: FakePhone, starlink: Set<string>): Promise<Record<string, unknown>> {

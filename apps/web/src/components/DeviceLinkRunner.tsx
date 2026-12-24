@@ -10,13 +10,17 @@ import { auditWanted, cfOn, runCfRound } from "@/lib/cfSync";
 import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
 import { useEffect } from "react";
-import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, loadTeam, refreshTeam, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
+import { SESSION_OFFERS_EVENT } from "@/lib/cloudSessions";
+import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
+import { lookAtDocs } from "@/lib/docsRound";
+import { DOCS_WHO_EVENT } from "@/lib/docsState";
 import { isLinkedWrite, startLinkPulse, startSessionPulse } from "@/lib/linkPulse";
 import { demoAccounts } from "@/lib/demoData";
 import { loadAccountScanTimes, loadLiveAccountIds } from "@/lib/demoAccountStore";
 import { checkAccountSession, exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
-import { teamLinkOn, teamFirebaseOn, TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
-import { FAST_RECENT_MS, noteSessionsSkipped, runFastSessionRound, runSessionRound, SESSION_ROUND_MS } from "@/lib/teamSessions";
+import { sessionPlaces, watchesOldSessions } from "@/lib/sessionPlaces";
+import { TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
+import { FAST_RECENT_MS, noteSessionsSkipped, runSessionPlaces, sentOverFirebase, SESSION_ROUND_MS } from "@/lib/teamSessions";
 import { loadRecentLog } from "@/lib/recentDevices";
 import { notifyPhone } from "@/lib/appEvents";
 import { claimLinkOwner } from "@/lib/linkOwner";
@@ -210,12 +214,6 @@ export function DeviceLinkRunner() {
       }
     };
     // 🔐 the devices' Starlink sessions in the team (lib/teamSessions.ts): every 30 minutes, or at once when asked
-    // 👥 the sessions' / chat's switch with the data on Cloudflare: the team list (who is in the team) is read over Firebase
-    // only for it - never a business record (lib/teamFirebase.ts)
-    const ensureTeam = async (storage: ReturnType<typeof browserLinkStorage>) => {
-      const c = loadLinkConfig(storage);
-      if (c && !c.enabled && teamFirebaseOn(storage)) await tracked("قائمة الفريق (Firebase)", () => refreshTeam(storage, timedFetch, new Date()));
-    };
     // 🔐 his Dec 15 2026: a session never sent from here goes out only for a device opened or read by the sync in the last day (an old
     // restored session still carries a ticket by name); a device that looks signed in here is checked in its own browser before
     // an incoming session is put over it (lib/teamSessions.ts planTakes)
@@ -223,9 +221,24 @@ export function DeviceLinkRunner() {
     const sessionFreshness = () => {
       const log = loadRecentLog();
       const scans = loadAccountScanTimes(demoAccounts);
+      // … or one this phone had already offered over Firebase, before the sessions moved to Cloudflare
+      const offered = sentOverFirebase((k) => browserLinkStorage().getSetting(k));
       return (id: string) => {
         const opened = log[id] ? new Date(log[id]!).getTime() : NaN;
-        return (Number.isFinite(opened) && Date.now() - opened < FRESH_MS) || Date.now() - (scans[id] ?? 0) < FRESH_MS;
+        return Boolean(offered[id]) || (Number.isFinite(opened) && Date.now() - opened < FRESH_MS) || Date.now() - (scans[id] ?? 0) < FRESH_MS;
+      };
+    };
+    const sessionDeps = (accountIds: string[]) => {
+      const storage = browserLinkStorage();
+      return {
+        accountIds,
+        pace: sessionPace,
+        exportSessions: (ids: string[], onError?: (m: string) => void) => exportAccountSessions(ids, false, { onError }),
+        checkSession: (id: string) => checkAccountSession(id),
+        isFresh: sessionFreshness(),
+        importSessions: (sessions: Parameters<typeof importAccountSessions>[0]) => importAccountSessions(sessions),
+        getSetting: (k: string) => storage.getSetting(k),
+        setSetting: (k: string, v: string | null) => storage.setSetting(k, v),
       };
     };
     let sessionsBusy = false;
@@ -236,7 +249,6 @@ export function DeviceLinkRunner() {
       if (inLinkBg()) return;
       lastSessions = Date.now();
       const storage = browserLinkStorage();
-      const config = loadLinkConfig(storage);
       const skip = (message: string) => {
         // 🔐 a skipped round used to leave no trace (his Dec 15 2026: «5 قراءات فقط») - it is written under «👥 جلسات ودردشة الفريق»
         noteSessionsSkipped({ getSetting: (k) => storage.getSetting(k), setSetting: (k, v) => storage.setSetting(k, v) }, "full", message);
@@ -245,12 +257,21 @@ export function DeviceLinkRunner() {
       if (sessionsBusy) return void skip("ما زال ينقل الجلسات - انتظر قليلًا ثم أعد");
       // 📶 weak internet: the sessions wait (they are the heaviest part of the link) unless he asked
       if (!force && lowNetOn()) return void skip("وضع الإنترنت الضعيف مفعّل - الجلسات تنتظر (اضغط «📥 خذ جلسات الفريق» لتأخذها الآن)");
-      if (!config) return void skip("لا يوجد إعداد Firebase للفريق على هذا الهاتف");
-      if (!teamLinkOn(storage)) return void skip("مفتاح «تشغيل الجلسات والدردشة» مطفأ على هذا الهاتف");
-      await ensureTeam(storage);
-      const team = loadTeam(storage);
-      if (team.length < 2) return void skip("لا يرى هذا الهاتف عضوًا آخر في قائمة فريق Firebase - اضغط «🔄 مزامنة الآن» على الهاتفين ثم أعد");
       sessionsBusy = true;
+      const accountIds = loadLiveAccountIds(demoAccounts);
+      const { places, why } = await sessionPlaces(accountIds).catch(() => ({ places: [], why: "لا اتصال بالخادم الآن" }));
+      if (places.length === 0) {
+        sessionsBusy = false;
+        return void skip(why ?? "");
+      }
+      // «📥 خذ جلسات الفريق»: what the others offer is asked for again, all of it
+      if (force && cfOn(storage)) {
+        const look = await lookAtDocs({ allSessions: true });
+        if (!look.ok) {
+          sessionsBusy = false;
+          return void skip(look.error ?? "لا اتصال بالخادم الآن");
+        }
+      }
       // the round keeps running after the 4-minute message: «busy» ends when IT ends (two heavy rounds never overlap)
       let running: Promise<unknown> | null = null;
       try {
@@ -261,21 +282,10 @@ export function DeviceLinkRunner() {
             resolve({ ok: false, sent: 0, taken: 0, message: "توقف نقل الجلسات (أكثر من 4 دقائق) - أعد «📥»" });
           }, SESSION_ROUND_LIMIT_MS);
         });
-        const round = runSessionRound(
-          {
-            config,
-            team,
-            accountIds: loadLiveAccountIds(demoAccounts),
-            pace: sessionPace,
-            exportSessions: (ids, onError) => exportAccountSessions(ids, false, { onError }),
-            checkSession: (id: string) => checkAccountSession(id),
-            isFresh: sessionFreshness(),
-            importSessions: (s) => importAccountSessions(s),
-            getSetting: (k) => storage.getSetting(k),
-            setSetting: (k, v) => storage.setSetting(k, v),
-            onProgress: (done, total) => window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_PROGRESS_EVENT, { detail: { done, total } })),
-          },
-          force,
+        const round = runSessionPlaces(
+          { ...sessionDeps(accountIds), onProgress: (done, total) => window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_PROGRESS_EVENT, { detail: { done, total } })) },
+          places,
+          { force },
         );
         running = round;
         const result = await Promise.race([round, limit]);
@@ -301,32 +311,14 @@ export function DeviceLinkRunner() {
         fastAgain = true;
         return;
       }
-      const storage = browserLinkStorage();
-      const config = loadLinkConfig(storage);
-      if (!config || !teamLinkOn(storage)) return;
-      await ensureTeam(storage);
-      const team = loadTeam(storage);
-      if (team.length < 2) return;
       fastBusy = true;
       try {
         const accountIds = loadLiveAccountIds(demoAccounts);
+        const { places } = await sessionPlaces(accountIds);
+        if (places.length === 0) return;
         const log = loadRecentLog();
         const touched = accountIds.filter((id) => log[id] && Date.now() - new Date(log[id]!).getTime() < FAST_RECENT_MS);
-        const result = await runFastSessionRound(
-          {
-            config,
-            team,
-            accountIds,
-            pace: sessionPace,
-            exportSessions: (ids, onError) => exportAccountSessions(ids, false, { onError }),
-            checkSession: (id: string) => checkAccountSession(id),
-            isFresh: sessionFreshness(),
-            importSessions: (s) => importAccountSessions(s),
-            getSetting: (k) => storage.getSetting(k),
-            setSetting: (k, v) => storage.setSetting(k, v),
-          },
-          touched,
-        );
+        const result = await runSessionPlaces(sessionDeps(accountIds), places, { touched });
         if (result.taken > 0) window.dispatchEvent(new Event(DEVICE_LINK_EVENT));
       } finally {
         fastBusy = false;
@@ -350,16 +342,19 @@ export function DeviceLinkRunner() {
     };
     let stopSessionPulse: (() => void) | null = null;
     let sessionPulseTimer = 0;
+    // another phone offers a session: ☁️ the look for the chat brought it (lib/docsRound.ts), 🔥 or the older listener
+    const onOffers = () => {
+      window.clearTimeout(sessionPulseTimer);
+      sessionPulseTimer = window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 1500);
+    };
     const startSessionsLive = () => {
       if (inLinkBg()) return;
       const config = loadLinkConfig(browserLinkStorage());
-      if (stopSessionPulse || !config || !teamLinkOn(browserLinkStorage())) return;
-      stopSessionPulse = startSessionPulse(config, () => {
-        window.clearTimeout(sessionPulseTimer);
-        sessionPulseTimer = window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 1500);
-      });
+      if (stopSessionPulse || !config || !watchesOldSessions()) return;
+      stopSessionPulse = startSessionPulse(config, onOffers);
     };
     startSessionsLive();
+    window.addEventListener(SESSION_OFFERS_EVENT, onOffers);
     const onSessionsVisible = () => document.visibilityState === "visible" && sessionsSoon();
     document.addEventListener("visibilitychange", onSessionsVisible);
     // 🧹 the link's own notes stay small: cut to 30 days / the newest lines once per start, and the Firebase copy of the
@@ -388,8 +383,8 @@ export function DeviceLinkRunner() {
     startPulse();
     const onLinkEvent = () => {
       startPulse();
-      // the sessions' listener follows the switch (turned off = stopped at once)
-      if (stopSessionPulse && !teamLinkOn(browserLinkStorage())) {
+      // the sessions' older listener stops with its switch, and once every phone came to Cloudflare
+      if (stopSessionPulse && !watchesOldSessions()) {
         stopSessionPulse();
         stopSessionPulse = null;
       }
@@ -397,6 +392,7 @@ export function DeviceLinkRunner() {
     };
     window.addEventListener(DEVICE_LINK_EVENT, onLinkEvent);
     window.addEventListener(TEAM_FIREBASE_EVENT, onLinkEvent);
+    window.addEventListener(DOCS_WHO_EVENT, onLinkEvent);
     // 💾 a save on this phone goes out within a second
     let sendTimer = 0;
     const proto = Storage.prototype;
@@ -443,6 +439,8 @@ export function DeviceLinkRunner() {
       window.clearTimeout(sendTimer);
       window.removeEventListener(DEVICE_LINK_EVENT, onLinkEvent);
       window.removeEventListener(TEAM_FIREBASE_EVENT, onLinkEvent);
+      window.removeEventListener(DOCS_WHO_EVENT, onLinkEvent);
+      window.removeEventListener(SESSION_OFFERS_EVENT, onOffers);
       stopPulse?.();
       proto.setItem = originalSetItem;
       proto.removeItem = originalRemoveItem;

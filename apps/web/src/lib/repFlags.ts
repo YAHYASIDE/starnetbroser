@@ -319,12 +319,14 @@ function read<T>(key: string, fallback: T): T {
   }
 }
 
-function write(key: string, value: unknown): void {
+function write(key: string, value: unknown): boolean {
   try {
     window.localStorage.setItem(key, JSON.stringify(value));
     window.dispatchEvent(new Event(REP_FLAGS_CHANGED));
+    return true;
   } catch {
     // storage full - the banner (StorageFullBanner) says so
+    return false;
   }
 }
 
@@ -353,8 +355,8 @@ export function openFlagsOf(deviceId: string): OwnerFlag[] {
   return flagIndex.byDevice.get(deviceId) ?? NO_FLAGS;
 }
 
-export function saveOwnerFlags(store: OwnerFlagStore): void {
-  write(OWNER_KEY, store);
+export function saveOwnerFlags(store: OwnerFlagStore): boolean {
+  return write(OWNER_KEY, store);
 }
 
 export function loadOutbox(): OutboxItem[] {

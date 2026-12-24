@@ -5,7 +5,9 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { PartySheet } from "@/components/AccountsSection";
-import { chatView, CHAT_LIVE_EVENT, loadUnsent, postChat } from "@/components/ChatRunner";
+import { RepPairSheet } from "@/components/RepPairSheet";
+import { CHAT_LIVE_EVENT, chatSide, chatView, DOCS_NOW_EVENT } from "@/lib/chatIncoming";
+import { loadUnsent, postChat } from "@/lib/chatOutbox";
 import { startCall } from "@/components/CallManager";
 import { CALL_RECORDINGS_EVENT, loadRecordings, recordingKey, recordingsOf, saveRecordings, type CallRecording } from "@/lib/callRecordings";
 import { callClock } from "@/lib/callSignal";
@@ -41,19 +43,21 @@ import {
   replyOf,
   repIdOfConv,
   saveChat,
+  TEAM_CONV,
   unreadCount,
   visibleMessages,
   type ChatMessage,
   type ChatSeen,
+  type ChatSide,
   type ChatStore,
 } from "@/lib/chat";
 import { chatTargets, sendChatRead, type ChatTarget } from "@/lib/chatTransport";
 import { loadClientStore } from "@/lib/clientStore";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { demoAccounts } from "@/lib/demoData";
-import { browserLinkStorage, loadLinkConfig, loadTeam } from "@/lib/deviceLink";
+import { DOCS_WHO_EVENT, teamWho } from "@/lib/docsState";
+import { browserLinkStorage, loadTeam } from "@/lib/deviceLink";
 import { listRepresentatives, loadRepresentativeStore, type Representative } from "@/lib/repStore";
-import { sendRepCopy } from "@/lib/repCopySend";
 import { homeSearchHref } from "@/lib/homeActions";
 import { loadRepCopy } from "@/lib/repCopy";
 import { isRepWorkspace } from "@/lib/repMode";
@@ -64,16 +68,14 @@ import { chatDeviceChoices } from "@/lib/chatDevices";
 import { saveChatMedia } from "@/lib/localBrowser";
 import { pushAlertWatch } from "@/lib/alertWatchRun";
 
-type Side = { rep: boolean; memberId: string };
-
-function myName(side: Side): string {
+function myName(side: ChatSide): string {
   if (side.rep) return loadRepCopy()?.repName ?? "المندوب";
   const n = teamMemberName();
   return n === "أنا" ? "المسؤول" : n;
 }
 
 /** A message from this phone, in a conversation. */
-function draft(target: ChatTarget, side: Side, fields: Omit<Parameters<typeof newChatMessage>[0], "conv" | "from" | "by" | "member">) {
+function draft(target: ChatTarget, side: ChatSide, fields: Omit<Parameters<typeof newChatMessage>[0], "conv" | "from" | "by">) {
   return newChatMessage({ conv: target.conv, from: side.rep ? "rep" : "owner", by: myName(side), member: side.rep ? undefined : side.memberId, ...fields });
 }
 
@@ -97,12 +99,12 @@ export default function ChatPage() {
   const [unsent, setUnsent] = useState<string[]>([]);
   const [open, setOpen] = useKeptState<string | null>("chat.open", null);
   const [customers, setCustomers] = useState(false);
-  const [memberId, setMemberId] = useState("");
+  const [side, setSide] = useState<ChatSide>({ rep: false, memberId: "" });
   const [live, setLive] = useState<Record<string, boolean>>({});
-  // 👥 every rep (his Nov 8 2026 «لا يوجد فيه كل الفريق»): the ones without a channel yet wait for their new copy
+  // 👥 every rep (his Nov 8 2026 «لا يوجد فيه كل الفريق»): the ones whose phone is not linked yet wait for it
   const [repsWaiting, setRepsWaiting] = useState<Representative[]>([]);
   const [members, setMembers] = useState<string[]>([]);
-  const [copyNote, setCopyNote] = useState<Record<string, string>>({});
+  const [pairing, setPairing] = useState<string | null>(null);
   // 📌🔕🗄️ + filters + search (lib/chatList.ts)
   const [prefs, setPrefs] = useState<ChatListPrefs>(EMPTY_PREFS);
   const [filter, setFilter] = useKeptState<ChatFilter>("chat.filter", "all");
@@ -112,16 +114,22 @@ export default function ChatPage() {
 
   useEffect(() => {
     const isRep = isRepWorkspace();
-    if (!isRep) {
-      const withChannel = new Set(chatTargets().map((t) => t.conv));
-      setRepsWaiting(listRepresentatives(loadRepresentativeStore()).filter((r) => !withChannel.has(`rep:${r.id}`)));
-      setMembers(loadTeam(browserLinkStorage()).map((m) => m.name).filter(Boolean));
-    }
     setRep(isRep);
-    setMemberId(loadLinkConfig(browserLinkStorage())?.memberId ?? "");
-    const list = chatTargets();
-    setTargets(list);
+    // who can be written to, and how: again when a phone came to the new way, or a rep was linked
+    const loadTargets = () => {
+      const list = chatTargets();
+      setTargets(list);
+      setSide(chatSide());
+      if (isRep) return list;
+      const reached = new Set(list.map((t) => t.conv));
+      setRepsWaiting(listRepresentatives(loadRepresentativeStore()).filter((r) => !reached.has(`rep:${r.id}`)));
+      const names = [...Object.values(teamWho()).map((w) => w.name ?? ""), ...loadTeam(browserLinkStorage()).map((m) => m.name)];
+      setMembers([...new Set(names.filter(Boolean))]);
+      return list;
+    };
+    const list = loadTargets();
     if (isRep && list.length === 1) setOpen(list[0]!.conv);
+    window.addEventListener(DOCS_WHO_EVENT, loadTargets);
     const reload = () => {
       setStore(loadChat());
       setRead(loadChatRead());
@@ -138,7 +146,12 @@ export default function ChatPage() {
     };
     window.addEventListener(CHAT_EVENT, reload);
     window.addEventListener(CHAT_LIVE_EVENT, onLive);
+    // while this page is in front what comes in is looked for every few seconds (DocsRunner), and now
+    chatView.open = true;
+    window.dispatchEvent(new Event(DOCS_NOW_EVENT));
     return () => {
+      chatView.open = false;
+      window.removeEventListener(DOCS_WHO_EVENT, loadTargets);
       window.removeEventListener(CHAT_EVENT, reload);
       window.removeEventListener(CHAT_LIVE_EVENT, onLive);
       window.removeEventListener(CHAT_PREFS_EVENT, loadPrefs);
@@ -152,7 +165,6 @@ export default function ChatPage() {
     };
   }, [open]);
 
-  const side = useMemo(() => ({ rep, memberId }), [rep, memberId]);
   const target = targets.find((t) => t.conv === open) ?? null;
 
   if (open === "assistant" && !rep) return <AssistantChat onBack={() => setOpen(null)} />;
@@ -204,7 +216,7 @@ export default function ChatPage() {
         <p className="party-empty">
           {rep
             ? "الدردشة وتنبيهاتك تحتاج ربط هاتفك من جديد: اطلب من المسؤول رسالة ربط، والصقها في الإعدادات ← «🔗 المزامنة مع المسؤول»."
-            : "الدردشة تحتاج «🔗 ربط الأجهزة (الفريق)» في الإعدادات ← النسخ الاحتياطي (Firebase)."}
+            : "الدردشة تحتاج مزامنة الفريق: الإعدادات ← النسخ الاحتياطي ← «☁️ مزامنة Cloudflare»."}
         </p>
       ) : (
         <>
@@ -277,7 +289,7 @@ export default function ChatPage() {
                           <>🔎 {row.hit}</>
                         ) : last ? (
                           <>
-                            {mine && <span className={`chat-ticks${isReadByOthers(last, seen, readerId(t.conv, side)) ? " is-read" : ""}`}>{unsent.includes(last.id) ? "⏳" : "✓✓"}</span>}
+                            {mine && <span className={`chat-ticks${isReadByOthers(last, seen, side) ? " is-read" : ""}`}>{unsent.includes(last.id) ? "⏳" : "✓✓"}</span>}
                             {!mine && t.conv === "team" ? `${last.by}: ` : ""}
                             {messagePreview(last)}
                           </>
@@ -307,18 +319,9 @@ export default function ChatPage() {
                     <span className="chat-list-title">🤝 {r.name}</span>
                   </span>
                   <span className="chat-list-bottom">
-                    <span className="chat-list-last">{copyNote[r.id] ?? "تبدأ الدردشة بعد أن تصله نسخته الجديدة"}</span>
-                    <button
-                      type="button"
-                      className="text-action"
-                      onClick={async () => {
-                        setCopyNote((c) => ({ ...c, [r.id]: "⏳ تُرسل نسخته…" }));
-                        const res = await sendRepCopy(r, loadDemoAccounts(demoAccounts), { file: true });
-                        setCopyNote((c) => ({ ...c, [r.id]: res.ok ? "✓ وصلته نسخته - يفتحها فتظهر الدردشة هنا" : `لم تُرسل: ${res.message}` }));
-                        if (res.ok) setTargets(chatTargets());
-                      }}
-                    >
-                      📋 أرسل نسخته
+                    <span className="chat-list-last">تبدأ الدردشة حين يُربط هاتفه</span>
+                    <button type="button" className="text-action" data-tour="chat-rep-pair" onClick={() => setPairing(r.id)}>
+                      🔗 اربط هاتفه
                     </button>
                   </span>
                 </span>
@@ -347,6 +350,15 @@ export default function ChatPage() {
       )}
 
       {customers && <CustomersSheet onClose={() => setCustomers(false)} />}
+      {pairing && (
+        <RepPairSheet
+          repId={pairing}
+          onClose={() => {
+            setPairing(null);
+            window.dispatchEvent(new Event(DOCS_WHO_EVENT));
+          }}
+        />
+      )}
       {itemMenu && (
         <PartySheet title={targets.find((t) => t.conv === itemMenu)?.title ?? "محادثة"} onClose={() => setItemMenu(null)}>
           <div className="msg-list">
@@ -396,7 +408,7 @@ function Conversation({
   store: ChatStore;
   seen: ChatSeen;
   unsent: string[];
-  side: Side;
+  side: ChatSide;
   live: boolean | undefined;
   onBack: (() => void) | null;
   onOpenDevice: (name: string) => void;
@@ -448,10 +460,10 @@ function Conversation({
     // ✓✓ tell the others what I read (once per new message, while the page is in front)
     if (lastAt > sentRead.current && document.visibilityState === "visible") {
       sentRead.current = lastAt;
-      const t = window.setTimeout(() => void sendChatRead(target, me, lastAt), 1200);
+      const t = window.setTimeout(() => void sendChatRead(target, me, lastAt, target.conv === TEAM_CONV ? side.was : undefined), 1200);
       return () => window.clearTimeout(t);
     }
-  }, [lastAt, target, me]);
+  }, [lastAt, target, me, side]);
 
   async function post(message: ChatMessage | null, to: ChatTarget = target) {
     if (!message) return;
@@ -578,7 +590,8 @@ function Conversation({
       saveChat(deleteForMe(loadChat(), m.id));
       void deleteChatMedia(chatMediaKey(m.id));
     } else if (action === "deleteAll") {
-      await post(draft(target, side, { text: "", deleteOf: m.id }));
+      // in the name of the phone that wrote it (another one of the operator's, or this one before the move)
+      await post(draft(target, side, { text: "", deleteOf: m.id, ...(m.member ? { member: m.member } : {}) }));
     }
   }
 
@@ -587,13 +600,8 @@ function Conversation({
     setForwarding(null);
     if (!one) return;
     const m = await fullChatMessage(one);
-    const sideTo = { rep: side.rep, memberId: side.memberId };
     await post(
-      newChatMessage({
-        conv: to.conv,
-        from: sideTo.rep ? "rep" : "owner",
-        by: myName(sideTo),
-        member: sideTo.rep ? undefined : sideTo.memberId,
+      draft(to, side, {
         text: m.call ? "" : m.text,
         image: m.image,
         device: m.device,
@@ -724,8 +732,8 @@ function Conversation({
                   {m.seconds ? `🎤 ${m.seconds} ث · ` : ""}
                   <bdi dir="ltr">{chatTime(m.at, now).replace(/^.* /, "")}</bdi>
                   {mine && !m.deleted && (
-                    <span className={`chat-ticks${!unsent.includes(m.id) && isReadByOthers(m, seen, me) ? " is-read" : ""}`}>
-                      {unsent.includes(m.id) ? " ⏳" : isReadByOthers(m, seen, me) ? " ✓✓" : " ✓"}
+                    <span className={`chat-ticks${!unsent.includes(m.id) && isReadByOthers(m, seen, side) ? " is-read" : ""}`}>
+                      {unsent.includes(m.id) ? " ⏳" : isReadByOthers(m, seen, side) ? " ✓✓" : " ✓"}
                     </span>
                   )}
                 </small>

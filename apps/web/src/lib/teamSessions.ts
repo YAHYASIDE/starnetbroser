@@ -4,10 +4,12 @@
  *
  * Every 30 minutes each member reads its devices' sessions (cookies only) and sends a device's - only one signed in
  * (`isSignedInSession`, since Nov 5 2026) - when it is new, or changed and its last send is 6 hours old (cookies turn over by themselves - not a reason to send each time). Sealed
- * with the link's key: starnet/{space}/sessions/{member}__{device} and the member's index
- * starnet/{space}/sessionIndex/{member} (device → when). A session that came from another member goes in by itself
- * only where this phone has none for that device - a working session here is never written over; «📥 خذ جلسات
- * الفريق» takes every newer one on purpose.
+ * with the team's key and put where the team keeps them (`SessionStore`): the operator's Cloudflare since Dec 24 2026
+ * (cloudSessions.ts), and Firebase before it (`firebaseSessions` below: starnet/{space}/sessions/{member}__{device} and
+ * the member's index starnet/{space}/sessionIndex/{member}, device → when) - still used by a team without Cloudflare, and
+ * for two weeks by a phone that was not updated. A session that came from another member goes in by itself only where this
+ * phone has none for that device - a working session here is never written over; «📥 خذ جلسات الفريق» takes every newer
+ * one on purpose.
  */
 
 import type { SessionsByAccount } from "./accountBackup";
@@ -82,18 +84,9 @@ export function sessionsToSend(local: SessionsByAccount, sent: SentSessions, now
   });
 }
 
-/** The newest session of each device among the other members' indexes. */
-export function newestSessions(indexes: { member: string; index: Record<string, number> }[]): Record<string, { member: string; at: number }> {
-  const out: Record<string, { member: string; at: number }> = {};
-  for (const { member, index } of indexes) {
-    for (const [id, at] of Object.entries(index)) if (!out[id] || at > out[id]!.at) out[id] = { member, at };
-  }
-  return out;
-}
-
 /** Every member's offer of each device, newest first - so a newest one that can't be read falls back to the next phone's. */
-export function sessionCandidates(indexes: { member: string; index: Record<string, number> }[]): Record<string, { member: string; at: number }[]> {
-  const out: Record<string, { member: string; at: number }[]> = {};
+export function sessionCandidates(indexes: { member: string; index: Record<string, number> }[]): Record<string, SessionOffer[]> {
+  const out: Record<string, SessionOffer[]> = {};
   for (const { member, index } of indexes) {
     for (const [id, at] of Object.entries(index)) {
       if (!out[id]) out[id] = [];
@@ -168,9 +161,88 @@ const safeId = (id: string) => id.replace(/[^A-Za-z0-9_-]/g, "_");
 const sessionPath = (c: LinkConfig, member: string, id: string) => `starnet/${c.spaceId}/sessions/${member}__${safeId(id)}`;
 const indexPath = (c: LinkConfig, member: string) => `starnet/${c.spaceId}/sessionIndex/${member}`;
 
+/** 🔥 The older place: the team's Firebase. `team`: whose offers to look at. */
+export function firebaseSessions(config: LinkConfig, team: TeamMember[], fetchFn: FetchFn = timedFetch): SessionStore {
+  const open = async (doc: { iv?: string; data?: string }) => JSON.parse(await openText({ iv: doc.iv ?? "", data: doc.data ?? "" }, config.key)) as unknown;
+  return {
+    notes: { sent: SENT, taken: TAKEN },
+    async offers(pacer) {
+      const indexes: { member: string; index: Record<string, number> }[] = [];
+      const problems: string[] = [];
+      for (const m of team) {
+        if (m.id === config.memberId) continue;
+        await pacer.now();
+        const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
+        if (!doc.ok) problems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
+        else if (!doc.value?.iv) problems.push(`${m.name} لم يعرض أي جلسة على الخادم`);
+        else {
+          try {
+            indexes.push({ member: m.id, index: (await open(doc.value)) as Record<string, number> });
+          } catch {
+            // a member's index sealed with an older key - skipped
+            problems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
+          }
+        }
+      }
+      return { by: sessionCandidates(indexes), problems };
+    },
+    // a few at a time - a full team's sessions come in a minute, not ten
+    async read(list, pacer, told) {
+      const got: Record<string, Record<string, string>> = {};
+      for (let i = 0; i < list.length; i += 6) {
+        await pacer.tick();
+        await Promise.all(
+          list.slice(i, i + 6).map(async ({ id, offer }) => {
+            try {
+              const doc = await readDocument(config, sessionPath(config, offer.member, id), fetchFn);
+              if (doc.ok && doc.value?.iv) got[id] = (await open(doc.value)) as Record<string, string>;
+            } catch {
+              // unreadable from this phone
+            } finally {
+              told();
+            }
+          }),
+        );
+      }
+      return got;
+    },
+    async write({ out, local, sent, now }, pacer) {
+      for (const id of out) {
+        await pacer.tick();
+        const w = await writeDocument(config, sessionPath(config, config.memberId, id), { ...(await sealText(JSON.stringify(local[id]), config.key)) }, fetchFn);
+        if (!w.ok) return { wrote: [], problem: w.message };
+      }
+      // the index of all I offer: the others learn from it alone (without it nothing written above counts)
+      const index = Object.fromEntries([...Object.entries(sent).map(([id, s]) => [id, s.at]), ...out.map((id) => [id, now])]) as Record<string, number>;
+      const w = await writeDocument(config, indexPath(config, config.memberId), { ...(await sealText(JSON.stringify(index), config.key)) }, fetchFn);
+      return w.ok ? { wrote: out } : { wrote: [], problem: w.message };
+    },
+  };
+}
+
+/** What a phone of the team offers of a device: who, since when, and a mark of its sign-in ticket when the store tells it. */
+export interface SessionOffer {
+  member: string;
+  at: number;
+  t?: string;
+}
+
+/** Where the team keeps its sessions. */
+export interface SessionStore {
+  /** This phone's notes about it: what it sent there, what it took. */
+  notes: { sent: string; taken: string };
+  /** The others' offers by device, newest first - and what could not be read, in words. */
+  offers(pacer: Pacer): Promise<{ by: Record<string, SessionOffer[]>; problems: string[] }>;
+  /** The cookies behind these offers, by device (absent = could not be read). `told` = one more was looked at. */
+  read(list: { id: string; offer: SessionOffer }[], pacer: Pacer, told: () => void): Promise<Record<string, Record<string, string>>>;
+  /** Mine out (`sent` = what is there already), and what I do not hold any more away. `wrote`: the ones the others can take now. */
+  write(mine: { out: string[]; gone: string[]; local: SessionsByAccount; sent: SentSessions; now: number }, pacer: Pacer): Promise<{ wrote: string[]; problem?: string }>;
+  /** The mark of a ticket (an offer with the mark of my own is what I hold already). */
+  mark?(ticket: string): Promise<string>;
+}
+
 export interface SessionDeps {
-  config: LinkConfig;
-  team: TeamMember[];
+  store: SessionStore;
   /** The devices to look at (not deleted). */
   accountIds: string[];
   /** `onError`: told once per export chunk the phone's native side refused (its devices come back empty). */
@@ -183,7 +255,6 @@ export interface SessionDeps {
   isFresh?(id: string): boolean;
   getSetting(key: string): string | null;
   setSetting(key: string, value: string | null): void;
-  fetchFn?: FetchFn;
   now?: number;
   /** 📊 «نقل الجلسات 45%» - sessions fetched of those to take. */
   onProgress?: (done: number, total: number) => void;
@@ -197,7 +268,12 @@ export interface SessionDeps {
 
 /** The pause points of one round: `tick()` pauses only when the slice's time is used up. */
 export const SESSION_SLICE_MS = 12;
-export function sessionPacer(d: Pick<SessionDeps, "pace">): { tick(): Promise<void>; now(): Promise<void> } {
+export interface Pacer {
+  tick(): Promise<void>;
+  /** Between two phases: always lets the screen draw. */
+  now(): Promise<void>;
+}
+export function sessionPacer(d: Pick<SessionDeps, "pace">): Pacer {
   const pace = d.pace;
   let from = pace ? pace.clock() : 0;
   return {
@@ -207,7 +283,6 @@ export function sessionPacer(d: Pick<SessionDeps, "pace">): { tick(): Promise<vo
       await pace.pause();
       from = pace.clock();
     },
-    /** Between two phases: always lets the screen draw. */
     async now() {
       if (!pace) return;
       await pace.pause();
@@ -228,6 +303,9 @@ export const MISSING_REASON_TEXT: Record<MissingReason, string> = {
 
 const SENT = "starnet.teamSessionsSent";
 const TAKEN = "starnet.teamSessionsTaken";
+
+/** What this phone sent over Firebase before the move (cloudSessions.ts: a sign-in it offered already is known, and keeps its age). */
+export const sentOverFirebase = (getSetting: (key: string) => string | null): SentSessions => parse<SentSessions>(getSetting(SENT), {});
 
 function parse<T>(text: string | null, fallback: T): T {
   try {
@@ -273,13 +351,13 @@ const PROBES = "starnet.teamSessionsProbe";
  *   session and never over a live one.
  */
 export function planTakes(
-  candidates: Record<string, { member: string; at: number }[]>,
+  candidates: Record<string, SessionOffer[]>,
   taken: TakenSessions,
   local: SessionsByAccount,
   force: boolean,
-): { take: Record<string, { member: string; at: number }[]>; ask: Record<string, { member: string; at: number }[]> } {
-  const take: Record<string, { member: string; at: number }[]> = {};
-  const ask: Record<string, { member: string; at: number }[]> = {};
+): { take: Record<string, SessionOffer[]>; ask: Record<string, SessionOffer[]> } {
+  const take: Record<string, SessionOffer[]> = {};
+  const ask: Record<string, SessionOffer[]> = {};
   for (const [id, list] of Object.entries(candidates)) {
     const newer = list.filter((c) => c.at > (taken[id] ?? 0));
     if (!isSignedInSession(local[id])) {
@@ -292,15 +370,13 @@ export function planTakes(
 
 /** One sessions round. `force` = «📥 خذ جلسات الفريق». Never throws. */
 export async function runSessionRound(d: SessionDeps, force = false): Promise<SessionRoundResult> {
-  const fetchFn = d.fetchFn ?? fetch;
   const now = d.now ?? Date.now();
-  const { config } = d;
+  const { store } = d;
   const pacer = sessionPacer(d);
   // 🔐 where this round got to (lib/sessionsStatus.ts: shown under «👥 جلسات ودردشة الفريق»)
   const started = Date.now();
   let stage: RoundStage = "export";
   const stats = { asked: d.accountIds.length, withCookies: 0, withTicket: 0, noTicket: 0, chunksFailed: 0, noTicketSample: undefined as string | undefined };
-  const readProblems: string[] = [];
   const note = (at: RoundStage, message: string) =>
     writeStatus(d, {
       round: { at: Date.now(), kind: d.partial ? "fast" : "full", stage: at, message, ...stats, ms: Date.now() - started } satisfies RoundNote,
@@ -319,43 +395,24 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       }
     }
     await pacer.now();
-    // a partial round sees a few devices only: never drop what was sent for the others
-    const cleaned = d.partial ? { sent: parse<SentSessions>(d.getSetting(SENT), {}), dropped: 0 } : cleanSent(parse<SentSessions>(d.getSetting(SENT), {}), local);
-    const sent = cleaned.sent;
-    const taken = parse<TakenSessions>(d.getSetting(TAKEN), {});
+    const before = parse<SentSessions>(d.getSetting(store.notes.sent), {});
+    // a partial round sees a few devices only, and a chunk the phone could not read comes back empty: nothing is dropped for those
+    const sent = d.partial || stats.chunksFailed > 0 ? before : cleanSent(before, local).sent;
+    const gone = Object.keys(before).filter((id) => !sent[id]);
+    const taken = parse<TakenSessions>(d.getSetting(store.notes.taken), {});
 
     // 1. Theirs: what the other members offer (read first - what I take is decided BEFORE what I send)
     stage = "read";
-    const indexes: { member: string; index: Record<string, number> }[] = [];
-    for (const m of d.team) {
-      if (m.id === config.memberId) continue;
-      await pacer.now();
-      const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
-      if (!doc.ok) {
-        readProblems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
-        continue;
-      }
-      if (!doc.value?.iv) {
-        readProblems.push(`${m.name} لم يعرض أي جلسة على الخادم`);
-        continue;
-      }
-      try {
-        indexes.push({ member: m.id, index: JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number> });
-      } catch {
-        // a member's index sealed with an older key - skipped
-        readProblems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
-      }
-    }
+    const { by: candidates, problems: readProblems } = await store.offers(pacer);
     await pacer.now();
     const wanted = new Set(d.accountIds);
-    const candidates = sessionCandidates(indexes);
     // offers for devices this phone does not have under that id (told on the card: a device with another id never gets its session)
     const foreign = d.partial ? 0 : Object.keys(candidates).filter((id) => !wanted.has(id)).length;
     await pacer.tick();
     const mine = Object.fromEntries(Object.entries(candidates).filter(([id]) => wanted.has(id)));
     const plan = planTakes(mine, taken, local, force);
     const failures: TakeFailure[] = [];
-    const take: { id: string; list: { member: string; at: number }[] }[] = Object.entries(plan.take).map(([id, list]) => ({ id, list }));
+    const take: { id: string; list: SessionOffer[] }[] = Object.entries(plan.take).map(([id, list]) => ({ id, list }));
 
     // 2. A device that looks signed in here and is offered a newer session: ask its own browser (never write over a live one)
     stage = "take";
@@ -364,6 +421,13 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       let budget = MAX_SESSION_CHECKS;
       let declined = false;
       for (const [id, list] of Object.entries(plan.ask)) {
+        const newest = Math.max(...list.map((c) => c.at));
+        // the newest sign-in offered is the one this phone holds: nothing to ask, nothing to take
+        if (store.mark && list[0]!.t && list[0]!.t === (await store.mark(ticketFingerprint(local[id])))) {
+          taken[id] = newest;
+          declined = true;
+          continue;
+        }
         let status = probes[id] && now - probes[id]!.at < CHECK_KEEP_MS ? probes[id]!.status : "";
         if (!status && d.checkSession && budget > 0) {
           budget -= 1;
@@ -378,7 +442,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
         if (status === "loggedIn") {
           failures.push({ id, reason: "keptSignedIn" });
           // declined: not asked again until a NEWER offer comes
-          taken[id] = Math.max(...list.map((c) => c.at));
+          taken[id] = newest;
           declined = true;
         } else if (status === "loginRequired") {
           take.push({ id, list });
@@ -389,7 +453,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
           delete probes[id];
         }
       }
-      if (declined) d.setSetting(TAKEN, JSON.stringify(taken));
+      if (declined) d.setSetting(store.notes.taken, JSON.stringify(taken));
       try {
         d.setSetting(PROBES, JSON.stringify(Object.fromEntries(Object.entries(probes).filter(([, v]) => now - v.at < 24 * 60 * 60_000))));
       } catch {
@@ -402,72 +466,36 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
     stage = "send";
     const out = sessionsToSend(local, sent, now).filter((id) => !taking.has(id) && (sent[id] !== undefined || !d.isFresh || d.isFresh(id)));
     await pacer.tick();
-    if (out.length > 0 || cleaned.dropped > 0) {
-      for (const id of out) {
-        await pacer.tick();
-        const sealed = await sealText(JSON.stringify(local[id]), config.key);
-        const w = await writeDocument(config, sessionPath(config, config.memberId, id), { iv: sealed.iv, data: sealed.data }, fetchFn);
-        if (!w.ok) {
-          note("send", `رفض الخادم كتابة جلسة: ${w.message}`);
-          return { ok: false, sent: 0, taken: 0, message: w.message };
-        }
-        sent[id] = { h: sessionFingerprint(local[id]!), at: now, t: ticketFingerprint(local[id]) };
+    if (out.length > 0 || gone.length > 0) {
+      const w = await store.write({ out, gone, local, sent, now }, pacer);
+      for (const id of w.wrote) sent[id] = { h: sessionFingerprint(local[id]!), at: now, t: ticketFingerprint(local[id]) };
+      if (!w.problem || w.wrote.length > 0) d.setSetting(store.notes.sent, JSON.stringify(sent));
+      if (w.wrote.length > 0) writeStatus(d, { send: { at: Date.now(), count: w.wrote.length } });
+      if (w.problem) {
+        note("send", `رفض الخادم كتابة الجلسات: ${w.problem}`);
+        return { ok: false, sent: w.wrote.length, taken: 0, message: w.problem };
       }
-      const index = Object.fromEntries(Object.entries(sent).map(([id, s]) => [id, s.at]));
-      const sealedIndex = await sealText(JSON.stringify(index), config.key);
-      const w = await writeDocument(config, indexPath(config, config.memberId), { iv: sealedIndex.iv, data: sealedIndex.data }, fetchFn);
-      if (!w.ok) {
-        note("send", `رفض الخادم كتابة فهرس جلساتي: ${w.message}`);
-        return { ok: false, sent: 0, taken: 0, message: w.message };
-      }
-      d.setSetting(SENT, JSON.stringify(sent));
-      if (out.length > 0) writeStatus(d, { send: { at: Date.now(), count: out.length } });
     }
 
-    // 4. Theirs in: fetched a few at a time - a full team's sessions come in a minute, not ten
+    // 4. Theirs in: the newest offer of each device first; one that is unreadable or empty falls back to the next phone's
     stage = "take";
     const incoming: SessionsByAccount = {};
-    let empty = 0;
     const why: Record<string, MissingReason> = {};
     let done = 0;
     d.onProgress?.(0, take.length);
-    for (let i = 0; i < take.length; i += 6) {
-      await pacer.tick();
-      await Promise.all(
-        take.slice(i, i + 6).map(async (t) => {
-          try {
-            // the newest offer first; one that is unreadable or empty falls back to the next phone's
-            let found: { cookies: Record<string, string>; at: number } | null = null;
-            let sawEmpty = false;
-            for (const c of t.list) {
-              try {
-                const doc = await readDocument(config, sessionPath(config, c.member, t.id), fetchFn);
-                if (!doc.ok || !doc.value?.iv) continue;
-                const cookies = JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, string>;
-                // an empty session another phone sent (an older build) is never put in - it would sign this one out
-                if (!isSignedInSession(cookies)) {
-                  sawEmpty = true;
-                  continue;
-                }
-                found = { cookies, at: c.at };
-                break;
-              } catch {
-                // unreadable from this phone - the next offer
-              }
-            }
-            if (!found) {
-              if (sawEmpty) empty += 1;
-              why[t.id] = sawEmpty ? "empty" : "failed";
-              return;
-            }
-            incoming[t.id] = found.cookies;
-            taken[t.id] = found.at;
-          } finally {
-            done += 1;
-            d.onProgress?.(done, take.length);
-          }
-        }),
-      );
+    for (let nth = 0, left = take; left.length > 0; nth++) {
+      const ask = left.filter((t) => t.list[nth]).map((t) => ({ id: t.id, offer: t.list[nth]! }));
+      const got = ask.length > 0 ? await store.read(ask, pacer, () => nth === 0 && d.onProgress?.(++done, take.length)) : {};
+      for (const { id, offer } of ask) {
+        const cookies = got[id];
+        // an empty session another phone sent (an older build) is never put in - it would sign this one out
+        if (cookies && isSignedInSession(cookies)) {
+          incoming[id] = cookies;
+          taken[id] = offer.at;
+          delete why[id];
+        } else why[id] = cookies || why[id] === "empty" ? "empty" : "failed";
+      }
+      left = left.filter((t) => !incoming[t.id] && t.list.length > nth + 1);
     }
     for (const [id, reason] of Object.entries(why)) failures.push({ id, reason: reason === "empty" ? "empty" : "failed" });
     let imported = 0;
@@ -481,7 +509,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       imported = r.importedCount;
       if (!r.ok) for (const id of Object.keys(incoming)) failures.push({ id, reason: "notImported" });
       if (r.ok) {
-        d.setSetting(TAKEN, JSON.stringify(taken));
+        d.setSetting(store.notes.taken, JSON.stringify(taken));
         // what came in is not sent back as mine: remembered as the phone will report it from now on (its own shape after the
         // restore), so the next round finds nothing "changed" (his Dec 15 2026: 1,226 writes from one phone in a day)
         let after: SessionsByAccount = {};
@@ -494,7 +522,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
           const seen = after[id] && Object.keys(after[id]!).length > 0 ? after[id]! : cookies;
           sent[id] = { h: sessionFingerprint(seen), at: taken[id]!, t: ticketFingerprint(isSignedInSession(seen) ? seen : cookies) };
         }
-        d.setSetting(SENT, JSON.stringify(sent));
+        d.setSetting(store.notes.sent, JSON.stringify(sent));
       }
     }
     // what this phone has now - the ones just put in count as signed in
@@ -525,7 +553,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       message: "✓",
       here: { signedIn, signedOut: d.accountIds.length - signedIn },
       offered: Object.keys(candidates).filter((id) => wanted.has(id)).length,
-      empty,
+      empty: Object.values(why).filter((reason) => reason === "empty").length,
       missing,
     };
   } catch (e) {
@@ -560,42 +588,59 @@ export const FAST_RECENT_MS = 30 * 60_000;
  * to do = no work at all.
  */
 export async function runFastSessionRound(d: SessionDeps, touched: string[]): Promise<SessionRoundResult> {
-  const fetchFn = d.fetchFn ?? fetch;
-  const { config } = d;
   const pacer = sessionPacer(d);
   try {
     const wanted = new Set(d.accountIds);
     const ids = new Set(touched.filter((id) => wanted.has(id)));
-    const taken = parse<TakenSessions>(d.getSetting(TAKEN), {});
-    const indexes: { member: string; index: Record<string, number> }[] = [];
-    const problems: string[] = [];
+    const taken = parse<TakenSessions>(d.getSetting(d.store.notes.taken), {});
     await pacer.now();
-    for (const m of d.team) {
-      if (m.id === config.memberId) continue;
-      await pacer.now();
-      const doc = await readDocument(config, indexPath(config, m.id), fetchFn);
-      if (!doc.ok) {
-        problems.push(`تعذّرت قراءة فهرس ${m.name}: ${doc.message}`);
-        continue;
-      }
-      if (!doc.value?.iv) continue;
-      try {
-        indexes.push({ member: m.id, index: JSON.parse(await openText({ iv: doc.value.iv, data: doc.value.data ?? "" }, config.key)) as Record<string, number> });
-      } catch {
-        // sealed with an older key - skipped
-        problems.push(`فهرس ${m.name} لا يُفك بمفتاح هذا الهاتف`);
-      }
-    }
+    const { by, problems } = await d.store.offers(pacer);
     // a look that could not read the team's offers is worth a line (a quiet look leaves none)
     if (problems.length > 0) noteSessionsSkipped(d, "fast", problems.slice(0, 2).join("؛ "));
     await pacer.now();
-    for (const [id, n] of Object.entries(newestSessions(indexes))) if (wanted.has(id) && n.at > (taken[id] ?? 0)) ids.add(id);
+    for (const [id, list] of Object.entries(by)) if (wanted.has(id) && list[0]!.at > (taken[id] ?? 0)) ids.add(id);
     await pacer.tick();
     if (ids.size === 0) return { ok: true, sent: 0, taken: 0, message: "✓" };
     return await runSessionRound({ ...d, accountIds: [...ids], partial: true }, false);
   } catch (e) {
     return { ok: false, sent: 0, taken: 0, message: e instanceof Error ? e.message : "تعذّر نقل الجلسات" };
   }
+}
+
+/** What the devices hold is read once for all the places: only what a round put in is read again. */
+function readOnce(d: Pick<SessionDeps, "exportSessions" | "importSessions">): Pick<SessionDeps, "exportSessions" | "importSessions"> {
+  const have: SessionsByAccount = {};
+  const read = new Set<string>();
+  const refused: string[] = [];
+  return {
+    async exportSessions(ids, onError) {
+      const need = ids.filter((id) => !read.has(id));
+      if (need.length > 0) {
+        Object.assign(have, await d.exportSessions(need, (m) => refused.push(m)));
+        for (const id of need) read.add(id);
+      }
+      for (const m of refused) onError?.(m);
+      return Object.fromEntries(ids.flatMap((id) => (have[id] ? [[id, have[id]]] : [])));
+    },
+    async importSessions(sessions) {
+      const r = await d.importSessions(sessions);
+      for (const id of Object.keys(sessions)) {
+        read.delete(id);
+        delete have[id];
+      }
+      return r;
+    },
+  };
+}
+
+/** The round in every place the team's phones look at: the operator's Cloudflare and, while a phone was not updated, the older Firebase before
+ * it (the one that is shown is the last). `touched` = the fast one. */
+export async function runSessionPlaces(d: Omit<SessionDeps, "store">, places: SessionStore[], how: { force?: boolean; touched?: string[] } = {}): Promise<SessionRoundResult> {
+  const deps = places.length > 1 ? { ...d, ...readOnce(d) } : d;
+  const done: SessionRoundResult[] = [];
+  for (const store of places) done.push(how.touched ? await runFastSessionRound({ ...deps, store }, how.touched) : await runSessionRound({ ...deps, store }, how.force));
+  const last = done[done.length - 1] ?? { ok: false, sent: 0, taken: 0, message: "لا مكان للجلسات" };
+  return { ...last, taken: done.reduce((n, r) => n + r.taken, 0) };
 }
 
 /**

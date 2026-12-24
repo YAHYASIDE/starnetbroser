@@ -3,8 +3,8 @@
 import { useState } from "react";
 import { PartySheet } from "./AccountsSection";
 import { loadRepCopy } from "@/lib/repCopy";
-import { loadOutbox, markFlagSent, MAX_FLAG_NOTE, newRepFlag, outboxForDevice, queueFlag, saveOutbox, type FlagLevel } from "@/lib/repFlags";
-import { pushFlags } from "@/lib/repFlagLink";
+import { sendWaitingFlags } from "@/lib/flagSend";
+import { loadOutbox, MAX_FLAG_NOTE, newRepFlag, outboxForDevice, queueFlag, saveOutbox, type FlagLevel } from "@/lib/repFlags";
 
 function when(at: number): string {
   const d = new Date(at);
@@ -12,8 +12,8 @@ function when(at: number): string {
   return `${pad(d.getDate())}/${pad(d.getMonth() + 1)} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-/** 🚩 The rep's «تحذير للمسؤول» on one device: a description, sent by itself over the operator's
- * Firebase (lib/repFlags.ts) - and what he sent on this device before, with «⏳ / ✓ وصل». */
+/** 🚩 The rep's «تحذير للمسؤول» on one device: a description, sent by itself to the operator (lib/flagSend.ts)
+ * - and what he sent on this device before, with «⏳ / ✓ وصل». */
 export function RepFlagSheet({ deviceId, deviceName, email, onClose }: { deviceId: string; deviceName: string; email?: string; onClose: () => void }) {
   const [note, setNote] = useState("");
   const [level, setLevel] = useState<FlagLevel>("normal");
@@ -33,21 +33,16 @@ export function RepFlagSheet({ deviceId, deviceName, email, onClose }: { deviceI
       setStatus("اكتب وصف التحذير");
       return;
     }
-    let next = queueFlag(loadOutbox(), flag);
-    saveOutbox(next);
-    setOutbox(next);
+    saveOutbox(queueFlag(loadOutbox(), flag));
+    setOutbox(loadOutbox());
     setNote("");
-    if (!copy.flagLink) {
-      setStatus("⏳ حُفظ - هاتفك يحتاج نسخة جديدة من المسؤول ليصله التحذير. يُرسل وحده بمجرد أن تفتح النسخة");
-      return;
-    }
     setBusy(true);
-    const result = await pushFlags(copy.flagLink, [flag]);
+    const result = await sendWaitingFlags();
     setBusy(false);
-    if (result.sent.includes(flag.id)) {
-      next = markFlagSent(loadOutbox(), flag.id);
-      saveOutbox(next);
-      setOutbox(next);
+    setOutbox(loadOutbox());
+    if (result.noWay) {
+      setStatus("⏳ حُفظ - هاتفك غير مربوط بالمسؤول الآن: اطلب منه رسالة ربط والصقها في الإعدادات ← «🔗 المزامنة مع المسؤول»، ويُرسل التحذير وحده");
+    } else if (result.sent.includes(flag.id)) {
       setStatus("✅ وصل التحذير للمسؤول");
     } else {
       setStatus(`⏳ حُفظ - يُرسل وحده حين يتصل الإنترنت${result.message ? ` (${result.message})` : ""}`);

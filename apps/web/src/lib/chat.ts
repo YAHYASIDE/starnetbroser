@@ -2,8 +2,8 @@
  * 💬 الدردشة داخل التطبيق (his Nov 7 2026 ask «هل يمكن أن أضيف ميزة الاتصال والدردشة داخل التطبيق»; his choices: with the
  * team, with each rep, and the customers (they have no app → their WhatsApp); text + pictures + a device attached).
  *
- * Conversations: «team» (YAHYA, المسؤول 2… - the team link's space and key) and «rep:<id>» (the operator's phones ↔ that
- * rep - his warnings channel's space and key). Every message is a sealed Firestore document (lib/chatTransport.ts);
+ * Conversations: «team» (YAHYA, المسؤول 2…) and «rep:<id>» (the operator's phones ↔ that rep). Every message is a sealed
+ * document (lib/chatTransport.ts) - on the operator's Cloudflare since Dec 24 2026, on his Firebase before;
  * each phone keeps what it read here (`starnet_chat_v1`, id → message - in the backup): everything, never dropped (his
  * Nov 8 2026 «لا تحذف شيئًا من الهاتف أبدًا») - the pictures / voices / files themselves in their own IndexedDB
  * (lib/chatMediaStore.ts, `stored`), so the business data's localStorage never fills.
@@ -190,12 +190,13 @@ export function newChatMessage(
   };
 }
 
-/** An opened document → a message for THIS conversation, with sane fields (anything else is dropped). */
-export function parseChatPayload(json: string, conv: string): ChatMessage | null {
+/** An opened document → a message for THIS conversation, with sane fields (anything else is dropped). `wrote`: which side wrote it, when
+ * the server knows (a rep's phone can't speak in the operator's name). */
+export function parseChatPayload(json: string, conv: string, wrote?: "owner" | "rep"): ChatMessage | null {
   try {
     const p = JSON.parse(json) as Partial<ChatMessage>;
     if (typeof p.id !== "string" || !/^[0-9a-f]{8,40}$/.test(p.id)) return null;
-    const from = p.from === "rep" ? "rep" : "owner";
+    const from = wrote ?? (p.from === "rep" ? "rep" : "owner");
     if (conv === TEAM_CONV && from !== "owner") return null;
     const text = typeof p.text === "string" ? p.text.trim().slice(0, MAX_CHAT_TEXT) : "";
     const image = isChatImage(p.image) ? p.image : undefined;
@@ -278,10 +279,18 @@ export function replyOf(m: Pick<ChatMessage, "id" | "by" | "text" | "image" | "d
   return { id: m.id, by: m.by, preview: messagePreview(m).slice(0, 120) };
 }
 
+/** This phone's side of the conversations: a rep's phone, or a member of the team (`was` = its id on the older Firebase link - what it
+ * wrote before the move carries that one). */
+export interface ChatSide {
+  rep: boolean;
+  memberId: string;
+  was?: string;
+}
+
 // ---- ✓✓ read ----
 
 /** Who reads on this side of a conversation: a team member's id, or «owner» / «rep» with a rep. */
-export function readerId(conv: string, side: { rep: boolean; memberId: string }): string {
+export function readerId(conv: string, side: ChatSide): string {
   if (side.rep) return "rep";
   return conv === TEAM_CONV ? side.memberId || "owner" : "owner";
 }
@@ -290,8 +299,9 @@ export function readerId(conv: string, side: { rep: boolean; memberId: string })
 export type ChatSeen = Record<string, Record<string, number>>;
 
 /** ✓✓ blue: another reader of the conversation saw this message of mine. */
-export function isReadByOthers(m: Pick<ChatMessage, "conv" | "at">, seen: ChatSeen, me: string): boolean {
-  return Object.entries(seen[m.conv] ?? {}).some(([who, at]) => who !== me && at >= m.at);
+export function isReadByOthers(m: Pick<ChatMessage, "conv" | "at">, seen: ChatSeen, side: ChatSide): boolean {
+  const me = readerId(m.conv, side);
+  return Object.entries(seen[m.conv] ?? {}).some(([who, at]) => who !== me && who !== side.was && at >= m.at);
 }
 
 /** A day line between messages: «اليوم», «أمس», or the date. */
@@ -321,16 +331,16 @@ export function messagesOf(store: ChatStore, conv: string): ChatMessage[] {
 }
 
 /** A message I sent (on this phone's side of the conversation). */
-export function isMine(m: Pick<ChatMessage, "conv" | "from" | "member">, side: { rep: boolean; memberId: string }): boolean {
+export function isMine(m: Pick<ChatMessage, "conv" | "from" | "member">, side: ChatSide): boolean {
   if (side.rep) return m.from === "rep";
-  if (m.conv === TEAM_CONV) return Boolean(m.member) && m.member === side.memberId;
+  if (m.conv === TEAM_CONV) return Boolean(m.member) && (m.member === side.memberId || m.member === side.was);
   return m.from === "owner";
 }
 
 /** conv → the time of the last message I saw there. */
 export type ChatRead = Record<string, number>;
 
-export function unreadCount(store: ChatStore, conv: string, read: ChatRead, side: { rep: boolean; memberId: string }): number {
+export function unreadCount(store: ChatStore, conv: string, read: ChatRead, side: ChatSide): number {
   const since = read[conv] ?? 0;
   return visibleMessages(store, conv).filter((m) => m.at > since && !isMine(m, side) && !m.deleted).length;
 }

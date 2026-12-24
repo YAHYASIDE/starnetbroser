@@ -28,12 +28,12 @@ import { AgentMenusAdmin } from "@/components/AgentMenusAdmin";
 import { HandoffsTab, StatsTab } from "@/components/AgentDeskTabs";
 import { teamMemberName } from "@/components/TeamFlagSheet";
 import { DESK_EVENT, loadHandoffs, openHandoffs } from "@/lib/agentDesk";
-import { browserLinkStorage, isMainMember, loadLinkConfig } from "@/lib/deviceLink";
+import { teamSelf } from "@/lib/teamSelf";
 
 /** His phone (or one not in a team): its lessons need no approval, and it approves the others'. */
 function onMainPhone(): boolean {
-  const link = loadLinkConfig(browserLinkStorage());
-  return !link?.enabled || isMainMember(link.memberId);
+  const me = teamSelf();
+  return !me || me.main;
 }
 
 type Tab = "questions" | "staff" | "lessons" | "menus" | "stats" | "try";

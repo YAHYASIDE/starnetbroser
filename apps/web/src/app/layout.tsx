@@ -19,6 +19,7 @@ import { DataReloadBoundary } from "@/components/DataReloadBoundary";
 import { RouteRepair } from "@/components/RouteRepair";
 import { BrowserActionsRunner } from "@/components/BrowserActionsRunner";
 import { ChatRunner } from "@/components/ChatRunner";
+import { DocsRunner } from "@/components/DocsRunner";
 import { WhatsAppRunner } from "@/components/WhatsAppRunner";
 import { WaCloudRunner } from "@/components/WaCloudRunner";
 import { CallManager } from "@/components/CallManager";
@@ -126,6 +127,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </AppLockGate>
         {/* 🔗 the reps' link: outside the rep gate - a phone just linked as a rep's has no app yet, this brings it (components/RepModeGate.tsx) */}
         <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
+        {/* 🗂️ the chat, the warnings and the team's sessions over Cloudflare - on the operator's phones and the reps' (components/DocsRunner.tsx) */}
+        <BackgroundPart part="link" runner="docs"><DocsRunner /></BackgroundPart>
         <BackgroundPart part="telegram" runner="telegram">
           <TelegramBridge />
         </BackgroundPart>
