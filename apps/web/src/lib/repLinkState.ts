@@ -58,6 +58,8 @@ export interface RepLinkState {
   stoppedAt?: string;
   /** The day's limit was reached: nothing more goes out until then. */
   pausedUntil?: string;
+  /** A mark of what the operator's records were laid down as (REP_BASE_KEY): at the start of the app it must still be what is on the phone. */
+  base?: string;
 }
 
 /** Written every round (small) - apart from the state, which is written only when something in it moved. */

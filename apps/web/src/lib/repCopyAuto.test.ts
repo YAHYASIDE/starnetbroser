@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import { AUTO_COPY_QUIET_MS, AUTO_COPY_RETRY_MS, autoCopyKey, decideAutoCopy, ratesLines, repSendSummary, withSyncedRates } from "./repCopyAuto";
+import { AUTO_COPY_QUIET_MS, AUTO_COPY_RETRY_MS, autoCopyKey, decideAutoCopy, linkedRates, ratesLines, repSendSummary, withSyncedRates } from "./repCopyAuto";
 
 const MIN = 60_000;
 
@@ -100,5 +100,21 @@ describe("🔄 the rates reach a rep on the sync even without the bot (his Dec 2
       { repId: "a", name: "مندوب أ", status: "sent", note: "الأسعار وصلت بالمزامنة · النسخة: غير مربوط بالبوت" },
       rows[1],
     ]);
+  });
+});
+
+describe("💱 the rates to a rep whose phone is on the link", () => {
+  const reps = [{ id: "A", name: "أ" }, { id: "B", name: "ب" }];
+
+  it("sent by the round that just ran; a rep linked on another phone of the team gets them from there", () => {
+    const rows = linkedRates(reps, {}, ["A"]);
+    expect(rows.map((r) => r.status)).toEqual(["sent", "sent"]);
+    expect(rows[0]!.note).toContain("خلال دقيقة");
+    expect(rows[1]!.note).toContain("هاتفك الآخر");
+  });
+
+  it("a round that failed says why - never «sent»", () => {
+    expect(linkedRates(reps, { error: "لا اتصال" }, ["A", "B"]).map((r) => [r.status, r.note])).toEqual([["failed", "لا اتصال"], ["failed", "لا اتصال"]]);
+    expect(linkedRates(reps, { skipped: "no-cloudflare" }, []).every((r) => r.status === "failed")).toBe(true);
   });
 });

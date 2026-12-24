@@ -101,8 +101,10 @@ export interface RepSheet {
   v2: boolean;
 }
 
+/** Something was given to him after his phone last sent its list: the list says nothing about it. */
+const afterList = (s: ServerRepInfo, listAt: string | null | undefined) => !listAt || Boolean(s.topAt && listAt < s.topAt);
 /** Given to him, and his phone did not take it yet - or did not send its list again since. */
-const onItsWay = (s: ServerRepInfo, listAt: string | null | undefined) => s.top > s.got || !listAt || Boolean(s.topAt && listAt < s.topAt);
+const onItsWay = (s: ServerRepInfo, listAt: string | null | undefined) => s.top > s.got || afterList(s, listAt);
 
 export function repSheet(i: RepSheetInput): RepSheet {
   const { now, repName: name, server, view } = i;
@@ -174,7 +176,8 @@ export function repSheet(i: RepSheetInput): RepSheet {
   // (his phone says it has them, and they did not reach the server: they go with its next round)
   if (coming.length > 0) return out({ level: "warn", text: `أجهزتك كلها على هاتفه (${here})، وأضاف هو ${devicesWord(coming.length)} في الطريق إليك` }, "repair", tiles);
   if (quiet) return out({ level: "warn", text: `كان متطابقًا عند آخر اتصال (${age(seen!)}) - ما أضافه بعدها يصل حين يفتح تطبيقه` }, "repair", tiles);
-  if (onTheWay) return out({ level: "ok", text: `الأجهزة نفسها على الهاتفين (${here}) - وآخر تعديلاتك في الطريق إليه` }, "repair", tiles);
+  // (he took it all when his phone says so, or when his list - it carries the version of each device - came after it)
+  if (view.notGiven > 0 || (server.top > server.got && afterList(server, view.listAt))) return out({ level: "ok", text: `الأجهزة نفسها على الهاتفين (${here}) - وآخر تعديلاتك في الطريق إليه` }, "repair", tiles);
   return out({ level: "ok", text: `متطابق: الأجهزة نفسها عندك وعلى هاتفه (${here})` }, "repair", tiles);
 }
 

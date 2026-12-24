@@ -220,7 +220,7 @@ export function closeWorld(): void {
 let loading: Promise<unknown> = Promise.resolve();
 const GRAPH = [
   "cfSync", "cfHints", "repLinkTeam", "repLinkPhone", "repLinkState", "repSyncRun", "repSyncStore", "repDownlinkRun", "repCopy", "repDeviceTransfer", "repWorkspace", "repStore", "repMode",
-  "demoAccountStore", "clientStore", "deviceLink", "repSync", "repLinkCrypto", "recentDevices", "currencyStore", "repCopyApply", "repPair",
+  "demoAccountStore", "clientStore", "deviceLink", "repSync", "repLinkCrypto", "recentDevices", "currencyStore", "repCopyApply", "repPair", "repCopySend",
 ] as const;
 
 function load(phone: FakePhone, starlink: Set<string>): Promise<Record<string, unknown>> {

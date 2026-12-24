@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { closeWorld, openWorld, type FakePhone, type World } from "../testkit/phones";
 import {
-  ACCOUNTS, ALERTS, CLIENTS, CURRENCIES, device, devicesOn, editDevices, endSignIn, joinOffice, linkRep, liveIds, officeData, openAll, openOffice, read, repPhone, repRecord, repRound, REPS, settle, signIn,
+  ACCOUNTS, addOnRep, ALERTS, CLIENTS, CURRENCIES, device, devicesOn, editDevices, endSignIn, joinOffice, linkRep, liveIds, officeData, openAll, openOffice, read, repPhone, repRecord, repRound, REPS, settle, sheetOf, signIn,
   teamRound, teamSync, viewOf, write, type Device,
 } from "../testkit/repTeam";
 import type * as Down from "./repDownlinkRun";
@@ -28,14 +28,6 @@ async function team(w: World, opts: { a?: number; b?: number } = {}) {
   const repB = await repPhone(w, "مندوب ب", "B", linkB);
   await settle(w, [main, second], [repA, repB]);
   return { main, second, repA, repB, linkA, linkB };
-}
-
-/** His app writes a new device, with a customer on it. */
-function addOnRep(phone: FakePhone, id: string, over: Record<string, unknown> = {}, customer?: { id: string; name: string; phone?: string }): void {
-  const { clientId: _c, renewalPlan: _r, travelRegistrationPrice: _t, paymentCardLast4: _p, storeInvoiceId: _i, storeSaleUnitId: _u, representativeId: _rep, ...plain } = device(id, undefined);
-  void [_c, _r, _t, _p, _i, _u, _rep];
-  editDevices(phone, (list) => [...list, { ...plain, ...(customer ? { clientId: customer.id } : {}), ...over } as Device]);
-  if (customer) write(phone, CLIENTS, { ...read<Record<string, unknown>>(phone, CLIENTS, {}), [customer.id]: { ...customer, createdAt: "2026-12-24T08:00:00.000Z", updatedAt: "2026-12-24T08:00:00.000Z", creditLimit: 77, notes: "PRIVATE-note" } });
 }
 
 describe("🔗 the whole link", () => {
@@ -502,6 +494,73 @@ describe("🛟 when things go wrong", () => {
     repA.quota = Infinity;
     await repRound(w, repA);
     expect(devicesOn(repA).every((d) => d.name.length > 4_000)).toBe(true);
+  });
+
+  it("the rep's phone is killed while it saves what came: between the devices and the note, or before the disk had them", async () => {
+    const w = await openWorld();
+    const { main, second, repA } = await team(w);
+    const NOTE = "starnet.repLink";
+    const change = async (name: string) => {
+      w.wait(60_000);
+      editDevices(main, (list) => [...list.map((d) => (d.id === "a002" ? { ...d, name } : d)), device(`new-${name}`, "A")]);
+      await settle(w, [main, second], [], 2);
+    };
+    const nameOn = () => devicesOn(repA).find((d) => d.id === "a002")!.name;
+    // the devices were saved, the note of how far it read was not
+    const note = repA.data.get(NOTE)!;
+    await change("one");
+    await repRound(w, repA);
+    repA.data.set(NOTE, note);
+    w.restart(repA);
+    await repRound(w, repA);
+    expect(nameOn()).toBe("one");
+    expect(liveIds(repA)).toHaveLength(9);
+    // the other way: the note is there, the devices are the ones of before (the disk lost the last save)
+    const before = new Map(repA.data);
+    await change("two");
+    await repRound(w, repA);
+    const after = repA.data.get(NOTE)!;
+    repA.data.clear();
+    for (const [k, v] of before) repA.data.set(k, v);
+    repA.data.set(NOTE, after);
+    w.restart(repA);
+    w.wait(31 * 60_000);
+    await settle(w, [main, second], [repA], 3);
+    expect(liveIds(repA)).toHaveLength(10);
+    expect(nameOn()).toBe("two");
+    expect((await viewOf(w, main, "A"))!.gaps).toMatchObject({ here: 10, there: 10, missing: [], extra: [], old: [] });
+  });
+
+  it("a phone of the team with an older app than another one's leaves the reps to it, and says to update", async () => {
+    const w = await openWorld();
+    const { main, second, repA } = await team(w);
+    // a later version of the app worked on another phone of the team a moment ago
+    w.raw.exec(`UPDATE lease SET holder = 'later', v = 9, v_at = '${w.now().toISOString()}', until = '2000-01-01T00:00:00.000Z' WHERE name = 'reps'`);
+    w.wait(10_000);
+    addOnRep(repA, "mine1");
+    await repRound(w, repA);
+    for (const p of [main, second]) await teamRound(w, p);
+    expect(devicesOn(main).some((d) => d.id === "mine1")).toBe(false);
+    expect((await sheetOf(w, main, "A")).lines.map((n) => n.text).join()).toContain("حدّثه");
+    // that phone is not used any more: after a while this one works again
+    w.raw.exec("UPDATE lease SET v_at = '2026-01-01T00:00:00.000Z' WHERE name = 'reps'");
+    w.wait(60 * 60_000);
+    await settle(w, [main, second], [repA], 3);
+    expect(devicesOn(main).some((d) => d.id === "mine1")).toBe(true);
+    expect((await sheetOf(w, main, "A")).lines.map((n) => n.text).join()).not.toContain("حدّثه");
+  });
+
+  it("«🔎 قارن وأصلح»: what is missing on the server is given again, at once", async () => {
+    const w = await openWorld();
+    const { main, second, repA } = await team(w);
+    w.raw.exec("DELETE FROM rep_down WHERE rep_id = 'A' AND kind = 'dev'");
+    const got = await w.on(main, async (lib) => (await lib<typeof Team>("repLinkTeam")).repairRep("A"));
+    expect(got.ok).toBe(true);
+    expect(w.raw.prepare("SELECT COUNT(*) AS n FROM rep_down WHERE rep_id = 'A' AND kind = 'dev' AND data <> ''").all()[0]!.n).toBe(8);
+    await settle(w, [main, second], [repA], 2);
+    expect(liveIds(repA)).toEqual(ids("a", 8));
+    main.drop = () => true;
+    expect(await w.on(main, async (lib) => (await lib<typeof Team>("repLinkTeam")).repairRep("A"))).toMatchObject({ ok: false });
   });
 
   it("the rep restored an old backup: his devices come back by themselves", async () => {
