@@ -3,7 +3,8 @@
 import { useMemo, useState } from "react";
 import { loadClientStore } from "@/lib/clientStore";
 import { deletedNow } from "@/lib/deletedOpsStore";
-import { browserLinkStorage, loadActivityLog, loadCloud, loadConflicts, loadLinkConfig, loadLinkState, loadOrigins } from "@/lib/deviceLink";
+import { browserLinkStorage, loadActivityLog, loadCloud, loadConflicts, loadLinkState, loadOrigins } from "@/lib/deviceLink";
+import { teamSelf } from "@/lib/teamSelf";
 import { buildDeviceTrace } from "@/lib/deviceTrace";
 
 function readJson<T>(key: string, fallback: T): T {
@@ -33,7 +34,7 @@ export function DeviceTraceSheet({ accountId, accountName, onClose }: { accountI
         activity: loadActivityLog(s),
         origins: loadOrigins(s),
         moves: readJson("starnet_client_moves_v1", []),
-        link: { lastAt: state.lastAt, lastMessage: state.lastMessage, cloudMessage: loadCloud(s).lastMessage, me: loadLinkConfig(s)?.name },
+        link: { lastAt: state.lastAt, lastMessage: state.lastMessage, cloudMessage: loadCloud(s).lastMessage, me: teamSelf(s)?.name },
       });
     } catch (e) {
       return `تعذّر بناء السجل: ${e instanceof Error ? e.message : String(e)}`;

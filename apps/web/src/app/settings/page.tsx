@@ -20,7 +20,7 @@ import { CardGmailSection } from "@/components/CardGmailSection";
 import { BiometricUnlockToggle } from "@/components/BiometricUnlockToggle";
 import { openSettingsFold, SettingsFold } from "@/components/SettingsFold";
 import { CfSyncSection } from "@/components/CfSyncSection";
-import { TeamFirebaseCard } from "@/components/TeamFirebaseCard";
+import { TeamSessionsCard } from "@/components/TeamFirebaseCard";
 import { WhatsNewSection } from "@/components/WhatsNewSection";
 import { LiveSyncSection } from "@/components/LiveSyncSection";
 import { DeviceLinkSection } from "@/components/DeviceLinkSection";
@@ -144,7 +144,7 @@ import { PortalSection } from "@/components/PortalLink";
 import { IdentitySection } from "@/components/IdentitySection";
 import { HangProbeSection } from "@/components/HangProbeSection";
 import { ClaudeSection } from "@/components/ClaudeSection";
-import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
+import { teamSelf } from "@/lib/teamSelf";
 import { clearAppPin, hasAppPin, setAppPin, verifyAppPin } from "@/lib/appLock";
 import { loadProfitReset, ProfitReset, saveProfitReset, startProfitFresh, undoProfitFresh } from "@/lib/profitReset";
 import { listRepresentatives, loadRepresentativeStore, Representative, saveRepresentativeStore } from "@/lib/repStore";
@@ -513,7 +513,7 @@ export default function SettingsPage() {
           <>
             <SettingsFold id="cf-sync">
               <CfSyncSection />
-              <TeamFirebaseCard />
+              <TeamSessionsCard />
             </SettingsFold>
             <SettingsFold id="device-link"><DeviceLinkSection /></SettingsFold>
             <SettingsFold id="call-server"><CallServerSection /></SettingsFold>
@@ -1757,7 +1757,7 @@ function TelegramInstantSection() {
   useEffect(() => {
     const refresh = () => {
       // 🔴🟡 also on a team phone without a bot: the same service brings the alerts while the app is closed
-      setShown(isTelegramConnected() || isRepsBotConnected() || Boolean(loadLinkConfig(browserLinkStorage())?.enabled));
+      setShown(isTelegramConnected() || isRepsBotConnected() || teamSelf() !== null);
       setInstant(isTelegramInstant());
       void telegramServiceState().then(setState);
     };

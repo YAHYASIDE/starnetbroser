@@ -8,8 +8,8 @@ import { loadDeviceShots, saveDeviceShots } from "@/lib/deviceShots";
 import { ackPendingAccountSyncs, isRunningInAndroidApp, listPendingAccountSyncs, onAccountDataSynced } from "@/lib/localBrowser";
 import { putProof } from "@/lib/paymentProofStore";
 import { loadDeviceAlerts, saveDeviceAlerts } from "@/lib/deviceAlerts";
-import { isBrowserTeamFlag, loadOutbox, loadOwnerFlags, markFlagSent, queueFlag, repFlagsFromBrowser, saveOutbox, saveOwnerFlags } from "@/lib/repFlags";
-import { pushFlags } from "@/lib/repFlagLink";
+import { sendWaitingFlags } from "@/lib/flagSend";
+import { isBrowserTeamFlag, loadOutbox, loadOwnerFlags, queueFlag, repFlagsFromBrowser, saveOutbox, saveOwnerFlags } from "@/lib/repFlags";
 import { isRepWorkspace } from "@/lib/repMode";
 import { loadRepCopy } from "@/lib/repCopy";
 import { teamMemberName } from "./TeamFlagSheet";
@@ -43,12 +43,7 @@ export function BrowserActionsRunner() {
             for (const f of flags) outbox = queueFlag(outbox, f);
             saveOutbox(outbox);
             await ackPendingAccountSyncs(syncIds);
-            if (copy.flagLink && flags.length > 0) {
-              const { sent } = await pushFlags(copy.flagLink, flags);
-              outbox = loadOutbox();
-              for (const id of sent) outbox = markFlagSent(outbox, id);
-              if (sent.length) saveOutbox(outbox);
-            }
+            if (flags.length > 0) await sendWaitingFlags();
           }
         }
         if (syncs.length === 0) return;

@@ -12,8 +12,10 @@ import java.nio.charset.StandardCharsets;
 import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Date;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.TimeZone;
 import org.json.JSONArray;
 import org.json.JSONException;
@@ -26,6 +28,9 @@ import org.json.JSONObject;
  * phone notification. It never deletes or changes anything - the app takes the warnings when it opens, as before.
  * What the app already saw (it was open) is never announced again. The config (Firebase, the channels' keys) comes
  * from the app (LocalBrowserPlugin#setAlertWatch) and is never logged.
+ *
+ * ☁️ Since his Dec 24 2026 «نعم، الكل على Cloudflare» the same is read on the operator's own server (`cf` in the config, checkCloud): one
+ * small question a look. Firebase is read only while the config still names something there.
  */
 final class AlertWatch {
 
@@ -37,6 +42,11 @@ final class AlertWatch {
     private static final String KEY_REFRESH = "refresh";
     private static final String KEY_EXPIRES = "expires";
     private static final int MAX_SEEN = 400;
+    private static final String KEY_CF_MARK = "cfMark";
+    private static final String KEY_CF_SEQ = "cfSeq";
+    /** Told in one look at most (the newest), and the requests that may bring them. */
+    private static final int CF_TELL = 20;
+    private static final int CF_PAGES = 6;
     private static final String KEY_READS_DAY = "readsDay";
     private static final String KEY_READS = "readsToday";
 
@@ -55,7 +65,17 @@ final class AlertWatch {
 
     static boolean isConfigured(Context context) {
         JSONObject c = config(context);
-        return c != null && (nonEmpty(c.optJSONArray("channels")) || c.optJSONObject("team") != null || nonEmpty(c.optJSONArray("chats")));
+        return c != null && (hasCloud(c) || hasFirebase(c));
+    }
+
+    private static boolean hasCloud(JSONObject c) {
+        JSONObject cf = c.optJSONObject("cf");
+        return cf != null && !cf.optString("url").isEmpty() && nonEmpty(cf.optJSONArray("cols"));
+    }
+
+    private static boolean hasFirebase(JSONObject c) {
+        return !c.optString("apiKey").isEmpty() && !c.optString("projectId").isEmpty()
+            && (nonEmpty(c.optJSONArray("channels")) || c.optJSONObject("team") != null || nonEmpty(c.optJSONArray("chats")));
     }
 
     private static boolean nonEmpty(JSONArray a) {
@@ -66,8 +86,7 @@ final class AlertWatch {
         String raw = prefs(context).getString(KEY_CONFIG, null);
         if (raw == null) return null;
         try {
-            JSONObject c = new JSONObject(raw);
-            return c.optString("apiKey").isEmpty() || c.optString("projectId").isEmpty() ? null : c;
+            return new JSONObject(raw);
         } catch (JSONException e) {
             return null;
         }
@@ -102,10 +121,107 @@ final class AlertWatch {
     static int check(Context context) {
         JSONObject c = config(context);
         if (c == null) return 0;
-        String token = idToken(context, c.optString("apiKey"));
-        if (token == null) return 0;
         long appSeen = prefs(context).getLong(KEY_APP_SEEN, System.currentTimeMillis());
         List<String> seen = loadSeen(context);
+        int shown = hasCloud(c) ? checkCloud(context, c.optJSONObject("cf"), appSeen, seen) : 0;
+        String token = hasFirebase(c) ? idToken(context, c.optString("apiKey")) : null;
+        if (token != null) shown += checkFirebase(context, c, token, appSeen, seen);
+        saveSeen(context, seen);
+        return shown;
+    }
+
+    // ---- ☁️ the operator's Cloudflare (packages/sync-cloud/src/docs.ts) ----
+
+    /** «What is there after N» about every collection at once, without the contents; then only what is to be told is read. */
+    private static int checkCloud(Context context, JSONObject cf, long appSeen, List<String> seen) {
+        SharedPreferences p = prefs(context);
+        String mark = cf.optString("mark");
+        long after = mark.equals(p.getString(KEY_CF_MARK, "")) ? p.getLong(KEY_CF_SEQ, 0) : cf.optLong("from", 0);
+        int shown = 0;
+        try {
+            Map<String, JSONObject> parts = new HashMap<>();
+            JSONArray ask = new JSONArray();
+            JSONArray cols = cf.optJSONArray("cols");
+            for (int i = 0; i < cols.length(); i++) {
+                JSONObject part = cols.optJSONObject(i);
+                if (part == null) continue;
+                parts.put(part.optString("col"), part);
+                ask.put(new JSONObject().put("col", part.optString("col")).put("seq", after));
+            }
+            JSONObject got = cloudRead(cf, new JSONObject().put("heads", ask).put("not", cf.optString("me")));
+            if (got == null) return 0; // offline / refused: next round
+            JSONArray heads = got.optJSONArray("heads");
+            Map<String, JSONObject> tell = new HashMap<>();
+            for (int i = heads == null ? -1 : heads.length() - 1; i >= 0 && tell.size() < CF_TELL; i--) {
+                JSONObject h = heads.optJSONObject(i);
+                JSONObject part = h == null ? null : parts.get(h.optString("col"));
+                if (part == null || seen.contains(seenId(part, h)) || !AlertCrypto.isNewSince(parseTime(h.optString("at")), appSeen)) continue;
+                tell.put(seenId(part, h), new JSONObject().put("col", h.optString("col")).put("id", h.optString("id")));
+            }
+            for (int page = 0; page < CF_PAGES && !tell.isEmpty(); page++) {
+                JSONObject answer = cloudRead(cf, new JSONObject().put("get", new JSONArray(tell.values())));
+                if (answer == null) return shown; // asked again next round: the number stays where it was
+                JSONArray docs = answer.optJSONArray("docs");
+                for (int i = 0; docs != null && i < docs.length(); i++) {
+                    JSONObject doc = docs.optJSONObject(i);
+                    JSONObject part = doc == null ? null : parts.get(doc.optString("col"));
+                    if (part == null || tell.remove(seenId(part, doc)) == null) continue;
+                    seen.add(seenId(part, doc));
+                    if (!AlertCrypto.isNewSince(parseTime(doc.optString("created")), appSeen)) continue; // written again, not new
+                    JSONObject opened = openDoc(new JSONObject(doc.optString("f")), part.optString("key"));
+                    if (opened != null && tellCloud(context, part, opened, cf.optString("me"))) shown++;
+                }
+                if (!answer.optBoolean("more")) break;
+            }
+            p.edit().putString(KEY_CF_MARK, mark).putLong(KEY_CF_SEQ, got.optLong("headSeq", after)).apply();
+        } catch (Exception e) {
+            // a damaged answer: next round
+        }
+        return shown;
+    }
+
+    /** The same names as on Firebase: what goes both ways is told once. */
+    private static String seenId(JSONObject part, JSONObject doc) {
+        String kind = part.optString("kind");
+        return ("flag".equals(kind) ? "f:" : "alert".equals(kind) ? "t:" : "c:") + doc.optString("id");
+    }
+
+    private static boolean tellCloud(Context context, JSONObject part, JSONObject o, String me) {
+        String kind = part.optString("kind");
+        if ("flag".equals(kind)) return tellFlag(context, o, part.optString("rep"));
+        if ("alert".equals(kind)) return tellAlert(context, o, me);
+        return tellChat(context, o, part.optString("mine"), me);
+    }
+
+    private static JSONObject cloudRead(JSONObject cf, JSONObject ask) throws Exception {
+        String body = http("POST", cf.optString("url") + cf.optString("path"), cf.optString("secret"), ask.toString(), "application/json");
+        return body == null ? null : new JSONObject(body);
+    }
+
+    // ---- what is said ----
+
+    private static boolean tellFlag(Context context, JSONObject flag, String repName) {
+        return AppEventNotifier.post(context, AlertCrypto.repFlagText(flag.optString("level"), repName, flag.optString("deviceName", "جهاز"), flag.optString("note")), "/");
+    }
+
+    private static boolean tellAlert(Context context, JSONObject alert, String me) {
+        if (me.equals(alert.optString("member"))) return false;
+        return AppEventNotifier.post(context, AlertCrypto.teamFlagText(alert.optString("level"), alert.optString("by"), alert.optString("deviceName", "جهاز"), alert.optString("note")), "/");
+    }
+
+    /** `side` = this phone's side in a rep's conversation («owner» / «rep»); empty = the team's (there my member id tells mine). */
+    private static boolean tellChat(Context context, JSONObject m, String side, String me) {
+        if (m.has("deleteOf")) return false; // a «delete for everyone» - never announced
+        // 💳 a rep's «✅ جيد» on an operation card is quiet (its text is empty); «❌ غير جيد» is said
+        if (m.has("opRate") && m.optString("text").trim().isEmpty()) return false;
+        if (side.isEmpty() ? me.equals(m.optString("member")) : side.equals(m.optString("from", "owner"))) return false;
+        JSONObject device = m.optJSONObject("device");
+        return AppEventNotifier.post(context, AlertCrypto.chatText(m.optString("by"), m.optString("text"), m.has("image"), m.has("audio"), device == null ? null : device.optString("name")), "/chat");
+    }
+
+    // ---- 🔥 the older way ----
+
+    private static int checkFirebase(Context context, JSONObject c, String token, long appSeen, List<String> seen) {
         int shown = 0;
         JSONArray channels = c.optJSONArray("channels");
         for (int i = 0; channels != null && i < channels.length(); i++) {
@@ -117,9 +233,7 @@ final class AlertWatch {
                 seen.add(id);
                 if (!AlertCrypto.isNewSince(doc.optLong("createdAt"), appSeen)) continue;
                 JSONObject flag = openDoc(doc, ch.optString("key"));
-                if (flag == null) continue;
-                String text = AlertCrypto.repFlagText(flag.optString("level"), ch.optString("repName"), flag.optString("deviceName", "جهاز"), flag.optString("note"));
-                if (AppEventNotifier.post(context, text, "/")) shown++;
+                if (flag != null && tellFlag(context, flag, ch.optString("repName"))) shown++;
             }
         }
         JSONObject team = c.optJSONObject("team");
@@ -131,9 +245,7 @@ final class AlertWatch {
                 seen.add(id);
                 if (!AlertCrypto.isNewSince(doc.optLong("createdAt"), appSeen)) continue;
                 JSONObject alert = openDoc(doc, team.optString("key"));
-                if (alert == null || me.equals(alert.optString("member"))) continue;
-                String text = AlertCrypto.teamFlagText(alert.optString("level"), alert.optString("by"), alert.optString("deviceName", "جهاز"), alert.optString("note"));
-                if (AppEventNotifier.post(context, text, "/")) shown++;
+                if (alert != null && tellAlert(context, alert, me)) shown++;
             }
         }
         // 💬 the chat: what came after the app was last open, not mine (`mine` = my side: owner / rep; on the team, my member id)
@@ -147,18 +259,10 @@ final class AlertWatch {
                 if (seen.contains(id)) continue;
                 seen.add(id);
                 JSONObject m = openDoc(doc, chat.optString("key"));
-                if (m == null || m.has("deleteOf")) continue; // a «delete for everyone» - never announced
-                // 💳 a rep's «✅ جيد» on an operation card is quiet (its text is empty); «❌ غير جيد» is said
-                if (m.has("opRate") && m.optString("text").trim().isEmpty()) continue;
-                boolean teamChat = "team".equals(chat.optString("conv"));
-                boolean mine = teamChat ? me.equals(m.optString("member")) : chat.optString("mine").equals(m.optString("from", "owner"));
-                if (mine || m.optLong("at", 0) < appSeen - 60_000) continue;
-                JSONObject device = m.optJSONObject("device");
-                String text = AlertCrypto.chatText(m.optString("by"), m.optString("text"), m.has("image"), m.has("audio"), device == null ? null : device.optString("name"));
-                if (AppEventNotifier.post(context, text, "/chat")) shown++;
+                if (m == null || m.optLong("at", 0) < appSeen - 60_000) continue;
+                if (tellChat(context, m, "team".equals(chat.optString("conv")) ? "" : chat.optString("mine"), me)) shown++;
             }
         }
-        saveSeen(context, seen);
         return shown;
     }
 

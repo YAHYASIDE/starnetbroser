@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { isLinkedKey, loadTeam, refreshTeam, runLinkRound, saveLinkConfig, type LinkConfig, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 import { dataRoute, setTeamFirebase, teamFirebaseOn, teamLinkOn } from "./teamFirebase";
-import { runSessionRound } from "./teamSessions";
+import { firebaseSessions, runSessionRound } from "./teamSessions";
 import { chatTargets } from "./chatTransport";
 
 /** 👥 His Dec 13 2026 switch «جلسات ودردشة الفريق (Firebase)»: the sessions and the team chat on Firebase while the data is on Cloudflare. */
@@ -111,14 +111,12 @@ describe("👥 the sessions / team chat switch", () => {
     const settings = new Map<string, string>();
     const round = await runSessionRound(
       {
-        config: firebase,
-        team,
+        store: firebaseSessions(firebase, team, fb.fn),
         accountIds: ["d1"],
         exportSessions: async (ids) => Object.fromEntries(ids.filter((id) => jar[id]).map((id) => [id, jar[id]!])),
         importSessions: async () => ({ ok: true, importedCount: 0 }),
         getSetting: (k) => settings.get(k) ?? null,
         setSetting: (k, v) => void (v === null ? settings.delete(k) : settings.set(k, v)),
-        fetchFn: fb.fn,
         now: Date.now(),
       },
       true,

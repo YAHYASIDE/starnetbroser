@@ -12,13 +12,15 @@ import { chatOpFrom } from "./chatOps";
 import { newChatMessage, repIdOfConv, type ChatMessage } from "./chat";
 import { chatTargets, type ChatTarget } from "./chatTransport";
 import { accountEmail } from "./dayActions";
-import { browserLinkStorage, isMainMember, loadLinkConfig } from "./deviceLink";
+import { cfOn } from "./cfSync";
+import { browserLinkStorage } from "./deviceLink";
 import { botOperationIds, newBotOperations } from "./repBotStatement";
 import { mergeHandoverOps, moneyWords, opsToSend } from "./repOpMessage";
 import { loadOpLog } from "./repOpLog";
 import { applyRating, loadOpRatings, saveOpRatings } from "./repOpRatings";
 import { isRepWorkspace } from "./repMode";
 import { teamLinkOn } from "./teamFirebase";
+import { teamSelf } from "./teamSelf";
 import { loadAccounts, repBotAccountsNow } from "./telegramCommands";
 
 const SEEN_KEY = "starnet.chatOpsSeen";
@@ -44,8 +46,9 @@ function saveSeen(seen: Record<string, string[]>): void {
 /** This phone posts the cards: the reference phone, or one not in a team. */
 export function postsOpCards(): boolean {
   if (isRepWorkspace()) return false;
-  const link = loadLinkConfig(browserLinkStorage());
-  return !link || !teamLinkOn(browserLinkStorage()) || isMainMember(link.memberId);
+  const s = browserLinkStorage();
+  const me = teamSelf(s);
+  return !me || me.main || !(cfOn(s) || teamLinkOn(s));
 }
 
 let running = false;

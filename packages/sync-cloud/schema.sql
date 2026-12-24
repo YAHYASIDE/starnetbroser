@@ -143,7 +143,8 @@ CREATE TABLE IF NOT EXISTS rep_pair (
 ) WITHOUT ROWID;
 
 -- 🗂️ The small documents that used to be on Firebase (his Dec 24 2026 «نعم، الكل على Cloudflare»): the team's sessions, chat, calls,
--- warnings, alerts. `col` = t/<name> (the team's) or r/<rep id>/<name> (between the team and one rep); `f` = its text fields, sealed.
+-- warnings, alerts. `col` = t/<name> (the team's) or r/<rep id>/<name> (between the team and one rep); `t` = a short plain tag told with
+-- the list of what is there (a session's fingerprint); `f` = its text fields, sealed.
 CREATE TABLE IF NOT EXISTS docs (
   col TEXT NOT NULL,
   id TEXT NOT NULL,
@@ -151,6 +152,7 @@ CREATE TABLE IF NOT EXISTS docs (
   created TEXT NOT NULL,
   at TEXT NOT NULL,
   by TEXT NOT NULL,
+  t TEXT,
   f TEXT NOT NULL,
   PRIMARY KEY (col, id)
 ) WITHOUT ROWID;

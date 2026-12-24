@@ -105,16 +105,17 @@ export const BACKGROUND_PARTS: { id: string; label: string }[] = [
  * ⏱️ Each background runner starts on its own, a few seconds after the one before (his Dec 12 2026 «التطبيق يعلّق جدًا»:
  * the parts of one group - e.g. the link's four runners - all started in the same second, and all background work came
  * back at once). The team link first, the reps' link right after it (it used to wait 67 s: a rep who opened the app, signed in and closed it
- * sent nothing), then the rest in this order; the gap is never under RUNNER_GAP_MS.
+ * sent nothing), the chat and the warnings that came meanwhile, then the rest in this order; the gap is never under RUNNER_GAP_MS.
  */
 export const RUNNER_START_MS = {
   deviceLink: 2000,
   repSync: 5500,
-  liveSync: 9000,
-  teamSyncLine: 12500,
-  portal: 16000,
-  telegram: 21000,
-  whatsapp: 26000,
+  docs: 8500,
+  liveSync: 12000,
+  teamSyncLine: 15500,
+  portal: 19000,
+  telegram: 23000,
+  whatsapp: 27000,
   waCloud: 31000,
   chat: 36000,
   call: 40000,

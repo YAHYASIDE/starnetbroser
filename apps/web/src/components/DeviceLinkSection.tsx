@@ -5,11 +5,10 @@ import { namedInterval } from "@/lib/workSpans";
 import { CF_BASE_KEY, cfOn } from "@/lib/cfSync";
 
 import { useEffect, useState } from "react";
-import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT, TEAM_SESSIONS_EVENT, TEAM_SESSIONS_NOW_EVENT, TEAM_SESSIONS_PROGRESS_EVENT } from "@/components/DeviceLinkRunner";
+import { DEVICE_LINK_EVENT, DEVICE_LINK_NOW_EVENT } from "@/components/DeviceLinkRunner";
+import { LinkProgress } from "@/components/LinkProgress";
+import { TeamSessionsTake } from "@/components/TeamSessionsTake";
 import { COUNTED_STORES, type TeamActivity } from "@/lib/teamActivity";
-import { MISSING_REASON_TEXT, sessionsNoteText, type MissingReason, type SessionRoundResult } from "@/lib/teamSessions";
-import { demoAccounts } from "@/lib/demoData";
-import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { isDesktopApp } from "@/lib/desktop";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { applyLinkBackground } from "@/lib/linkBackgroundNative";
@@ -102,13 +101,13 @@ export function DeviceLinkSection() {
   const [log, setLog] = useState<TeamActivity[]>([]);
   const [joining, setJoining] = useState(false);
   const [memberName, setMemberName] = useState("");
-  const [sessionsNote, setSessionsNote] = useState<string | null>(null);
-  const [sessionsProgress, setSessionsProgress] = useState<{ done: number; total: number } | null>(null);
-  const [missing, setMissing] = useState<{ id: string; reason: MissingReason }[]>([]);
+  // ☁️ the team runs on Cloudflare: the sessions, the chat and the data are in the section above
+  const [onCloud, setOnCloud] = useState(false);
   const [pending, setPending] = useState<PendingDeletion[]>([]);
 
   function refresh() {
     const s = browserLinkStorage();
+    setOnCloud(cfOn(s));
     setConfig(loadLinkConfig(s));
     setState(loadLinkState(s));
     setConflicts(loadConflicts(s));
@@ -126,21 +125,10 @@ export function DeviceLinkSection() {
       setProjectId(old.projectId);
     }
     setMemberName(desktop ? "اللابتوب" : "المسؤول 2");
-    const onSessions = (e: Event) => {
-      const r = (e as CustomEvent<SessionRoundResult>).detail;
-      setSessionsNote(sessionsNoteText(r));
-      setSessionsProgress(null);
-      setMissing(r.missing ?? []);
-    };
-    const onSessionsProgress = (e: Event) => setSessionsProgress((e as CustomEvent<{ done: number; total: number }>).detail);
-    window.addEventListener(TEAM_SESSIONS_EVENT, onSessions);
-    window.addEventListener(TEAM_SESSIONS_PROGRESS_EVENT, onSessionsProgress);
     window.addEventListener(DEVICE_LINK_EVENT, refresh);
     const timer = namedInterval("قسم ربط الفريق", refresh, 5000);
     return () => {
       window.removeEventListener(DEVICE_LINK_EVENT, refresh);
-      window.removeEventListener(TEAM_SESSIONS_EVENT, onSessions);
-      window.removeEventListener(TEAM_SESSIONS_PROGRESS_EVENT, onSessionsProgress);
       window.clearInterval(timer);
     };
   }, []);
@@ -210,10 +198,16 @@ export function DeviceLinkSection() {
 
   return (
     <section className="section device-link">
-      <p className="settings-hint">
-        البيانات نفسها على كل أجهزة الفريق (هاتفك، اللابتوب، هاتف «المسؤول 2»…): ما يسجّله أحدهم يظهر عند الكل خلال ثوانٍ (نحو 10)،
-        والتطبيق مفتوح. عبر Firebase الخاص بك، الربط مشفّر؛ وبعد «☁️ انقل الفريق إلى Firebase» تُحفظ السجلات على الخادم مقروءة له ومحميّة بقواعد لا تسمح إلا لهواتف فريقك.
-      </p>
+      {onCloud ? (
+        <p className="settings-hint">
+          ☁️ فريقك على Cloudflare (القسم الذي فوق): البيانات والجلسات والدردشة كلها هناك. هذا الربط القديم (Firebase) يبقى فقط لهاتف لم يُحدَّث تطبيقه بعد.
+        </p>
+      ) : (
+        <p className="settings-hint">
+          البيانات نفسها على كل أجهزة الفريق (هاتفك، اللابتوب، هاتف «المسؤول 2»…): ما يسجّله أحدهم يظهر عند الكل خلال ثوانٍ (نحو 10)،
+          والتطبيق مفتوح. عبر Firebase الخاص بك، الربط مشفّر؛ وبعد «☁️ انقل الفريق إلى Firebase» تُحفظ السجلات على الخادم مقروءة له ومحميّة بقواعد لا تسمح إلا لهواتف فريقك.
+        </p>
+      )}
 
       {!config && !desktop && (
         <div className="report-period-row" role="tablist" aria-label="الربط">
@@ -378,27 +372,7 @@ export function DeviceLinkSection() {
             </div>
           )}
 
-          {team.length > 1 && (
-            <div className="live-sync-status">
-              <span>{sessionsNote ?? "🔐 جلسات Starlink تُنقل كل 30 دقيقة (للأجهزة غير المسجّلة هنا)"}</span>
-              <button
-                type="button"
-                className="text-action"
-                data-tour="team-sessions-take"
-                onClick={() => {
-                  if (!window.confirm("يبحث في كل هواتف الفريق عن جلسة لكل جهاز، ويأخذ الجلسة الحيّة إن كانت هنا بلا دخول. الجهاز المسجّل هنا لا يُستبدل إلا بجلسة أحدث وحيّة من الفريق، ولا تُكتب جلسة فارغة أبدًا. متابعة؟")) return;
-                  setSessionsNote("⏳ يأخذ الجلسات…");
-                  window.dispatchEvent(new Event(TEAM_SESSIONS_NOW_EVENT));
-                }}
-              >
-                📥 خذ جلسات الفريق
-              </button>
-            </div>
-          )}
-
-          {sessionsProgress && sessionsProgress.total > 0 && <LinkProgress label="🔐 نقل الجلسات" done={sessionsProgress.done} total={sessionsProgress.total} />}
-
-          {missing.length > 0 && !sessionsProgress && <MissingSessions missing={missing} />}
+          {team.length > 1 && !onCloud && <TeamSessionsTake idle="🔐 جلسات Starlink تُنقل كل 30 دقيقة (للأجهزة غير المسجّلة هنا)" />}
 
           {log.length > 0 && (
             <TeamLog log={log} />
@@ -456,24 +430,6 @@ export function DeviceLinkSection() {
 
       {message && <p className={message.ok ? "settings-hint live-sync-ok" : "account-card-alert"}>{message.text}</p>}
     </section>
-  );
-}
-
-/** 📊 A bar with its % - the copy, or the sessions. */
-function LinkProgress({ label, done, total }: { label: string; done: number; total: number }) {
-  const pct = Math.max(0, Math.min(100, Math.floor((done / total) * 100)));
-  return (
-    <div className="device-link-progress" role="progressbar" aria-valuenow={pct} aria-valuemin={0} aria-valuemax={100} aria-label={label}>
-      <div className="bulk-send-progress">
-        <span>{label}</span>
-        <b>
-          <bdi dir="ltr">{pct}%</bdi> · <bdi dir="ltr">{done}/{total}</bdi>
-        </b>
-      </div>
-      <div className="bulk-send-bar">
-        <span style={{ width: `${pct}%` }} />
-      </div>
-    </div>
   );
 }
 
@@ -638,21 +594,3 @@ function CopyCheck({ config, state, team }: { config: LinkConfig; state: LinkSta
     </div>
   );
 }
-
-/** 📵 The devices still signed out here after the sessions round, by name, and why. */
-function MissingSessions({ missing }: { missing: { id: string; reason: MissingReason }[] }) {
-  const names = new Map(loadDemoAccounts(demoAccounts).map((a) => [a.id, a.name || a.starlinkAccountEmail || a.id]));
-  return (
-    <details className="device-link-conflicts device-link-missing">
-      <summary>📵 أجهزة بلا دخول هنا ({missing.length})</summary>
-      <ul>
-        {missing.slice(0, 300).map((m) => (
-          <li key={m.id}>
-            <b>{names.get(m.id) ?? m.id}</b>: {MISSING_REASON_TEXT[m.reason]}
-          </li>
-        ))}
-      </ul>
-    </details>
-  );
-}
-

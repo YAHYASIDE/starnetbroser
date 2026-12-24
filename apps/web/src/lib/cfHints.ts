@@ -2,7 +2,8 @@
  * 🔔 «هل من جديد؟» without asking: every answer the team's Worker gives to the round a phone makes anyway (every ~8 seconds) carries four
  * numbers - the last record a rep sent (`u`), the last one given to a rep (`w`), the last document: chat, sessions, warnings (`d`), and the
  * last message of the first version's boxes (`b`). The background jobs ask the server for something only when its number moved. In memory:
- * after a restart the first round brings them again.
+ * after a restart the first round brings them again. A rep's phone gets one number the same way, with the round of its link: the last document
+ * in his own space.
  */
 
 export interface CfHints {
@@ -33,7 +34,22 @@ export function cfHints(maxAgeMs: number, now: number = Date.now()): CfHints | n
   return last && now - last.at <= maxAgeMs ? last.x : null;
 }
 
+let repDocs: { n: number; at: number } | null = null;
+
+/** (A rep's phone) the last document in his space, as the answer of his link's round told it. */
+export function noteRepDocs(n: unknown, now: number = Date.now()): void {
+  if (!isNum(n)) return;
+  const moved = repDocs?.n !== n;
+  repDocs = { n, at: now };
+  if (moved && typeof window !== "undefined") window.dispatchEvent(new Event(CF_HINTS_EVENT));
+}
+
+export function repDocsHint(maxAgeMs: number, now: number = Date.now()): number | null {
+  return repDocs && now - repDocs.at <= maxAgeMs ? repDocs.n : null;
+}
+
 /** Tests only. */
 export function resetCfHints(): void {
   last = null;
+  repDocs = null;
 }

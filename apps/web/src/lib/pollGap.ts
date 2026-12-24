@@ -15,6 +15,8 @@ export function flagPollGap(live: boolean, quiet: number): number {
   return FLAG_POLL_STEPS_MS[Math.min(Math.max(0, Math.floor(quiet)), FLAG_POLL_STEPS_MS.length - 1)]!;
 }
 
-/** The background service's gap (native): 3 minutes on the operator's phones, 2 on a rep's own chat. */
+/** The background service's gap (native): 3 minutes on the operator's phones, 2 on a rep's own chat - while something is still read on Firebase. */
 export const ALERT_WATCH_EVERY_MS = 3 * 60_000;
 export const ALERT_WATCH_REP_EVERY_MS = 2 * 60_000;
+/** ☁️ On Cloudflare alone a look is one small question: every minute and a half, on every phone (his Dec 24 2026 move). */
+export const ALERT_WATCH_CLOUD_EVERY_MS = 90_000;

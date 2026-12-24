@@ -2,19 +2,18 @@
 
 import { useEffect, useRef, useState } from "react";
 import { newChatMessage } from "@/lib/chat";
-import { chatTargets, firestoreFor, type ChatTarget } from "@/lib/chatTransport";
-import { CALL_INCOMING_EVENT, callClock, callDocPath, CONNECT_MS, endWords, ICE_GATHER_MS, isCallState, RING_MS, type CallState } from "@/lib/callSignal";
+import { chatSide } from "@/lib/chatIncoming";
+import { postChat } from "@/lib/chatOutbox";
+import { chatTargets, type ChatTarget } from "@/lib/chatTransport";
+import { callLine, type CallLine } from "@/lib/callLink";
+import { CALL_INCOMING_EVENT, callClock, CONNECT_MS, endWords, ICE_GATHER_MS, isCallState, RING_MS, type CallState } from "@/lib/callSignal";
 import { callQualityText } from "@/lib/callIce";
 import { iceServersNow } from "@/lib/callIceLoad";
 import { addRecording, loadRecordings, recordingKey, RECORDING_STARTED_TEXT, saveRecordings } from "@/lib/callRecordings";
-import { openText, sealText, type Sealed } from "@/lib/deviceSyncCrypto";
-import { updateDocumentFields, writeDocument } from "@/lib/firestoreRest";
-import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
 import { callAudio, ringCall, stopCallRing } from "@/lib/localBrowser";
 import { deleteChatMedia, putChatMedia } from "@/lib/chatMediaStore";
 import { loadRepCopy } from "@/lib/repCopy";
 import { isRepWorkspace } from "@/lib/repMode";
-import { postChat } from "./ChatRunner";
 import { teamMemberName } from "./TeamFlagSheet";
 
 export const CALL_START_EVENT = "starnet:call-start";
@@ -40,7 +39,8 @@ function myName(): string {
 }
 
 function myMessage(target: ChatTarget, fields: { text: string; call?: { id: string } }) {
-  return newChatMessage({ conv: target.conv, from: isRepWorkspace() ? "rep" : "owner", by: myName(), member: isRepWorkspace() ? undefined : loadLinkConfig(browserLinkStorage())?.memberId, ...fields });
+  const side = chatSide();
+  return newChatMessage({ conv: target.conv, from: side.rep ? "rep" : "owner", by: myName(), member: side.memberId || undefined, ...fields });
 }
 
 /** Waits for the phone's addresses (non-trickle: the whole description goes at once) - all of them, or a relay address
@@ -117,12 +117,11 @@ export function CallManager() {
   const [recording, setRecording] = useState(false);
   const [since, setSince] = useState(0);
   const [, tick] = useState(0);
-  const call = useRef<{ target: ChatTarget; id: string; mine: boolean } | null>(null);
+  const call = useRef<{ target: ChatTarget; id: string; mine: boolean; line: CallLine } | null>(null);
   const pc = useRef<RTCPeerConnection | null>(null);
   const local = useRef<MediaStream | null>(null);
   const remote = useRef<MediaStream | null>(null);
   const audio = useRef<HTMLAudioElement | null>(null);
-  const unsub = useRef<(() => void) | null>(null);
   const timers = useRef<number[]>([]);
   const stopBeep = useRef<(() => void) | null>(null);
   const recorder = useRef<{ rec: MediaRecorder; chunks: Blob[]; ctx: AudioContext; at: number } | null>(null);
@@ -163,8 +162,7 @@ export function CallManager() {
     lastLoss.current = null;
     silence();
     stopRecording();
-    unsub.current?.();
-    unsub.current = null;
+    call.current?.line.close();
     pc.current?.close();
     pc.current = null;
     local.current?.getTracks().forEach((t) => t.stop());
@@ -176,7 +174,7 @@ export function CallManager() {
 
   function finish(reason: Parameters<typeof endWords>[0], tell?: CallState) {
     const c = call.current;
-    if (c && tell) void updateDocumentFields(c.target.firebase, callDocPath(c.target.spaceId, c.id), { state: tell });
+    if (c && tell) void c.line.set({ state: tell });
     cleanup();
     setNote(endWords(reason));
     setSmall(false);
@@ -232,6 +230,7 @@ export function CallManager() {
         restarting.current = false;
         if (dropTimer.current) window.clearTimeout(dropTimer.current);
         dropTimer.current = null;
+        if (call.current) call.current.line.talking = true;
         if (phaseRef.current !== "active") {
           setSince(Date.now());
           setPhase("active");
@@ -243,6 +242,8 @@ export function CallManager() {
       } else if ((state === "disconnected" || state === "failed") && (phaseRef.current === "active" || phaseRef.current === "connecting")) {
         // 🔄 a drop is not the end: the connection is renegotiated (another path, the relay) - only 25 s without one ends it
         setDiag("🔄 يعيد الاتصال…");
+        if (call.current) call.current.line.talking = false; // looked at every second again: the other side's new path is on its way
+        call.current?.line.hurry();
         later(() => (p.connectionState === "disconnected" || p.connectionState === "failed") && void restartIce(), state === "failed" ? 0 : 2500);
         if (!dropTimer.current) {
           dropTimer.current = window.setTimeout(() => {
@@ -264,17 +265,15 @@ export function CallManager() {
     if (!c || !p || restarting.current || restarts.current >= MAX_RESTARTS) return;
     restarting.current = true;
     restarts.current += 1;
-    const path = callDocPath(c.target.spaceId, c.id);
     try {
       if (!c.mine) {
-        await updateDocumentFields(c.target.firebase, path, { ask: String(Date.now()) });
+        await c.line.set({ ask: String(Date.now()) });
         later(() => (restarting.current = false), 8000);
         return;
       }
       await p.setLocalDescription(await p.createOffer({ iceRestart: true }));
       await gathered(p);
-      const sealed = await sealText(JSON.stringify(p.localDescription), c.target.key);
-      await updateDocumentFields(c.target.firebase, path, { reoffer: JSON.stringify(sealed), rev: String(restarts.current) });
+      await c.line.set({ reoffer: JSON.stringify(p.localDescription), rev: String(restarts.current) });
       later(() => (restarting.current = false), 10_000);
     } catch {
       restarting.current = false;
@@ -319,22 +318,17 @@ export function CallManager() {
   }
 
   /** Follows the call's document: the answer (caller), or the call ending / answered elsewhere (callee). */
-  async function follow() {
+  function follow() {
     const c = call.current;
     if (!c) return;
-    try {
-      const { db, fs } = await firestoreFor(c.target.firebase);
-      unsub.current = fs.onSnapshot(fs.doc(db, "starnet", c.target.spaceId, "calls", c.id), (snap) => {
-        const d = snap.data() as { state?: string; answer?: string; reoffer?: string; rev?: string; reanswer?: string; rerev?: string; ask?: string } | undefined;
-        if (!d || !isCallState(d.state) || call.current?.id !== c.id) return;
+    c.line.follow(
+      (d) => {
+        if (!isCallState(d.state) || call.current?.id !== c.id) return;
         // 🔄 a new path for the voice after a drop (restartIce)
         const talking = phaseRef.current === "active" || phaseRef.current === "connecting";
         if (c.mine && talking) {
           if (d.reanswer && d.rerev === String(restarts.current) && pc.current?.signalingState === "have-local-offer") {
-            const p = pc.current;
-            void openText(JSON.parse(d.reanswer) as Sealed, c.target.key)
-              .then((sdp) => p.setRemoteDescription(JSON.parse(sdp) as RTCSessionDescriptionInit))
-              .catch(() => undefined);
+            void pc.current.setRemoteDescription(JSON.parse(d.reanswer) as RTCSessionDescriptionInit).catch(() => undefined);
           }
           if (d.ask && d.ask !== lastAsk.current) {
             lastAsk.current = d.ask;
@@ -344,15 +338,14 @@ export function CallManager() {
         if (!c.mine && talking && d.reoffer && d.rev && d.rev !== lastRev.current && pc.current) {
           lastRev.current = d.rev;
           const p = pc.current;
-          const rev = d.rev;
+          const { rev, reoffer } = d;
           void (async () => {
             try {
               setDiag("🔄 يعيد الاتصال…");
-              await p.setRemoteDescription(JSON.parse(await openText(JSON.parse(d.reoffer!) as Sealed, c.target.key)) as RTCSessionDescriptionInit);
+              await p.setRemoteDescription(JSON.parse(reoffer) as RTCSessionDescriptionInit);
               await p.setLocalDescription(await p.createAnswer());
               await gathered(p);
-              const sealed = await sealText(JSON.stringify(p.localDescription), c.target.key);
-              await updateDocumentFields(c.target.firebase, callDocPath(c.target.spaceId, c.id), { reanswer: JSON.stringify(sealed), rerev: rev });
+              await c.line.set({ reanswer: JSON.stringify(p.localDescription), rerev: rev });
             } catch {
               // the next drop asks again
             }
@@ -362,9 +355,7 @@ export function CallManager() {
           if (d.state === "answered" && d.answer && phaseRef.current === "outgoing") {
             setPhase("connecting");
             setDiag("رد - يوصل الصوت…");
-            void openText(JSON.parse(d.answer) as Sealed, c.target.key)
-              .then((sdp) => pc.current?.setRemoteDescription(JSON.parse(sdp) as RTCSessionDescriptionInit))
-              .catch(() => finish("failed", "ended"));
+            void pc.current?.setRemoteDescription(JSON.parse(d.answer) as RTCSessionDescriptionInit).catch(() => finish("failed", "ended"));
             later(() => phaseRef.current === "connecting" && finish("failed", "ended"), CONNECT_MS);
           } else if (d.state === "declined") finish("declined");
           else if (d.state === "ended" && phaseRef.current !== "ended") finish("ended");
@@ -372,34 +363,39 @@ export function CallManager() {
           if (d.state === "answered" && phaseRef.current === "incoming") finish("elsewhere");
           else if ((d.state === "ended" || d.state === "missed") && phaseRef.current !== "ended") finish(d.state === "missed" ? "missed" : "ended");
         }
-      });
-    } catch {
-      finish("offline");
-    }
+      },
+      () => call.current?.id === c.id && finish("offline"),
+    );
   }
 
   async function outgoing(target: ChatTarget) {
     if (phaseRef.current !== "idle" && phaseRef.current !== "ended") return;
     cleanup();
-    call.current = { target, id: randomHex(), mine: true };
+    call.current = null;
+    phaseRef.current = "outgoing"; // a second tap while the call is being prepared does nothing
     setPeer(target.title);
     setNote("");
     setDiag("يجهّز المكالمة…");
     setMuted(false);
     setSmall(false);
     setPhase("outgoing");
-    const p = await connection(prepareAudio());
-    if (!p || !call.current) return;
+    const voice = prepareAudio();
+    const id = randomHex();
+    const line = await callLine(target, id, true);
+    if (phaseRef.current !== "outgoing") return;
+    if (!line) return finish("offline");
+    call.current = { target, id, mine: true, line };
+    const p = await connection(voice);
+    if (!p) return;
+    if (phaseRef.current !== "outgoing") return cleanup(); // cancelled while the microphone was opening
     try {
       await p.setLocalDescription(await p.createOffer({ offerToReceiveAudio: true }));
       await gathered(p);
-      const sealed = await sealText(JSON.stringify(p.localDescription), target.key);
-      const w = await writeDocument(target.firebase, callDocPath(target.spaceId, call.current.id), { state: "ringing", offer: JSON.stringify(sealed), at: String(Date.now()) });
-      if (!w.ok) return finish("offline");
-      const message = myMessage(target, { text: "", call: { id: call.current.id } });
+      if (!(await line.open(JSON.stringify(p.localDescription)))) return finish("offline");
+      const message = myMessage(target, { text: "", call: { id } });
       if (message) void postChat(target, message);
       setDiag("يرنّ عنده…");
-      await follow();
+      follow();
       later(() => phaseRef.current === "outgoing" && finish("missed", "missed"), RING_MS);
     } catch {
       finish("failed", "ended");
@@ -412,16 +408,15 @@ export function CallManager() {
     const target = chatTargets().find((t) => t.conv === conv);
     if (!target) return;
     handled.current.add(id);
-    // still ringing? (a call already answered / ended / missed never rings again - e.g. on opening the app)
-    try {
-      const { db, fs } = await firestoreFor(target.firebase);
-      const d = (await fs.getDoc(fs.doc(db, "starnet", target.spaceId, "calls", id))).data() as { state?: string } | undefined;
-      if (d && d.state !== "ringing") return;
-    } catch {
-      // couldn't check (a weak network): ring anyway - a missed real call is worse than a stale ring
-    }
+    const line = await callLine(target, id, false);
+    if (!line) return;
+    // still ringing? (a call already answered / ended / missed never rings again - e.g. on opening the app); one that couldn't be read (a weak
+    // network) rings anyway - a missed real call is worse than a stale ring
+    const now = await line.look();
+    if (now && now.state !== "ringing") return;
+    if (phaseRef.current !== "idle" && phaseRef.current !== "ended") return;
     cleanup();
-    call.current = { target, id, mine: false };
+    call.current = { target, id, mine: false, line };
     setPeer(by || target.title);
     setNote("");
     setDiag("");
@@ -432,7 +427,7 @@ export function CallManager() {
     void ringCall(`📞 ${by || target.title} يتصل بك`, "مكالمة صوتية - اضغط للرد").then((native) => {
       if (!native && phaseRef.current === "incoming") stopBeep.current = beepRing();
     });
-    await follow();
+    follow();
     later(() => phaseRef.current === "incoming" && finish("missed"), RING_MS);
   }
 
@@ -445,15 +440,12 @@ export function CallManager() {
     const p = await connection(prepareAudio());
     if (!p) return;
     try {
-      const { db, fs } = await firestoreFor(c.target.firebase);
-      const d = (await fs.getDoc(fs.doc(db, "starnet", c.target.spaceId, "calls", c.id))).data() as { state?: string; offer?: string } | undefined;
+      const d = await c.line.look();
       if (!d?.offer || d.state !== "ringing") return finish(d?.state === "answered" ? "elsewhere" : "ended");
-      await p.setRemoteDescription(JSON.parse(await openText(JSON.parse(d.offer) as Sealed, c.target.key)) as RTCSessionDescriptionInit);
+      await p.setRemoteDescription(JSON.parse(d.offer) as RTCSessionDescriptionInit);
       await p.setLocalDescription(await p.createAnswer());
       await gathered(p);
-      const sealed = await sealText(JSON.stringify(p.localDescription), c.target.key);
-      const w = await updateDocumentFields(c.target.firebase, callDocPath(c.target.spaceId, c.id), { state: "answered", answer: JSON.stringify(sealed) });
-      if (!w.ok) return finish("offline");
+      if (!(await c.line.set({ state: "answered", answer: JSON.stringify(p.localDescription) }))) return finish("offline");
       setDiag("يوصل الصوت…");
       later(() => phaseRef.current === "connecting" && finish("failed", "ended"), CONNECT_MS);
     } catch {

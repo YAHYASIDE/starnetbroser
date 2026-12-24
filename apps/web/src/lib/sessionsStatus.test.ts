@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import type { FetchFn } from "./firestoreRest";
 import type { LinkConfig, TeamMember } from "./deviceLink";
 import { cookieNameSample, mergeSessionsStatus, parseSessionsStatus, SESSIONS_STATUS_KEY, statusLines } from "./sessionsStatus";
-import { noteSessionsSkipped, runSessionRound } from "./teamSessions";
+import { firebaseSessions, noteSessionsSkipped, runSessionRound } from "./teamSessions";
 
 // Fake data only - no real cookie.
 const IN = { "https://starlink.com": "_ga=x; Starlink.Com.Access.V1=chunks-1; Starlink.Com.Access.V1C1=abc" };
@@ -32,8 +32,7 @@ function phone(memberId: string, jar: Record<string, Record<string, string>>, op
   return {
     settings,
     deps: (fetchFn: FetchFn, now: number) => ({
-      config: { ...base, memberId, name: memberId } as LinkConfig,
-      team,
+      store: firebaseSessions({ ...base, memberId, name: memberId } as LinkConfig, team, fetchFn),
       accountIds: ["d1", "d2"],
       exportSessions: async (ids: string[], onError?: (m: string) => void) => {
         for (let i = 0; i < (opts.failChunks ?? 0); i++) onError?.("رفض");
@@ -46,7 +45,6 @@ function phone(memberId: string, jar: Record<string, Record<string, string>>, op
       },
       getSetting: (k: string) => settings.get(k) ?? null,
       setSetting: (k: string, v: string | null) => (v === null ? settings.delete(k) : settings.set(k, v)),
-      fetchFn,
       now,
     }),
   };

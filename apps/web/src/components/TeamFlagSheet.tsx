@@ -3,12 +3,12 @@
 import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { useState } from "react";
 import { PartySheet } from "./AccountsSection";
-import { browserLinkStorage, loadLinkConfig } from "@/lib/deviceLink";
 import { addIncomingFlags, loadOwnerFlags, MAX_FLAG_NOTE, newTeamFlag, saveOwnerFlags, type FlagLevel } from "@/lib/repFlags";
+import { teamSelf } from "@/lib/teamSelf";
 
-/** Who this phone is in the team (its name in «🔗 ربط الأجهزة»), else «أنا». */
+/** Who this phone is in the team (its name there), else «أنا». */
 export function teamMemberName(): string {
-  return loadLinkConfig(browserLinkStorage())?.name?.trim() || "أنا";
+  return teamSelf()?.name || "أنا";
 }
 
 /**

@@ -16,8 +16,9 @@
  */
 
 import { announce } from "./appEvents";
+import { noteRepDocs } from "./cfHints";
 import { CURRENT_COMMIT } from "./appUpdate";
-import { bigStore } from "./bigStorage";
+import { savedToDisk } from "./bigStorage";
 import { cfCall, type CfResult } from "./cfSync";
 import type { FetchFn } from "./firestoreRest";
 import { deleteIsolatedAccountSession, exportAccountSessions, importAccountSessions, isRunningInAndroidApp } from "./localBrowser";
@@ -167,13 +168,9 @@ const devicesNow = (): DeviceRec[] => {
 };
 const liveIds = (): Set<string> => new Set(devicesNow().map((a) => a.id));
 
-/**
- * 💾 What was just written must be on the phone's disk before the note «applied» is: a phone killed in between would remember that it has what
- * it lost (the big stores go to the disk a moment later than the small notes - bigStorage.ts).
- */
+/** 💾 What was just written must be on the phone's disk before the note «applied» is. */
 async function onDisk(): Promise<void> {
-  const store = bigStore();
-  if (store && !(await store.flush().catch(() => false))) throw new Error("تعذّر الحفظ على ذاكرة الهاتف - تُعاد وحدها");
+  if (!(await savedToDisk())) throw new Error("تعذّر الحفظ على ذاكرة الهاتف - تُعاد وحدها");
 }
 
 // ---------------------------------------------------------------- what the operator gave him
@@ -194,7 +191,9 @@ async function pullAll(ctx: Ctx, after: number, query: Record<string, string>): 
   let seq = after;
   for (let page = 0; page < MAX_PAGES; page++) {
     try {
-      const got = await ask<{ rows: PulledRow[]; seq: number; more: boolean; reset?: boolean }>(ctx, "GET", "/v1/r2/pull", { query: { after: seq, got: ctx.state.cur, ...query } });
+      const got = await ask<{ rows: PulledRow[]; seq: number; more: boolean; reset?: boolean; docs?: number }>(ctx, "GET", "/v1/r2/pull", { query: { after: seq, got: ctx.state.cur, ...query } });
+      // 💬 something new in his chat? (DocsRunner looks then)
+      noteRepDocs(got.docs, ctx.now.getTime());
       if (got.reset) return { rows: [], seq: 0, reset: true };
       rows.push(...got.rows);
       seq = got.seq;
