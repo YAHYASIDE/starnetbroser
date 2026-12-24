@@ -269,7 +269,7 @@ describe("📥 one message on the operator's phone", () => {
       lendOut: dev("lendOut"),
       trash: dev("trash"),
       other: dev("other"),
-      mailMatch: dev("mailMatch", { expectedEmail: "same-mail@example.com" }),
+      mailMatch: dev("mailMatch", { expectedEmail: "same-mail@example.com", kitNumber: "" }), // (with another KIT it would be a second dish)
     };
     const sessions = { newIn: IN("a"), lendOut: IN("b"), keepIn: IN("c"), mailMatch: IN("d") };
     const plan = planIncoming(accepted(devices, sessions), owner, new Set(["keepIn", "sameMail"]), {}, "r1");

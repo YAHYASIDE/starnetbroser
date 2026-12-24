@@ -62,9 +62,13 @@ function nowIso(): string {
  * a real rate, rather than seeding guessed rates nobody asked for. */
 export function defaultCurrencyStore(): CurrencyStore {
   return {
-    [USD]: { code: USD, name: "دولار أمريكي", symbol: "$", rateFromUsd: 1, updatedAt: nowIso(), enabled: true },
+    [USD]: { code: USD, name: "دولار أمريكي", symbol: "$", rateFromUsd: 1, updatedAt: STARTER_AT, enabled: true },
   };
 }
+
+/** The date of what the app itself fills in - never «now»: until the store is saved it is filled in at every read, and a new time each time made
+ * every rep's snapshot a new one (it was sent again and again though nothing had changed). */
+const STARTER_AT = "2026-12-23T00:00:00.000Z";
 
 /**
  * A small set of extra currencies the operator explicitly asked to have pre-added, with real
@@ -93,6 +97,7 @@ export function withStarterCurrencies(store: CurrencyStore): CurrencyStore {
   for (const starter of STARTER_CURRENCIES) {
     if (next[starter.code]) continue;
     next = upsertCurrency(next, starter);
+    next = { ...next, [starter.code]: { ...next[starter.code]!, updatedAt: STARTER_AT } };
   }
   return next;
 }

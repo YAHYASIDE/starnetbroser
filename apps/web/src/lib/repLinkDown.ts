@@ -20,14 +20,14 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { Currency } from "./currencyStore";
-import { canonical } from "./deviceSync";
-import { knownDevicesOf, sameDeviceAs, type KnownDevices } from "./duplicates";
-import { isMarkedNotDuplicate, mergeDevices } from "./deviceMerge";
+import { canonical, recordInGroup, type Stamps } from "./deviceSync";
+import { knownDevicesOf, sameDishAs, type KnownDevices } from "./duplicates";
+import { mergeDevices } from "./deviceMerge";
 import { leakProblems, type RepInbox } from "./repDownlink";
 import { permissionsOf } from "./repPermissions";
 import type { Representative } from "./repStore";
 import { devName, idOf } from "./repLinkUp";
-import { ACCOUNTS_KEY, ALLOCATIONS_KEY, DEVICE_ALERTS_STORE_KEY, LEDGER_KEY, PREVIOUS_DEBTS_KEY, type StoreValues } from "./repWorkspace";
+import { ACCOUNTS_KEY, ALLOCATIONS_KEY, CLIENTS_KEY, DEVICE_ALERTS_STORE_KEY, LEDGER_KEY, PREVIOUS_DEBTS_KEY, REP_BOOK_KEY, type StoreValues } from "./repWorkspace";
 
 type Rec = Record<string, unknown>;
 const isRec = (v: unknown): v is Rec => Boolean(v) && typeof v === "object" && !Array.isArray(v);
@@ -106,7 +106,7 @@ const DEVICE_FIELDS: Record<keyof StarlinkAccountSummary, boolean> = {
   addedByRepAt: true,
   by: true,
   notDuplicateOf: true,
-  repClientName: true,
+  repClientName: false, // the name of a rep's own customer: he has it on his phone - and a device moved to another rep would carry it there
   addedAt: true,
   deviceFault: true,
   faultDismissed: true,
@@ -172,7 +172,12 @@ function only(record: Rec, fields: Record<string, boolean>): Rec {
   return out;
 }
 
-export const safeDevice = (device: StarlinkAccountSummary | Rec): Rec => only(device as Rec, DEVICE_FIELDS);
+export function safeDevice(device: StarlinkAccountSummary | Rec): Rec {
+  const out = only(device as Rec, DEVICE_FIELDS);
+  // «أضافه …» only about himself: a device that came from another rep does not say so
+  if (out.addedByRepId !== undefined && out.addedByRepId !== out.representativeId) for (const f of ["addedByRepId", "addedByRepAt", "by"]) delete out[f];
+  return out;
+}
 
 export function safeRep(rep: Representative | Rec): Rec {
   const out = only(rep as Rec, REP_FIELDS);
@@ -313,8 +318,28 @@ export function wantedInbox(inbox: RepInbox): WantedDown | null {
 const ORDER: Record<DownKind, number> = { set: 0, dev: 1, ses: 2, inb: 3, idx: 4 };
 export const inOrder = <T extends { kind: DownKind }>(list: T[]): T[] => [...list].sort((a, b) => ORDER[a.kind] - ORDER[b.kind]);
 
-/** What the server holds for one rep, by the record's key: its hash, whether it was taken away, its kind. */
-export type HeldDown = Record<string, [h: string, gone: 0 | 1, kind: DownKind]>;
+/** What the server holds for one rep, by the record's key: its hash, whether it was taken away, its kind, when it was written (seconds). */
+export type HeldDown = Record<string, [h: string, gone: 0 | 1, kind: DownKind, at?: number]>;
+
+/** The stores his accounts snapshot is made from. */
+const INBOX_SOURCES = [ACCOUNTS_KEY, CLIENTS_KEY, LEDGER_KEY, CURRENCIES_KEY, REP_BOOK_KEY, REPS_KEY, "starnet_store_invoices_v1", "starnet_rep_settlements_v1", "starnet_rep_renew_v1"];
+
+/**
+ * 🕒 When what a record is made from last changed on this phone - its own change, or another phone's it received (deviceSync.ts `Stamps`, in
+ * seconds; 0 = not known). `whoWrites` asks it about a record whose old value came back.
+ */
+export function changedAt(name: string, stamps: Stamps, repId: string): number {
+  const newest = (key: string, mine: (id: string) => boolean = () => true) => Object.entries(stamps[key] ?? {}).reduce((max, [id, t]) => (t > max && mine(id) ? t : max), 0);
+  if (name.startsWith("dev:")) {
+    const id = idOf(name);
+    return Math.max(stamps[ACCOUNTS_KEY]?.[id] ?? 0, newest(DEVICE_ALERTS_STORE_KEY, (r) => r.startsWith(recordInGroup(id, ""))));
+  }
+  if (name === INDEX_NAME) return newest(ACCOUNTS_KEY);
+  if (name === RATES_NAME) return newest(CURRENCIES_KEY);
+  if (name === MAIN_NAME) return Math.max(stamps[REPS_KEY]?.[repId] ?? 0, ...[TEMPLATES_KEY, PROFILE_KEY, "starnet_rep_inbox_v1", "starnet.callTurn"].map((k) => newest(k)));
+  if (name === INBOX_NAME) return Math.max(...INBOX_SOURCES.map((k) => newest(k)));
+  return 0;
+}
 
 export interface DownDiff {
   put: { name: string; k: string; h: string; kind: DownKind }[];
@@ -338,29 +363,43 @@ export const YIELD_MS = 10 * 60_000;
  * ✍️ Two phones of the team can hold a different value for good (a currency pinned 📌 on one of them): each would write its own over the
  * other's for ever, and the rep would see his rate jump. So a phone writes a record only when ITS version changed since the last one it agreed
  * on with the server (`mine`), or the server has none. When it is the server's that changed - another phone wrote it - the main phone (`owner`)
- * writes its own again after ten quiet minutes, any other phone leaves it. `away`: since when it differs. Returns what to write, and the two
- * notes to keep. Pure.
+ * writes its own again after ten quiet minutes, any other phone leaves it. `away`: since when it differs.
+ *
+ * But a value can also COME BACK: a device moved to another rep on one phone and back on another, a name changed and changed back - this phone
+ * agreed on that very version once, and it is the newest again. So a record whose data changed here after the server's was written
+ * (`changed`: the record's key → seconds) goes out too, once per change (`again`). And a device agreed to be gone is noted as gone, so its
+ * return is a new version by itself, whatever the clocks say.
+ *
+ * Returns what to write, and the notes to keep. Pure.
  */
 export function whoWrites(
   diff: DownDiff,
   wanted: { k: string; h: string }[],
-  held: { k: HeldDown; mine: Record<string, string>; away: Record<string, number> },
+  held: { k: HeldDown; mine: Record<string, string>; away: Record<string, number>; again?: Record<string, number> },
   owner: boolean,
   now: number,
+  changed: (k: string) => number = () => 0,
 ): { diff: DownDiff; mine: Record<string, string>; away: Record<string, number> } {
   const differs = new Set([...diff.put.map((p) => p.k), ...diff.gone]);
-  const agreed = wanted.filter((w) => !differs.has(w.k) && held.k[w.k]?.[0] === w.h && held.mine[w.k] !== w.h);
-  // the same objects when nothing moved: the caller writes nothing then
-  const mine = agreed.length ? { ...held.mine, ...Object.fromEntries(agreed.map((w) => [w.k, w.h])) } : held.mine;
-  const next: Record<string, number> = {};
+  const wants = new Set(wanted.map((w) => w.k));
+  const agreed: [string, string][] = wanted.filter((w) => !differs.has(w.k) && held.k[w.k]?.[0] === w.h && held.mine[w.k] !== w.h).map((w) => [w.k, w.h]);
   // «» = agreed that it is gone
+  for (const [k, h] of Object.entries(held.mine)) if (h !== "" && held.k[k]?.[1] === 1 && held.k[k]![2] === "dev" && !wants.has(k)) agreed.push([k, ""]);
+  // the same objects when nothing moved: the caller writes nothing then
+  const mine = agreed.length ? { ...held.mine, ...Object.fromEntries(agreed) } : held.mine;
+  const next: Record<string, number> = {};
   const writes = (k: string, h: string): boolean => {
-    if (!held.k[k] || held.mine[k] !== h) return true;
+    const there = held.k[k];
+    if (!there || mine[k] !== h) return true;
+    const at = changed(k);
+    if (at > (there[3] ?? Infinity) && at > (held.again?.[k] ?? 0)) return true;
     const since = held.away[k] ?? now;
     next[k] = since;
     return owner && now - since >= YIELD_MS;
   };
   const out = { put: diff.put.filter((p) => writes(p.k, p.h)), gone: diff.gone.filter((k) => writes(k, "")) };
+  // a device that comes or goes changes the list of his devices: the two are written together
+  if (out.gone.length > 0 || out.put.some((p) => p.kind === "dev" && held.k[p.k]?.[1] !== 0)) for (const p of diff.put) if (p.kind === "idx" && !out.put.includes(p)) out.put.push(p);
   const same = Object.keys(next).length === Object.keys(held.away).length && Object.entries(next).every(([k, at]) => held.away[k] === at);
   return { diff: out, mine, away: same ? held.away : next };
 }
@@ -388,6 +427,8 @@ export interface Folded {
   base: StoreValues | null;
   /** Devices that left. */
   removed: string[];
+  /** … and the ones the operator took away by name: one he added himself is in no list the operator gave, and leaves by this alone. */
+  taken: string[];
   /** Record name → the version now applied («» = gone). */
   applied: Record<string, string>;
   main?: DownMain;
@@ -402,7 +443,7 @@ export interface Folded {
  * device that is not in it - a device written after the list stays (it is newer than the list).
  */
 export function foldDown(rows: DownRow[], base: StoreValues | null, repId: string): Folded {
-  const out: Folded = { base: null, removed: [], applied: {}, listed: false };
+  const out: Folded = { base: null, removed: [], taken: [], applied: {}, listed: false };
   const devices = new Map(asList(base?.[ACCOUNTS_KEY]).map((a) => [String(a.id), a]));
   const alerts: Rec = { ...asMap(base?.[DEVICE_ALERTS_STORE_KEY]) };
   const had = new Set(devices.keys());
@@ -424,8 +465,10 @@ export function foldDown(rows: DownRow[], base: StoreValues | null, repId: strin
     out.applied[r.name] = r.d ? "" : r.h;
     if (r.kind === "dev") {
       const id = idOf(r.name);
-      if (r.d) drop(id);
-      else if (isRec(r.value) && isRec(r.value.a) && r.value.a.id === id && r.value.a.representativeId === repId) {
+      if (r.d) {
+        out.taken.push(id);
+        drop(id);
+      } else if (isRec(r.value) && isRec(r.value.a) && r.value.a.id === id && r.value.a.representativeId === repId) {
         devices.set(id, safeDevice(r.value.a));
         const al = asList(r.value.al);
         if (al.length) alerts[id] = al;
@@ -481,7 +524,7 @@ export function absorbTwins(stores: StoreValues, given: ReadonlySet<string>): { 
   let previousDebts = (Array.isArray(stores[PREVIOUS_DEBTS_KEY]) ? stores[PREVIOUS_DEBTS_KEY] : []) as Parameters<typeof mergeDevices>[0]["previousDebts"];
   for (const mine of live) {
     if (given.has(mine.id) || mine.deletedAt || mine.archivedAt) continue;
-    const same = sameDeviceAs(mine, theirs.filter((t) => !isMarkedNotDuplicate(mine, t)));
+    const same = sameDishAs(mine, theirs);
     const keep = same ? accounts.find((a) => a.id === same.account.id) : undefined;
     if (!keep) continue;
     const merged = mergeDevices({ keep, drop: mine, ledger, allocations, previousDebts });

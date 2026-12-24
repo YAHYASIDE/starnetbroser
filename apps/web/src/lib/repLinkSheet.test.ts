@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { closeWorld, openWorld, type FakePhone, type World } from "../testkit/phones";
 import {
-  addOnRep, chipsOf, device, devicesOn, editDevices, joinOffice, linkRep, officeData, openOffice, pairMessageFor, panelOf, paste, repPhone, repRecord, repRound, settle, sheetOf, signIn, teamRound, teamSync, write,
+  addOnRep, chipsOf, device, devicesOn, editDevices, joinOffice, linkRep, liveIds, officeData, openOffice, pairMessageFor, panelOf, paste, repPhone, repRecord, repRound, settle, sheetOf, signIn, teamRound, teamSync, write,
 } from "../testkit/repTeam";
 import { changesWord, devicesWord, extraOf, phonePanel, phoneRoundText, repChip, repSheet, repsLines, type RepRow, type RepSheetInput } from "./repLinkSheet";
 import type { PhoneLinkView } from "./repLinkPhone";
@@ -161,13 +161,15 @@ describe("🔄 the chip on his card, and all the reps in one place", () => {
 });
 
 describe("📱 the rep's own panel (the words)", () => {
-  const v = (over: Partial<PhoneLinkView> = {}): PhoneLinkView => ({ linked: true, stopped: null, listed: true, wrongCode: false, devices: 283, signedOut: [], left: 0, waiting: 0, refused: [], lastOkAt: ago(1), error: null, errorAt: null, ...over });
+  const v = (over: Partial<PhoneLinkView> = {}): PhoneLinkView => ({ linked: true, stopped: null, listed: true, wrongCode: false, devices: 283, signedOut: [], left: 0, waiting: 0, unanswered: 0, refused: [], lastOkAt: ago(1), error: null, errorAt: null, ...over });
   it("one answer, and the paste box only when he needs it", () => {
     expect(phonePanel(v(), NOW)).toEqual({ verdict: { level: "ok", text: "متطابق مع المسؤول: 283 جهازًا · منذ دقيقة" }, lines: [], pair: false });
     expect(phonePanel(v({ linked: false }), NOW).pair).toBe(true);
     expect(phonePanel(v({ stopped: "أُلغي ربط هاتفك" }), NOW)).toMatchObject({ pair: true, verdict: { level: "bad", text: "أُلغي ربط هاتفك" } });
     expect(phonePanel(v({ wrongCode: true }), NOW).pair).toBe(true);
     expect(phonePanel(v({ waiting: 2 }), NOW).verdict).toEqual({ level: "wait", text: "ما أضفته في الطريق إلى المسؤول" });
+    // on the server, and no phone of the operator took it yet: not «متطابق»
+    expect(phonePanel(v({ unanswered: 2 }), NOW).verdict).toEqual({ level: "wait", text: "أُرسل ما أضفته (جهازان) - يصل المسؤول حين يفتح تطبيقه" });
     const offline = phonePanel(v({ waiting: 1, error: "لا اتصال بخادم المزامنة", errorAt: ago(3) }), NOW);
     expect(offline.verdict.text).toBe("لا اتصال بالإنترنت (منذ 3 دقائق) - يُعاد وحده. آخر مزامنة منذ دقيقة");
     expect(offline.pair).toBe(false);
@@ -242,9 +244,11 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
 
   it("devices of his that were not accepted: on both phones, by name and with the reason", async () => {
     const { w, main, rep } = await linked();
-    // one the operator deleted (it came back to his phone with an old backup), one that is another rep's, and a new one
-    editDevices(main, (list) => [...list, device("again", "A", { name: "محذوف", deletedAt: "2026-12-01T00:00:00.000Z" })]);
-    addOnRep(rep, "again", { name: "محذوف" });
+    // one the operator deleted (it left his phone, and came back with an old backup), one that is another rep's, and a new one
+    editDevices(main, (list) => list.map((d) => (d.id === "a012" ? { ...d, name: "محذوف", deletedAt: "2026-12-01T00:00:00.000Z" } : d)));
+    await settle(w, [main], [rep], 2);
+    expect(liveIds(rep)).not.toContain("a012");
+    addOnRep(rep, "a012", { name: "محذوف" });
     addOnRep(rep, "theirs", { name: "لغيره", kitNumber: "KITB001000", expectedEmail: "b001@demo.test" });
     addOnRep(rep, "mine", { name: "جديد لي" });
     expect(Object.values(await chipsOf(w, rep))).toEqual(["⏳ في الطريق إلى المسؤول", "⏳ في الطريق إلى المسؤول", "⏳ في الطريق إلى المسؤول"]);
@@ -256,10 +260,10 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
     expect(s.all).toContain("أضافها هو ولم تُقبل: جهازان");
     expect(s.all).toMatch(/محذوف: في محذوفاتك/);
     expect(s.all).toMatch(/لغيره: الجهاز عندك لمندوب آخر/);
-    expect(s.verdict.text).toContain("متطابق: الأجهزة نفسها عندك وعلى هاتفه (13)");
+    expect(s.verdict.text).toContain("متطابق: الأجهزة نفسها عندك وعلى هاتفه (12)");
     const chips = await chipsOf(w, rep);
-    expect(Object.keys(chips).sort()).toEqual(["again", "theirs"]);
-    expect(chips.again).toContain("🚫 لم يقبله المسؤول: الجهاز في محذوفات المسؤول");
+    expect(Object.keys(chips).sort()).toEqual(["a012", "theirs"]);
+    expect(chips.a012).toContain("🚫 لم يقبله المسؤول: الجهاز في محذوفات المسؤول");
     const panel = await panelOf(w, rep);
     expect(panel.lines.map((l) => l.text).join("\n")).toMatch(/لم يقبل المسؤول «لغيره».*\n.*لم يقبل المسؤول «محذوف»/);
   });

@@ -303,7 +303,7 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
 
   const liveOfRep = loadDemoAccounts(demoAccounts).filter((a) => a.representativeId === row.repId && !a.deletedAt).map((a) => ({ id: a.id, name: a.name || "جهاز" }));
   const gone = goneDevices(store.seen[row.repId], accepted.deviceIds, liveOfRep);
-  const outcome = outcomeOf(plan, edits, customers, incoming.foreign, gone);
+  const outcome = outcomeOf(plan, edits, customers, incoming.foreign, gone, incoming.archived);
   outcome.lines = deviceLines(accepted.devices, incoming.matches, accounts, plan, incoming.foreign);
   if (!imported) outcome.rejected.push({ name: "الجلسات", reason: "تعذّر إدخال بعض الجلسات" });
   writeJson(BASE_KEY, {

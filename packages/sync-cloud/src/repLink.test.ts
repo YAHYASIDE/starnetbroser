@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { handle, sha256Hex, type Db } from "./core";
-import { LINK_MAX_PER_DAY, LINK_MAX_RECS, UP_KINDS } from "./repLink";
+import { LINK_MAX_PER_DAY, LINK_MAX_RECS, LINK_PAGE_CHARS, UP_KINDS } from "./repLink";
 import { testDb } from "./testDb";
 
 const OWNER = "o".repeat(40);
@@ -130,8 +130,8 @@ describe("the rep's records to the team", () => {
 
   it("a long list comes in pages by size, and the number to go on from is the last one read", async () => {
     const db = await team();
-    const big = "x".repeat(300_000);
-    for (let i = 1; i <= 5; i++) await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(i, { data: big })] });
+    const big = "x".repeat(60_000);
+    for (let i = 1; i <= 5; i++) await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(i, { data: i === 5 ? "x".repeat(400_000) : big })] });
     const seen: string[] = [];
     let after = 0;
     let rounds = 0;
@@ -143,7 +143,28 @@ describe("the rep's records to the team", () => {
       if (!r.more) break;
     }
     expect(seen).toEqual([1, 2, 3, 4, 5].map(key));
+    // two and two, and the one that is bigger than a page alone
     expect(rounds).toBe(3);
+  });
+
+  it("a weak line: no answer is bigger than what 60 seconds bring at 2.5 KB a second (a single record excepted)", async () => {
+    expect(LINK_PAGE_CHARS).toBeLessThanOrEqual(150_000);
+  });
+
+  it("one rep's records alone: his link reached this phone after the others were read", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1, { kind: "ses" }), rec(2)] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_B, { recs: [rec(3, { kind: "ses" })] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(4, { kind: "ses" })] });
+    const ask = async (q: Record<string, string>) => {
+      const r = (await call(db, "GET", "/v1/r2/up", MEMBER, null, q)).json as { rows: (Rows[number] & { repId: string })[]; seq: number };
+      return [r.rows.map((x) => [x.repId, x.k]), r.seq];
+    };
+    expect(await ask({ after: "0", only: "ses", repId: "A" })).toEqual([[["A", key(1)], ["A", key(4)]], 4]);
+    expect(await ask({ after: "1", only: "ses", repId: "A" })).toEqual([[["A", key(4)]], 4]);
+    expect(await ask({ after: "0", only: "ses", repId: "B" })).toEqual([[["B", key(3)]], 4]);
+    // something that is not a rep's id is not a filter (and never reaches the SQL)
+    expect((await ask({ after: "0", only: "ses", repId: "A' OR 1=1 --" }))[0]).toHaveLength(3);
   });
 });
 
@@ -169,6 +190,20 @@ describe("what the operator gives a rep", () => {
     expect((await lease(db, "p2", later(300_001))).json).toMatchObject({ mine: true });
     expect((await put("p1", "A", [rec(1)], later(300_001))).json.code).toBe("no_lease");
     expect((await put("p2", "A", [rec(1)], later(300_001))).status).toBe(200);
+  });
+
+  it("the sessions come after everything else: his phone is told there are some, without being sent them", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1), rec(2, { kind: "ses" }), rec(3, { kind: "set" }), rec(4, { kind: "ses", data: "s".repeat(400_000) }), rec(5)] });
+    const ask = async (q: Record<string, string>) => (await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, q)).json as unknown as { rows: Rows; seq: number; more: boolean; left?: number };
+    const first = await ask({ after: "0", skip: "ses" });
+    // a big session holds back nothing: it is not even read
+    expect([first.rows.map((r) => r.k), first.seq, first.more, first.left]).toEqual([[key(1), key(3), key(5)], 5, false, 4]);
+    expect(await ask({ after: "4", skip: "ses" })).toMatchObject({ rows: [{ k: key(5) }], seq: 5 });
+    expect(await ask({ after: "4", skip: "ses" })).not.toHaveProperty("left");
+    expect((await ask({ after: "0", only: "ses" })).rows.map((r) => r.k)).toEqual([key(2)]);
+    expect((await ask({ after: "2", only: "ses" })).rows.map((r) => r.k)).toEqual([key(4)]);
   });
 
   it("a record his phone lost is given again without being written anew", async () => {
@@ -399,7 +434,8 @@ describe("the hints on the team's own request", () => {
     expect([all.rows.map((r) => [r.repId, r.k]), all.seq, all.more]).toEqual([[["A", key(1)], ["A", key(2)], ["B", key(3)]], 3, false]);
     expect(JSON.stringify(all)).not.toContain("sealed-");
     await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1, { d: true, h: key(9), data: "" })] });
-    expect((await log(3)).rows).toEqual([{ repId: "A", k: key(1), kind: "dev", h: key(9), d: true, seq: 4 }]);
+    // with the time it was written: a phone that never looked again knows whether its own data is newer
+    expect((await log(3)).rows).toEqual([{ repId: "A", k: key(1), kind: "dev", h: key(9), d: true, seq: 4, t: Math.floor(T0.getTime() / 1000) }]);
     expect((await log(4)).rows).toEqual([]);
     expect(await log(50)).toMatchObject({ reset: true, seq: 0 });
     // a cancelled rep is no one's work any more

@@ -358,6 +358,13 @@ export function rebaseWorkspace(
     if (CUSTOMER_STORES.has(key)) continue;
     if (shape === "value" || !oldBase) {
       result[key] = key === ACCOUNTS_KEY ? keepLocalFields(nextBase[key], current[key]) : nextBase[key];
+      // 🔗 The first list over the link: what this rep's phone had recorded before it came is his own, and goes to the operator (the samples a
+      // new app shows are nobody's). A copy file replaces them, as it always did.
+      if (key === ACCOUNTS_KEY && ownerFields.length > 0) {
+        const given = new Set(asList(result[key]).map((a) => a.id));
+        const his = asList(current[key]).filter((a) => !given.has(a.id) && !a.deletedAt && !String(a.id).startsWith("demo-"));
+        if (his.length > 0) result[key] = [...asList(result[key]), ...his];
+      }
       continue;
     }
     const ignoreSync = key === ACCOUNTS_KEY;

@@ -116,6 +116,31 @@ export function sameDeviceAs(
   return null;
 }
 
+/** The KIT without the word itself: «KIT 304…» and «304…» are one number. */
+const dishKit = (value: string | undefined) => kit(value).replace(/^KIT(?=.{4})/, "");
+
+/**
+ * 📡 The same DISH - for what the reps' phones send. One Starlink e-mail can hold two dishes: matched by the e-mail alone, the second one was
+ * answered «عندك من قبل» and never came in. So the KIT decides: the same KIT is the same dish, two different KITs are two devices whatever the
+ * e-mail says; the e-mail decides only where one of the two has no KIT (or half of it). A pair marked «ليس مكرّرًا» on either phone never is.
+ */
+export function sameDishAs(
+  draft: Pick<StarlinkAccountSummary, "expectedEmail" | "starlinkAccountEmail" | "extraEmails" | "kitNumber" | "notDuplicateOf"> & { id?: string },
+  accounts: StarlinkAccountSummary[],
+): { account: StarlinkAccountSummary; field: "email" | "kit" } | null {
+  const emails = new Set(deviceEmails(draft));
+  const mine = dishKit(draft.kitNumber);
+  let byEmail: StarlinkAccountSummary | null = null;
+  for (const a of accounts) {
+    if (a.id === draft.id || a.deletedAt || (draft.id && a.notDuplicateOf?.includes(draft.id)) || draft.notDuplicateOf?.includes(a.id)) continue;
+    const theirs = dishKit(a.kitNumber);
+    if (mine.length >= 4 && theirs === mine) return { account: a, field: "kit" };
+    const twoDishes = mine.length >= 4 && theirs.length >= 4 && !mine.includes(theirs) && !theirs.includes(mine);
+    if (!byEmail && !twoDishes && emails.size > 0 && deviceEmails(a).some((e) => emails.has(e))) byEmail = a;
+  }
+  return byEmail ? { account: byEmail, field: "email" } : null;
+}
+
 /** Other (non-deleted) devices already carrying this draft's email, KIT, phone or name - and, in
  * the rep's app, the operator's devices it only knows by fingerprint. */
 export function findDeviceDuplicates(draft: DeviceDraft, accounts: StarlinkAccountSummary[], known?: KnownDevices): DuplicateHit[] {

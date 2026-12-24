@@ -184,19 +184,43 @@ export class BigStore {
         const v = this.native.get(k);
         if (v !== null) cut.set(k, v);
       }
+      const waits = new Map<string, string | null>();
       if (cut.size) {
         const version = this.nextVersion();
+        const known = (k: string) => from.get(k) ?? this.versions[k] ?? "";
         // the other page had written that key after the save was cut: both stay (there is no common copy to compare with)
-        const kept = await this.backend.writeMany([...cut], { version, known: (k) => from.get(k) ?? this.versions[k] ?? "", settle: (k, stored) => mergeStored(undefined, cut.get(k) ?? null, stored, true) });
-        for (const [k, v] of [...cut, ...(kept ?? [])]) {
-          if (v === null) fromDb.delete(k);
-          else fromDb.set(k, v);
-          this.versions[k] = version;
+        const settle = (k: string, stored: string | null) => mergeStored(undefined, cut.get(k) ?? null, stored, true);
+        try {
+          const kept = await this.backend.writeMany([...cut], { version, known, settle });
+          for (const [k, v] of [...cut, ...(kept ?? [])]) {
+            if (v === null) fromDb.delete(k);
+            else fromDb.set(k, v);
+            this.versions[k] = version;
+          }
+        } catch {
+          // 🛟 no room on the phone right now: his data was read, so the app opens - with what was saved, which waits like any refused write
+          for (const [k, v] of cut) {
+            const stored = fromDb.get(k) ?? null;
+            const now = known(k) === (this.versions[k] ?? "") ? v : settle(k, stored);
+            this.bases.set(k, stored);
+            waits.set(k, now);
+            if (now === null) fromDb.delete(k);
+            else fromDb.set(k, now);
+          }
+          this.lastWriteOk = false;
         }
       }
       this.mem = fromDb;
       this.forgetNotes();
-      this.trimNative();
+      this.trimNative(waits);
+      for (const [k, v] of waits) {
+        // (the copy localStorage has is the only one there is: it stays, whatever its size)
+        const op: JournalOp = (v !== null && this.native.get(k) === v) || this.mirror(k, v) ? "m" : v === null ? "d" : "x";
+        this.queued.set(k, v);
+        this.queuedOps.set(k, op);
+        this.journal.set(k, op);
+      }
+      if (waits.size) this.writeJournal();
       return { kind: "loaded" };
     } catch {
       return { kind: "failed", migrated };
@@ -213,8 +237,8 @@ export class BigStore {
   }
 
   /** The big keys' localStorage copies go (IndexedDB holds them, checked); the rest stay as a mirror. */
-  private trimNative(): void {
-    this.trimCopies();
+  private trimNative(waits?: ReadonlyMap<string, unknown>): void {
+    this.trimCopies(waits);
     // the note «moved» also in localStorage (room was just made): without IndexedDB the app then refuses to open
     if (this.native.get(INFO_KEY) === null) {
       try {
@@ -225,11 +249,12 @@ export class BigStore {
     }
   }
 
-  private trimCopies(): void {
+  private trimCopies(waits?: ReadonlyMap<string, unknown>): void {
     const sizes = this.native.keys().map((k) => ({ k, len: k.length + (this.native.get(k)?.length ?? 0) }));
     this.nativeChars = sizes.reduce((s, x) => s + x.len, 0);
     for (const { k, len } of sizes.sort((a, b) => b.len - a.len)) {
-      if (!isManaged(k) || !this.mem.has(k)) continue;
+      // (a save still on its way to IndexedDB: localStorage has its only copy)
+      if (!isManaged(k) || !this.mem.has(k) || waits?.has(k)) continue;
       if (len - k.length < this.limits.maxValue && this.nativeChars <= this.limits.total) continue;
       this.native.remove(k);
       this.nativeChars -= len;
