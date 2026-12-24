@@ -54,7 +54,7 @@ import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
 import { isRepWorkspace } from "./repMode";
 import { listRepresentatives, loadRepresentativeStore, type Representative } from "./repStore";
 import { acceptPayload, appendLog, logEntryOf, openedRecently, planIncoming, refusedEntry, type RepSyncBase, type RepSyncLogEntry } from "./repSync";
-import { loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, saveRepSyncLog } from "./repSyncStore";
+import { loadRepSyncLog, loadRepSyncTokens, loadServerReps, saveRepSyncLog, saveServerReps, type ServerRepInfo } from "./repSyncStore";
 import { ACCOUNTS_KEY, CLIENTS_KEY, readStores, type StoreValues } from "./repWorkspace";
 import { isSignedInSession } from "./sessionTicket";
 import { ticketFingerprint } from "./teamSessions";
@@ -66,7 +66,6 @@ const STATE_KEY = "starnet.repLinkTeam";
 const DOWN_KEY = "starnet.repLinkDown";
 const SES_KEY = "starnet.repLinkSes";
 const LISTS_KEY = "starnet.repLinkLists";
-const REPS_KEY = "starnet.repLinkReps";
 const ANSWERS_KEY = "starnet.repLinkAnswers";
 /** 👤 The reps' customers as last agreed (name + phone), one record each - business data: every phone of the team goes on from it. */
 const BASE_KEY = "starnet_rep_base_v2";
@@ -155,23 +154,6 @@ export interface RepListSeen {
   at: string;
 }
 
-export interface ServerRepInfo {
-  repId: string;
-  created: string;
-  revoked: boolean;
-  /** 2 = his phone speaks this version. */
-  v: number;
-  seen: string | null;
-  phone: string | null;
-  got: number;
-  top: number;
-  /** When the last record was given to him. */
-  topAt?: string | null;
-  state: string | null;
-  stateAt: string | null;
-  waiting: number;
-}
-
 /** The parsed value of a store, read again only when its text changed. */
 const parsed = new Map<string, { raw: string | null; value: unknown }>();
 function readJson<T>(key: string, fallback: T): T {
@@ -213,16 +195,7 @@ function saveTeamLink(state: TeamLinkState): void {
 const loadDown = (): DownCache => readJson<DownCache>(DOWN_KEY, { seq: -1, reps: {} });
 const loadSes = (): SesState => ({ cur: 0, wait: [], live: {}, took: {}, gaveAt: {}, ...readJson<Partial<SesState>>(SES_KEY, {}) });
 export const loadRepLists = (): Record<string, RepListSeen> => readJson<Record<string, RepListSeen>>(LISTS_KEY, {});
-export const loadServerReps = (): { at: string; reps: ServerRepInfo[] } | null => {
-  const got = readJson<Partial<{ at: string; reps: ServerRepInfo[] }>>(REPS_KEY, {});
-  return got.at && Array.isArray(got.reps) ? { at: got.at, reps: got.reps } : null;
-};
 export const sessionsTaken = (repId: string) => loadSes().took[repId] ?? [];
-
-/** This rep's phone speaks the second version (as last seen): the bot's copies and the first version's box leave him alone. */
-export function repOnLink(repId: string): boolean {
-  return loadServerReps()?.reps.some((r) => r.repId === repId && r.v >= 2 && !r.revoked) ?? false;
-}
 
 /** What was last agreed about the reps' customers (the first version's own is read once more where this one has nothing). */
 function loadBase(): RepSyncBase {
@@ -251,6 +224,8 @@ export interface TeamRoundOptions {
   only?: string;
   /** He decided something a rep waits for (a renewal request): the snapshots are looked at now, not in two minutes. */
   soon?: boolean;
+  /** The background page only: the app came to the screen - it goes on from here (asked before each request). */
+  stop?: () => boolean;
   now?: Date;
   fetchFn?: FetchFn;
 }
@@ -270,6 +245,7 @@ interface Ctx {
   background: boolean;
   only?: string;
   soon: boolean;
+  stop: () => boolean;
   fetchFn: FetchFn;
   reps: Map<string, LinkedRep>;
   state: TeamLinkState;
@@ -283,8 +259,11 @@ class RoundStopped extends Error {
     super(fail.message);
   }
 }
+/** The app in front took over: nothing went wrong. */
+class Yielded extends Error {}
 
 async function ask<T>(ctx: Ctx, method: "GET" | "POST", path: string, opts: { body?: Record<string, unknown>; query?: Record<string, string | number> } = {}): Promise<T> {
+  if (ctx.stop()) throw new Yielded();
   const got = await cfCall<T>(ctx.cfg, method, path, ctx.fetchFn, opts);
   if (!got.ok) throw new RoundStopped(got);
   return got.value;
@@ -309,7 +288,7 @@ async function freeLease(ctx: Ctx): Promise<void> {
   if (!ctx.leased) return;
   ctx.leased = false;
   // what this phone took is not with the team yet: no other phone takes it again meanwhile
-  if (loadAnswers().length > 0) return;
+  if (loadAnswers().length > 0 || ctx.stop()) return;
   await cfCall(ctx.cfg, "POST", "/v1/r2/lease", ctx.fetchFn, { body: { by: ctx.cfg.memberId, free: true } }).catch(() => undefined);
 }
 
@@ -1135,8 +1114,7 @@ async function giveSessions(ctx: Ctx): Promise<void> {
 async function refreshServerReps(ctx: Pick<Ctx, "cfg" | "fetchFn" | "now">): Promise<ServerRepInfo[]> {
   const got = await cfCall<{ reps: ServerRepInfo[] }>(ctx.cfg, "GET", "/v1/r2/reps", ctx.fetchFn);
   if (!got.ok) throw new RoundStopped(got);
-  writeJson(REPS_KEY, { at: ctx.now.toISOString(), reps: got.value.reps });
-  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+  saveServerReps({ at: ctx.now.toISOString(), reps: got.value.reps });
   return got.value.reps;
 }
 
@@ -1151,8 +1129,18 @@ export async function askServerReps(opts: { now?: Date; fetchFn?: FetchFn } = {}
   );
 }
 
-/** One round. Never throws. */
-export async function runRepTeamRound(opts: TeamRoundOptions = {}): Promise<TeamRound> {
+let line: Promise<unknown> = Promise.resolve();
+/** One thing at a time on this phone: a button never runs beside the app's own round. */
+function inLine<T>(run: () => Promise<T>): Promise<T> {
+  const next = line.then(run);
+  line = next.catch(() => undefined);
+  return next;
+}
+
+/** One round, after the one that is running. Never throws. */
+export const runRepTeamRound = (opts: TeamRoundOptions = {}): Promise<TeamRound> => inLine(() => teamRound(opts));
+
+async function teamRound(opts: TeamRoundOptions): Promise<TeamRound> {
   const out: TeamRound = { handled: 0, sessions: 0, given: 0, changed: false };
   if (typeof window === "undefined" || isRepWorkspace()) return { ...out, skipped: "rep" };
   const storage = browserLinkStorage();
@@ -1162,7 +1150,7 @@ export async function runRepTeamRound(opts: TeamRoundOptions = {}): Promise<Team
   const reps = await linkedReps(opts.only);
   if (reps.size === 0) return { ...out, skipped: "no-reps" };
   const state = loadTeamLink();
-  const ctx: Ctx = { cfg, storage, now, background: Boolean(opts.background), ...(opts.only ? { only: opts.only } : {}), soon: Boolean(opts.soon), fetchFn: opts.fetchFn ?? timedFetch, reps, state, leased: false, out };
+  const ctx: Ctx = { cfg, storage, now, background: Boolean(opts.background), ...(opts.only ? { only: opts.only } : {}), soon: Boolean(opts.soon), stop: opts.stop ?? (() => false), fetchFn: opts.fetchFn ?? timedFetch, reps, state, leased: false, out };
   const before = JSON.stringify(state);
   let error: string | undefined;
   // each part on its own: one that fails never stops the others
@@ -1170,6 +1158,7 @@ export async function runRepTeamRound(opts: TeamRoundOptions = {}): Promise<Team
     try {
       await run();
     } catch (err) {
+      if (err instanceof Yielded) return;
       // an older server has no such address: the first version goes on
       if (err instanceof RoundStopped && (err.fail.code === "not_found" || err.fail.code === "behind" || err.fail.code === "no_lease")) return;
       error ??= err instanceof Error && err.message ? err.message : "تعذّرت الجولة - تُعاد وحدها";
@@ -1253,10 +1242,12 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
  * 🔎 «قارن وأصلح»: this rep, now - what he sent is taken, what he should have is compared record by record with the server and completed, and a
  * record his phone's list still lacks although the server has it gets a new number (his phone reads it again at its next round).
  */
-export async function repairRep(repId: string, opts: { now?: Date; fetchFn?: FetchFn } = {}): Promise<{ ok: boolean; message: string; round: TeamRound }> {
+export const repairRep = (repId: string, opts: { now?: Date; fetchFn?: FetchFn } = {}): Promise<{ ok: boolean; message: string; round: TeamRound }> => inLine(() => repair(repId, opts));
+
+async function repair(repId: string, opts: { now?: Date; fetchFn?: FetchFn }): Promise<{ ok: boolean; message: string; round: TeamRound }> {
   const now = opts.now ?? new Date();
   const fetchFn = opts.fetchFn ?? timedFetch;
-  const round = await runRepTeamRound({ only: repId, now, fetchFn });
+  const round = await teamRound({ only: repId, now, fetchFn });
   if (round.skipped) return { ok: false, round, message: round.skipped === "no-reps" ? "لا ربط لهذا المندوب على هذا الهاتف" : "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
   if (round.error) return { ok: false, round, message: round.error };
   const view = await repLinkView(repId);
@@ -1266,7 +1257,7 @@ export async function repairRep(repId: string, opts: { now?: Date; fetchFn?: Fet
     const storage = browserLinkStorage();
     const cfg = loadCfConfig(storage)!;
     const rep = (await linkedReps(repId)).get(repId)!;
-    const ctx: Ctx = { cfg, storage, now, background: false, only: repId, soon: false, fetchFn, reps: new Map([[repId, rep]]), state: loadTeamLink(), leased: false, out: round };
+    const ctx: Ctx = { cfg, storage, now, background: false, only: repId, soon: false, stop: () => false, fetchFn, reps: new Map([[repId, rep]]), state: loadTeamLink(), leased: false, out: round };
     try {
       if (await lease(ctx)) {
         const keys = await Promise.all(lacking.map((id) => recKey(rep.keys, devName(id))));

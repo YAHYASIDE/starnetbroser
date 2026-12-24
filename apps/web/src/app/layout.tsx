@@ -110,7 +110,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <BackgroundPart part="link" runner="portal"><PortalRunner /></BackgroundPart>
             <BackgroundPart part="reps" runner="repCopy"><RepCopyAutoRunner /></BackgroundPart>
             <BackgroundPart part="reps" runner="repStatement"><RepAutoStatementRunner /></BackgroundPart>
-            <BackgroundPart part="reps" runner="repSync"><RepSyncRunner /></BackgroundPart>
             <BackgroundPart part="whatsapp" runner="whatsapp"><WhatsAppRunner /></BackgroundPart>
             <BackgroundPart part="whatsapp" runner="waCloud"><WaCloudRunner /></BackgroundPart>
             <ErrorBoundary quiet name="banners">
@@ -125,6 +124,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <LinkGuardListener />
           </RepModeGate>
         </AppLockGate>
+        {/* 🔗 the reps' link: outside the rep gate - a phone just linked as a rep's has no app yet, this brings it (components/RepModeGate.tsx) */}
+        <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
         <BackgroundPart part="telegram" runner="telegram">
           <TelegramBridge />
         </BackgroundPart>

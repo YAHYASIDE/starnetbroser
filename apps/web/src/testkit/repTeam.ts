@@ -5,6 +5,7 @@ import type * as CfSync from "../lib/cfSync";
 import type * as DeviceLink from "../lib/deviceLink";
 import type * as Phone from "../lib/repLinkPhone";
 import type * as RepCopyLib from "../lib/repCopy";
+import type * as Pair from "../lib/repPair";
 import type * as Run from "../lib/repSyncRun";
 import type * as Store from "../lib/repSyncStore";
 import type * as Team from "../lib/repLinkTeam";
@@ -128,6 +129,17 @@ export async function repPhone(w: World, name: string, repId: string, link: { co
   });
   return phone;
 }
+
+/** «🔗 اربط هاتفه» on that phone of the team: the message for the rep. */
+export const pairMessageFor = (w: World, office: FakePhone, repId: string) =>
+  w.on(office, async (lib) => {
+    const made = await (await lib<typeof Pair>("repPair")).makeRepPair(repId);
+    if (!made.ok) throw new Error(made.message);
+    return made.message;
+  });
+
+/** He pastes something in «📱 وضع المندوب». */
+export const paste = (w: World, phone: FakePhone, text: string) => w.on(phone, async (lib) => (await lib<typeof Pair>("repPair")).takeRepPair(text));
 
 export const read = <T>(phone: FakePhone, key: string, fallback: T): T => {
   const raw = phone.data.get(key);

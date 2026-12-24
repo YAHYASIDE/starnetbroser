@@ -32,7 +32,7 @@ export function flagFirebase() {
 }
 
 /** 🚩 His warnings' channel, when the operator has a Firebase (repFlags.ts). */
-function flagLinkFor(repId: string) {
+export function flagLinkFor(repId: string) {
   const firebase = flagFirebase();
   if (!firebase) return undefined;
   const channel = ensureFlagChannel(repId, () => ({ spaceId: newSpaceId(), key: newLinkKey() }));

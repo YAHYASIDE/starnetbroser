@@ -32,6 +32,7 @@ import { REP_LINK_NOW_EVENT, repLinkOn, repPhoneId } from "./repLinkState";
 import { repPosition } from "./repPosition";
 import { applyRepRatePlans } from "./repRates";
 import { listRepDeviceCommissions, listRepresentatives, loadRepresentativeStore, loadRepSettlements, type Representative } from "./repStore";
+import { REP_TEAM_NOW_EVENT, repOnLink } from "./repSyncStore";
 import { repCurrencyOf } from "./repWallets";
 
 export const REP_DOWNLINK_EVENT = "starnet:rep-downlink";
@@ -110,6 +111,7 @@ export function takeRenewal(repId: string, repName: string, msg: { id: string; d
 /** ✅ تم التجديد / ❌ رفض (with a reason): the rep sees it in his next snapshot (pushed at once). */
 export async function decideRenewalRequest(id: string, decision: "done" | "rejected", reason: string, cfg: Pick<CfConfig, "url" | "secret"> | null, tokens: Record<string, string>, now: Date = new Date()): Promise<void> {
   saveRenewRequests(decideRenewal(loadRenewRequests(), id, decision, reason, now));
+  window.dispatchEvent(new Event(REP_TEAM_NOW_EVENT));
   if (cfg) await pushInboxes(cfg, tokens, now, true).catch(() => undefined);
 }
 
@@ -173,7 +175,8 @@ let lastBuilt: { signal: Map<string, string>; at: number } | null = null;
 const REBUILD_MS = 30 * 60_000;
 
 /** Puts each linked rep's CHANGED snapshot in his inbox (sealed with his device code). Rate-limited; `force` skips the limit,
- * `resend` sends it even unchanged (his phone takes it again). Returns the reps it went to. */
+ * `resend` sends it even unchanged (his phone takes it again). Returns the reps it went to. A rep whose phone speaks the second version of
+ * the link gets his from there (repLinkTeam.ts). */
 export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens: Record<string, string>, now: Date = new Date(), force = false, resend = false): Promise<string[]> {
   if (!force && now.getTime() - lastPushRound < PUSH_EVERY_MS) return [];
   lastPushRound = now.getTime();
@@ -185,7 +188,7 @@ export async function pushInboxes(cfg: Pick<CfConfig, "url" | "secret">, tokens:
   const pushed = readJson<Record<string, { sig: string; at: string }>>(PUSHED_KEY, {});
   const sent: string[] = [];
   for (const rep of reps) {
-    if (!tokens[rep.id]) continue;
+    if (!tokens[rep.id] || repOnLink(rep.id)) continue;
     const code = repDeviceCode(rep.id);
     if (!code) continue;
     try {
