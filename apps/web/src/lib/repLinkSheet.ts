@@ -11,16 +11,17 @@ import type { RepLinkView, TeamLinkState } from "./repLinkTeam";
 import type { UpList } from "./repLinkUp";
 import type { ServerRepInfo } from "./repSyncStore";
 
-export type SheetLevel = "bad" | "warn" | "ok" | "info";
+/** «wait» = on its way by itself: nothing to press, nothing wrong. */
+export type SheetLevel = "bad" | "warn" | "wait" | "ok" | "info";
 export interface SheetLine {
   level: SheetLevel;
   text: string;
   /** Opened by a tap: the devices it speaks of. */
   names?: string[];
 }
-export const SHEET_ICON: Record<SheetLevel, string> = { bad: "❌", warn: "⚠️", ok: "✓", info: "ℹ️" };
+export const SHEET_ICON: Record<SheetLevel, string> = { bad: "❌", warn: "⚠️", wait: "⏳", ok: "✓", info: "ℹ️" };
 
-const ORDER: SheetLevel[] = ["bad", "warn", "ok", "info"];
+const ORDER: SheetLevel[] = ["bad", "warn", "wait", "ok", "info"];
 const worstFirst = <T extends { level: SheetLevel }>(lines: T[]): T[] => lines.map((l, n) => ({ l, n })).sort((a, b) => ORDER.indexOf(a.l.level) - ORDER.indexOf(b.l.level) || a.n - b.n).map((x) => x.l);
 
 const DAY = 86_400_000;
@@ -163,18 +164,20 @@ export function repSheet(i: RepSheetInput): RepSheet {
   if (report && report.app !== i.commit) add("info", `نسخة تطبيقه غير نسختك (${report.app.slice(0, 7)}) - يحدّثه من «تحديث التطبيق»`);
 
   if (view?.leave) return out({ level: "bad", text: `${devicesWord(view.leave.n)} من ${view.leave.had} ستخرج من هاتف ${name} دفعة واحدة - تنتظر موافقتك` }, "repair", tiles);
-  if (!view || !gaps) return out({ level: "warn", text: `هاتف ${name} مربوط، وقائمة أجهزته لم تصل بعد - تصل خلال دقائق من فتح تطبيقه` }, "repair", tiles);
+  // his phone was here lately: what is on its way arrives by itself
+  const soon: SheetLevel = quiet ? "warn" : "wait";
+  if (!view || !gaps) return out({ level: soon, text: `هاتف ${name} مربوط، وقائمة أجهزته لم تصل بعد - تصل خلال دقائق من فتح تطبيقه` }, "repair", tiles);
 
   const late = quiet ? ` - يفتح تطبيقه فيصله (آخر اتصال ${age(seen!)})` : since(seen) < FRESH_MS ? " - يصل خلال دقيقة" : " - يصل عند اتصاله";
   if (gaps.missing.length > 0) {
     if (server.waiting > 0) add("warn", `وصل منه ${changesWord(server.waiting)} ولم يأخذها هاتفك بعد - «🔎 قارن وأصلح» يأخذها الآن`);
-    if (onTheWay) return out({ level: "warn", text: `في الطريق إلى هاتفه: ${devicesWord(gaps.missing.length)}${late}`, names: namesOf(gaps.missing) }, "repair", tiles);
+    if (onTheWay) return out({ level: soon, text: `في الطريق إلى هاتفه: ${devicesWord(gaps.missing.length)}${late}`, names: namesOf(gaps.missing) }, "repair", tiles);
     return out({ level: "bad", text: `ينقص هاتفه: ${devicesWord(gaps.missing.length)} - اضغط «🔎 قارن وأصلح»`, names: namesOf(gaps.missing) }, "repair", tiles);
   }
   if (gaps.old.length > 0) return out({ level: "bad", text: `على هاتفه بيانات أقدم: ${devicesWord(gaps.old.length)} - اضغط «🔎 قارن وأصلح»`, names: namesOf(gaps.old) }, "repair", tiles);
   if (server.waiting > 0) return out({ level: "warn", text: `وصل منه ${changesWord(server.waiting)} ولم يأخذها هاتفك بعد - اضغط «🔎 قارن وأصلح»` }, "repair", tiles);
   // (his phone says it has them, and they did not reach the server: they go with its next round)
-  if (coming.length > 0) return out({ level: "warn", text: `أجهزتك كلها على هاتفه (${here})، وأضاف هو ${devicesWord(coming.length)} في الطريق إليك` }, "repair", tiles);
+  if (coming.length > 0) return out({ level: soon, text: `أجهزتك كلها على هاتفه (${here})، وأضاف هو ${devicesWord(coming.length)} في الطريق إليك` }, "repair", tiles);
   if (quiet) return out({ level: "warn", text: `كان متطابقًا عند آخر اتصال (${age(seen!)}) - ما أضافه بعدها يصل حين يفتح تطبيقه` }, "repair", tiles);
   // (he took it all when his phone says so, or when his list - it carries the version of each device - came after it)
   if (view.notGiven > 0 || (server.top > server.got && afterList(server, view.listAt))) return out({ level: "ok", text: `الأجهزة نفسها على الهاتفين (${here}) - وآخر تعديلاتك في الطريق إليه` }, "repair", tiles);
@@ -190,14 +193,19 @@ export interface RepRow {
   listAt: string | null;
   /** The operator's devices of his (not archived, not deleted). */
   here: string[];
+  /** Devices held on his phone until the operator says they may leave it. */
+  leave?: number;
+  /** Devices he added himself that the operator has already answered: they stay on his phone, nothing waits. */
+  settled?: ReadonlySet<string>;
 }
 
 /** Device by device, not number against number: 283 here and 283 there can be two different lists. */
 function compareRow(r: RepRow): { text: string; same: boolean; late: boolean } | null {
   if (!r.server || !r.list?.d) return null;
+  if (r.leave) return { text: `${devicesWord(r.leave)} تنتظر موافقتك لتخرج من هاتفه`, same: false, late: true };
   const mine = new Set(r.here);
   const missing = r.here.filter((id) => !r.list!.d[id]).length;
-  const extra = Object.entries(r.list.d).filter(([id, row]) => row[3] !== 1 && !mine.has(id)).length;
+  const extra = Object.entries(r.list.d).filter(([id, row]) => row[3] !== 1 && !mine.has(id) && !r.settled?.has(id)).length;
   const way = onItsWay(r.server, r.listAt);
   if (missing > 0) return { text: `${way ? "في الطريق إليه" : "ينقص هاتفه"} ${devicesWord(missing)}`, same: false, late: !way };
   if (extra > 0) return { text: `عندك ${r.here.length} · عنده ${listCount(r.list)}`, same: false, late: false };
@@ -234,8 +242,8 @@ export function repsLines(rows: (RepRow & { name: string })[], now: Date): Sheet
       const quiet = now.getTime() - Date.parse(s.seen) > DAY;
       const got = compareRow(r);
       if (s.v < 2) say("warn", `تطبيقه قديم - يحدّثه مرة واحدة · ${age}`);
-      else if (!got) say("warn", `قائمته لم تصل بعد · ${age}`);
-      else say(got.late ? "bad" : !got.same || quiet || s.waiting > 0 ? "warn" : "ok", `${got.text} · ${age}`);
+      else if (!got) say(quiet ? "warn" : "wait", `قائمته لم تصل بعد · ${age}`);
+      else say(got.late ? "bad" : quiet ? "warn" : !got.same || s.waiting > 0 ? "wait" : "ok", `${got.text} · ${age}`);
     }
   }
   const sorted = worstFirst(lines);
@@ -259,16 +267,16 @@ export function phonePanel(v: PhoneLinkView, now: Date): { verdict: SheetLine; l
     if (error) lines.push({ level: "warn", text: `${error} - يُعاد وحده` });
     // (an operator whose app is not updated yet: the first version of the link goes on meanwhile)
     return v.devices > 0
-      ? { verdict: { level: "warn", text: "تعمل المزامنة القديمة حتى يحدّث المسؤول تطبيقه" }, lines, pair: false }
-      : { verdict: { level: "warn", text: "هاتفك مربوط - يستلم أجهزتك من المسؤول…" }, lines, pair: false };
+      ? { verdict: { level: "wait", text: "تعمل المزامنة القديمة حتى يحدّث المسؤول تطبيقه" }, lines, pair: false }
+      : { verdict: { level: "wait", text: "هاتفك مربوط - يستلم أجهزتك من المسؤول…" }, lines, pair: false };
   }
   if (v.wrongCode) return { verdict: { level: "bad", text: "رمز هاتفك ليس رمزك عند المسؤول - اطلب منه رسالة ربط جديدة" }, lines, pair: true };
-  if (v.waiting > 0) lines.push({ level: "warn", text: `ينتظر الإرسال: ${changesWord(v.waiting)}` });
+  if (v.waiting > 0) lines.push({ level: "wait", text: `ينتظر الإرسال: ${changesWord(v.waiting)}` });
   for (const r of v.refused) lines.push({ level: "warn", text: `لم يقبل المسؤول «${r.name}»: ${r.why}` });
   if (v.signedOut.length > 0) lines.push({ level: "info", text: `بلا تسجيل دخول على هاتفك: ${devicesWord(v.signedOut.length)}`, names: v.signedOut });
   if (v.left > 0) lines.push({ level: "info", text: `تُقرأ جلسات أجهزتك: بقي ${v.left}` });
   if (error) return { verdict: { level: "warn", text: `${error} - يُعاد وحده${last ? `. آخر مزامنة ${last}` : ""}` }, lines, pair: false };
-  if (v.waiting > 0) return { verdict: { level: "warn", text: "ما أضفته في الطريق إلى المسؤول" }, lines, pair: false };
+  if (v.waiting > 0) return { verdict: { level: "wait", text: "ما أضفته في الطريق إلى المسؤول" }, lines, pair: false };
   return { verdict: { level: "ok", text: `متطابق مع المسؤول: ${devicesWord(v.devices)}${last ? ` · ${last}` : ""}` }, lines, pair: false };
 }
 

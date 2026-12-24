@@ -8,8 +8,8 @@ import { browserLinkStorage } from "@/lib/deviceLink";
 import { linkedRates, ratesLines, repSendSummary, withSyncedRates, type RepSendRow } from "@/lib/repCopyAuto";
 import { sendRatesToAllReps } from "@/lib/repCopySend";
 import { pushInboxes } from "@/lib/repDownlinkRun";
-import { runRepTeamRound } from "@/lib/repLinkTeam";
-import { loadRepSyncTokens, repOnLink } from "@/lib/repSyncStore";
+import { askServerReps, runRepTeamRound } from "@/lib/repLinkTeam";
+import { loadRepSyncTokens, loadServerReps, repOnLink } from "@/lib/repSyncStore";
 import type { Representative } from "@/lib/repStore";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
@@ -32,7 +32,13 @@ export function SendRatesToReps({ reps, accounts }: { reps: Representative[]; ac
     setProgress("🔄 يرسل الأسعار بالمزامنة…");
     const linked = reps.filter((r) => repOnLink(r.id));
     const others = reps.filter((r) => !repOnLink(r.id));
-    const first = linked.length > 0 ? linkedRates(linked, await runRepTeamRound({ soon: true }), Object.keys(loadRepSyncTokens())) : [];
+    let first: RepSendRow[] = [];
+    if (linked.length > 0) {
+      const round = await runRepTeamRound({ soon: true });
+      await askServerReps();
+      const seen = Object.fromEntries((loadServerReps()?.reps ?? []).map((r) => [r.repId, r.seen]));
+      first = linkedRates(linked, round, Object.keys(loadRepSyncTokens()), seen);
+    }
     // a rep whose app is not updated yet: the first version of the link, then his copy through the bot
     const cfg = loadCfConfig(browserLinkStorage());
     const synced = others.length > 0 && cfg && cfOn(browserLinkStorage()) ? await pushInboxes(cfg, loadRepSyncTokens(), new Date(), true, true).catch(() => []) : [];

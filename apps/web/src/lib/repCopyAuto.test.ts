@@ -105,16 +105,23 @@ describe("🔄 the rates reach a rep on the sync even without the bot (his Dec 2
 
 describe("💱 the rates to a rep whose phone is on the link", () => {
   const reps = [{ id: "A", name: "أ" }, { id: "B", name: "ب" }];
+  const now = new Date("2026-12-24T10:00:00.000Z");
 
   it("sent by the round that just ran; a rep linked on another phone of the team gets them from there", () => {
-    const rows = linkedRates(reps, {}, ["A"]);
+    const rows = linkedRates(reps, {}, ["A"], { A: "2026-12-24T09:59:00.000Z" }, now);
     expect(rows.map((r) => r.status)).toEqual(["sent", "sent"]);
     expect(rows[0]!.note).toContain("خلال دقيقة");
     expect(rows[1]!.note).toContain("هاتفك الآخر");
   });
 
+  it("a phone that has not called for a while does not get them «within a minute»", () => {
+    const note = (seen: Record<string, string | null>) => linkedRates([reps[0]!], {}, ["A"], seen, now)[0]!.note;
+    expect(note({ A: "2026-12-20T10:00:00.000Z" })).toBe("الأسعار عند الخادم - يأخذها هاتفه حين يتصل (آخر اتصال منذ 4 أيام)");
+    expect(note({})).toBe("الأسعار عند الخادم - يأخذها هاتفه حين يتصل");
+  });
+
   it("a round that failed says why - never «sent»", () => {
-    expect(linkedRates(reps, { error: "لا اتصال" }, ["A", "B"]).map((r) => [r.status, r.note])).toEqual([["failed", "لا اتصال"], ["failed", "لا اتصال"]]);
-    expect(linkedRates(reps, { skipped: "no-cloudflare" }, []).every((r) => r.status === "failed")).toBe(true);
+    expect(linkedRates(reps, { error: "لا اتصال" }, ["A", "B"], {}, now).map((r) => [r.status, r.note])).toEqual([["failed", "لا اتصال"], ["failed", "لا اتصال"]]);
+    expect(linkedRates(reps, { skipped: "no-cloudflare" }, [], {}, now).every((r) => r.status === "failed")).toBe(true);
   });
 });

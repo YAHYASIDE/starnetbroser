@@ -26,7 +26,7 @@ import { cfHints } from "./cfHints";
 import { cfCall, cfOn, hasUnsent, loadCfConfig, loadCfState, unsentRecords, type CfConfig, type CfResult } from "./cfSync";
 import { businessSignature, refreshDue } from "./changeSignal";
 import { loadClientStore } from "./clientStore";
-import { loadDemoAccounts } from "./demoAccountStore";
+import { loadDemoAccounts, loadLiveAccountIds } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
 import { browserLinkStorage, type LinkStorage } from "./deviceLink";
 import { recordInGroup } from "./deviceSync";
@@ -1271,7 +1271,19 @@ export async function readRepSheet(repId: string, opts: { asked?: boolean; now?:
 /** One rep's line, for his card and for «حالة مزامنة المندوبين» (`here`: the devices on his card). */
 export function repRow(repId: string, here: string[]): RepRow {
   const seen = loadRepLists()[repId];
-  return { linked: Boolean(loadRepSyncTokens()[repId]), server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null, list: seen?.list ?? null, listAt: seen?.at ?? null, here };
+  const mine = new Set(here);
+  // the devices he added that are not his here: refused when they came, or in the operator's list under another name
+  const own = Object.entries(seen?.list?.d ?? {}).filter(([id, row]) => row[2] === 1 && !mine.has(id));
+  const settled = own.length > 0 ? new Set([...refusedDevices(loadRepSyncLog(), repId).keys(), ...loadLiveAccountIds(demoAccounts)]) : undefined;
+  return {
+    linked: Boolean(loadRepSyncTokens()[repId]),
+    server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null,
+    list: seen?.list ?? null,
+    listAt: seen?.at ?? null,
+    here,
+    leave: loadTeamLink().leave?.[repId]?.n,
+    settled,
+  };
 }
 
 /**

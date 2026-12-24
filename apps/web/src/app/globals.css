@@ -21681,6 +21681,9 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   background: var(--yellow-bg);
   border-color: var(--yellow);
 }
+.link-verdict-wait {
+  border-color: var(--brand);
+}
 .link-verdict-bad {
   background: var(--red-bg);
   border-color: var(--red);

@@ -45,9 +45,10 @@ describe("🔐 the reps' link: keys and seals", () => {
   it("a record opens with the same keys only, and only as the record it is", async () => {
     const keys = await deriveRepLinkKeys("rep-1", CODE, TOKEN);
     const other = await deriveRepLinkKeys("rep-1", "DEMO-CODE-9999", TOKEN);
-    const value = { device: { id: "d1", name: "جهاز تجريبي" }, n: 3 };
+    const value = { device: { id: "d1", name: "demoDeviceName" }, n: 3 };
     const data = await sealRec(keys, "dev:d1", value);
-    expect(data).not.toContain("d1");
+    // (a long word: two letters turn up in random text by chance)
+    expect(data).not.toContain("demoDeviceName");
     expect(await openRec(keys, data, await recKey(keys, "dev:d1"))).toEqual({ name: "dev:d1", value });
     await expect(openRec(other, data)).rejects.toBeInstanceOf(LinkOpenError);
     // the server hands the record of one device out as another's
