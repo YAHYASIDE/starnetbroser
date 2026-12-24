@@ -11,7 +11,7 @@ const T0 = new Date("2026-12-24T10:00:00.000Z");
 const later = (ms: number) => new Date(T0.getTime() + ms);
 
 const call = (db: Db, path: string, bearer: string | null, body: unknown = null, now: Date = T0) =>
-  handle(db, { method: "POST", path, query: {}, bearer, body, size: JSON.stringify(body ?? "").length }, now);
+  handle(db, { method: "POST", path, query: bearer === TOKEN_A || bearer === TOKEN_B ? { p: `phone-${bearer.slice(0, 4)}` } : {}, bearer, body, size: JSON.stringify(body ?? "").length }, now);
 
 async function team() {
   const db = await testDb();
@@ -118,7 +118,7 @@ describe("a rep's phone", () => {
 
   it("is told of new documents only when they are his", async () => {
     const db = await team();
-    const mine = async (token: string) => ((await handle(db, { method: "GET", path: "/v1/r2/pull", query: { after: "0" }, bearer: token, body: null }, T0)).json as { docs: number }).docs;
+    const mine = async (token: string) => ((await handle(db, { method: "GET", path: "/v1/r2/pull", query: { after: "0", p: `phone-${token.slice(0, 4)}` }, bearer: token, body: null }, T0)).json as { docs: number }).docs;
     await write(db, [{ op: "put", col: "t/sessions", id: "s", f: { iv: "x" } }]);
     expect([await mine(TOKEN_A), await mine(TOKEN_B)]).toEqual([0, 0]);
     await write(db, [{ op: "put", col: "r/A/chat", id: "m", f: { sealed: "x" } }]);

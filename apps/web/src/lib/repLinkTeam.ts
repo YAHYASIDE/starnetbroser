@@ -1,0 +1,1291 @@
+"use client";
+
+/**
+ * 🧑‍💼 The OPERATOR's side of the reps' link, one round on any phone of the team (second version, his Dec 24 2026 «إصلاح شامل… دقيقة وبدون
+ * البوت»). The rules: repLinkUp.ts (what a rep sends), repLinkDown.ts (what a rep gets); the server: packages/sync-cloud/src/repLink.ts.
+ *
+ * A round:
+ *  1. takes what the reps sent and nobody handled yet - devices, their customers, renewal requests - and answers each one (taken, already
+ *     here, refused and why) once the TEAM has it too. ONE phone at a time (a lease on the server), and only a phone that holds every
+ *     change of the team;
+ *  2. takes the sign-ins of the reps' devices - EVERY phone for itself, never over a working one (the app only: the background page can't
+ *     reach the browsers), and reads the list of what each rep's phone holds;
+ *  3. gives each rep what changed in his devices, settings, rates and accounts snapshot: compared record by record with what the server
+ *     holds, so the phone that writes sends only what differs - any phone continues what another started.
+ * The answers of the team's own round (every few seconds) say whether there is anything new (lib/cfHints.ts): a round with nothing to do asks
+ * the server for nothing.
+ *
+ * Money has no record here in either direction (repLinkUp.ts, repLinkDown.ts); the first version (repSyncRun.ts) stays for a rep whose app is
+ * not updated yet.
+ */
+
+import { announce } from "./appEvents";
+import { loadCallTurnText } from "./callIceLoad";
+import { cfHints } from "./cfHints";
+import { cfCall, cfOn, hasUnsent, loadCfConfig, loadCfState, unsentRecords, type CfConfig, type CfResult } from "./cfSync";
+import { businessSignature, refreshDue } from "./changeSignal";
+import { loadClientStore } from "./clientStore";
+import { loadDemoAccounts } from "./demoAccountStore";
+import { demoAccounts } from "./demoData";
+import { browserLinkStorage, type LinkStorage } from "./deviceLink";
+import { recordInGroup } from "./deviceSync";
+import { sameDeviceAs } from "./duplicates";
+import type { FetchFn } from "./firestoreRest";
+import { checkAccountSession, exportAccountSessions, importAccountSessions, isRunningInAndroidApp } from "./localBrowser";
+import { timedFetch } from "./lowNet";
+import { makePacer, pagePace } from "./pacer";
+import { applyIncoming } from "./repApply";
+import { rejectedVersions } from "./repChanges";
+import { repDeviceCode } from "./repDeviceTransfer";
+import { RENEW_KEY, repInboxNow, takeRenewal } from "./repDownlinkRun";
+import { loadRecentLog, RECENT_KEY } from "./recentDevices";
+import { repDecisions } from "./repInbox";
+import { contentHash, linkMark, openRec, recKey, repLinkKeys, sealRec, type RepLinkKeys } from "./repLinkCrypto";
+import {
+  diffDown, DOWN_SOURCES, downLeaks, INBOX_NAME, INDEX_NAME, inOrder, KNOWN_NAME, tooManyLeave, wantedDeviceRecords, wantedInbox, wantedKnown, wantedSettings, whoWrites,
+  type DownKind, type HeldDown, type WantedDown,
+} from "./repLinkDown";
+import type { PhoneReport } from "./repLinkPhone";
+import {
+  compareList, customerBase, devName, idOf, identityOf, LIST_NAME, payloadOf, readUpDevice, sesName, sessionStep, sessionTarget, sessionVersion, splitLeft, upOutcome,
+  type DeviceCookies, type ListGaps, type UpDeviceRow, type UpKind, type UpList, type UpNote, type UpRenewal, type UpSession,
+} from "./repLinkUp";
+import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
+import { isRepWorkspace } from "./repMode";
+import { listRepresentatives, loadRepresentativeStore, type Representative } from "./repStore";
+import { acceptPayload, appendLog, logEntryOf, openedRecently, planIncoming, refusedEntry, type RepSyncBase, type RepSyncLogEntry } from "./repSync";
+import { loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, saveRepSyncLog } from "./repSyncStore";
+import { ACCOUNTS_KEY, CLIENTS_KEY, readStores, type StoreValues } from "./repWorkspace";
+import { isSignedInSession } from "./sessionTicket";
+import { ticketFingerprint } from "./teamSessions";
+
+/** How this app builds what a rep gets. A phone of the team with a lower number does not write for the reps while a higher one was seen. */
+export const TEAM_LINK_FORMAT = 2;
+
+const STATE_KEY = "starnet.repLinkTeam";
+const DOWN_KEY = "starnet.repLinkDown";
+const SES_KEY = "starnet.repLinkSes";
+const LISTS_KEY = "starnet.repLinkLists";
+const REPS_KEY = "starnet.repLinkReps";
+const ANSWERS_KEY = "starnet.repLinkAnswers";
+/** 👤 The reps' customers as last agreed (name + phone), one record each - business data: every phone of the team goes on from it. */
+const BASE_KEY = "starnet_rep_base_v2";
+const OLD_BASE_KEY = "starnet_rep_sync_base_v1";
+
+export const REP_TEAM_EVENT = "starnet:rep-team";
+
+const GROUP_RECS = 50;
+const GROUP_CHARS = 650_000;
+const RECORD_CHARS = 1_200_000;
+const MAX_PAGES = 40;
+/** Devices written, logged and answered together. */
+const BATCH = 50;
+/** Without the team's hints (he is in the middle of something: no full round) the server is asked this often. */
+const NO_HINTS_MS = 60_000;
+const HINTS_AGE_MS = 45_000;
+/** The whole list of what a rep was given is read again this often, whatever this phone remembers. */
+const WHOLE_MS = 24 * 3_600_000;
+const INBOX_MS = 120_000;
+const REBUILD_MS = 30 * 60_000;
+const KNOWN_MS = 3 * 3_600_000;
+const REPS_MS = 15 * 60_000;
+/** This phone's own change should reach the team before it reaches a rep; after this long it goes anyway. */
+const UNSENT_MAX_MS = 10 * 60_000;
+const SESSION_SLICE = 25;
+/** A phone whose app is older than another's asks again whether it may write for the reps this often. */
+const OLDER_MS = 10 * 60_000;
+/** Starlink is really asked (a hidden page) about this many devices in one round. */
+const MAX_CHECKS = 4;
+const LIVE_MS = 3 * 86_400_000;
+const WAIT_SOON_MS = 60_000;
+const WAIT_LATER_MS = 30 * 60_000;
+const WAIT_MAX_MS = 7 * 86_400_000;
+const GIVE_SESSIONS_MS = 30 * 60_000;
+
+// ---------------------------------------------------------------- what this phone remembers
+
+export interface TeamLinkState {
+  /** Everything the reps sent up to this number was handled (by this phone or another). */
+  u?: number;
+  askedAt?: number;
+  lastTryAt?: string;
+  lastOkAt?: string;
+  error?: string;
+  errorAt?: string;
+  /** Devices about to leave a rep's phone, too many at once: they wait until the operator says yes. */
+  leave?: Record<string, { n: number; had: number; at: string }>;
+  leaveOk?: Record<string, string>;
+  knownAt?: Record<string, string>;
+  /** Another phone of the team runs a newer app: this one gives the reps nothing until it is updated (when it was last told so). */
+  olderAt?: string;
+}
+
+interface DownCache {
+  /** Everything given to the reps up to this number is in `reps` (-1 = never read). */
+  seq: number;
+  reps: Record<string, { mark: string; at: string; k: HeldDown; mine: Record<string, string>; away: Record<string, number> }>;
+}
+
+interface WaitItem {
+  repId: string;
+  k: string;
+  id: string;
+  i?: Record<string, unknown>;
+  since: string;
+  triedAt: string;
+  /** device = not on this phone yet · check = Starlink was not asked yet · browser = the browsers did not answer. */
+  why: "device" | "check" | "browser";
+}
+
+interface SesState {
+  cur: number;
+  u?: number;
+  askedAt?: number;
+  wait: WaitItem[];
+  /** Devices Starlink itself said are signed in here: the ticket it said so about, and when. */
+  live: Record<string, { t: string; at: string }>;
+  /** The reps' sign-ins that went into this phone (the last ones, by rep). */
+  took: Record<string, { name: string; at: string }[]>;
+  /** When this phone last looked for sign-ins to give a rep. */
+  gaveAt: Record<string, string>;
+}
+
+export interface RepListSeen {
+  list: UpList;
+  at: string;
+}
+
+export interface ServerRepInfo {
+  repId: string;
+  created: string;
+  revoked: boolean;
+  /** 2 = his phone speaks this version. */
+  v: number;
+  seen: string | null;
+  phone: string | null;
+  got: number;
+  top: number;
+  /** When the last record was given to him. */
+  topAt?: string | null;
+  state: string | null;
+  stateAt: string | null;
+  waiting: number;
+}
+
+/** The parsed value of a store, read again only when its text changed. */
+const parsed = new Map<string, { raw: string | null; value: unknown }>();
+function readJson<T>(key: string, fallback: T): T {
+  let raw: string | null = null;
+  try {
+    raw = window.localStorage.getItem(key);
+  } catch {
+    return fallback;
+  }
+  const have = parsed.get(key);
+  if (have && have.raw === raw) return (have.value ?? fallback) as T;
+  let value: unknown = null;
+  try {
+    value = raw ? JSON.parse(raw) : null;
+  } catch {
+    value = null;
+  }
+  if (value !== null && (typeof value !== "object" || Array.isArray(value))) value = null;
+  parsed.set(key, { raw, value });
+  return (value ?? fallback) as T;
+}
+
+function writeJson(key: string, value: unknown): boolean {
+  try {
+    const raw = JSON.stringify(value);
+    if (window.localStorage.getItem(key) !== raw) window.localStorage.setItem(key, raw);
+    parsed.set(key, { raw, value });
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export const loadTeamLink = (): TeamLinkState => ({ ...readJson<TeamLinkState>(STATE_KEY, {}) });
+function saveTeamLink(state: TeamLinkState): void {
+  writeJson(STATE_KEY, state);
+  window.dispatchEvent(new Event(REP_TEAM_EVENT));
+}
+const loadDown = (): DownCache => readJson<DownCache>(DOWN_KEY, { seq: -1, reps: {} });
+const loadSes = (): SesState => ({ cur: 0, wait: [], live: {}, took: {}, gaveAt: {}, ...readJson<Partial<SesState>>(SES_KEY, {}) });
+export const loadRepLists = (): Record<string, RepListSeen> => readJson<Record<string, RepListSeen>>(LISTS_KEY, {});
+export const loadServerReps = (): { at: string; reps: ServerRepInfo[] } | null => {
+  const got = readJson<Partial<{ at: string; reps: ServerRepInfo[] }>>(REPS_KEY, {});
+  return got.at && Array.isArray(got.reps) ? { at: got.at, reps: got.reps } : null;
+};
+export const sessionsTaken = (repId: string) => loadSes().took[repId] ?? [];
+
+/** This rep's phone speaks the second version (as last seen): the bot's copies and the first version's box leave him alone. */
+export function repOnLink(repId: string): boolean {
+  return loadServerReps()?.reps.some((r) => r.repId === repId && r.v >= 2 && !r.revoked) ?? false;
+}
+
+/** What was last agreed about the reps' customers (the first version's own is read once more where this one has nothing). */
+function loadBase(): RepSyncBase {
+  const old = readJson<{ base?: RepSyncBase }>(OLD_BASE_KEY, {}).base;
+  return { ...customerBase(old ?? {}), ...customerBase(readJson<RepSyncBase>(BASE_KEY, {})) };
+}
+
+// ---------------------------------------------------------------- one round
+
+export interface TeamRound {
+  /** Records of the reps handled here. */
+  handled: number;
+  /** Sign-ins that went into this phone's browsers. */
+  sessions: number;
+  /** Records given to the reps. */
+  given: number;
+  changed: boolean;
+  skipped?: "rep" | "no-cloudflare" | "no-reps";
+  error?: string;
+}
+
+export interface TeamRoundOptions {
+  /** The background page: no browsers. */
+  background?: boolean;
+  /** «🔎 قارن وأصلح» for this rep: everything of his is compared now. */
+  only?: string;
+  /** He decided something a rep waits for (a renewal request): the snapshots are looked at now, not in two minutes. */
+  soon?: boolean;
+  now?: Date;
+  fetchFn?: FetchFn;
+}
+
+interface LinkedRep {
+  id: string;
+  name: string;
+  rep: Representative;
+  mark: string;
+  keys: RepLinkKeys;
+}
+
+interface Ctx {
+  cfg: CfConfig;
+  storage: LinkStorage;
+  now: Date;
+  background: boolean;
+  only?: string;
+  soon: boolean;
+  fetchFn: FetchFn;
+  reps: Map<string, LinkedRep>;
+  state: TeamLinkState;
+  leased: boolean;
+  out: TeamRound;
+}
+
+type Fail = Extract<CfResult<unknown>, { ok: false }>;
+class RoundStopped extends Error {
+  constructor(readonly fail: Fail) {
+    super(fail.message);
+  }
+}
+
+async function ask<T>(ctx: Ctx, method: "GET" | "POST", path: string, opts: { body?: Record<string, unknown>; query?: Record<string, string | number> } = {}): Promise<T> {
+  const got = await cfCall<T>(ctx.cfg, method, path, ctx.fetchFn, opts);
+  if (!got.ok) throw new RoundStopped(got);
+  return got.value;
+}
+
+/** The last number of the team's records this phone holds. */
+const teamCursor = (ctx: Ctx) => loadCfState(ctx.storage).cursor;
+
+/** One hand at a time writes for the reps. */
+async function lease(ctx: Ctx): Promise<boolean> {
+  if (ctx.leased) return true;
+  const { state, now } = ctx;
+  if (state.olderAt && !ctx.only && now.getTime() - Date.parse(state.olderAt) < OLDER_MS) return false;
+  const got = await ask<{ mine: boolean; older?: boolean }>(ctx, "POST", "/v1/r2/lease", { body: { by: ctx.cfg.memberId, ms: 300_000, v: TEAM_LINK_FORMAT } });
+  if (got.older) state.olderAt = now.toISOString();
+  else delete state.olderAt;
+  ctx.leased = got.mine;
+  return got.mine;
+}
+
+async function freeLease(ctx: Ctx): Promise<void> {
+  if (!ctx.leased) return;
+  ctx.leased = false;
+  // what this phone took is not with the team yet: no other phone takes it again meanwhile
+  if (loadAnswers().length > 0) return;
+  await cfCall(ctx.cfg, "POST", "/v1/r2/lease", ctx.fetchFn, { body: { by: ctx.cfg.memberId, free: true } }).catch(() => undefined);
+}
+
+/** The reps with a link: a token and a code on this phone. */
+async function linkedReps(only?: string): Promise<Map<string, LinkedRep>> {
+  const tokens = loadRepSyncTokens();
+  const out = new Map<string, LinkedRep>();
+  for (const rep of listRepresentatives(loadRepresentativeStore())) {
+    const token = tokens[rep.id];
+    const code = repDeviceCode(rep.id);
+    if (!token || !code || (only && rep.id !== only)) continue;
+    out.set(rep.id, { id: rep.id, name: rep.name, rep, mark: linkMark(token, code), keys: await repLinkKeys(rep.id, code, token) });
+  }
+  return out;
+}
+
+const names = (list: string[], max = 6) => (list.length <= max ? list.join("، ") : `${list.slice(0, max).join("، ")} و${list.length - max} غيرها`);
+
+// ---------------------------------------------------------------- 1. what the reps sent
+
+interface UpRow {
+  repId: string;
+  k: string;
+  kind: UpKind;
+  seq: number;
+  h: string;
+  at: string;
+  d: boolean;
+  done: boolean;
+  data: string;
+}
+
+/** The last time (per rep) the operator was told that his code does not open what the rep's phone sent. */
+const wrongCodeTold = new Map<string, number>();
+/** «waiting» was refused because this phone lacks changes of the team: asked again when it read more (or a minute later). */
+let behindAt: { cursor: number; at: number } | null = null;
+
+const log = (entry: RepSyncLogEntry) => saveRepSyncLog(appendLog(loadRepSyncLog(), entry));
+
+/** Taken on this phone, and not answered yet: the team does not have it. */
+interface HeldAnswer {
+  repId: string;
+  k: string;
+  h: string;
+  note?: string;
+  /** The records it wrote here («store|record»). */
+  needs: string[];
+}
+/** The stores a rep's record can write in. */
+const TAKEN_STORES = [ACCOUNTS_KEY, CLIENTS_KEY, BASE_KEY, RENEW_KEY];
+
+const loadAnswers = (): HeldAnswer[] => readJson<{ list?: HeldAnswer[] }>(ANSWERS_KEY, {}).list ?? [];
+const saveAnswers = (list: HeldAnswer[]) => void writeJson(ANSWERS_KEY, { list });
+
+/**
+ * 🧾 «Taken» is told to the server - and to the rep - only once the team has what was taken: a phone that broke right after it installed his
+ * devices would otherwise leave them nowhere, though no other phone would look for them. Until then the answer waits here, and this phone
+ * keeps the lease (it ends by itself if the phone never comes back: another one then takes the records from the start).
+ */
+async function sendAnswers(ctx: Ctx): Promise<void> {
+  const held = loadAnswers();
+  if (held.length === 0) return;
+  const unsent = held.some((a) => a.needs.length > 0) ? unsentRecords(ctx.storage, TAKEN_STORES) : new Set<string>();
+  const ready = held.filter((a) => a.needs.every((n) => !unsent.has(n)));
+  if (ready.length === 0 || !(await lease(ctx))) return;
+  for (let i = 0; i < ready.length; i += 100) {
+    const part = new Set(ready.slice(i, i + 100));
+    await ask(ctx, "POST", "/v1/r2/done", { body: { by: ctx.cfg.memberId, items: [...part].map(({ repId, k, h, note }) => ({ repId, k, h, ...(note ? { note } : {}) })) } });
+    saveAnswers(loadAnswers().filter((a) => ![...part].some((p) => p.repId === a.repId && p.k === a.k && p.h === a.h)));
+  }
+}
+
+async function answer(ctx: Ctx, rep: LinkedRep, items: { row: UpRow; note?: UpNote; text?: string; needs?: string[] }[]): Promise<void> {
+  if (items.length === 0) return;
+  const next: HeldAnswer[] = [];
+  for (const { row, note, text, needs } of items) next.push({ repId: rep.id, k: row.k, h: row.h, ...(text ? { note: text } : note ? { note: await sealRec(rep.keys, "note", note) } : {}), needs: needs ?? [] });
+  const keys = new Set(next.map((a) => a.k));
+  saveAnswers([...loadAnswers().filter((a) => a.repId !== rep.id || !keys.has(a.k)), ...next]);
+  ctx.out.handled += items.length;
+  await sendAnswers(ctx);
+}
+
+/** What a device record of his wrote here: the device, its customer, and what was agreed about that customer. */
+function writtenBy(up: UpDeviceRow, note: UpNote): string[] {
+  if (note.s === "no") return [];
+  const client = up.value.client?.id;
+  return [`${ACCOUNTS_KEY}|${note.as ?? up.id}`, ...(client ? [`${CLIENTS_KEY}|${client}`, `${BASE_KEY}|client:${client}`] : [])];
+}
+
+async function takeDevices(ctx: Ctx, rep: LinkedRep, batch: { row: UpRow; up: UpDeviceRow }[]): Promise<void> {
+  const at = ctx.now.toISOString();
+  const id = `v2-${rep.id}-${Math.max(...batch.map((b) => b.row.seq))}`;
+  const accounts = loadDemoAccounts(demoAccounts);
+  const { rows, left } = splitLeft(batch.map((b) => b.up), accounts, rep.id);
+  const notes: Record<string, UpNote> = { ...left };
+  if (rows.length > 0) {
+    const accepted = acceptPayload(payloadOf(rows, rep.id, id, at), rep.id);
+    if (!accepted.ok) {
+      for (const r of rows) notes[r.id] = { s: "no", why: accepted.reason };
+      log(refusedEntry(id, rep.id, at, accepted.reason));
+    } else {
+      // no session comes with a record: every device of his that is not here is installed, a known one is left as it is
+      const incoming = planIncoming(accepted, accounts, new Set<string>(), loadBase(), rep.id, loadClientStore());
+      const told = upOutcome(rows, incoming, accounts);
+      applyIncoming({ id: rep.id, name: rep.name }, accepted.devices, incoming, ctx.now);
+      if (Object.keys(accepted.clients).length > 0) writeJson(BASE_KEY, customerBase(incoming.edits.nextBase));
+      Object.assign(notes, told.notes);
+      const o = told.outcome;
+      const sentAt = batch.reduce((max, b) => (b.row.at > max ? b.row.at : max), "");
+      log(logEntryOf(id, rep.id, sentAt || at, at, rows.length, o));
+      if (o.installed.length + o.edited.length > 0) ctx.out.changed = true;
+      const parts = [
+        o.installed.length ? `📡 ثُبّت ${o.installed.length}: ${names(o.installed)}` : "",
+        o.edited.length ? `👤 زبائن ${o.edited.length}: ${names(o.edited)}` : "",
+        ...o.notices.slice(0, 5),
+        ...o.rejected.slice(0, 5).map((r) => `⚠️ ${r.name}: ${r.reason}`),
+        o.rejected.length > 5 ? `⚠️ و${o.rejected.length - 5} غيرها - التفاصيل في «🔄 مزامنة ${rep.name}»` : "",
+      ].filter(Boolean);
+      if (parts.length > 0) announce(`🔄 مزامنة ${rep.name}\n${parts.join("\n")}`, "/representatives", ctx.now.getTime());
+    }
+  }
+  await answer(
+    ctx,
+    rep,
+    batch.map(({ row, up }) => {
+      const note: UpNote = notes[up.id] ?? { s: "ok" };
+      return { row, note, needs: writtenBy(up, note) };
+    }),
+  );
+}
+
+async function takeRows(ctx: Ctx, rep: LinkedRep, rows: UpRow[]): Promise<void> {
+  const devices: { row: UpRow; up: UpDeviceRow }[] = [];
+  const renewals: { row: UpRow; value: UpRenewal }[] = [];
+  const unread: UpRow[] = [];
+  const strange: UpRow[] = [];
+  const pacer = makePacer(ctx.background ? undefined : pagePace());
+  for (const row of rows) {
+    await pacer.tick();
+    let opened: { name: string; value: unknown };
+    try {
+      opened = await openRec(rep.keys, row.data, row.k);
+    } catch {
+      unread.push(row);
+      continue;
+    }
+    const up = row.kind === "dev" ? readUpDevice(opened.name, opened.value) : null;
+    const ren = row.kind === "ren" ? (opened.value as Partial<UpRenewal> | null) : null;
+    if (up) devices.push({ row, up });
+    else if (ren && typeof ren.id === "string" && typeof ren.deviceId === "string" && typeof ren.at === "string" && idOf(opened.name) === ren.deviceId) renewals.push({ row, value: ren as UpRenewal });
+    else strange.push(row);
+  }
+  // the same device added twice on his phone goes in two batches: the second one then finds the first here
+  let left = devices;
+  while (left.length > 0) {
+    const batch: typeof devices = [];
+    const later: typeof devices = [];
+    for (const d of left) {
+      const draft = { ...d.up.value.device, id: d.up.id } as never;
+      if (batch.length >= BATCH || sameDeviceAs(draft, batch.map((b) => ({ ...b.up.value.device, id: b.up.id })) as never)) later.push(d);
+      else batch.push(d);
+    }
+    await takeDevices(ctx, rep, batch);
+    left = later;
+    await pacer.now();
+  }
+  for (const { row, value } of renewals) {
+    takeRenewal(rep.id, rep.name, { id: value.id, deviceId: value.deviceId, at: value.at }, ctx.now);
+    await answer(ctx, rep, [{ row, needs: [`${RENEW_KEY}|${recordInGroup("requests", value.id)}`] }]);
+  }
+  if (unread.length > 0) {
+    log(refusedEntry(`v2-key-${rep.id}`, rep.id, ctx.now.toISOString(), "رمز المندوب لا يفتح ما أرسله هاتفه - اربط هاتفه من جديد"));
+    if (ctx.now.getTime() - (wrongCodeTold.get(rep.id) ?? 0) >= 3_600_000) {
+      wrongCodeTold.set(rep.id, ctx.now.getTime());
+      announce(`🚫 مزامنة ${rep.name}: ما أرسله هاتفه مختوم برمز غير رمزه عندك - اربط هاتفه من جديد («🔄 مزامنة» على بطاقته)`, "/representatives", ctx.now.getTime());
+    }
+    // his phone is told, and sends everything again after the new link
+    await answer(ctx, rep, unread.map((row) => ({ row, text: "!key" })));
+  }
+  if (strange.length > 0) await answer(ctx, rep, strange.map((row) => ({ row, note: { s: "no", why: "سجل غير مفهوم" } })));
+}
+
+async function takeUp(ctx: Ctx): Promise<void> {
+  const { state } = ctx;
+  const nowMs = ctx.now.getTime();
+  await sendAnswers(ctx);
+  const hints = cfHints(HINTS_AGE_MS, nowMs);
+  if (!ctx.only) {
+    if (hints ? hints.u === state.u : nowMs - (state.askedAt ?? 0) < NO_HINTS_MS) return;
+    if (behindAt && behindAt.cursor === teamCursor(ctx) && nowMs - behindAt.at < NO_HINTS_MS) return;
+  }
+  // only the reps whose link this phone holds: another phone of the team takes the others
+  const waiting = (after: number) => ask<{ rows: UpRow[]; more: boolean }>(ctx, "GET", "/v1/r2/waiting", { query: { by: ctx.cfg.memberId, team: teamCursor(ctx), reps: [...ctx.reps.keys()].join(","), after } });
+  // taken here already, its answer waits for the team's round
+  const fresh = (rows: UpRow[]) => {
+    const held = new Map(loadAnswers().map((a) => [`${a.repId}|${a.k}`, a.h]));
+    return rows.filter((r) => ctx.reps.has(r.repId) && held.get(`${r.repId}|${r.k}`) !== r.h);
+  };
+  try {
+    state.askedAt = nowMs;
+    let locked = false;
+    let more = true;
+    for (let page = 0, after = 0; more && page < MAX_PAGES; page++) {
+      let got = await waiting(after);
+      if (!locked && fresh(got.rows).length > 0) {
+        // another phone is on it: looked at again next round
+        if (!(await lease(ctx))) return;
+        locked = true;
+        // read again under the lease: what the other phone finished meanwhile is not taken twice
+        got = await waiting(after);
+      }
+      const rows = fresh(got.rows);
+      for (const id of new Set(rows.map((r) => r.repId))) await takeRows(ctx, ctx.reps.get(id)!, rows.filter((r) => r.repId === id));
+      if (got.rows.length > 0) after = got.rows[got.rows.length - 1]!.seq;
+      more = got.more;
+    }
+    behindAt = null;
+    if (hints && !more) state.u = hints.u;
+  } catch (err) {
+    if (err instanceof RoundStopped && err.fail.code === "behind") {
+      behindAt = { cursor: teamCursor(ctx), at: nowMs };
+      return;
+    }
+    throw err;
+  } finally {
+    if (ctx.out.changed) window.dispatchEvent(new Event(ACCOUNTS_CHANGED_EVENT));
+  }
+}
+
+// ---------------------------------------------------------------- 2. the reps' sign-ins, and the lists of what they hold
+
+interface Offer {
+  rep: LinkedRep;
+  row: Pick<UpRow, "k">;
+  id: string;
+  value: UpSession;
+}
+
+/** Puts the reps' sign-ins into this phone's browsers where they are missing. What could not be settled now goes to `wait`. */
+async function settleSessions(ctx: Ctx, st: SesState, offers: Offer[], checks: { left: number }): Promise<void> {
+  const accounts = loadDemoAccounts(demoAccounts);
+  const nameById = new Map(accounts.map((a) => [a.id, a.name || "جهاز"]));
+  const at = ctx.now.toISOString();
+  const later = (o: Offer, why: WaitItem["why"]) => {
+    const before = st.wait.find((w) => w.repId === o.rep.id && w.k === o.row.k);
+    st.wait = [...st.wait.filter((w) => w !== before), { repId: o.rep.id, k: o.row.k, id: o.id, ...(o.value.i ? { i: o.value.i } : {}), since: before?.since ?? at, triedAt: at, why }];
+  };
+  const settled = (o: Offer) => {
+    st.wait = st.wait.filter((w) => !(w.repId === o.rep.id && w.k === o.row.k));
+  };
+  const mine: { o: Offer; to: string }[] = [];
+  for (const o of offers) {
+    const to = sessionTarget(o.id, o.value.i, o.rep.id, accounts);
+    if (to) mine.push({ o, to });
+    else later(o, "device");
+  }
+  const took = new Map<string, string[]>();
+  const pacer = makePacer(pagePace());
+  for (let i = 0; i < mine.length; i += SESSION_SLICE) {
+    const part = mine.slice(i, i + SESSION_SLICE);
+    await pacer.now();
+    let failed = false;
+    const here = await exportAccountSessions(part.map((x) => x.to), false, { onError: () => (failed = true) });
+    if (failed) {
+      for (const x of part) later(x.o, "browser");
+      continue;
+    }
+    const pack: Record<string, DeviceCookies> = {};
+    const taking: { o: Offer; to: string }[] = [];
+    for (const x of part) {
+      let step = sessionStep(here[x.to], x.o.value);
+      if (step === "ask") {
+        const t = ticketFingerprint(here[x.to]);
+        const known = st.live[x.to];
+        if (known && known.t === t && ctx.now.getTime() - Date.parse(known.at) < LIVE_MS) step = "done";
+        else if (checks.left <= 0) {
+          later(x.o, "check");
+          continue;
+        } else {
+          checks.left -= 1;
+          const says = await checkAccountSession(x.to).catch(() => "unknown" as const);
+          if (says === "loggedIn") {
+            st.live[x.to] = { t, at };
+            step = "done";
+          } else if (says === "unknown") {
+            later(x.o, "check");
+            continue;
+          } else step = "take";
+        }
+      }
+      if (step === "done") {
+        settled(x.o);
+        continue;
+      }
+      pack[x.to] = x.o.value.c;
+      if (x.o.value.m && Object.keys(x.o.value.m).length > 0) pack[`mail:${x.to}`] = x.o.value.m;
+      taking.push(x);
+    }
+    if (taking.length === 0) continue;
+    const ok = (await importAccountSessions(pack)).ok;
+    for (const x of taking) {
+      if (!ok) {
+        later(x.o, "browser");
+        continue;
+      }
+      settled(x.o);
+      const name = nameById.get(x.to) ?? "جهاز";
+      st.took[x.o.rep.id] = [{ name, at }, ...(st.took[x.o.rep.id] ?? [])].slice(0, 30);
+      took.set(x.o.rep.name, [...(took.get(x.o.rep.name) ?? []), name]);
+      ctx.out.sessions += 1;
+    }
+  }
+  if (took.size > 0) {
+    ctx.out.changed = true;
+    for (const [rep, list] of took) announce(`🔄 مزامنة ${rep}\n🔑 جلسة ${list.length}: ${names(list)}`, "/representatives", ctx.now.getTime());
+    window.dispatchEvent(new Event(ACCOUNTS_CHANGED_EVENT));
+  }
+}
+
+/** The devices' text the waiting sign-ins were last looked up in: looked up again only when it changed. */
+let lookedIn: string | null = null;
+
+/** The sign-ins that waited: their device arrived with the team's round, or Starlink can be asked now. */
+async function retrySessions(ctx: Ctx, st: SesState, checks: { left: number }): Promise<void> {
+  const nowMs = ctx.now.getTime();
+  st.wait = st.wait.filter((w) => nowMs - Date.parse(w.since) < WAIT_MAX_MS && (ctx.only !== undefined || ctx.reps.has(w.repId)));
+  if (st.wait.length === 0) return;
+  const text = ctx.storage.read(ACCOUNTS_KEY);
+  const devicesMoved = lookedIn !== text;
+  lookedIn = text;
+  const accounts = devicesMoved ? loadDemoAccounts(demoAccounts) : [];
+  const due = st.wait.filter((w) => {
+    if (!ctx.reps.has(w.repId)) return false;
+    // no request is made for a device that is still not here
+    if (w.why === "device") return devicesMoved && sessionTarget(w.id, w.i, w.repId, accounts) !== null;
+    const age = nowMs - Date.parse(w.triedAt);
+    return age >= (nowMs - Date.parse(w.since) < 10 * WAIT_SOON_MS ? WAIT_SOON_MS : WAIT_LATER_MS);
+  });
+  const offers: Offer[] = [];
+  let asks = checks.left;
+  for (const w of due) {
+    if (offers.length >= 10) {
+      // the rest at the next round: the devices are looked up again
+      lookedIn = null;
+      break;
+    }
+    if (w.why === "check" && asks-- <= 0) continue;
+    const rep = ctx.reps.get(w.repId)!;
+    const { row } = await ask<{ row: UpRow | null }>(ctx, "GET", "/v1/r2/rec", { query: { repId: w.repId, k: w.k } });
+    if (!row || row.d) {
+      st.wait = st.wait.filter((x) => x !== w);
+      continue;
+    }
+    try {
+      const { name, value } = await openRec<UpSession>(rep.keys, row.data, row.k);
+      offers.push({ rep, row, id: idOf(name), value });
+    } catch {
+      st.wait = st.wait.filter((x) => x !== w);
+    }
+  }
+  if (offers.length > 0) await settleSessions(ctx, st, offers, checks);
+}
+
+async function takeSessions(ctx: Ctx): Promise<void> {
+  if (ctx.background || !isRunningInAndroidApp()) return;
+  const nowMs = ctx.now.getTime();
+  const hints = cfHints(HINTS_AGE_MS, nowMs);
+  const st = loadSes();
+  const checks = { left: MAX_CHECKS };
+  const before = JSON.stringify(st);
+  const save = () => {
+    if (JSON.stringify(st) !== before) writeJson(SES_KEY, st);
+  };
+  try {
+    if (ctx.only || (hints ? hints.u !== st.u : nowMs - (st.askedAt ?? 0) >= NO_HINTS_MS)) {
+      st.askedAt = nowMs;
+      // «🔎 قارن وأصلح» looks at one rep, but the number passes everyone's records: all are read
+      const linked = ctx.only ? await linkedReps() : ctx.reps;
+      let more = true;
+      for (let page = 0; more && page < MAX_PAGES; page++) {
+        const got = await ask<{ rows: UpRow[]; seq: number; more: boolean; reset?: boolean }>(ctx, "GET", "/v1/r2/up", { query: { after: st.cur, skip: "dev" } });
+        if (got.reset) {
+          st.cur = 0;
+          continue;
+        }
+        const offers: Offer[] = [];
+        const lists = { ...loadRepLists() };
+        let listed = false;
+        for (const row of got.rows) {
+          const rep = linked.get(row.repId);
+          if (!rep || (row.kind !== "ses" && row.kind !== "lst")) continue;
+          if (row.d) {
+            st.wait = st.wait.filter((w) => !(w.repId === row.repId && w.k === row.k));
+            continue;
+          }
+          try {
+            const { name, value } = await openRec(rep.keys, row.data, row.k);
+            if (row.kind === "lst" && name === LIST_NAME) {
+              lists[rep.id] = { list: value as UpList, at: row.at };
+              listed = true;
+            } else if (row.kind === "ses" && name.startsWith("ses:")) offers.push({ rep, row, id: idOf(name), value: value as UpSession });
+          } catch {
+            // sealed with another code: his devices say so already (takeRows)
+          }
+        }
+        if (listed) {
+          writeJson(LISTS_KEY, lists);
+          window.dispatchEvent(new Event(REP_TEAM_EVENT));
+        }
+        if (offers.length > 0) await settleSessions(ctx, st, offers, checks);
+        st.cur = got.seq;
+        more = got.more;
+        save();
+      }
+      if (hints && !more) st.u = hints.u;
+    }
+    await retrySessions(ctx, st, checks);
+  } finally {
+    save();
+  }
+}
+
+// ---------------------------------------------------------------- 3. what the reps get
+
+interface Item {
+  name: string;
+  k: string;
+  h: string;
+  kind: DownKind;
+}
+
+/** A content's hash is made once per content (283 devices are looked at after every save of his). */
+const hashes = new Map<string, { text: string; h: string }>();
+async function hashOf(rep: LinkedRep, name: string, text: string): Promise<string> {
+  const key = `${rep.mark}|${name}`;
+  const have = hashes.get(key);
+  if (have && have.text === text) return have.h;
+  const h = await contentHash(rep.keys, text);
+  if (hashes.size > 8_000) hashes.clear();
+  hashes.set(key, { text, h });
+  return h;
+}
+
+interface RepPlan {
+  mark: string;
+  /** The stores' texts the records were made from. */
+  from: (string | null)[];
+  items: Item[];
+  inbox?: { item: Item; value: WantedDown };
+  known?: { item: Item; at: number };
+}
+/** What each rep should have, as this page last worked it out. */
+const plans = new Map<string, RepPlan>();
+let inboxBuilt: { signal: Map<string, string>; at: number } | null = null;
+let inboxTry = 0;
+let unsentSince = 0;
+let digestAt = 0;
+
+/** Tests only: this page forgets everything it worked out (a phone started again). */
+export function resetRepTeamMemory(): void {
+  parsed.clear();
+  hashes.clear();
+  plans.clear();
+  wrongCodeTold.clear();
+  behindAt = null;
+  lookedIn = null;
+  sesLooked = null;
+  devicesSeen = null;
+  inboxBuilt = null;
+  inboxTry = 0;
+  unsentSince = 0;
+  digestAt = 0;
+}
+
+function settingsOf(rep: LinkedRep, stores: StoreValues): Record<string, WantedDown> {
+  const callTurn = loadCallTurnText();
+  return wantedSettings({ rep: rep.rep, stores, ...(callTurn ? { callTurn } : {}), rejected: rejectedVersions(repDecisions(rep.id)) });
+}
+
+async function itemsOf(rep: LinkedRep, wanted: Record<string, WantedDown>, tick: () => Promise<void>): Promise<Item[]> {
+  const out: Item[] = [];
+  for (const [name, w] of Object.entries(wanted)) {
+    out.push({ name, k: await recKey(rep.keys, name), h: await hashOf(rep, name, w.text), kind: w.kind });
+    await tick();
+  }
+  return out;
+}
+
+/** Works out again only what a changed store can change. False = this phone has no devices at all (a broken store): nothing is judged. */
+async function planReps(ctx: Ctx): Promise<boolean> {
+  const { state, now } = ctx;
+  const pacer = makePacer(ctx.background ? undefined : pagePace());
+  const texts = [...DOWN_SOURCES.map((key) => ctx.storage.read(key)), loadCallTurnText()];
+  let stores: StoreValues | null = null;
+  const read = () => (stores ??= readStores());
+  const stale = [...ctx.reps.values()].filter((rep) => {
+    const plan = plans.get(rep.id);
+    return !plan || plan.mark !== rep.mark || plan.from.some((t, i) => t !== texts[i]);
+  });
+  if (stale.length > 0 && !(Array.isArray(read()[ACCOUNTS_KEY]) && (read()[ACCOUNTS_KEY] as unknown[]).length > 0)) return false;
+  for (const rep of stale) {
+    await pacer.now();
+    const items = await itemsOf(rep, { ...settingsOf(rep, read()), ...wantedDeviceRecords(read(), rep.id) }, pacer.tick);
+    const before = plans.get(rep.id);
+    plans.set(rep.id, { ...(before && before.mark === rep.mark ? { inbox: before.inbox, known: before.known } : {}), mark: rep.mark, from: texts, items });
+  }
+  // the fingerprints of his other devices: a few times a day (a new device anywhere changes them)
+  for (const rep of ctx.reps.values()) {
+    const plan = plans.get(rep.id)!;
+    const last = Math.max(plan.known?.at ?? 0, state.knownAt?.[rep.id] ? Date.parse(state.knownAt[rep.id]!) : 0);
+    if (!ctx.only && now.getTime() - last < KNOWN_MS) continue;
+    await pacer.now();
+    plan.known = { item: (await itemsOf(rep, { [KNOWN_NAME]: wantedKnown(read(), rep.id) }, pacer.tick))[0]!, at: now.getTime() };
+  }
+  // his accounts snapshot is made from all the data: only when a store changed, and not at every save
+  if (!ctx.only && !ctx.soon && now.getTime() - inboxTry < INBOX_MS) return true;
+  if (!ctx.only) inboxTry = now.getTime();
+  const signal = businessSignature(window.localStorage, { reps: [...ctx.reps.values()].map((r) => `${r.id}:${r.mark}`).sort().join(",") });
+  if (!ctx.only && !refreshDue(inboxBuilt, signal, now.getTime(), REBUILD_MS)) return true;
+  const all = listRepresentatives(loadRepresentativeStore());
+  for (const rep of ctx.reps.values()) {
+    await pacer.now();
+    let wanted: WantedDown | null = null;
+    try {
+      wanted = wantedInbox(repInboxNow(rep.rep, all, now));
+    } catch {
+      // one rep's snapshot that can't be made never stops the others
+    }
+    if (wanted) plans.get(rep.id)!.inbox = { item: (await itemsOf(rep, { [INBOX_NAME]: wanted }, pacer.tick))[0]!, value: wanted };
+  }
+  if (!ctx.only) inboxBuilt = { signal, at: now.getTime() };
+  return true;
+}
+
+interface DigestRow {
+  repId: string;
+  k: string;
+  kind: DownKind;
+  h: string;
+  d: boolean;
+  seq: number;
+}
+
+/** What the server holds for each rep: read whole the first time (and once a day), then only what moved. */
+async function readDigest(ctx: Ctx, fresh: boolean): Promise<DownCache> {
+  const old = loadDown();
+  const cache: DownCache = { seq: old.seq, reps: { ...old.reps } };
+  const nowMs = ctx.now.getTime();
+  const at = ctx.now.toISOString();
+  const hints = cfHints(HINTS_AGE_MS, nowMs);
+  let changed = false;
+  const lay = (rows: Omit<DigestRow, "repId">[], into: HeldDown) => {
+    for (const r of rows) into[r.k] = [r.h, r.d ? 1 : 0, r.kind];
+  };
+  if (cache.seq >= 0 && (fresh || (hints ? hints.w !== cache.seq : nowMs - digestAt >= NO_HINTS_MS))) {
+    digestAt = nowMs;
+    for (let page = 0; page < MAX_PAGES; page++) {
+      const got = await ask<{ rows: DigestRow[]; seq: number; more: boolean; reset?: boolean }>(ctx, "GET", "/v1/r2/digest", { query: { after: cache.seq } });
+      if (got.reset) {
+        // the server's database was made anew: everything is read again, and given again
+        cache.seq = -1;
+        cache.reps = {};
+        changed = true;
+        break;
+      }
+      for (const repId of new Set(got.rows.map((r) => r.repId))) {
+        const entry = cache.reps[repId];
+        if (!entry) continue;
+        const k = { ...entry.k };
+        lay(got.rows.filter((r) => r.repId === repId), k);
+        cache.reps[repId] = { ...entry, k };
+      }
+      if (cache.seq !== got.seq) changed = true;
+      cache.seq = got.seq;
+      if (!got.more) break;
+    }
+  }
+  let from = cache.seq >= 0 ? cache.seq : (hints?.w ?? null);
+  for (const rep of ctx.reps.values()) {
+    const entry = cache.reps[rep.id];
+    if (entry && entry.mark === rep.mark && nowMs - Date.parse(entry.at) < WHOLE_MS && ctx.only !== rep.id) continue;
+    const got = await ask<{ down: Omit<DigestRow, "repId">[] }>(ctx, "GET", "/v1/r2/digest", { query: { repId: rep.id } });
+    const k: HeldDown = {};
+    lay(got.down, k);
+    cache.reps[rep.id] = { mark: rep.mark, at, k, mine: entry?.mark === rep.mark ? entry.mine : {}, away: entry?.mark === rep.mark ? entry.away : {} };
+    // read whole the first time: what is written after the FIRST of them was read is read again (never a gap between two reps)
+    from ??= got.down.reduce((max, r) => Math.max(max, r.seq), 0);
+    changed = true;
+  }
+  if (cache.seq < 0) cache.seq = from ?? -1;
+  // a rep whose link was cancelled
+  if (!ctx.only) for (const id of Object.keys(cache.reps)) if (!ctx.reps.has(id)) delete cache.reps[id];
+  if (changed) writeJson(DOWN_KEY, cache);
+  return cache;
+}
+
+/** The records of one rep that this phone should write now. */
+async function toGive(ctx: Ctx, rep: LinkedRep, cache: DownCache): Promise<{ put: Item[]; gone: string[]; entry: DownCache["reps"][string] }> {
+  const plan = plans.get(rep.id)!;
+  const entry = cache.reps[rep.id]!;
+  const items = [...plan.items, ...(plan.known ? [plan.known.item] : []), ...(plan.inbox ? [plan.inbox.item] : [])];
+  const diff = diffDown(items, entry.k, true);
+  const idx = await recKey(rep.keys, INDEX_NAME);
+  const { state } = ctx;
+  let { put, gone } = diff;
+  // the list was given once under this code: from then on a device that leaves is judged (records of an older code just go)
+  const had = Object.values(entry.k).filter(([, d, kind]) => kind === "dev" && d === 0).length;
+  const ok = state.leaveOk?.[rep.id];
+  if (entry.k[idx]?.[1] === 0 && tooManyLeave(gone.length, had) && !(ok && ctx.now.getTime() - Date.parse(ok) < 3_600_000)) {
+    if (!state.leave?.[rep.id]) announce(`🛑 ${gone.length} جهازًا من ${had} ستخرج من هاتف ${rep.name} دفعة واحدة - لم تخرج بعد. أكّد من «🔄 مزامنة ${rep.name}» إن كنت تقصد ذلك`, "/representatives", ctx.now.getTime());
+    state.leave = { ...state.leave, [rep.id]: { n: gone.length, had, at: state.leave?.[rep.id]?.at ?? ctx.now.toISOString() } };
+    gone = [];
+    put = put.filter((p) => p.kind !== "idx");
+  } else if (state.leave?.[rep.id]) {
+    const { [rep.id]: _done, ...rest } = state.leave;
+    void _done;
+    state.leave = rest;
+  }
+  const decided = whoWrites({ put, gone }, items, entry, ctx.cfg.role === "owner", ctx.now.getTime());
+  const same = decided.mine === entry.mine && decided.away === entry.away;
+  return { ...decided.diff, entry: same ? entry : { ...entry, mine: decided.mine, away: decided.away } };
+}
+
+async function push(ctx: Ctx, rep: LinkedRep, recs: { item: Item; data: string }[], touch: string[] = []): Promise<void> {
+  let group: { item: Item; data: string }[] = [];
+  let chars = 0;
+  const flush = async (withTouch: string[] = []) => {
+    if (group.length === 0 && withTouch.length === 0) return;
+    await ask(ctx, "POST", "/v1/r2/down", {
+      body: {
+        by: ctx.cfg.memberId,
+        repId: rep.id,
+        team: teamCursor(ctx),
+        recs: group.map(({ item, data }) => ({ k: item.k, kind: item.kind, h: item.h, data, ...(data === "" ? { d: true } : {}) })),
+        ...(withTouch.length ? { touch: withTouch } : {}),
+      },
+    });
+    const cache = loadDown();
+    const entry = cache.reps[rep.id];
+    if (entry) {
+      const k = { ...entry.k };
+      const mine = { ...entry.mine };
+      const away = { ...entry.away };
+      for (const { item, data } of group) {
+        k[item.k] = [item.h, data === "" ? 1 : 0, item.kind];
+        mine[item.k] = data === "" ? "" : item.h;
+        delete away[item.k];
+      }
+      writeJson(DOWN_KEY, { ...cache, reps: { ...cache.reps, [rep.id]: { ...entry, k, mine, away } } });
+    }
+    ctx.out.given += group.length;
+    group = [];
+    chars = 0;
+  };
+  for (const r of recs) {
+    if (r.data.length > RECORD_CHARS) continue;
+    if (group.length >= GROUP_RECS || (group.length > 0 && chars + r.data.length > GROUP_CHARS)) await flush();
+    group.push(r);
+    chars += r.data.length + 200;
+  }
+  await flush();
+  for (let i = 0; i < touch.length; i += 80) await flush(touch.slice(i, i + 80));
+}
+
+const leaked = new Set<string>();
+
+/** Seals and sends what differs - a group at a time, each remembered once confirmed; the list of his devices last. */
+async function give(ctx: Ctx, rep: LinkedRep, todo: { put: Item[]; gone: string[] }): Promise<void> {
+  const stores = readStores();
+  const plan = plans.get(rep.id)!;
+  const values: Record<string, WantedDown> = { ...settingsOf(rep, stores), ...wantedDeviceRecords(stores, rep.id) };
+  if (todo.put.some((p) => p.name === KNOWN_NAME)) values[KNOWN_NAME] = wantedKnown(stores, rep.id);
+  if (plan.inbox) values[INBOX_NAME] = plan.inbox.value;
+  const pacer = makePacer(ctx.background ? undefined : pagePace());
+  let recs: { item: Item; data: string }[] = [];
+  const add = async (rec: { item: Item; data: string }) => {
+    recs.push(rec);
+    if (recs.length < GROUP_RECS) return;
+    await push(ctx, rep, recs);
+    recs = [];
+  };
+  let whole = true;
+  for (const item of inOrder(todo.put)) {
+    await pacer.tick();
+    const w = values[item.name];
+    // it changed while this round ran: the next one sends it as it is then - and the list only once every device of it went
+    if (!w || (await hashOf(rep, item.name, w.text)) !== item.h || (item.kind === "idx" && !whole)) {
+      whole = false;
+      continue;
+    }
+    const leaks = downLeaks(item.name, w.value);
+    if (leaks.length > 0) {
+      // never sent; told once (a field someone added without deciding whether a rep may see it)
+      if (!leaked.has(`${rep.id}|${item.name}`)) announce(`🔒 سجل لم يُرسل إلى ${rep.name}: فيه ما لا يحق له (${leaks[0]})`, "/representatives", ctx.now.getTime());
+      leaked.add(`${rep.id}|${item.name}`);
+      continue;
+    }
+    await add({ item, data: await sealRec(rep.keys, item.name, w.value) });
+  }
+  if (whole) {
+    const gone = await contentHash(rep.keys, "gone");
+    for (const k of todo.gone) await add({ item: { name: "", k, h: gone, kind: "dev" }, data: "" });
+  }
+  await push(ctx, rep, recs);
+  if (todo.put.some((p) => p.name === KNOWN_NAME)) ctx.state.knownAt = { ...ctx.state.knownAt, [rep.id]: ctx.now.toISOString() };
+}
+
+async function giveDown(ctx: Ctx): Promise<void> {
+  if (ctx.reps.size === 0 || !(await planReps(ctx))) return;
+  let cache = await readDigest(ctx, false);
+  const look = async () => {
+    const out: { rep: LinkedRep; put: Item[]; gone: string[] }[] = [];
+    const reps = { ...cache.reps };
+    let moved = false;
+    for (const rep of ctx.reps.values()) {
+      const todo = await toGive(ctx, rep, cache);
+      if (reps[rep.id] !== todo.entry) moved = true;
+      reps[rep.id] = todo.entry;
+      if (todo.put.length + todo.gone.length > 0) out.push({ rep, put: todo.put, gone: todo.gone });
+    }
+    if (moved) {
+      cache = { ...cache, reps };
+      writeJson(DOWN_KEY, cache);
+    }
+    return out;
+  };
+  let todo = await look();
+  if (todo.length === 0) return;
+  // a change made here reaches the team first (or its other phones would take the reps' new records for a mistake)
+  if (hasUnsent(ctx.storage, DOWN_SOURCES)) {
+    unsentSince ||= ctx.now.getTime();
+    if (ctx.now.getTime() - unsentSince < UNSENT_MAX_MS && !ctx.only) return;
+  } else unsentSince = 0;
+  if (!(await lease(ctx))) return;
+  cache = await readDigest(ctx, true);
+  todo = await look();
+  for (const { rep, put, gone } of todo) await give(ctx, rep, { put, gone });
+}
+
+/** What the last look at the sign-ins to give was made from: nothing of it changed = nothing to give. */
+let sesLooked: (string | null)[] | null = null;
+
+/** Each rep's live devices, what names each one - worked out again only when the devices' text (megabytes) changed. */
+let devicesSeen: { raw: string | null; byRep: Map<string, Map<string, Record<string, unknown>>> } | null = null;
+function devicesByRep(): Map<string, Map<string, Record<string, unknown>>> {
+  const raw = window.localStorage.getItem(ACCOUNTS_KEY);
+  if (devicesSeen?.raw === raw) return devicesSeen.byRep;
+  const byRep = new Map<string, Map<string, Record<string, unknown>>>();
+  for (const a of loadDemoAccounts(demoAccounts)) {
+    if (!a.representativeId || a.deletedAt || a.archivedAt) continue;
+    if (!byRep.has(a.representativeId)) byRep.set(a.representativeId, new Map());
+    byRep.get(a.representativeId)!.set(a.id, identityOf(a as unknown as Record<string, unknown>));
+  }
+  devicesSeen = { raw, byRep };
+  return byRep;
+}
+
+/** 🔑 A sign-in of this phone for a rep's device that is signed out on his (his list says so): given once; taken away when he has one. */
+async function giveSessions(ctx: Ctx): Promise<void> {
+  if (ctx.background || !isRunningInAndroidApp()) return;
+  const st = loadSes();
+  const lists = loadRepLists();
+  const cache = loadDown();
+  if (![...ctx.reps.keys()].some((id) => lists[id])) return;
+  const texts = [ACCOUNTS_KEY, LISTS_KEY, DOWN_KEY, RECENT_KEY].map((key) => window.localStorage.getItem(key));
+  const someDue = [...ctx.reps.keys()].some((id) => lists[id] && (!st.gaveAt[id] || ctx.now.getTime() - Date.parse(st.gaveAt[id]!) >= GIVE_SESSIONS_MS));
+  const recent = loadRecentLog();
+  // a device he opened here a moment ago: he may be signing in to it now (no store says when he is done)
+  const opened = new Set(openedRecently(Object.keys(recent), recent, ctx.now));
+  if (!ctx.only && !someDue && opened.size === 0 && sesLooked?.every((t, i) => t === texts[i])) return;
+  const devices = devicesByRep();
+  const pacer = makePacer(pagePace());
+  for (const rep of ctx.reps.values()) {
+    const seen = lists[rep.id];
+    const entry = cache.reps[rep.id];
+    if (!seen || !entry) continue;
+    const his = devices.get(rep.id) ?? new Map<string, Record<string, unknown>>();
+    const byKey = new Map<string, string>();
+    for (const id of new Set([...his.keys(), ...Object.keys(seen.list.d)])) byKey.set(await recKey(rep.keys, sesName(id)), id);
+    const live = Object.entries(entry.k).filter(([, [, d, kind]]) => kind === "ses" && d === 0).map(([k]) => k);
+    // his phone has one now, or the device is not his any more
+    const over = live.filter((k) => {
+      const id = byKey.get(k);
+      return !id || !his.has(id) || seen.list.d[id]?.[1] === 1;
+    });
+    const waits = new Set(live);
+    const wanted: { id: string; k: string }[] = [];
+    for (const [k, id] of byKey) if (his.has(id) && seen.list.d[id]?.[1] === 0 && !waits.has(k)) wanted.push({ id, k });
+    // the browsers of all of them are read twice an hour; a device he just opened here (and signed into) goes at once
+    const gaveAt = st.gaveAt[rep.id];
+    const due = ctx.only === rep.id || !gaveAt || ctx.now.getTime() - Date.parse(gaveAt) >= GIVE_SESSIONS_MS;
+    const look = due ? wanted : wanted.filter((w) => opened.has(w.id));
+    if (over.length === 0 && look.length === 0) continue;
+    const recs: { item: Item; data: string }[] = [];
+    const gone = await contentHash(rep.keys, "gone");
+    for (const k of over) recs.push({ item: { name: "", k, h: gone, kind: "ses" }, data: "" });
+    for (let i = 0; i < look.length; i += SESSION_SLICE) {
+      const part = look.slice(i, i + SESSION_SLICE);
+      await pacer.now();
+      const mine = await exportAccountSessions(part.map((x) => x.id), true);
+      for (const { id, k } of part) {
+        const c = mine[id];
+        if (!isSignedInSession(c)) continue;
+        const mail = mine[`mail:${id}`];
+        const value: UpSession = { c: c!, ...(mail && Object.keys(mail).length > 0 ? { m: mail } : {}), i: his.get(id)! };
+        recs.push({ item: { name: sesName(id), k, h: await contentHash(rep.keys, sessionVersion(c, mail)), kind: "ses" }, data: await sealRec(rep.keys, sesName(id), value) });
+      }
+    }
+    if (recs.length > 0) {
+      if (!(await lease(ctx))) return;
+      await push(ctx, rep, recs);
+    }
+    if (due) {
+      st.gaveAt[rep.id] = ctx.now.toISOString();
+      writeJson(SES_KEY, { ...loadSes(), gaveAt: st.gaveAt });
+    }
+  }
+  if (!ctx.only) sesLooked = texts;
+}
+
+// ---------------------------------------------------------------- the reps as the server sees them
+
+async function refreshServerReps(ctx: Pick<Ctx, "cfg" | "fetchFn" | "now">): Promise<ServerRepInfo[]> {
+  const got = await cfCall<{ reps: ServerRepInfo[] }>(ctx.cfg, "GET", "/v1/r2/reps", ctx.fetchFn);
+  if (!got.ok) throw new RoundStopped(got);
+  writeJson(REPS_KEY, { at: ctx.now.toISOString(), reps: got.value.reps });
+  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+  return got.value.reps;
+}
+
+/** The sheet opened: how each rep's phone is doing, as the server knows it now. Never throws (false = the last known stays). */
+export async function askServerReps(opts: { now?: Date; fetchFn?: FetchFn } = {}): Promise<boolean> {
+  const storage = browserLinkStorage();
+  const cfg = loadCfConfig(storage);
+  if (!cfg || !cfOn(storage)) return false;
+  return refreshServerReps({ cfg, now: opts.now ?? new Date(), fetchFn: opts.fetchFn ?? timedFetch }).then(
+    () => true,
+    () => false,
+  );
+}
+
+/** One round. Never throws. */
+export async function runRepTeamRound(opts: TeamRoundOptions = {}): Promise<TeamRound> {
+  const out: TeamRound = { handled: 0, sessions: 0, given: 0, changed: false };
+  if (typeof window === "undefined" || isRepWorkspace()) return { ...out, skipped: "rep" };
+  const storage = browserLinkStorage();
+  const cfg = loadCfConfig(storage);
+  if (!cfg || !cfOn(storage)) return { ...out, skipped: "no-cloudflare" };
+  const now = opts.now ?? new Date();
+  const reps = await linkedReps(opts.only);
+  if (reps.size === 0) return { ...out, skipped: "no-reps" };
+  const state = loadTeamLink();
+  const ctx: Ctx = { cfg, storage, now, background: Boolean(opts.background), ...(opts.only ? { only: opts.only } : {}), soon: Boolean(opts.soon), fetchFn: opts.fetchFn ?? timedFetch, reps, state, leased: false, out };
+  const before = JSON.stringify(state);
+  let error: string | undefined;
+  // each part on its own: one that fails never stops the others
+  const part = async (run: () => Promise<void>) => {
+    try {
+      await run();
+    } catch (err) {
+      // an older server has no such address: the first version goes on
+      if (err instanceof RoundStopped && (err.fail.code === "not_found" || err.fail.code === "behind" || err.fail.code === "no_lease")) return;
+      error ??= err instanceof Error && err.message ? err.message : "تعذّرت الجولة - تُعاد وحدها";
+    }
+  };
+  await part(() => takeUp(ctx));
+  await part(() => takeSessions(ctx));
+  await part(() => giveDown(ctx));
+  await part(() => giveSessions(ctx));
+  await freeLease(ctx);
+  const info = loadServerReps();
+  if (opts.only || !info || now.getTime() - Date.parse(info.at) >= REPS_MS) await part(() => refreshServerReps(ctx).then(() => undefined));
+  if (error) Object.assign(state, { error, errorAt: state.error === error && state.errorAt ? state.errorAt : now.toISOString() });
+  else {
+    delete state.error;
+    delete state.errorAt;
+  }
+  // the line «آخر جولة» is written once a minute, not at every round
+  if (!error && (!state.lastOkAt || now.getTime() - Date.parse(state.lastOkAt) >= 60_000 || out.handled + out.given + out.sessions > 0)) state.lastOkAt = now.toISOString();
+  if (JSON.stringify(state) !== before) saveTeamLink(state);
+  return { ...out, ...(error ? { error } : {}) };
+}
+
+// ---------------------------------------------------------------- the sheet of one rep
+
+/** Yes: these devices may leave his phone (asked on the sheet - repLinkDown.ts `tooManyLeave`). */
+export function allowLeave(repId: string, now: Date = new Date()): void {
+  const state = loadTeamLink();
+  const { [repId]: _held, ...rest } = state.leave ?? {};
+  void _held;
+  saveTeamLink({ ...state, leave: rest, leaveOk: { ...state.leaveOk, [repId]: now.toISOString() } });
+}
+
+export interface RepLinkView {
+  /** The devices of this rep on this phone. */
+  mine: { id: string; name: string }[];
+  gaps: ListGaps | null;
+  /** When his phone last sent its list. */
+  listAt: string | null;
+  server: ServerRepInfo | null;
+  serverAt: string | null;
+  report: PhoneReport | null;
+  /** Records given to him that his phone did not take yet (0 = it has everything). */
+  untaken: number;
+  /** Devices waiting for a sign-in on this phone. */
+  waitingSessions: number;
+  leave: { n: number; had: number; at: string } | null;
+}
+
+/** Everything the sheet says about one rep, from what this phone last read (no request). */
+export async function repLinkView(repId: string): Promise<RepLinkView | null> {
+  const rep = (await linkedReps(repId)).get(repId);
+  if (!rep) return null;
+  const stores = readStores();
+  const wanted = wantedDeviceRecords(stores, repId);
+  const byId: Record<string, string> = {};
+  for (const [name, w] of Object.entries(wanted)) if (name.startsWith("dev:")) byId[idOf(name)] = await hashOf(rep, name, w.text);
+  const accounts = new Map(loadDemoAccounts(demoAccounts).map((a) => [a.id, a.name || "جهاز"]));
+  const info = loadServerReps();
+  const server = info?.reps.find((r) => r.repId === repId) ?? null;
+  let report: PhoneReport | null = null;
+  if (server?.state) report = await openRec<PhoneReport>(rep.keys, server.state).then((r) => r.value).catch(() => null);
+  const seen = loadRepLists()[repId];
+  const gaps = compareList(seen?.list ?? null, byId);
+  // a list from before the last record given to him says nothing about its version: his phone sends a list of new versions minutes later
+  const judged = Boolean(seen && server?.topAt && seen.at > server.topAt);
+  return {
+    mine: Object.keys(byId).map((id) => ({ id, name: accounts.get(id) ?? "جهاز" })),
+    gaps: gaps && !judged ? { ...gaps, old: [] } : gaps,
+    listAt: seen?.at ?? null,
+    server,
+    serverAt: info?.at ?? null,
+    report,
+    untaken: server && server.top > server.got ? server.top - server.got : 0,
+    waitingSessions: loadSes().wait.filter((w) => w.repId === repId).length,
+    leave: loadTeamLink().leave?.[repId] ?? null,
+  };
+}
+
+/**
+ * 🔎 «قارن وأصلح»: this rep, now - what he sent is taken, what he should have is compared record by record with the server and completed, and a
+ * record his phone's list still lacks although the server has it gets a new number (his phone reads it again at its next round).
+ */
+export async function repairRep(repId: string, opts: { now?: Date; fetchFn?: FetchFn } = {}): Promise<{ ok: boolean; message: string; round: TeamRound }> {
+  const now = opts.now ?? new Date();
+  const fetchFn = opts.fetchFn ?? timedFetch;
+  const round = await runRepTeamRound({ only: repId, now, fetchFn });
+  if (round.skipped) return { ok: false, round, message: round.skipped === "no-reps" ? "لا ربط لهذا المندوب على هذا الهاتف" : "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
+  if (round.error) return { ok: false, round, message: round.error };
+  const view = await repLinkView(repId);
+  const lacking = view?.gaps && view.untaken === 0 ? [...view.gaps.missing, ...view.gaps.old] : [];
+  let again = 0;
+  if (lacking.length > 0) {
+    const storage = browserLinkStorage();
+    const cfg = loadCfConfig(storage)!;
+    const rep = (await linkedReps(repId)).get(repId)!;
+    const ctx: Ctx = { cfg, storage, now, background: false, only: repId, soon: false, fetchFn, reps: new Map([[repId, rep]]), state: loadTeamLink(), leased: false, out: round };
+    try {
+      if (await lease(ctx)) {
+        const keys = await Promise.all(lacking.map((id) => recKey(rep.keys, devName(id))));
+        const held = loadDown().reps[repId]?.k ?? {};
+        const touch = keys.filter((k) => held[k]?.[1] === 0);
+        await push(ctx, rep, [], touch);
+        again = touch.length;
+      }
+    } catch (err) {
+      return { ok: false, round, message: err instanceof Error ? err.message : "تعذّر الإصلاح" };
+    } finally {
+      await freeLease(ctx);
+    }
+  }
+  const did = [
+    round.handled ? `أُخذ منه ${round.handled}` : "",
+    round.sessions ? `دخلت ${round.sessions} جلسة` : "",
+    round.given ? `أُرسل له ${round.given}` : "",
+    again ? `أُعيد له ${again}` : "",
+  ].filter(Boolean);
+  return { ok: true, round, message: did.length ? `✓ ${did.join(" · ")} - يصل هاتفه عند فتح التطبيق أو خلال دقائق` : "✓ كل شيء مرسل - لا نقص عند الخادم" };
+}

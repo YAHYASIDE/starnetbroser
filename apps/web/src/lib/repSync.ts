@@ -264,7 +264,7 @@ export interface EditPlan {
   nextBase: RepSyncBase;
 }
 
-const FIELD_WORDS: Record<string, string> = {
+export const FIELD_WORDS: Record<string, string> = {
   name: "الاسم",
   kitNumber: "KIT",
   expectedEmail: "الإيميل",
@@ -532,9 +532,13 @@ export function refusedEntry(id: string, repId: string, appliedAt: string, reaso
   return { id, repId, sentAt: appliedAt, appliedAt, devices: 0, installed: 0, lent: 0, kept: 0, edited: 0, rejected: [{ name: "ملف", reason }], notices: [] };
 }
 
-const LOG_MAX = 150;
+/** The last entries of EACH rep. (One limit for all of them pushed a quiet rep's entries out: his sheet said «لم يصلك منه شيء بعد» while his
+ * devices had arrived - his Dec 24 2026 report.) */
+export const LOG_MAX_PER_REP = 50;
 export function appendLog(log: RepSyncLogEntry[], entry: RepSyncLogEntry): RepSyncLogEntry[] {
-  return [...log.filter((e) => e.id !== entry.id), entry].slice(-LOG_MAX);
+  const next = [...log.filter((e) => e.id !== entry.id), entry];
+  let over = next.filter((e) => e.repId === entry.repId).length - LOG_MAX_PER_REP;
+  return over <= 0 ? next : next.filter((e) => e.repId !== entry.repId || over-- <= 0);
 }
 
 /** «آخر مزامنة: …» for the rep's card: since the last one, the sums of what arrived. */

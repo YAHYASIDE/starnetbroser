@@ -124,11 +124,13 @@ CREATE TABLE IF NOT EXISTS rep_state (
   data TEXT,
   at TEXT
 ) WITHOUT ROWID;
--- one team phone at a time writes for the reps
+-- one team phone at a time writes for the reps - and never one with an older app than the newest seen in the last 3 days (`v`)
 CREATE TABLE IF NOT EXISTS lease (
   name TEXT PRIMARY KEY,
   holder TEXT NOT NULL,
-  until TEXT NOT NULL
+  until TEXT NOT NULL,
+  v INTEGER NOT NULL DEFAULT 0,
+  v_at TEXT NOT NULL DEFAULT ''
 ) WITHOUT ROWID;
 -- a rep's one-time code (its hash is the id; the first phone that opens it takes it)
 CREATE TABLE IF NOT EXISTS rep_pair (

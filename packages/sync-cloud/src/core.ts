@@ -16,7 +16,7 @@
  *  - `reset` (owner only, typed confirmation) empties the space and starts a new epoch - phones notice and rejoin.
  */
 
-import { dayOf, err, isHex64, isRepId, MAX_BODY_CHARS, MAX_DATA_CHARS, res, sameText, sha256Hex, type Db, type Req, type Res, type Stmt } from "./base";
+import { dayOf, err, isHex64, isPhone, isRepId, MAX_BODY_CHARS, MAX_DATA_CHARS, res, sameText, sha256Hex, type Db, type Req, type Res, type Stmt } from "./base";
 import { docRoutes } from "./docs";
 import { forgetRep, REP_LINK_PATHS, repLinkRoutes, takePair, teamLinkRoutes } from "./repLink";
 
@@ -82,11 +82,12 @@ const countLive = async (db: Db) => (await db.prepare("SELECT COUNT(*) AS n FROM
 const maxSeq = async (db: Db) => (await db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM records").first<{ m: number }>())?.m ?? 0;
 
 /** 🔔 What else is new, told on the request every team phone makes anyway (every few seconds): the last number of the reps' records (`u`),
- * of the documents - chat, sessions, warnings (`d`) - and of the first version's boxes (`b`). A phone asks for them only when they moved. */
-async function hints(db: Db): Promise<{ u: number; d: number; b: number }> {
-  const rows = (await db.prepare("SELECT name, n FROM seqs WHERE name IN ('up', 'docs') UNION ALL SELECT 'box', COALESCE(MAX(seq), 0) FROM rep_box").all<{ name: string; n: number }>()).results;
+ * of what the team gives them (`w`), of the documents - chat, sessions, warnings (`d`) - and of the first version's boxes (`b`). A phone
+ * asks for them only when they moved. */
+async function hints(db: Db): Promise<{ u: number; w: number; d: number; b: number }> {
+  const rows = (await db.prepare("SELECT name, n FROM seqs WHERE name IN ('up', 'down', 'docs') UNION ALL SELECT 'box', COALESCE(MAX(seq), 0) FROM rep_box").all<{ name: string; n: number }>()).results;
   const of = (name: string) => rows.find((r) => r.name === name)?.n ?? 0;
-  return { u: of("up"), d: of("docs"), b: of("box") };
+  return { u: of("up"), w: of("down"), d: of("docs"), b: of("box") };
 }
 
 interface PushOp {
@@ -141,14 +142,17 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
   if (!space) return err(404, "no_space", "the team's space is not created yet");
 
   // 🤝 A rep's own token: only these two routes, only his own box - he reads nothing of the team's
-  if (path === "/v1/rep/send" || path === "/v1/rep/me" || (path === "/v1/rep/inbox" && req.method === "GET")) return repRoutes(db, path, req, now);
+  if (path === "/v1/rep/send" || path === "/v1/rep/me" || (path === "/v1/rep/inbox" && req.method === "GET")) {
+    const who = await repOfToken(db, req);
+    return "status" in who ? who : repRoutes(db, path, req, now, who.repId);
+  }
 
   // 🔗 his one-time code (no token yet), and the second version of his link (repLink.ts): his own records only
   if (path === "/v1/pair" && req.method === "POST") return takePair(db, req, now);
   if (REP_LINK_PATHS.has(path)) {
-    const who = await repOfToken(db, req.bearer);
-    if (who === "revoked") return err(401, "revoked", "this rep's link was cancelled by the operator");
-    if (!who) return err(401, "unauthorized", "wrong rep token");
+    if (!isPhone(req.query.p)) return err(400, "bad_request", "p (this phone) is missing");
+    const who = await repOfToken(db, req);
+    if ("status" in who) return who;
     return path.startsWith("/v1/r2/docs/") ? docRoutes(db, path.slice("/v1/r2".length), req, now, { repId: who.repId }) : repLinkRoutes(db, path, req, now, who.repId);
   }
 
@@ -250,18 +254,28 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
 
 const isMsgId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v);
 
-/** Which rep this token belongs to (a revoked or unknown token is nobody). */
-async function repOfToken(db: Db, bearer: string | null): Promise<{ repId: string } | "revoked" | null> {
-  if (!bearer || bearer.length < 32 || bearer.length > 256) return null;
-  const row = await db.prepare("SELECT rep_id, revoked FROM rep_tokens WHERE token_hash = ?1").bind(await sha256Hex(bearer)).first<{ rep_id: string; revoked: number }>();
-  if (!row) return null;
-  return row.revoked === 1 ? "revoked" : { repId: row.rep_id };
+/**
+ * Which rep this token belongs to, or why it opens nothing: unknown, cancelled - or used from ANOTHER phone. A rep's link is one phone's:
+ * the first one that speaks the second version with his token, until another opens his one-time code (repLink.ts). Two phones on one link
+ * would each «repair» what the other holds.
+ */
+async function repOfToken(db: Db, req: Req): Promise<{ repId: string } | Res> {
+  const bearer = req.bearer;
+  const row =
+    bearer && bearer.length >= 32 && bearer.length <= 256
+      ? await db
+          .prepare("SELECT t.rep_id, t.revoked, s.phone FROM rep_tokens t LEFT JOIN rep_state s ON s.rep_id = t.rep_id WHERE t.token_hash = ?1")
+          .bind(await sha256Hex(bearer))
+          .first<{ rep_id: string; revoked: number; phone: string | null }>()
+      : null;
+  if (!row) return err(401, "unauthorized", "wrong rep token");
+  if (row.revoked === 1) return err(401, "revoked", "this rep's link was cancelled by the operator");
+  if (row.phone && row.phone !== req.query.p) return err(401, "other_phone", "this rep's link moved to another phone");
+  return { repId: row.rep_id };
 }
 
-async function repRoutes(db: Db, path: string, req: Req, now: Date): Promise<Res> {
-  const who = await repOfToken(db, req.bearer);
-  if (who === "revoked") return err(401, "revoked", "this rep's link was cancelled by the operator");
-  if (!who) return err(401, "unauthorized", "wrong rep token");
+async function repRoutes(db: Db, path: string, req: Req, now: Date, repId: string): Promise<Res> {
+  const who = { repId };
   const day = dayOf(now);
   // waiting = not taken yet by any phone (a session one phone took stays for the others, it is not waiting any more)
   const pending = async () =>

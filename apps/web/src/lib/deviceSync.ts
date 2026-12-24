@@ -71,6 +71,8 @@ export function trimStamps(stamps: Stamps, limit = STAMPS_LIMIT): Stamps {
 }
 
 const SEP = "\u001f";
+/** The name of one record of a grouped store (`{ requests: [{ id }] }` → «requests» + id), as the link's rounds call it. */
+export const recordInGroup = (group: string, id: string) => `${group}${SEP}${id}`;
 
 function isPlainObject(value: unknown): value is Record<string, unknown> {
   return typeof value === "object" && value !== null && !Array.isArray(value);

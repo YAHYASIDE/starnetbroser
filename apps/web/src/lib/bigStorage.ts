@@ -91,6 +91,7 @@ export class BigStore {
   private journal = new Map<string, JournalOp>();
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
+  private lastWriteOk = true;
   /** 🔄 This page among the pages sharing the data (WRITES_KEY). */
   readonly pageId = Math.random().toString(36).slice(2, 10);
   /** 🔄 The other pages' writes up to this time are in memory here. */
@@ -260,8 +261,8 @@ export class BigStore {
     return s;
   }
 
-  /** Waits for every write IndexedDB has not confirmed yet. */
-  async flush(): Promise<void> {
+  /** Waits for every write IndexedDB has not confirmed yet. False = the last one was refused (it waits for the next save). */
+  async flush(): Promise<boolean> {
     if (this.timer) {
       clearTimeout(this.timer);
       this.timer = null;
@@ -269,6 +270,7 @@ export class BigStore {
     // the write in progress, then one more for what waits (a failed one is not retried here - the next save retries)
     if (this.running) await this.running;
     if (this.queued.size) await this.writeQueued();
+    return this.lastWriteOk;
   }
 
   private writeQueued(): Promise<void> {
@@ -279,12 +281,14 @@ export class BigStore {
     const run = this.backend
       .writeMany(changes)
       .then(() => {
+        this.lastWriteOk = true;
         // confirmed: off the journal, unless saved again meanwhile (still queued)
         for (const [k] of changes) if (!this.queued.has(k)) this.journal.delete(k);
         this.writeJournal();
         this.noteWrites(changes.map(([k]) => k));
       })
       .catch(() => {
+        this.lastWriteOk = false;
         // stays in the journal (the next start takes the localStorage copy when it fitted); tried again with the next save
         for (const [k, v] of changes) {
           if (!this.queued.has(k)) {
