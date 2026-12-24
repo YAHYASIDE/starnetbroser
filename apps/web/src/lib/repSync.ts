@@ -196,6 +196,9 @@ export function offeredDevices(stores: StoreValues): Record<string, Rec> {
 /** The fields a rep's edit may change on a device the operator already has. NOTHING else - never the customer, the rep, money. */
 export const EDIT_FIELDS = ["name", "kitNumber", "expectedEmail", "expectedEmailPassword", "extraEmails", "repClientName", "phone", "serviceCountry"] as const;
 
+/** What the screens read as text without asking: one device a rep's phone wrote wrongly would stop the operator's home page on every phone. */
+const TEXT_FIELDS = ["name", "deviceName", "kitNumber", "serialNumber", "standbyDate", "rechargeDate", "balanceDue", "currency", "alertReason", "planName", "lastUpdated"] as const;
+
 const OWNER_ONLY = ["clientId", "representativeId", "deletedAt", "archivedAt", "addedByRepId", "addedByRepAt", ...MONEY_DEVICE_FIELDS];
 
 export type Accepted =
@@ -216,6 +219,7 @@ export function acceptPayload(payload: RepChangesPayload, boxRepId: string): Acc
     if (!isRec(raw) || !id) return { ok: false, reason: "سجل جهاز غير صالح" };
     const copy: Rec = { ...raw, id };
     for (const f of OWNER_ONLY) delete copy[f];
+    for (const f of TEXT_FIELDS) if (typeof copy[f] !== "string") copy[f] = typeof copy[f] === "number" ? String(copy[f]) : "";
     devices[id] = copy;
   }
   const sessions: Record<string, Record<string, string>> = {};

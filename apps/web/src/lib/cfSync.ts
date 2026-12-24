@@ -24,19 +24,28 @@ import { bytesToBase64 } from "./base64";
 import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMPS_KEY, loadLinkConfig, noteHeld, recordCfRound, replaceStamps, saveLinkConfig, loadStamps, STORAGE_FULL_MESSAGE, type LinkStorage, type RoundResult } from "./deviceLink";
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
 import { isQuotaError } from "./storageGuard";
-import { timedFetch } from "./lowNet";
+import { lowNetOn, timedFetch } from "./lowNet";
 import { savedToDisk } from "./bigStorage";
 import { noteCfHints } from "./cfHints";
+import { noteDayLimit } from "./repSyncPace";
 import type { FetchFn } from "./firestoreRest";
 
 // ---- limits (the same numbers as the Worker) ----
 
 export const OPS_PER_PUSH = 100;
-/** Characters of sealed data in one push (the Worker refuses over 1.6 M of body). */
-export const PUSH_CHARS = 1_000_000;
+/** Characters of sealed data in one push: it must get through a slow line within one request's 60 seconds (the Worker refuses over 1.6 M). */
+export const PUSH_CHARS = 300_000;
 /** One sealed record bigger than this can't be stored (D1's row limit) - kept on this phone, said in the screen. */
 export const MAX_SEALED_CHARS = 1_200_000;
-export const PAGES_PER_ROUND = 20;
+/** One page of the team's changes, for the same reason - and a smaller one right after a page that did not get through (or with «📶 إنترنت ضعيف»). */
+const PAGE = { chars: 300_000, limit: 500 };
+const SMALL_PAGE = { chars: 80_000, limit: 120 };
+/** A small page that came this fast: the line is good again. */
+const FAST_PAGE_MS = 3_000;
+/** The whole copy (joining, the self-check) is read on from the same place after a page that failed - until this many fail one after the other. */
+const WHOLE_TRIES = 3;
+/** Pages in one round; the rest comes with the next one, at once (`RoundResult.more`). */
+export const PAGES_PER_ROUND = 8;
 /** The daily counter is asked for at most this often by a round. */
 export const USAGE_EVERY_MS = 15 * 60_000;
 /** The counter warns from this share of a free limit. */
@@ -281,6 +290,8 @@ export function chunkSealed(ops: SealedOp[], maxOps = OPS_PER_PUSH, maxChars = P
 
 export type CfResult<T> = { ok: true; value: T } | { ok: false; message: string; code: string; status: number; data?: Record<string, unknown> };
 
+export const DAY_LIMIT_MESSAGE = "⛔ انتهى حدّ الخادم المجاني لهذا اليوم - تكمل المزامنة وحدها بعد منتصف الليل (توقيت UTC)";
+
 const WORDS: Record<string, string> = {
   unauthorized: "رمز الفريق مرفوض - انسخ رمز الربط من هاتف YAHYA 1 من جديد",
   not_open: "الرفع الأول لم يكتمل بعد - انتظر حتى يختمه هاتف YAHYA 1",
@@ -297,6 +308,7 @@ const WORDS: Record<string, string> = {
   pair_expired: "انتهت صلاحية الرمز - اطلب رمزًا جديدًا",
   pair_taken: "استُعمل هذا الرمز على هاتف آخر - اطلب رمزًا جديدًا",
   day_limit: "بلغ هذا الهاتف حدّه اليومي - يكمل غدًا وحده",
+  limit: DAY_LIMIT_MESSAGE,
 };
 
 /** One call to the Worker. Never throws: a network problem is a result with code "network". */
@@ -321,11 +333,17 @@ export async function cfCall<T = Record<string, unknown>>(
   } catch (err) {
     // a line that is slow or was cut is not a missing one: he reads which of them it was
     const name = (err as { name?: string } | null)?.name;
+    // Cloudflare answers itself, with a page and not the Worker's words: the free plan's requests of this day are used up
+    if (status === 429) {
+      noteDayLimit();
+      return { ok: false, code: "limit", status, message: DAY_LIMIT_MESSAGE };
+    }
     const why = name === "TimeoutError" || name === "AbortError" ? "الإنترنت بطيء - لم يكتمل الردّ في وقته" : !status ? "لا اتصال بخادم Cloudflare" : name === "SyntaxError" ? "ردّ الخادم بشيء غير مفهوم" : "انقطع الاتصال قبل أن يكتمل الردّ";
     return { ok: false, code: "network", status, message: why };
   }
   if (status === 200 && json.ok !== false) return { ok: true, value: json as T };
   const code = String(json.code ?? "error");
+  if (code === "limit") noteDayLimit();
   return { ok: false, code, status, message: WORDS[code] ?? String(json.message ?? `رفض الخادم (${status})`), data: json };
 }
 
@@ -338,15 +356,29 @@ interface Pulled {
   epoch: number;
 }
 
-/** Pages of changes after `after`, opened. A wrong key stops everything (nothing is applied half-way). */
-async function pull(cfg: CfConfig, after: number, fetchFn: FetchFn, maxPages = PAGES_PER_ROUND): Promise<CfResult<Pulled>> {
+let slowLine = false;
+
+/**
+ * Pages of changes after `after`, opened. A wrong key stops everything (nothing is applied half-way). A page that does not get through: what came
+ * before it is kept and the rest comes with the next round (`more`) - or, when the whole copy is wanted, it is asked for again in small pages.
+ */
+async function pull(cfg: CfConfig, after: number, fetchFn: FetchFn, opts: { maxPages?: number; whole?: boolean } = {}): Promise<CfResult<Pulled>> {
   const ops: OpenOp[] = [];
   let cursor = after;
   let rows = 0;
   let epoch = cfg.epoch;
-  for (let page = 0; page < maxPages; page++) {
-    const got = await cfCall<{ rows: ServerRow[]; maxSeq: number; more: boolean; epoch: number }>(cfg, "GET", "/v1/pull", fetchFn, { query: { after: cursor, limit: 500 } });
-    if (!got.ok) return got;
+  let failed = 0;
+  for (let page = 0; page < (opts.maxPages ?? PAGES_PER_ROUND); page++) {
+    const started = performance.now();
+    const got = await cfCall<{ rows: ServerRow[]; maxSeq: number; more: boolean; epoch: number }>(cfg, "GET", "/v1/pull", fetchFn, { query: { after: cursor, ...(slowLine || lowNetOn() ? SMALL_PAGE : PAGE) } });
+    if (!got.ok) {
+      if (got.code !== "network") return got;
+      slowLine = true;
+      if (opts.whole && ++failed < WHOLE_TRIES) continue;
+      return opts.whole || page === 0 ? got : { ok: true, value: { ops, cursor, rows, more: true, epoch } };
+    }
+    failed = 0;
+    if (performance.now() - started < FAST_PAGE_MS) slowLine = false;
     // 🔔 what else is new for this phone's other jobs (lib/cfHints.ts)
     noteCfHints((got.value as { x?: unknown }).x);
     epoch = got.value.epoch;
@@ -497,7 +529,7 @@ export async function cfJoin(s: LinkStorage, code: string, name: string, fetchFn
   if (info.value.state !== "open") return { ok: false, message: "الفريق غير مفتوح بعد - هاتف YAHYA 1 لم يختم الرفع الأول" };
   const epoch = info.value.epoch;
   const joined: CfConfig = { ...cfg, epoch };
-  const got = await pull(joined, 0, fetchFn, 400);
+  const got = await pull(joined, 0, fetchFn, { whole: true, maxPages: 2_000 });
   if (!got.ok) return { ok: false, message: got.message };
   if (got.value.more) return { ok: false, message: "البيانات أكبر من أن تُنزَّل دفعة واحدة - أعد المحاولة" };
   // newest version of each record wins (the server keeps one row per record, in order); a deletion removes it
@@ -626,7 +658,7 @@ export interface CfRoundOptions {
 export const AUDIT_EVERY_MS = 24 * 60 * 60_000;
 /** A second «مزامنة الآن» within this time does not read the whole server copy again. */
 export const AUDIT_MIN_GAP_MS = 30_000;
-const AUDIT_PAGES = 80;
+const AUDIT_PAGES = 500;
 
 /** Should this round also compare everything with the server? «مزامنة الآن» always (not twice within half a minute), and once a day by itself. */
 export function auditWanted(s: LinkStorage, force: boolean, nowMs: number = Date.now()): boolean {
@@ -637,7 +669,7 @@ export function auditWanted(s: LinkStorage, force: boolean, nowMs: number = Date
 
 /** The server's whole copy (one row per record), opened. */
 async function pullAll(cfg: CfConfig, fetchFn: FetchFn): Promise<CfResult<{ ops: OpenOp[]; rows: number }>> {
-  const got = await pull(cfg, 0, fetchFn, AUDIT_PAGES);
+  const got = await pull(cfg, 0, fetchFn, { whole: true, maxPages: AUDIT_PAGES });
   if (!got.ok) return got;
   if (got.value.more || got.value.epoch !== cfg.epoch) return { ok: false, code: "too_many", status: 200, message: "نسخة الخادم أكبر من أن تُقارَن دفعة واحدة" };
   return { ok: true, value: { ops: got.value.ops, rows: got.value.rows } };
@@ -1240,6 +1272,7 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     held,
     incoming,
     refused: merged.refused.length,
+    ...(behind ? { more: true } : {}),
     ...(audit ? { audit } : {}),
   };
   saveCfState(s, { ...state, cursor, lastAt: at, lastOk: result.ok, lastMessage: message, rejected: [...rejectedNow].slice(-200), ...(audit && !sendError ? { audit } : {}), ...(usage ? { usage, usageAt } : {}), ...(tooBig.length ? { tooBig: [...new Set([...(state.tooBig ?? []), ...tooBig])].slice(-50) } : {}) });

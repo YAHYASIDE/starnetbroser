@@ -175,12 +175,18 @@ export default function SettingsPage() {
 
   // A link like "/settings#backup" opens its group (and scrolls to it); otherwise the last one.
   useEffect(() => {
-    const hash = window.location.hash;
-    const fromHash = groupForHash(hash);
-    setGroup(fromHash ?? loadRememberedGroup() ?? "general");
-    if (fromHash) {
+    const follow = () => {
+      const hash = window.location.hash;
+      const fromHash = groupForHash(hash);
+      if (!fromHash) return false;
+      setGroup(fromHash);
       window.setTimeout(() => openSettingsFold(hash.slice(1)), 300);
-    }
+      return true;
+    };
+    if (!follow()) setGroup(loadRememberedGroup() ?? "general");
+    // the page is open already and the link names another group («ما الجديد» going from one to the next)
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
   }, []);
 
   // 🩺 a freeze while a group's lines are drawn is named after it

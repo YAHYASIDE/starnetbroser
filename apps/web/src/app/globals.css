@@ -20655,6 +20655,8 @@ html.chat-open .chat-wallpaper { min-height: calc(100dvh - 140px); max-height: c
 .img-canvas { min-width: min(100%, 280px); width: auto; height: auto; object-fit: contain; }
 /* the open conversation is one fixed screen: header on top, messages in between, the field at the bottom */
 html.chat-open .chat-conversation { position: fixed; inset: 0; z-index: 60; display: flex; flex-direction: column; margin: 0; padding: env(safe-area-inset-top, 0px) 0 env(safe-area-inset-bottom, 0px); background: var(--wa-bg); min-height: 0; }
+/* 🚩 an open warning stays above the conversation, not over its name, its back arrow and the call buttons */
+html.chat-open.has-rep-flags .chat-conversation { padding-top: calc(env(safe-area-inset-top, 0px) + 46px); }
 html.chat-open .chat-head { position: static; margin: 0; }
 html.chat-open .chat-wallpaper { flex: 1 1 auto; min-height: 0; max-height: none; margin: 0; }
 html.chat-open .chat-compose { position: static; margin: 0; }

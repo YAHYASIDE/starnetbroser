@@ -97,6 +97,13 @@ describe("🛡️ the operator accepts devices and sessions only - money is refu
     expect(acceptPayload(payload({ devices: undefined }), "r1").ok).toBe(false);
   });
 
+  it("a device written wrongly by his phone (a number, a missing text) is made readable: it can't stop the operator's home page", () => {
+    const { name: _name, ...rest } = dev("d1");
+    void _name;
+    const a = acceptPayload(payload({ devices: { d1: { ...rest, balanceDue: 0, rechargeDate: null, kitNumber: { x: 1 } } as never } }), "r1");
+    expect(a.ok && a.devices.d1).toMatchObject({ name: "", balanceDue: "0", rechargeDate: "", kitNumber: "", currency: expect.any(String), planName: "" });
+  });
+
   it("the fields only the operator decides are removed from the device: customer, rep, deleted, money", () => {
     const a = acceptPayload(
       payload({ devices: { d1: dev("d1", { clientId: "c9", representativeId: "r9", deletedAt: "x", archivedAt: "y", renewalPlan: { price: 1 }, travelRegistrationPrice: 4, addedByRepId: "r9" }) } }),

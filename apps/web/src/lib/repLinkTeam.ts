@@ -29,7 +29,7 @@ import { businessSignature, refreshDue } from "./changeSignal";
 import { loadClientStore } from "./clientStore";
 import { loadDemoAccounts, loadLiveAccountIds } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
-import { browserLinkStorage, loadStamps, type LinkStorage } from "./deviceLink";
+import { browserLinkStorage, loadLinkState, loadStamps, type LinkStorage } from "./deviceLink";
 import { recordInGroup } from "./deviceSync";
 import { sameDishAs } from "./duplicates";
 import type { FetchFn } from "./firestoreRest";
@@ -57,6 +57,7 @@ import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
 import { isRepWorkspace } from "./repMode";
 import { listRepresentatives, loadRepresentativeStore, type Representative } from "./repStore";
 import { acceptPayload, appendLog, logEntryOf, openedRecently, planIncoming, refusedDevices, refusedEntry, type RepSyncBase, type RepSyncLogEntry } from "./repSync";
+import { hintsAgeMs } from "./repSyncPace";
 import { loadRepSyncLog, loadRepSyncTokens, loadServerReps, saveRepSyncLog, saveServerReps, type ServerRepInfo } from "./repSyncStore";
 import { ACCOUNTS_KEY, CLIENTS_KEY, readStores, type StoreValues } from "./repWorkspace";
 import { isSignedInSession } from "./sessionTicket";
@@ -85,7 +86,6 @@ const MAX_PAGES = 40;
 const BATCH = 50;
 /** Without the team's hints (he is in the middle of something: no full round) the server is asked this often. */
 const NO_HINTS_MS = 60_000;
-const HINTS_AGE_MS = 45_000;
 /** The whole list of what a rep was given is read again this often, whatever this phone remembers. */
 const WHOLE_MS = 24 * 3_600_000;
 const INBOX_MS = 120_000;
@@ -523,7 +523,7 @@ async function takeUp(ctx: Ctx): Promise<void> {
     delete state.u;
   }
   await sendAnswers(ctx);
-  const hints = cfHints(HINTS_AGE_MS, nowMs);
+  const hints = cfHints(hintsAgeMs(ctx.background), nowMs);
   if (!ctx.only) {
     if (hints ? hints.u === state.u : nowMs - (state.askedAt ?? 0) < NO_HINTS_MS) return;
     if (behindAt && behindAt.cursor === teamCursor(ctx) && nowMs - behindAt.at < NO_HINTS_MS) return;
@@ -580,6 +580,14 @@ interface Offer {
   value: UpSession;
 }
 
+/**
+ * What waits is kept opened while the app is open: a phone whose browsers do not answer (or that cannot ask Starlink) tried a hundred sign-ins
+ * again for hours, each one fetched anew from the server.
+ */
+const heldSignIns = new Map<string, Pick<Offer, "id" | "value"> & { mark: string }>();
+const HELD_MAX = 300;
+const waitKey = (w: Pick<WaitItem, "repId" | "k">) => `${w.repId}|${w.k}`;
+
 /** Puts the reps' sign-ins into this phone's browsers where they are missing. What could not be settled now goes to `wait`. */
 async function settleSessions(ctx: Ctx, st: SesState, offers: Offer[], checks: { left: number }): Promise<void> {
   const accounts = loadDemoAccounts(demoAccounts);
@@ -588,6 +596,9 @@ async function settleSessions(ctx: Ctx, st: SesState, offers: Offer[], checks: {
   const later = (o: Offer, why: WaitItem["why"]) => {
     const before = st.wait.find((w) => w.repId === o.rep.id && w.k === o.row.k);
     st.wait = [...st.wait.filter((w) => w !== before), { repId: o.rep.id, k: o.row.k, id: o.id, ...(o.value.i ? { i: o.value.i } : {}), since: before?.since ?? at, triedAt: at, why }];
+    const key = waitKey({ repId: o.rep.id, k: o.row.k });
+    // (a newer sign-in of the same device always takes the place of the one kept)
+    if (heldSignIns.has(key) || heldSignIns.size < HELD_MAX) heldSignIns.set(key, { id: o.id, value: o.value, mark: o.rep.mark });
   };
   const settled = (o: Offer) => {
     st.wait = st.wait.filter((w) => !(w.repId === o.rep.id && w.k === o.row.k));
@@ -668,6 +679,8 @@ let lookedIn: string | null = null;
 async function retrySessions(ctx: Ctx, st: SesState, checks: { left: number }): Promise<void> {
   const nowMs = ctx.now.getTime();
   st.wait = st.wait.filter((w) => nowMs - Date.parse(w.since) < WAIT_MAX_MS && (ctx.only !== undefined || ctx.reps.has(w.repId)));
+  const still = new Set(st.wait.map(waitKey));
+  for (const key of [...heldSignIns.keys()]) if (!still.has(key)) heldSignIns.delete(key);
   if (st.wait.length === 0) return;
   const text = ctx.storage.read(ACCOUNTS_KEY);
   const devicesMoved = lookedIn !== text;
@@ -690,6 +703,11 @@ async function retrySessions(ctx: Ctx, st: SesState, checks: { left: number }): 
     }
     if (w.why === "check" && asks-- <= 0) continue;
     const rep = ctx.reps.get(w.repId)!;
+    const kept = heldSignIns.get(waitKey(w));
+    if (kept?.mark === rep.mark) {
+      offers.push({ rep, row: { k: w.k }, id: kept.id, value: kept.value });
+      continue;
+    }
     const { row } = await ask<{ row: UpRow | null }>(ctx, "GET", "/v1/r2/rec", { query: { repId: w.repId, k: w.k } }).catch((err: unknown) => {
       // not read: looked up again at the next round, though no device moved meanwhile
       lookedIn = null;
@@ -754,7 +772,7 @@ function noteLinks(st: SesState, linked: Map<string, LinkedRep>): void {
 async function takeSessions(ctx: Ctx): Promise<void> {
   if (ctx.background || !isRunningInAndroidApp()) return;
   const nowMs = ctx.now.getTime();
-  const hints = cfHints(HINTS_AGE_MS, nowMs);
+  const hints = cfHints(hintsAgeMs(ctx.background), nowMs);
   const st = loadSes();
   const checks = { left: MAX_CHECKS };
   const before = JSON.stringify(st);
@@ -847,6 +865,7 @@ export function resetRepTeamMemory(): void {
   wrongCodeTold.clear();
   behindAt = null;
   lookedIn = null;
+  heldSignIns.clear();
   sesLooked = null;
   devicesSeen = null;
   inboxBuilt = null;
@@ -932,7 +951,7 @@ async function readDigest(ctx: Ctx, fresh: boolean): Promise<DownCache> {
   const cache: DownCache = { seq: old.seq, reps: { ...old.reps } };
   const nowMs = ctx.now.getTime();
   const at = ctx.now.toISOString();
-  const hints = cfHints(HINTS_AGE_MS, nowMs);
+  const hints = cfHints(hintsAgeMs(ctx.background), nowMs);
   let changed = false;
   const lay = (rows: Omit<DigestRow, "repId">[], into: HeldDown) => {
     for (const r of rows) into[r.k] = [r.h, r.d ? 1 : 0, r.kind, ...(r.t ? ([r.t] as const) : [])] as HeldDown[string];
@@ -1425,6 +1444,17 @@ export async function repLinkView(repId: string): Promise<RepLinkView | null> {
   };
 }
 
+/** 🛑 Many devices vanished on this phone at once and wait for his word: what the team's round noted (it looks first), or the reps' round after it. */
+const lostNoted = (team: TeamLinkState): TeamLinkState["lost"] => {
+  const held = loadLinkState(browserLinkStorage()).held.find((h) => h.k === ACCOUNTS_KEY);
+  return held ? { n: held.count, had: held.total } : team.lost;
+};
+/** … and as it is this moment (the sheet). */
+const lostNow = (): TeamLinkState["lost"] => {
+  const held = vanishedHere(browserLinkStorage(), ACCOUNTS_KEY);
+  return held ? { n: held.count, had: held.total } : undefined;
+};
+
 /** What the server did not have of his when last asked - until his phone sends a newer list (it sends what it holds before its list). */
 const notSentOf = (repId: string, team: TeamLinkState, listAt: string | null | undefined): ReadonlySet<string> => {
   const n = team.notSent?.[repId];
@@ -1436,15 +1466,16 @@ export async function readRepSheet(repId: string, opts: { asked?: boolean; now?:
   const view = await repLinkView(repId).catch(() => null);
   const accounts = loadDemoAccounts(demoAccounts);
   const team = loadTeamLink();
+  const cloudflare = cfOn(browserLinkStorage());
   return repSheet({
     now: opts.now ?? new Date(),
     repName: loadRepresentativeStore()[repId]?.name ?? "المندوب",
-    cloudflare: cfOn(browserLinkStorage()),
+    cloudflare,
     asked: opts.asked ?? true,
     linked: Boolean(loadRepSyncTokens()[repId]),
     server: loadServerReps()?.reps.find((r) => r.repId === repId) ?? null,
     view,
-    team,
+    team: { ...team, lost: cloudflare ? lostNow() : undefined },
     notSent: notSentOf(repId, team, view?.listAt),
     commit: CURRENT_COMMIT,
     archivedHere: accounts.filter((a) => a.representativeId === repId && a.archivedAt && !a.deletedAt).length,
@@ -1467,7 +1498,7 @@ export function repRow(repId: string, here: string[]): RepRow {
     listAt: seen?.at ?? null,
     here,
     leave: team.leave?.[repId]?.n,
-    vanished: Boolean(team.lost),
+    vanished: Boolean(lostNoted(team)),
     settled,
     notSent: notSentOf(repId, team, seen?.at),
   };

@@ -126,6 +126,34 @@ describe("🔑 no sign-in is passed over for good", () => {
     expect(liveIds(repA).filter((id) => !id.startsWith("a"))).toEqual(["x1"]);
     expect([seats(repA), seats(main)]).toEqual([["x1=t-dup"], ["x1=t-dup"]]);
   });
+
+  it("a phone whose browsers do not answer for hours: his sign-ins wait there without asking the server again and again, and the newest one enters", async () => {
+    const w = await openWorld();
+    const { main, second, repA, repB } = await team(w);
+    second.browsersFail = true;
+    for (const id of ids("a", 8)) signIn(w, repA, id, `first-${id}`, false);
+    await longAfter(w, [main, second], [repA, repB]);
+    expect([seats(main).filter((s) => s.startsWith("a")).length, seats(second)]).toEqual([8, []]);
+    const asked = () => second.calls.filter((c) => c.path === "/v1/r2/rec").length;
+    const before = asked();
+    const hours = async (n: number) => {
+      for (let i = 0; i < n * 30; i++) {
+        await repsOnly(w, second);
+        w.wait(2 * MIN);
+      }
+    };
+    await hours(3);
+    expect(asked() - before).toBe(0);
+    // he signs into one of them again meanwhile; the app is closed and opened: each is fetched once, not at every try
+    signIn(w, repA, "a003", "second-a003");
+    await settle(w, [main, second], [repA, repB], 2);
+    w.restart(second);
+    await hours(3);
+    expect(asked() - before).toBeLessThanOrEqual(8);
+    second.browsersFail = false;
+    await hours(1);
+    expect(seats(second)).toEqual(ids("a", 8).map((id) => (id === "a003" ? "a003=second-a003" : `${id}=first-${id}`)));
+  });
 });
 
 describe("📥 what one phone of the operator undoes, the other one's reps get", () => {

@@ -30,7 +30,7 @@ export function device(id: string, repId: string | undefined, over: Record<strin
     kitNumber: `KIT${id.replace(/\W/g, "").toUpperCase()}000`,
     expectedEmail: `${id}@demo.test`,
     expectedEmailPassword: "DemoPass-1",
-    balanceDue: 0,
+    balanceDue: "0",
     currency: "USD",
     dishStatus: "online",
     wifiStatus: "online",

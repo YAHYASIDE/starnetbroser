@@ -6,6 +6,7 @@ import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { bigStore } from "@/lib/bigStorage";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
+import { CF_HINTS_EVENT } from "@/lib/cfHints";
 import { auditWanted, cfOn, runCfRound } from "@/lib/cfSync";
 import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
@@ -26,12 +27,17 @@ import { notifyPhone } from "@/lib/appEvents";
 import { claimLinkOwner } from "@/lib/linkOwner";
 import { APP_LOADED_AT, appIsFrontNative, bgWroteAfterLoad, inLinkBg, LINK_BG_WROTE_KEY } from "@/lib/linkBackground";
 import { applyLinkBackground } from "@/lib/linkBackgroundNative";
+import { dayLimitHit, LINK_BUSY_MS, linkPaceMs, noteMoved, quietMs } from "@/lib/repSyncPace";
 import { activityNotification } from "@/lib/teamActivity";
 
 /** Asks for one round now (Settings' «🔄 مزامنة الآن»). */
 export const DEVICE_LINK_NOW_EVENT = "starnet:device-link-now";
 /** Fired after each round (Settings shows the status). */
 export const DEVICE_LINK_EVENT = "starnet:device-link";
+/** Something written on this phone is with the team now: what it means for a rep goes to him at once (components/RepSyncRunner.tsx). */
+export const TEAM_SENT_EVENT = "starnet:team-sent";
+/** A shared store was saved on this page (`detail`: its key). */
+export const SAVED_HERE_EVENT = "starnet:saved-here";
 /** «📥 خذ جلسات الفريق»: every newer Starlink session from the team, now. */
 export const TEAM_SESSIONS_NOW_EVENT = "starnet:team-sessions-now";
 /** Fired after a sessions round ({ sent, taken, message }). */
@@ -45,9 +51,12 @@ const sessionPace = { pause: () => new Promise<void>((resolve) => void window.se
 /** Back in the app: the sessions go again, at most this often. */
 const SESSIONS_AGAIN_MS = 20_000;
 
-/** A round this often while the app is open (his Nov 5 2026 choice: a change reaches the others in about 10 s) -
- * while the live listener works (lib/linkPulse.ts, his Nov 7 2026 «سريعة جدًا») only every 30 s, as a safety net. */
-const EVERY_MS = 8_000;
+/** A round this often while the app is in use (his Nov 5 2026 choice: a change reaches the others in about 10 s); on Cloudflare rarer while
+ * nothing moves (lib/repSyncPace.ts). On the older Firebase link, while its live listener works (lib/linkPulse.ts, his Nov 7 2026 «سريعة جدًا»),
+ * only every 30 s, as a safety net. */
+const EVERY_MS = LINK_BUSY_MS;
+/** The timer is never exact: a round due within this is due now. */
+const TIMER_SLACK_MS = 1_500;
 /** 📵 After a round refused by a full phone: wait this long before the next automatic one. */
 const STORAGE_FULL_PAUSE_MS = 5 * 60_000;
 const EVERY_LIVE_MS = 30_000;
@@ -63,6 +72,11 @@ let lastTouch = 0;
 /** ⚡ This page did not run a round for this long (the other page - app / background - held the link): what it wrote
  * meanwhile is unknown here, so the next round looks at everything (lib/linkDirty.ts). */
 const UNSEEN_GAP_MS = 2 * 60_000;
+
+/** The team's round running on this page now. The reps' round goes on from what it brings, and is told of news while it still writes them: it waits
+ * for its end, or the server would call this phone «behind» and refuse (components/RepSyncRunner.tsx). */
+let roundNow: Promise<void> | null = null;
+export const teamRoundNow = (): Promise<void> | null => roundNow;
 
 /** He isn't in the middle of something: no open sheet / dialog, no field being typed in, no conversation open, and
  * he hasn't touched or typed for QUIET_MS. A round that brings changes rebuilds the page, so it waits for this. */
@@ -125,7 +139,10 @@ export function DeviceLinkRunner() {
     shareOldCurrencyCode();
     // 🔔 the background service follows his choice (on = it keeps the team running with the app closed)
     void applyLinkBackground();
-    const touched = () => (lastTouch = Date.now());
+    const touched = () => {
+      lastTouch = Date.now();
+      noteMoved(lastTouch);
+    };
     const touchEvents = ["pointerdown", "keydown", "input", "touchstart"] as const;
     for (const e of touchEvents) document.addEventListener(e, touched, { capture: true, passive: true });
     let running = false;
@@ -139,6 +156,8 @@ export function DeviceLinkRunner() {
     /** 📵 a full phone: no automatic round before this time (was a retry every 8 s that slowed the phone). */
     let pausedUntil = 0;
     let lastRan = 0;
+    /** The server holds more of the team's changes than one round takes. */
+    let more = false;
     const tick = async (force = false) => {
       // 🔔 the background page (no screen) runs whenever the app in front does not hold the link (lib/linkOwner.ts)
       const bg = inLinkBg();
@@ -155,11 +174,13 @@ export function DeviceLinkRunner() {
       if (!onCf && !loadLinkConfig(storage)?.enabled) return;
       if (!claimLinkOwner(bg ? "bg" : "app", Date.now())) return;
       // 📶 weak internet (his button): a round a minute, unless he asked for one
-      if (!force && lowNetOn() && Date.now() - lastRound < LOW_NET_LINK_EVERY_MS) return;
+      if (!force && !more && lowNetOn() && Date.now() - lastRound < LOW_NET_LINK_EVERY_MS) return;
       if (!force && Date.now() < pausedUntil) return;
       const full = force || isIdle();
       waiting = !full;
       running = true;
+      let ended = () => {};
+      roundNow = new Promise<void>((resolve) => (ended = resolve));
       lastRound = Date.now();
       // ⚡ Cloudflare rounds look only at the stores written here since the last round (a full scan at the start, on
       // «مزامنة الآن», after a long gap and every 5 minutes) - never at all the data every 8 seconds
@@ -177,6 +198,10 @@ export function DeviceLinkRunner() {
             : runLinkRound(storage, timedFetch, new Date(), { sendOnly: !full }),
         );
         pausedUntil = result.storageFull ? Date.now() + STORAGE_FULL_PAUSE_MS : 0;
+        if (result.sent > 0 || result.changedKeys.length > 0) noteMoved();
+        if (result.sent > 0) window.dispatchEvent(new Event(TEAM_SENT_EVENT));
+        more = Boolean(result.more);
+        if (more) again = true;
         if (result.storageFull) window.dispatchEvent(new CustomEvent(DEVICE_LINK_EVENT, { detail: result }));
         if (!full) return;
         window.dispatchEvent(new CustomEvent(DEVICE_LINK_EVENT, { detail: result }));
@@ -207,6 +232,8 @@ export function DeviceLinkRunner() {
         // a round that did not go through: its stores are still to be looked at
         if (scan && (!result || !result.ok)) putBack(scan);
         running = false;
+        roundNow = null;
+        ended();
         if (again) {
           again = false;
           window.setTimeout(() => void tick(), 50);
@@ -370,9 +397,13 @@ export function DeviceLinkRunner() {
     }, 20_000);
     const first = window.setTimeout(() => void tick(), 3000);
     const timer = window.setInterval(() => {
-      if (live && Date.now() - lastRound < EVERY_LIVE_MS) return;
+      const gap = cfOn(browserLinkStorage()) ? linkPaceMs({ bg: inLinkBg(), quietMs: quietMs(), limited: dayLimitHit() }) : live ? EVERY_LIVE_MS : EVERY_MS;
+      if (Date.now() - lastRound < gap - TIMER_SLACK_MS) return;
       void tick();
     }, EVERY_MS);
+    // 🔔 the server has something new for this phone: the fast pace again
+    const onHints = () => noteMoved();
+    window.addEventListener(CF_HINTS_EVENT, onHints);
     // ⚡ live: another phone wrote → our round at once (lib/linkPulse.ts)
     let stopPulse: (() => void) | null = null;
     const startPulse = () => {
@@ -408,6 +439,8 @@ export function DeviceLinkRunner() {
       if (this === window.localStorage && isLinkedWrite(key, LINK_SHARED_SETTINGS) && !(LINK_EXCLUDED_KEYS as readonly string[]).includes(key)) markDirty(key);
       // (what a round writes in also lands here - one extra quiet round, nothing to send)
       if (this === window.localStorage && isLinkedWrite(key, LINK_SHARED_SETTINGS) && !(LINK_EXCLUDED_KEYS as readonly string[]).includes(key)) {
+        noteMoved();
+        window.dispatchEvent(new CustomEvent(SAVED_HERE_EVENT, { detail: key }));
         window.clearTimeout(sendTimer);
         sendWaiting = true;
         sendTimer = window.setTimeout(() => {
@@ -434,6 +467,7 @@ export function DeviceLinkRunner() {
       window.clearTimeout(first);
       window.clearTimeout(tidy);
       window.clearInterval(timer);
+      window.removeEventListener(CF_HINTS_EVENT, onHints);
       window.clearInterval(idleTimer);
       for (const e of touchEvents) document.removeEventListener(e, touched, { capture: true });
       window.clearTimeout(sendTimer);

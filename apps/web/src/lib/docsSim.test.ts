@@ -655,6 +655,7 @@ describe("🔴🟡 what the phone's own service watches while the app is closed"
     const his = (await watched(w, rep))!;
     expect(his.cf!.cols.map((c) => [c.col, c.mine])).toEqual([["r/A/chat", "rep"]]);
     expect(his.cf!.path).toMatch(/^\/v1\/r2\/docs\/read\?p=/);
+    expect(his.everyMs).toBe(120_000);
   });
 
   it("the older Firebase is watched too while a phone still writes only there", async () => {

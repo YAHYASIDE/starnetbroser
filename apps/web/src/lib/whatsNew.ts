@@ -33,7 +33,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
   {
     id: "2026-12-24-rep-link",
     date: "2026-12-24",
-    title: "🔄 مزامنة المندوبين من جديد: دقيقة وبلا بوت",
+    title: "🔄 المزامنة من جديد: دقيقة، سريعة، وبلا بوت",
     steps: [
       {
         path: "/representatives",
@@ -47,7 +47,7 @@ export const WHATS_NEW: WhatsNewRelease[] = [
         target: "rep-sync-chip",
         title: "🔗 اربط هاتفه برسالة واحدة",
         before: "تُرسل له نسخة عبر البوت ويفتحها هو، كل مرة",
-        after: "«🔄 مزامنة» ← «🔗 اربط هاتفه» ← واتساب. ينسخ المندوب الرسالة ويضغط «الصق كود الربط» في أول صفحة من تطبيقه، مرة واحدة. بعدها تصله أجهزته وجلساتها وصلاحياته والأسعار وحدها، ويصلك ما يضيفه وحده",
+        after: "«🔄 مزامنة» ← «🔗 اربط هاتفه» ← واتساب. ينسخ المندوب الرسالة ويضغط «الصق كود الربط» في أول صفحة من تطبيقه، مرة واحدة. بعدها تصله أجهزته وجلساتها وصلاحياته والأسعار وحدها، ويصلك ما يضيفه خلال ثوانٍ والتطبيق مفتوح",
       },
       {
         path: "/representatives",
@@ -58,13 +58,21 @@ export const WHATS_NEW: WhatsNewRelease[] = [
       },
       {
         path: "/representatives",
-        title: "🛑 لا تختفي أجهزة مندوب دفعة واحدة",
-        after: "إن كانت أجهزة كثيرة ستخرج من هاتف مندوب مرة واحدة (خطأ مثلًا) تنتظر موافقتك، ويصلك تنبيه: «🔄 مزامنة» على بطاقته",
+        title: "🛑 لا تختفي أجهزة كثيرة دفعة واحدة",
+        after: "من هاتف مندوب (خطأ مثلًا): تنتظر موافقتك من «🔄 مزامنة» على بطاقته. ومن هاتفك أنت: يسألك هل حذفتها، و«↩️ أعدها» يرجعها كلها، ولا يخرج من المندوبين شيء حتى تجيب",
       },
       {
-        path: "/settings",
+        path: "/settings#backup",
+        target: "fold-cf-sync",
         title: "🤝 كل المندوبين في مكان واحد",
-        after: "الإعدادات ← النسخ ← ☁️ ← «🤝 حالة مزامنة المندوبين»: من متطابق، ومن ينقصه شيء، ومن لم يتصل، والأسوأ في الأعلى",
+        after: "افتح هذا القسم ← «🤝 حالة مزامنة المندوبين»: من متطابق، ومن ينقصه شيء، ومن لم يتصل، والأسوأ في الأعلى",
+      },
+      {
+        path: "/settings#backup",
+        target: "fold-cf-sync",
+        title: "☁️ الجلسات والدردشة وتحذيرات المندوبين هنا أيضًا",
+        before: "بياناتك هنا، والجلسات والدردشة والتحذيرات على Firebase، وهو نظام آخر له حد يومي",
+        after: "كلها في نظام واحد مع بياناتك. حدّث كل هواتف الفريق: «👥 جلسات ودردشة الفريق» في هذا القسم يسمّي الهاتف الذي لم يُحدَّث، ويبقى يعمل بالطريقة القديمة أسبوعين",
       },
     ],
   },
@@ -5620,9 +5628,10 @@ export function markSeen(seen: string[] | null, ids: string[]): string[] {
   return Array.from(new Set([...(seen ?? []), ...ids]));
 }
 
-/** "/money/" → "/money" so a page compares equal whatever the trailing slash. */
+/** "/money/" → "/money" so a page compares equal whatever the trailing slash - or the group after «#» ("/settings#backup" is the settings
+ * page: compared whole, it was never «there», and no section of the settings was ever lit up). */
 export function samePath(a: string, b: string): boolean {
-  const norm = (p: string) => (p.length > 1 ? p.replace(/\/+$/, "") : p) || "/";
+  const norm = (p: string) => p.replace(/[?#].*$/, "").replace(/(.)\/+$/, "$1") || "/";
   return norm(a) === norm(b);
 }
 

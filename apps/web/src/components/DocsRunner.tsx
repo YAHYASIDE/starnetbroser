@@ -10,23 +10,26 @@ import { DOCS_WHO_EVENT, loadDocsSeen } from "@/lib/docsState";
 import { lowNetOn } from "@/lib/lowNet";
 import { loadRepMode } from "@/lib/repDeviceTransfer";
 import { REP_LINK_EVENT } from "@/lib/repLinkState";
+import { dayLimitHit, quietMs, REP_AWAY_MS, REP_FRONT_MS } from "@/lib/repSyncPace";
 import { TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
 import { quickTracked } from "@/lib/workSpans";
 
-/** The chat page is in front: a look this often, and slower once nothing came for a while. */
+/** The chat page is in front: a look this often, slower once nothing came for a while, and slower still once nobody touches the phone. */
 const CHAT_MS = 2_500;
 const CHAT_QUIET_MS = 5_000;
+const CHAT_LEFT_MS = 20_000;
 const QUIET_AFTER_MS = 2 * 60_000;
+const LEFT_AFTER_MS = 5 * 60_000;
 /** Elsewhere in the app the team's round tells that something came (cfHints.ts); this is only for when it does not. */
 const ELSE_MS = 30_000;
-/** A rep's phone: his link's round is rarer than the team's, and a call must ring while it rings. */
-const REP_ELSE_MS = 10_000;
 /** 📶 His «weak internet» button. */
 const LOW_NET_MS = 60_000;
 const LOW_NET_CHAT_MS = 10_000;
-/** The round's word is taken for this long (a rep's round is every 15 s: between two of them he is asked anyway). */
+/** The round's word is taken for this long: longer than two rounds are apart (on a rep's phone the round of his link - lib/repSyncPace.ts). */
 const HINT_MS = 45_000;
-const REP_HINT_MS = 3_000;
+const REP_HINT_MS = REP_AWAY_MS + 5_000;
+/** The server's free requests of the day are used up: rarely, until they come back. */
+const LIMIT_MS = 5 * 60_000;
 
 /**
  * 🗂️ The chat, the reps' warnings and the team's sessions over Cloudflare, while the app is in front (lib/docsRound.ts): the look goes when the
@@ -46,9 +49,10 @@ export function DocsRunner() {
     const plan = () => {
       window.clearTimeout(timer);
       if (document.visibilityState !== "visible") return;
-      const quiet = Date.now() - lastCame > QUIET_AFTER_MS;
-      const elsewhere = lowNetOn() ? LOW_NET_MS : loadRepMode() ? REP_ELSE_MS : ELSE_MS;
-      timer = window.setTimeout(tick, chatView.open ? (lowNetOn() ? LOW_NET_CHAT_MS : quiet ? CHAT_QUIET_MS : CHAT_MS) : elsewhere);
+      const quiet = Date.now() - lastCame;
+      const elsewhere = lowNetOn() ? LOW_NET_MS : loadRepMode() ? REP_FRONT_MS : ELSE_MS;
+      const chat = lowNetOn() ? LOW_NET_CHAT_MS : quiet < QUIET_AFTER_MS ? CHAT_MS : Math.min(quiet, quietMs()) < LEFT_AFTER_MS ? CHAT_QUIET_MS : CHAT_LEFT_MS;
+      timer = window.setTimeout(tick, dayLimitHit() ? LIMIT_MS : chatView.open ? chat : elsewhere);
     };
     /** The round said, just now, that nothing new is there. */
     const nothingNew = (maxAgeMs = HINT_MS): boolean => {
