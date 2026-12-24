@@ -14,7 +14,7 @@ import { sealText } from "./deviceSyncCrypto";
 import { loadDocsSeen } from "./docsState";
 import { deleteDocument, listDocuments, writeDocument } from "./firestoreRest";
 import { setAlertWatch } from "./localBrowser";
-import { ALERT_WATCH_CLOUD_EVERY_MS, ALERT_WATCH_EVERY_MS, ALERT_WATCH_REP_EVERY_MS } from "./pollGap";
+import { ALERT_WATCH_CLOUD_EVERY_MS, ALERT_WATCH_CLOUD_REP_EVERY_MS, ALERT_WATCH_EVERY_MS, ALERT_WATCH_REP_EVERY_MS } from "./pollGap";
 import { loadFlagChannels, type OwnerFlag } from "./repFlags";
 import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
@@ -52,7 +52,7 @@ export async function pushAlertWatch(): Promise<{ running: boolean; readsToday?:
   const cloud = await cloudWatch(targets, muted, rep).catch(() => null);
   const old = targets.filter((t) => t.fb);
   const fb = old[0]?.fb;
-  const everyMs = fb ? (rep ? ALERT_WATCH_REP_EVERY_MS : ALERT_WATCH_EVERY_MS) : ALERT_WATCH_CLOUD_EVERY_MS;
+  const everyMs = fb ? (rep ? ALERT_WATCH_REP_EVERY_MS : ALERT_WATCH_EVERY_MS) : rep ? ALERT_WATCH_CLOUD_REP_EVERY_MS : ALERT_WATCH_CLOUD_EVERY_MS;
   const firebase = fb ? { apiKey: fb.apiKey, projectId: fb.projectId } : null;
   const me = teamSelf();
   const watchReps = !me || me.main;

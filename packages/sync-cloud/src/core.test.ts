@@ -128,6 +128,25 @@ describe("🔁 the open space", () => {
     expect(next.json).toMatchObject({ more: false, maxSeq: 2 });
   });
 
+  it("a phone on a slow line asks for small pages (`chars`): each is cut by size, nothing is skipped; without it, as before", async () => {
+    const db = await open();
+    await push(db, MEMBER, [3, 4, 5, 6].map((n) => ({ ...op(n), data: "x".repeat(40_000) })), "m1");
+    const read = async (query: Record<string, string>) => {
+      const pages: number[][] = [];
+      for (let after = 0, more = true; more; ) {
+        const got = (await call(db, "GET", "/v1/pull", MEMBER, null, { after: String(after), ...query })).json as { rows: { seq: number }[]; more: boolean; maxSeq: number };
+        pages.push(got.rows.map((r) => r.seq));
+        after = got.maxSeq;
+        more = got.more;
+      }
+      return pages;
+    };
+    expect(await read({ chars: "90000" })).toEqual([[1, 2, 3, 4], [5, 6]]);
+    // less than the smallest page is the smallest page; a record bigger than it comes alone
+    expect(await read({ chars: "1" })).toEqual([[1, 2, 3], [4], [5], [6]]);
+    for (const chars of ["", "abc", "99999999"]) expect(await read(chars ? { chars } : {})).toEqual([[1, 2, 3, 4, 5, 6]]);
+  });
+
   it("an empty pull reads nothing and keeps the cursor", async () => {
     const db = await open();
     const got = await call(db, "GET", "/v1/pull", MEMBER, null, { after: "2" });

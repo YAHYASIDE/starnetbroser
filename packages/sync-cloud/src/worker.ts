@@ -45,7 +45,9 @@ export default {
         new Date(),
       );
       return reply(out.status, out.json);
-    } catch {
+    } catch (error) {
+      // the database's free reads / writes of this day are used up: the phones say so, and ask rarely until they come back
+      if (/\bdaily\b|free (tier|plan)/i.test(String((error as { message?: unknown } | null)?.message ?? error))) return reply(429, { ok: false, code: "limit", message: "the free daily limit is used up" });
       return reply(500, { ok: false, code: "server_error", message: "the server could not answer - try again" });
     }
   },

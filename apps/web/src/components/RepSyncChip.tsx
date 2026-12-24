@@ -5,7 +5,7 @@ import { PartySheet } from "@/components/AccountsSection";
 import { HeldAnswers } from "@/components/HeldDeletions";
 import { LinkLines, LinkVerdict } from "@/components/LinkLines";
 import { RepPairSheet } from "@/components/RepPairSheet";
-import { requestDataReload } from "@/lib/dataReload";
+import { requestDataReload, useKeptState } from "@/lib/dataReload";
 import { ageWords } from "@/lib/repDownlink";
 import { repChip, type RepSheet } from "@/lib/repLinkSheet";
 import { allowLeave, askServerReps, loadTeamLink, readRepSheet, REP_TEAM_EVENT, repairRep, repRow, sessionsTaken } from "@/lib/repLinkTeam";
@@ -21,7 +21,8 @@ import { buildWhatsAppLink } from "@/lib/whatsapp";
  */
 export function RepSyncChip({ repId, repName, here }: { repId: string; repName: string; /** His devices here (not archived). */ here: string[] }) {
   const [version, setVersion] = useState(0);
-  const [open, setOpen] = useState(false);
+  // (open again, with what it said, when the page reads its data again after «قارن وأصلح»)
+  const [open, setOpen] = useKeptState(`rep-sync:${repId}`, false);
   useEffect(() => {
     const on = () => setVersion((n) => n + 1);
     for (const e of [REP_SYNC_EVENT, REP_TEAM_EVENT]) window.addEventListener(e, on);
@@ -46,7 +47,7 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
   const [asked, setAsked] = useState<boolean | null>(null);
   const [pairing, setPairing] = useState(false);
   const [busy, setBusy] = useState<"repair" | "cancel" | null>(null);
-  const [message, setMessage] = useState<string | null>(null);
+  const [message, setMessage] = useKeptState<string | null>(`rep-sync-said:${repId}`, null);
 
   const read = useCallback(async (answered: boolean) => setSheet(await readRepSheet(repId, { asked: answered })), [repId]);
   const ask = useCallback(async () => {
@@ -63,24 +64,25 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
     // eslint-disable-next-line react-hooks/exhaustive-deps -- a change of the sync only: the rest reads by itself
   }, [version]);
 
-  /** `before`: what was just done, said together with what this did. */
-  async function repair(before?: string) {
+  /** `before`: what was just done, said together with what this did; `changed`: it brought records in. */
+  async function repair(before?: string, changed = false) {
     setBusy("repair");
     setMessage(before ?? null);
     let text: string;
     if (sheet?.v2) {
       const got = await repairRep(repId);
       text = got.ok ? got.message : `⚠️ ${got.message}`;
-      if (got.round.changed) requestDataReload();
+      if (got.round.changed) changed = true;
     } else {
       // his app is not updated yet: what the first version left in his box
       const got = await runOwnerPull().catch(() => null);
       text = got?.error ? `⚠️ ${got.error}` : got && got.handled > 0 ? `✓ دخل ${got.handled}` : "✓ لا جديد منه الآن";
-      if (got && got.handled > 0) requestDataReload();
+      if (got && got.handled > 0) changed = true;
     }
     await ask();
     setMessage(before ? `${before}. ${text}` : text);
     setBusy(null);
+    if (changed) window.setTimeout(requestDataReload, 50);
   }
 
   /** His phone is linked and his app is old: the update link is all he needs. */
@@ -98,8 +100,7 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
     setBusy(null);
   }
 
-  const { leave: leaves, lost } = loadTeamLink();
-  const leave = leaves?.[repId];
+  const leave = loadTeamLink().leave?.[repId];
   const log = loadRepSyncLog().filter((e) => e.repId === repId).slice(-12).reverse();
   const signed = sessionsTaken(repId).slice(0, 12);
   const first = sheet?.first ?? "none";
@@ -121,13 +122,13 @@ function RepSyncSheet({ repId, repName, version, onClose }: { repId: string; rep
                 ))}
               </dl>
             )}
-            {first === "lost" && lost && (
+            {sheet.lost && (
               <HeldAnswers
-                held={{ k: ACCOUNTS_KEY, count: lost.n, total: lost.had }}
+                held={{ k: ACCOUNTS_KEY, count: sheet.lost.n, total: sheet.lost.had }}
                 disabled={busy !== null}
-                onAnswer={(done, text) => {
+                onAnswer={(done, text, back) => {
                   setMessage(text);
-                  if (done) void repair(text);
+                  if (done) void repair(text, back);
                 }}
               />
             )}

@@ -34,6 +34,9 @@ describe("🆕 ما الجديد", () => {
     expect(samePath("/money/", "/money")).toBe(true);
     expect(samePath("/", "/")).toBe(true);
     expect(samePath("/money", "/reports")).toBe(false);
+    // a group of the settings page is still that page
+    expect(samePath("/settings/", "/settings#backup")).toBe(true);
+    expect(samePath("/", "/settings#backup")).toBe(false);
   });
 
   it("every release has a unique id and every step says what it is now", () => {

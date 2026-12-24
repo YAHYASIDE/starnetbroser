@@ -103,6 +103,8 @@ export interface RepSheet {
   lines: SheetLine[];
   /** What the sheet offers first («update» = his phone is linked, only his app is old; «lost» = did he delete what vanished on this phone?). */
   first: "cloudflare" | "pair" | "update" | "repair" | "lost" | "none";
+  /** With «lost»: how many of his devices vanished here, of how many. */
+  lost?: { n: number; had: number };
   /** His phone speaks the second version. */
   v2: boolean;
 }
@@ -157,7 +159,11 @@ export function repSheet(i: RepSheetInput): RepSheet {
   ];
 
   // this phone's own devices are in doubt: nothing it says about his is worth reading before that is settled
-  if (i.team.lost) return out({ level: "bad", text: `اختفت من هاتفك هذا ${devicesWord(i.team.lost.n)} من ${i.team.lost.had} دفعة واحدة - لم يخرج شيء من هواتف المندوبين ولا من الفريق. هل حذفتها أنت؟` }, "lost", tiles);
+  if (i.team.lost)
+    return {
+      ...out({ level: "bad", text: `اختفت من هاتفك هذا ${devicesWord(i.team.lost.n)} من ${i.team.lost.had} دفعة واحدة - لم يخرج شيء من هواتف المندوبين ولا من الفريق. هل حذفتها أنت؟` }, "lost", tiles),
+      lost: i.team.lost,
+    };
   if (report?.unread) return out({ level: "bad", text: `رمز هاتف ${name} غير رمزه عندك، فلا يفتح ما ترسله - اربط هاتفه من جديد` }, "pair", tiles);
   if (report?.err) add("warn", `على هاتفه: ${report.err}${report.errAt ? ` (${age(report.errAt)})` : ""}`);
   if (quiet && report?.on === false) add("warn", "المزامنة عنده تتوقف حين يغلق التطبيق - يشغّل «🔔 المزامنة تعمل والتطبيق مغلق» في إعداداته");
@@ -189,6 +195,10 @@ export function repSheet(i: RepSheetInput): RepSheet {
     if (lost > 0 && since(view.listAt) >= FRESH_MS) return out({ level: "bad", text: `على هاتفه ${devicesWord(lost)} أضافها هو وليست عندك - اضغط «🔎 قارن وأصلح» لتأخذها` }, "repair", tiles);
     const how = lost > 0 ? "في الطريق إليك" : "لم يرسلها هاتفه بعد - تصل حين يفتح تطبيقه";
     return out({ level: soon, text: `أجهزتك كلها على هاتفه (${here})، وأضاف هو ${devicesWord(coming.length)} ${how}` }, "repair", tiles);
+  }
+  if (leaving.length > 0) {
+    const goes = quiet ? `حين يفتح تطبيقه (آخر اتصال ${age(seen!)})` : since(seen) < FRESH_MS ? "خلال دقيقة" : "عند اتصاله";
+    return out({ level: soon, text: `أجهزتك كلها على هاتفه (${here})، ويخرج منه ${goes}: ${devicesWord(leaving.length)}` }, "repair", tiles);
   }
   if (quiet) return out({ level: "warn", text: `كان متطابقًا عند آخر اتصال (${age(seen!)}) - ما أضافه بعدها يصل حين يفتح تطبيقه` }, "repair", tiles);
   // (he took it all when his phone says so, or when his list - it carries the version of each device - came after it)

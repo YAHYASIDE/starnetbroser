@@ -30,7 +30,10 @@ export const WRITES_PER_RECORD = 3;
 
 export const MAX_OPS_PER_PUSH = 100;
 export const PULL_PAGE = 500;
+/** One page of `/v1/pull` when the phone does not say how much it wants (older apps) - and the most it may ask for. A phone asks for less
+ * (`chars`): a page this big never gets through a slow line within a request's 60 seconds, and the phone stayed behind for good. */
 export const PULL_CHARS = 1_500_000;
+export const PULL_CHARS_MIN = 50_000;
 
 /** 🤝 The reps' boxes (his Dec 20 2026 decision) - limits that keep one rep's phone from filling the free plan. */
 export const REP_MAX_MSGS_PER_SEND = 20;
@@ -210,6 +213,7 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
     if (space.state === "seeding" && role !== "owner") return err(423, "not_open", "the first upload is not finished yet - wait for the owner phone");
     const after = Math.max(0, Math.floor(Number(req.query.after ?? 0)) || 0);
     const limit = Math.max(1, Math.min(PULL_PAGE, Math.floor(Number(req.query.limit ?? PULL_PAGE)) || PULL_PAGE));
+    const pageChars = Math.max(PULL_CHARS_MIN, Math.min(PULL_CHARS, Math.floor(Number(req.query.chars ?? PULL_CHARS)) || PULL_CHARS));
     const rows = (
       await db
         .prepare("SELECT id, seq, at, by, d, iv, data FROM records WHERE seq > ?1 ORDER BY seq LIMIT ?2")
@@ -221,7 +225,7 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
     let chars = 0;
     for (const row of rows.slice(0, limit)) {
       chars += row.data.length + 200;
-      if (page.length > 0 && chars > PULL_CHARS) {
+      if (page.length > 0 && chars > pageChars) {
         more = true;
         break;
       }

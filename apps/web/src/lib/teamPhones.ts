@@ -10,6 +10,8 @@ import { devicesWord, worstFirst, type SheetLine } from "./repLinkSheet";
 export interface TeamPhonesInput {
   /** The phones on the new system, by id (docsState.ts `teamWho`). */
   who: Record<string, DocsWho>;
+  /** This phone's own id: it is in `who` too, and what it offers is never read back - it is not one of «the others». */
+  me?: string;
   /** The phones of the older link that did not come to it (`teamWaiting`). */
   waiting: { name: string }[];
   /** By id: how many devices' sign-ins it offers, and when the newest was written (cloudSessions.ts `offersByMember`). */
@@ -19,8 +21,9 @@ export interface TeamPhonesInput {
   now: number;
 }
 
-export function teamPhoneLines({ who, waiting, offers, oldUntil, now }: TeamPhonesInput): SheetLine[] {
+export function teamPhoneLines({ who, me, waiting, offers, oldUntil, now }: TeamPhonesInput): SheetLine[] {
   const here = Object.entries(who)
+    .filter(([id]) => id !== me)
     .map(([id, w]): SheetLine => {
       const has = offers[id];
       const sessions = has?.count ? `عنده جلسات ${devicesWord(has.count)} · آخرها ${ageWords(new Date(has.at).toISOString(), new Date(now))}` : "لم يعرض جلسة بعد";

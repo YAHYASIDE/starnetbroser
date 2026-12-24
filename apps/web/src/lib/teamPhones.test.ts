@@ -21,6 +21,12 @@ describe("👥 the team's phones on the new system", () => {
     ]);
   });
 
+  it("this phone is not one of the others: alone on the new system, he is told what to do", () => {
+    const who = { me: { name: "YAHYA 1", at: "" }, m1: { name: "المسؤول 2", at: "" } };
+    expect(teamPhoneLines({ ...base, who, me: "me" }).map((l) => l.text)).toEqual(["«المسؤول 2»: لم يعرض جلسة بعد"]);
+    expect(teamPhoneLines({ ...base, who: { me: who.me }, me: "me" })[0]!.text).toContain("لم يظهر هاتف آخر من الفريق بعد");
+  });
+
   it("a phone with the older app is on top, with the day the older way ends", () => {
     const input = { ...base, who: { m1: { name: "المسؤول 2", at: "" } }, waiting: [{ name: "اللابتوب" }], oldUntil: Date.parse("2027-01-07T12:00:00") };
     expect(teamPhoneLines(input)[0]).toEqual({ level: "warn", text: "«اللابتوب»: حدّث تطبيقه وافتحه مرة. إلى ذلك الحين يصله كل شيء بالطريق القديم، حتى 07/01" });

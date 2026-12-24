@@ -67,6 +67,9 @@ export function WhatsNewTour() {
       router.push(step.path);
       return;
     }
+    // the settings are open already, on another group: the page opens the one named after «#»
+    const group = step.path?.split("#")[1];
+    if (group && window.location.hash !== `#${group}`) window.location.hash = group;
     if (!step.target) return;
     let found: Element | null = null;
     let raf = 0;
@@ -79,6 +82,8 @@ export function WhatsNewTour() {
       if (el) {
         found = el;
         window.clearInterval(look);
+        // not at the very edge: whose card it is stays in sight above it
+        if (el instanceof HTMLElement && !el.style.scrollMarginTop) el.style.scrollMarginTop = "96px";
         el.scrollIntoView({ block: "start", behavior: "smooth" });
         // follow the smooth scroll, then keep in step with any later scroll / resize
         const follow = () => {

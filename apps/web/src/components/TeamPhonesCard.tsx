@@ -10,6 +10,7 @@ import { DOCS_WHO_EVENT, docsSince, OLD_WAY_MS, oldWayOver, teamNeedsOldWay, tea
 import { FREE_READS_PER_DAY, loadFbCounts, pacificDay, shareOf, totalOf } from "@/lib/fbReads";
 import type { SheetLine } from "@/lib/repLinkSheet";
 import { teamPhoneLines } from "@/lib/teamPhones";
+import { teamSelf } from "@/lib/teamSelf";
 import { namedInterval } from "@/lib/workSpans";
 
 /**
@@ -25,7 +26,7 @@ export function TeamPhonesCard() {
   useEffect(() => {
     const read = () => {
       const now = Date.now();
-      setLines(teamPhoneLines({ who: teamWho(), waiting: teamWaiting(), offers: offersByMember(), oldUntil: oldWayOver(now) ? null : (docsSince() ?? now) + OLD_WAY_MS, now }));
+      setLines(teamPhoneLines({ who: teamWho(), me: teamSelf()?.id, waiting: teamWaiting(), offers: offersByMember(), oldUntil: oldWayOver(now) ? null : (docsSince() ?? now) + OLD_WAY_MS, now }));
       setReads(teamNeedsOldWay(now) ? totalOf(loadFbCounts()[pacificDay(now)], "r") : null);
     };
     read();

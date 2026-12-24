@@ -110,6 +110,14 @@ describe("🔄 what the sheet says (the words)", () => {
     expect(added(ago(12), { server: server({ waiting: 2 }) }).text).toBe("وصل منه تغييران ولم يأخذها هاتفك بعد - اضغط «🔎 قارن وأصلح»");
   });
 
+  it("a device that still has to leave his phone: the two phones are not the same yet, and the sheet does not say they are", () => {
+    const left = (over: Partial<RepSheetInput> = {}) => repSheet(input({ view: view({ gaps: gaps({ extra: ["x1"], there: 4 }) }), extra: [{ id: "x1", own: false, name: "منقول", why: "ليس باسمه عندك" }], ...over }));
+    expect(left().verdict).toEqual({ level: "wait", text: "أجهزتك كلها على هاتفه (3)، ويخرج منه خلال دقيقة: جهاز واحد" });
+    expect(left().lines.find((l) => l.text.includes("أخرجتَها"))!.names).toEqual(["منقول: ليس باسمه عندك"]);
+    expect(left({ server: server({ seen: ago(40) }) }).verdict.text).toBe("أجهزتك كلها على هاتفه (3)، ويخرج منه عند اتصاله: جهاز واحد");
+    expect(left({ server: server({ seen: ago(3 * DAY) }) }).verdict).toEqual({ level: "warn", text: "أجهزتك كلها على هاتفه (3)، ويخرج منه حين يفتح تطبيقه (آخر اتصال منذ 3 أيام): جهاز واحد" });
+  });
+
   it("the server did not answer: said, and the last known stays", () => {
     const s = repSheet(input({ asked: false }));
     expect(s.verdict.level).toBe("ok");
@@ -466,6 +474,11 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
     const second = await joinOffice(w, code, "المسؤول 2");
     await settle(w, [main, second], [rep], 2);
     editDevices(main, (list) => list.slice(0, 5));
+    // he opens the sheet before any round looked: the question is there already - and on the card as soon as the team's round noted it
+    expect(await sheetOf(w, main, "A")).toMatchObject({ first: "lost", lost: { n: 38, had: 43 } });
+    await teamSync(w, main);
+    const chip = await w.on(main, async (lib) => repChip((await lib<typeof Team>("repLinkTeam")).repRow("A", []), w.now()).text);
+    expect(chip).toContain("أجهزة اختفت من هاتفك أنت");
     await teamRound(w, main);
     const s = await sheetOf(w, main, "A");
     expect(s.first).toBe("lost");

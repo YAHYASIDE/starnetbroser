@@ -545,6 +545,8 @@ export interface RoundResult {
   /** 📵 The phone's storage is full: nothing of the team's was written (and nothing marked received) - the runner
    * waits before trying again instead of every few seconds. */
   storageFull?: boolean;
+  /** More of the team's changes wait on the server: the next round goes at once. */
+  more?: boolean;
 }
 
 export const STORAGE_FULL_MESSAGE = "📵 ذاكرة التطبيق ممتلئة على هذا الهاتف - لم تُحفظ تغييرات الفريق هنا (لم يضع شيء، تصل حين تتوفر مساحة). الإعدادات ← 💽 مساحة التخزين";

@@ -4,7 +4,8 @@ import { testDb } from "../../../../packages/sync-cloud/src/testDb";
 import { confirmHeldDeletion, isLinkedKey, loadLinkState, type LinkStorage } from "./deviceLink";
 import type { FetchFn } from "./firestoreRest";
 import { baselineOf, flattenAll } from "./deviceSync";
-import { bringBackHeld, CF_BASE_KEY, cfCreate, cfJoin, cfSeed, loadCfState, runCfRound, vanishedHere } from "./cfSync";
+import { bringBackHeld, CF_BASE_KEY, cfCreate, cfJoin, cfSeed, DAY_LIMIT_MESSAGE, loadCfState, runCfRound, vanishedHere } from "./cfSync";
+import { dayLimitHit, resetPace } from "./repSyncPace";
 
 // 🔎 His Dec 15 2026 report: an operation recorded on one phone ("✓ متزامن") never reached the others - it entered the agreed
 // copy (cfBase) without being sent. Fake data only. These tests reproduce each way that could happen.
@@ -261,5 +262,76 @@ describe("⛔ the server refuses a version older than its own", () => {
     expect(ledgerOf(yahya)).toEqual(ledgerOf(yoube));
     // and it was told only once (no new line each round)
     expect(settle.conflicts).toBe(0);
+  });
+});
+
+describe("📶 a slow line", () => {
+  const long = (id: string) => ({ id, amount: 1, currency: "SIFA", note: "x".repeat(20_000) });
+  /** A line on which an answer this long never arrives in time. */
+  const slow = (inner: FetchFn, maxChars: number): FetchFn => async (url, init) => {
+    const res = await inner(url, init);
+    if ((await res.clone().text()).length > maxChars) throw new DOMException("the time is over", "TimeoutError");
+    return res;
+  };
+  const many = Array.from({ length: 40 }, (_, i) => `long${String(i).padStart(2, "0")}`);
+
+  async function behind() {
+    const t = await team();
+    for (const id of many) add(t.yahya, "d1", long(id));
+    expect((await runCfRound(t.yahya, t.cf.fetchFn, at(1))).ok).toBe(true);
+    return t;
+  }
+
+  it("many changes behind: a big page does not get through, so the next ones are small - and the phone catches up", async () => {
+    const { cf, yoube } = await behind();
+    const line = slow(cf.fetchFn, 150_000);
+    const first = await runCfRound(yoube, line, at(2));
+    expect(first).toMatchObject({ ok: false, message: "الإنترنت بطيء - لم يكتمل الردّ في وقته" });
+    expect(ids(yoube)).toEqual(["e1", "e2"]);
+    // (the timer of a real slow line says it is slow; here an answer comes at once, so the small pages are what each new failure brings back)
+    for (let i = 0; i < 60 && !many.every((id) => ids(yoube).includes(id)); i++) await runCfRound(yoube, line, at(3));
+    expect(ids(yoube)).toEqual(["e1", "e2", ...many]);
+    expect(loadCfState(yoube).lastOk).toBe(true);
+  });
+
+  it("a page lost in the middle: what came before it is kept, and the rest is asked for at once", async () => {
+    const { cf, yoube } = await behind();
+    let n = 0;
+    const cut: FetchFn = async (url, init) => {
+      if (url.includes("/v1/pull") && ++n === 2) throw new TypeError("cut");
+      return cf.fetchFn(url, init);
+    };
+    const first = await runCfRound(yoube, cut, at(2));
+    expect(first).toMatchObject({ ok: true, more: true });
+    const came = ids(yoube).length;
+    expect(came).toBeGreaterThan(2);
+    expect(came).toBeLessThan(2 + many.length);
+    const next = await runCfRound(yoube, cut, at(2));
+    expect(next.more).toBeUndefined();
+    expect(ids(yoube)).toEqual(["e1", "e2", ...many]);
+  });
+
+  it("joining on a line that drops one answer in three: the copy is read on from where it stopped, and is whole", async () => {
+    const { cf, yahya } = await behind();
+    let n = 0;
+    const drops: FetchFn = async (url, init) => {
+      if (url.includes("/v1/pull") && ++n % 3 === 0) throw new TypeError("cut");
+      return cf.fetchFn(url, init);
+    };
+    const made = JSON.parse(yahya.data.get("starnet.cfSync") ?? "{}") as { memberSecret?: string; key?: string };
+    const { cfJoinCode } = await import("./cfSync");
+    const third = memory();
+    const joined = await cfJoin(third, cfJoinCode({ url: URL_, memberSecret: made.memberSecret!, key: made.key! }), "THIRD", drops, at(3));
+    expect(joined).toMatchObject({ ok: true });
+    expect(ledgerOf(third)).toEqual(ledgerOf(yahya));
+  });
+
+  it("the free plan's requests of the day are used up: he reads it, and the phones rest", async () => {
+    resetPace();
+    const { yoube } = await team();
+    const page: FetchFn = async () => new Response("<html>error code: 1027</html>", { status: 429 });
+    expect(await runCfRound(yoube, page, at(2))).toMatchObject({ ok: false, message: DAY_LIMIT_MESSAGE });
+    expect(dayLimitHit()).toBe(true);
+    resetPace();
   });
 });

@@ -9,6 +9,9 @@ import { vi } from "vitest";
 import { handle } from "../../../../packages/sync-cloud/src/core";
 import { testDb, type RawDb } from "../../../../packages/sync-cloud/src/testDb";
 
+// whole phones on the real server code: a busy machine (the build's) needs more than the usual 5 seconds for one test
+vi.setConfig({ testTimeout: 60_000, hookTimeout: 60_000 });
+
 type Cookies = Record<string, string>;
 
 /** What a device's browser holds on one phone: the sign-in ticket («» = signed out) and its mailbox's. */

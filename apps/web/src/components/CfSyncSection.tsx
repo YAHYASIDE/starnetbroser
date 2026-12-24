@@ -7,6 +7,7 @@ import { requestDataReload } from "@/lib/dataReload";
 import { browserLinkStorage } from "@/lib/deviceLink";
 import { loadCfRecovered, type CfRecovery } from "@/lib/cfRecovery";
 import { cfBackToFirebase, cfCreate, cfJoin, cfJoinRecovered, cfReset, cfResume, cfSeed, cfShareCode, cfUsage, loadCfConfig, loadCfState, PRE_JOIN, usageLine, type CfConfig, type CfState } from "@/lib/cfSync";
+import { storeName } from "@/lib/storeNames";
 import { HeldDeletions } from "@/components/HeldDeletions";
 import { RepsSyncOverview } from "@/components/RepsSyncOverview";
 
@@ -228,12 +229,12 @@ export function CfSyncSection() {
               {state.audit.pulled > 0 && <p>⬇️ {state.audit.pulled} سجل كان أقدم من الخادم وحُدّث هنا</p>}
               {state.audit.refused > 0 && <p>⛔ {state.audit.refused} سجل رفضه الخادم (عنده نسخة أحدث) - يُحسم في الفحص التالي</p>}
               {state.audit.unresolved > 0 && <p>❔ {state.audit.unresolved} سجل يختلف عن الخادم ولا يُعرف أيهما الأحدث - لم يُغيَّر شيء</p>}
-              {state.audit.serverOnly > 0 && <p>ℹ️ {state.audit.serverOnly} سجل عند الخادم وليس هنا (قد يكون حذفًا هنا) - لم يُلمس</p>}
+              {state.audit.serverOnly > 0 && <p>ℹ️&rlm; {state.audit.serverOnly} سجل عند الخادم وليس هنا (قد يكون حذفًا هنا) - لم يُلمس</p>}
               {state.audit.stores.length > 0 && (
                 <ul>
                   {state.audit.stores.map((st) => (
                     <li key={st.k}>
-                      <bdi dir="ltr">{st.k.replace(/^starnet_|_v1$/g, "")}</bdi>: هنا {st.local} · الخادم {st.server}
+                      <bdi>{storeName(st.k)}</bdi>: هنا {st.local} · الخادم {st.server}
                       {st.sent ? ` · أُرسل ${st.sent}` : ""}
                       {st.pulled ? ` · حُدّث ${st.pulled}` : ""}
                     </li>
