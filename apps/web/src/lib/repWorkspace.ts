@@ -343,6 +343,9 @@ export function rebaseWorkspace(
   rejected: Record<string, string> = {},
   /** The rep edited his own business profile (name, numbers, payment methods): it stays. */
   keepOwnProfile = false,
+  /** 🚫 Fields of the operator's devices his phone never keeps a version of its own of (the second version of the link: «بيانات الجهاز
+   * يعدّلها المسؤول فقط» - an edit left on his phone would show two phones two names for one device). */
+  ownerFields: readonly string[] = [],
 ): StoreValues {
   const result: StoreValues = {};
   for (const { key, shape } of REP_STORES) {
@@ -404,6 +407,18 @@ export function rebaseWorkspace(
           changes.set.set(path, rest);
         }
       }
+      if (ownerFields.length > 0) {
+        for (const [path, mine] of [...changes.set]) {
+          const theirs = keep.get(path);
+          if (!theirs) continue;
+          const next: Rec = { ...mine };
+          for (const f of ownerFields) {
+            if (f in theirs) next[f] = theirs[f];
+            else delete next[f];
+          }
+          changes.set.set(path, next);
+        }
+      }
     }
     result[key] = rebaseStore(changes, nextBase[key], shape, ignoreSync);
     if (key === ACCOUNTS_KEY) result[key] = keepLocalFields(keepFreshestReads(result[key], current[key]), current[key]);
@@ -435,7 +450,8 @@ export function repPending(current: StoreValues, base: StoreValues | null): RepP
 // ---- the rep's phone: localStorage ----
 
 /** The last copy as it arrived - internal, never backed up (not a `starnet_` key). */
-const BASE_KEY = "starnet.repBase";
+export const REP_BASE_KEY = "starnet.repBase";
+const BASE_KEY = REP_BASE_KEY;
 
 function readJson(key: string): unknown {
   try {
@@ -470,8 +486,8 @@ export function hasRepWorkspace(): boolean {
 }
 
 /** Applies a new copy's stores, keeping the rep's pending changes. False when storage is full. */
-export function applyRepWorkspace(nextBase: StoreValues, rejected: Record<string, string> = {}): boolean {
-  const merged = rebaseWorkspace(readStores(), loadRepBase(), nextBase, rejected, hasOwnRepProfile());
+export function applyRepWorkspace(nextBase: StoreValues, rejected: Record<string, string> = {}, ownerFields: readonly string[] = []): boolean {
+  const merged = rebaseWorkspace(readStores(), loadRepBase(), nextBase, rejected, hasOwnRepProfile(), ownerFields);
   try {
     for (const [key, value] of Object.entries(merged)) {
       if (value === null || value === undefined) window.localStorage.removeItem(key);

@@ -8,27 +8,30 @@
  * Money never passes here (repSync.ts `acceptPayload`).
  */
 
-import { hashText } from "./deviceSync";
 import { WrongPasswordError } from "./backupCrypto";
 import { cfCall, loadCfConfig, sha256Hex } from "./cfSync";
-import { commitClientStore, loadClientStore } from "./clientStore";
-import { loadDemoAccounts, commitDemoAccounts } from "./demoAccountStore";
+import { loadClientStore } from "./clientStore";
+import { loadDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
 import { announce } from "./appEvents";
 import { exportAccountSessions, importAccountSessions } from "./localBrowser";
 import { partRuns } from "./backgroundParts";
 import { lowNetOn, timedFetch } from "./lowNet";
 import { browserLinkStorage } from "./deviceLink";
-import { applyRepChangeSet, readRepChangesFile, sessionsFor } from "./repChanges";
+import { applyIncoming } from "./repApply";
+import { readRepChangesFile, sessionsFor } from "./repChanges";
 import { loadRepCopy } from "./repCopy";
 import { sendRepCopy } from "./repCopySend";
 import { loadRepMode, repDeviceCode } from "./repDeviceTransfer";
-import { devicesChangeSet, matchOwners, sessionsToImport } from "./repDevices";
+import { matchOwners, sessionsToImport } from "./repDevices";
 import { ACCOUNTS_CHANGED_EVENT } from "./repMenuRecords";
 import { handleRenewRow, pullRepInbox, pushInboxes } from "./repDownlinkRun";
+import { linkMark } from "./repLinkCrypto";
+import { repPhoneId } from "./repLinkState";
 import { isRepWorkspace } from "./repMode";
 import { loadRepresentativeStore } from "./repStore";
 import { repsOverview, repSyncChecklist, type CheckLine, type OwnerPullState, type ServerRep, type ServerView } from "./repSyncCheck";
+import { loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, saveRepSyncLog, saveRepSyncTokens } from "./repSyncStore";
 import { readStores } from "./repWorkspace";
 import { loadRecentLog } from "./recentDevices";
 import {
@@ -39,10 +42,8 @@ import {
 // ---------------------------------------------------------------- storage
 
 const STATE_KEY = "starnet.repSyncState";
-const TOKENS_KEY = "starnet.repSyncTokens";
-const LOG_KEY = "starnet_rep_sync_log_v1";
 const BASE_KEY = "starnet_rep_sync_base_v1";
-export const REP_SYNC_EVENT = "starnet:rep-sync";
+export { loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT };
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -88,10 +89,7 @@ export function loadRepSyncState(): RepSyncState {
   return { sent: {}, ...readJson<Partial<RepSyncState>>(STATE_KEY, {}) };
 }
 
-/** 🔑 A short mark of his link - the token and his code (to know either changed; neither is stored twice). */
-export function linkMark(token: string, code: string): string {
-  return hashText(`rep-link:${token}\n${code}`);
-}
+export { linkMark };
 
 /**
  * 🔑 The state for the link in the copy he opened (the Dec 21 2026 audit):
@@ -110,25 +108,10 @@ function saveState(state: RepSyncState): void {
   window.dispatchEvent(new Event(REP_SYNC_EVENT));
 }
 
-/** The operator's phone: each rep's token (phone-only setting, shared with his other phone like the reps' codes). */
-export function loadRepSyncTokens(): Record<string, string> {
-  return readJson<Record<string, string>>(TOKENS_KEY, {});
-}
-
 export function repSyncFor(repId: string): RepSyncConfig | undefined {
   const token = loadRepSyncTokens()[repId];
   const cfg = loadCfConfig(browserLinkStorage());
   return token && cfg?.url ? { url: cfg.url, token } : undefined;
-}
-
-export function loadRepSyncLog(): RepSyncLogEntry[] {
-  const parsed = readJson<{ entries?: RepSyncLogEntry[] }>(LOG_KEY, {});
-  return Array.isArray(parsed.entries) ? parsed.entries : [];
-}
-
-function saveLog(entries: RepSyncLogEntry[]): void {
-  writeJson(LOG_KEY, { entries });
-  window.dispatchEvent(new Event(REP_SYNC_EVENT));
 }
 
 interface BaseStore {
@@ -223,8 +206,9 @@ export async function runRepSend(force = false, now: Date = new Date(), opts: { 
   }
   let sentState = state.sent;
   let sent = 0;
+  const p = (await repPhoneId()) ?? "";
   for (const group of chunks(pairs.map((p) => p.msg))) {
-    const got = await cfCall<{ accepted: string[] }>({ url: cfg.url, secret: cfg.token }, "POST", "/v1/rep/send", timedFetch, { body: { msgs: group } });
+    const got = await cfCall<{ accepted: string[] }>({ url: cfg.url, secret: cfg.token }, "POST", "/v1/rep/send", timedFetch, { query: { p }, body: { msgs: group } });
     if (!got.ok) {
       saveState({ ...base, sent: sentState, lastError: got.code === "revoked" ? "أُلغي ربط هاتفك من المسؤول" : got.message, ...(got.code === "revoked" ? { revoked: true } : {}) });
       return { sent, error: got.message };
@@ -254,7 +238,7 @@ const leftForApp = new Set<string>();
 async function processRow(row: { id: string; repId: string; data: string; at: string; kind?: string; taken?: number }, now: Date, background = false): Promise<Processed> {
   const reps = loadRepresentativeStore();
   const repName = reps[row.repId]?.name ?? "مندوب";
-  const log = (entry: RepSyncLogEntry) => saveLog(appendLog(loadRepSyncLog(), entry));
+  const log = (entry: RepSyncLogEntry) => saveRepSyncLog(appendLog(loadRepSyncLog(), entry));
   const at = now.toISOString();
   const code = repDeviceCode(row.repId);
   if (!code || !reps[row.repId]) {
@@ -311,33 +295,13 @@ async function processRow(row: { id: string; repId: string; data: string; at: st
     return "done";
   }
 
-  // 1. new devices (with a session) - under the rep, no customer, no money (the same path as «🔑 الأجهزة والجلسات فقط»)
-  if (plan.install.length > 0) {
-    const result = applyRepChangeSet(readStores(), devicesChangeSet(accepted.devices, plan.install.map((d) => d.id)), row.repId, now);
-    try {
-      for (const [key, value] of Object.entries(result.stores)) window.localStorage.setItem(key, JSON.stringify(value));
-    } catch {
-      return "retry";
-    }
-  }
+  // 1. new devices - under the rep, no customer, no money (the same path as «🔑 الأجهزة والجلسات فقط»)
   // 2. his customers (name + phone only): created for the rep, or changed only where the operator did not change it since;
   //    attached only to a device that has no customer yet. Device data is never edited from here (repSync.ts planEdits only reports).
-  if (customers.creates.length > 0 || customers.patches.length > 0) {
-    const next = { ...clientStore };
-    for (const c of customers.creates) {
-      // ✍️ his customer carries his name, not this phone's (lib/authorMark.ts)
-      next[c.id] = { id: c.id, name: c.name, ...(c.phone ? { phone: c.phone } : {}), repSegments: [{ repId: row.repId, from: at, carry: false }], createdAt: at, updatedAt: at, ...(reps[row.repId]?.name ? { by: reps[row.repId]!.name } : {}) };
-    }
-    for (const p of customers.patches) {
-      const before = next[p.id];
-      if (before) next[p.id] = { ...before, ...p.patch, updatedAt: at };
-    }
-    commitClientStore(clientStore, next);
-  }
-  if (customers.links.length > 0) {
-    const current = loadDemoAccounts(demoAccounts);
-    const link = new Map(customers.links.map((l) => [l.deviceId, l.clientId]));
-    commitDemoAccounts(current, current.map((a) => (link.has(a.id) && !a.clientId ? { ...a, clientId: link.get(a.id) } : a)), "rep-sync");
+  try {
+    applyIncoming({ id: row.repId, ...(reps[row.repId]?.name ? { name: reps[row.repId]!.name } : {}) }, accepted.devices, incoming, now);
+  } catch {
+    return "retry";
   }
   // 3. the sessions: a new device's own, a signed-out one of his takes the rep's; a valid session here is never replaced
   const sessions = sessionsToImport(plan, accepted.sessions);
@@ -478,8 +442,7 @@ export async function issueRepSync(repId: string): Promise<{ ok: true } | { ok: 
   const token = randomToken();
   const got = await cfCall(cfg, "POST", "/v1/rep/token", timedFetch, { body: { repId, tokenHash: await sha256Hex(token) } });
   if (!got.ok) return { ok: false, message: got.message };
-  writeJson(TOKENS_KEY, { ...loadRepSyncTokens(), [repId]: token });
-  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+  if (!saveRepSyncTokens({ ...loadRepSyncTokens(), [repId]: token })) return { ok: false, message: "ذاكرة الهاتف ممتلئة - لم يُحفظ الربط" };
   return { ok: true };
 }
 
@@ -491,8 +454,7 @@ export async function revokeRepSync(repId: string): Promise<{ ok: true } | { ok:
   if (!got.ok) return { ok: false, message: got.message };
   const tokens = { ...loadRepSyncTokens() };
   delete tokens[repId];
-  writeJson(TOKENS_KEY, tokens);
-  window.dispatchEvent(new Event(REP_SYNC_EVENT));
+  saveRepSyncTokens(tokens);
   return { ok: true };
 }
 
@@ -518,7 +480,7 @@ export async function runRepTick(opts: { background?: boolean } = {}): Promise<{
   // 🔎 a round with nothing to send still tells the Worker this phone is alive - every 30 minutes (one small write)
   const meAt = loadRepSyncState().meAt;
   if (!meAt || Date.now() - Date.parse(meAt) >= ME_EVERY_MS) {
-    const me = await cfCall({ url: copy.repSync.url, secret: copy.repSync.token }, "GET", "/v1/rep/me", timedFetch).catch(() => null);
+    const me = await cfCall({ url: copy.repSync.url, secret: copy.repSync.token }, "GET", "/v1/rep/me", timedFetch, { query: { p: (await repPhoneId()) ?? "" } }).catch(() => null);
     if (me?.ok) saveState({ ...loadRepSyncState(), meAt: new Date().toISOString() });
   }
   return { changed: got.changed };

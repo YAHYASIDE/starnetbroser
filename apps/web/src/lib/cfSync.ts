@@ -25,6 +25,7 @@ import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMP
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
 import { isQuotaError } from "./storageGuard";
 import { timedFetch } from "./lowNet";
+import { noteCfHints } from "./cfHints";
 import type { FetchFn } from "./firestoreRest";
 
 // ---- limits (the same numbers as the Worker) ----
@@ -285,6 +286,16 @@ const WORDS: Record<string, string> = {
   no_space: "فريق Cloudflare لم يُنشأ بعد",
   too_big: "الطلب أكبر من المسموح",
   server_error: "تعذّر على الخادم الرد - يعاد وحده",
+  // the reps' link (second version)
+  revoked: "أُلغي هذا الربط من المسؤول",
+  other_phone: "رُبط هاتف آخر باسم هذا المندوب",
+  behind: "هذا الهاتف ينتظر آخر تغييرات الفريق",
+  no_lease: "هاتف آخر من الفريق يعمل عليها الآن",
+  no_token: "لا ربط فعّال لهذا المندوب",
+  no_pair: "الرمز غير موجود أو أُرسل بعده رمز أحدث - اطلب رمزًا جديدًا",
+  pair_expired: "انتهت صلاحية الرمز - اطلب رمزًا جديدًا",
+  pair_taken: "استُعمل هذا الرمز على هاتف آخر - اطلب رمزًا جديدًا",
+  day_limit: "بلغ هذا الهاتف حدّه اليومي - يكمل غدًا وحده",
 };
 
 /** One call to the Worker. Never throws: a network problem is a result with code "network". */
@@ -332,6 +343,8 @@ async function pull(cfg: CfConfig, after: number, fetchFn: FetchFn, maxPages = P
   for (let page = 0; page < maxPages; page++) {
     const got = await cfCall<{ rows: ServerRow[]; maxSeq: number; more: boolean; epoch: number }>(cfg, "GET", "/v1/pull", fetchFn, { query: { after: cursor, limit: 500 } });
     if (!got.ok) return got;
+    // 🔔 what else is new for this phone's other jobs (lib/cfHints.ts)
+    noteCfHints((got.value as { x?: unknown }).x);
     epoch = got.value.epoch;
     if (epoch !== cfg.epoch) return { ok: true, value: { ops: [], cursor: after, rows, more: false, epoch } };
     for (const row of got.value.rows) {
@@ -744,6 +757,21 @@ function saveBaseline(s: LinkStorage, base: Baseline): void {
   parsedBase.raw = raw;
   parsedBase.value = base;
 }
+
+/** The records of these stores the team does not have yet as they stand here (compared with the agreed copy): «store|record». */
+export function unsentRecords(s: LinkStorage, keys: readonly string[]): Set<string> {
+  const baseline = cachedBaseline(s);
+  const snapshot: Record<string, string> = {};
+  for (const k of keys) {
+    const v = s.read(k);
+    if (v !== null) snapshot[k] = v;
+  }
+  const scoped = Object.fromEntries(keys.filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
+  return new Set(diff(scoped, flattenSome(snapshot, baseline), new Date().toISOString(), confirmedKeys(s)).ops.map((o) => `${o.k}|${o.r}`));
+}
+
+/** Does this phone still hold a change of these stores that the team did not get yet? */
+export const hasUnsent = (s: LinkStorage, keys: readonly string[]): boolean => unsentRecords(s, keys).size > 0;
 
 /** Lets the screen paint between the heavy steps of a round (a macrotask, not a microtask). */
 const yieldToUi = () => new Promise<void>((resolve) => setTimeout(resolve, 0));

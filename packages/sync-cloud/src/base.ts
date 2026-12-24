@@ -53,6 +53,8 @@ export const err = (status: number, code: string, message: string, more: Record<
 
 export const isRepId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v);
 export const isMemberId = isRepId;
+/** A rep's phone (a hash of its own key, never the key). */
+export const isPhone = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(v);
 
 export const dayOf = (now: Date) => now.toISOString().slice(0, 10);
 

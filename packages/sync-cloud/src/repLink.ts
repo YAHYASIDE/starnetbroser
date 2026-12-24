@@ -15,16 +15,16 @@
  *  - only the team phone that holds the lease writes `rep_down` or marks a record handled (one hand at a time);
  *  - and only while it holds every change of the other team phones: a phone that is behind is told so (`behind`) and writes nothing -
  *    an old copy never goes over a newer one;
- *  - a pairing code works once, on one phone, for a limited time;
+ *  - a pairing code works once, on one phone, for a limited time - and that phone is then his only one (core.ts `repOfToken`);
  *  - a new or cancelled token empties everything that was sealed for the old one.
  * The server never holds a key: `k`, `h` are keyed hashes and `data` is sealed on the phones.
  */
 
-import { dayOf, err, isHex64, isMemberId, isRepId, MAX_BODY_CHARS, MAX_DATA_CHARS, pageOf, res, seqOf, takeSeqs, usageStmt, type Db, type Req, type Res, type Stmt } from "./base";
+import { dayOf, err, isHex64, isMemberId, isPhone, isRepId, MAX_BODY_CHARS, MAX_DATA_CHARS, pageOf, res, seqOf, takeSeqs, usageStmt, type Db, type Req, type Res, type Stmt } from "./base";
 
 /** From a rep: his device, a Starlink session, the list of what his phone holds, a renewal request. Money has no kind here. */
 export const UP_KINDS = ["dev", "ses", "lst", "ren"] as const;
-/** The kinds ONE team phone handles for all (a session is taken by every phone, the list only read). */
+/** The kinds ONE team phone handles for all (a session is taken by every phone, the list only read; a removed record asks nothing). */
 export const HANDLED_KINDS = ["dev", "ren"] as const;
 /** To a rep: the list of his devices, a device, a session he lacks, a settings record, his read-only accounts snapshot. */
 export const DOWN_KINDS = ["idx", "dev", "ses", "set", "inb"] as const;
@@ -34,15 +34,20 @@ export const LINK_MAX_RECS = 50;
 export const LINK_MAX_PER_DAY = 5_000;
 export const LINK_PAGE = 200;
 export const LINK_PAGE_CHARS = 700_000;
+/** Names and hashes only: many fit in one answer. */
+export const LINK_DIGEST_PAGE = 2_000;
 export const LINK_LEASE_MAX_MS = 10 * 60_000;
+/** A newer app version seen this recently keeps an older one from writing for the reps. */
+export const LINK_OLD_APP_MS = 3 * 86_400_000;
 export const PAIR_MAX_MS = 72 * 3_600_000;
 export const PAIR_MAX_DATA = 4_000;
 /** «آخر اتصال» is written at most this often (a write per round would eat the free plan). */
 export const SEEN_EVERY_MS = 3 * 60_000;
 
 const isKey = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{32}$/.test(v);
-const isPhone = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,40}$/.test(v);
 const num = (v: unknown) => Math.max(0, Math.floor(Number(v ?? 0)) || 0);
+/** `only` / `skip` of one kind («» = every kind). */
+const kindIn = (v: unknown, kinds: readonly string[]) => (typeof v === "string" && kinds.includes(v) ? v : "");
 
 interface Rec {
   k: string;
@@ -77,9 +82,10 @@ function parseRecs(body: unknown, kinds: readonly string[]): Rec[] | { code: str
 /** The routes a rep's own token opens (everything else asks for the team's secret). */
 export const REP_LINK_PATHS: ReadonlySet<string> = new Set(["/v1/r2/pull", "/v1/r2/put", "/v1/r2/state", "/v1/r2/mine", "/v1/r2/docs/read", "/v1/r2/docs/write"]);
 
-/** What the rep's own token may do: send his records, read what is his, say how his phone is doing. */
+/** What the rep's own token may do: send his records, read what is his, say how his phone is doing. `query.p` = his phone (checked). */
 export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, repId: string): Promise<Res> {
   const at = now.toISOString();
+  const phone = String(req.query.p);
   const day = `${dayOf(now)}/2`;
 
   if (path === "/v1/r2/pull" && req.method === "GET") {
@@ -89,8 +95,8 @@ export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, r
     // the server knows less than this phone remembers (the database was made anew): it starts from the first record
     if (after > top) return res(200, { ok: true, reset: true, rows: [], seq: 0, more: false });
     // `only` / `skip`: the background page can't reach the browsers - it leaves the sessions for the app
-    const only = req.query.only === "ses" ? "ses" : "";
-    const skip = req.query.skip === "ses" ? "ses" : "";
+    const only = kindIn(req.query.only, DOWN_KINDS);
+    const skip = kindIn(req.query.skip, DOWN_KINDS);
     const rows = (
       await db
         .prepare("SELECT k, kind, seq, h, at, d, data FROM rep_down WHERE rep_id = ?1 AND seq > ?2 AND (?3 = '' OR kind = ?3) AND (?4 = '' OR kind <> ?4) ORDER BY seq LIMIT ?5")
@@ -98,7 +104,7 @@ export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, r
         .all<{ k: string; kind: string; seq: number; h: string; at: string; d: number; data: string }>()
     ).results;
     const { page, more } = pageOf(rows, LINK_PAGE, LINK_PAGE_CHARS, (r) => r.data.length);
-    await seen(db, repId, now, got);
+    await seen(db, repId, phone, now, got);
     return res(200, {
       ok: true,
       rows: page.map((r) => ({ ...r, d: r.d === 1 })),
@@ -124,25 +130,25 @@ export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, r
              ON CONFLICT(rep_id, k) DO UPDATE SET kind = excluded.kind, seq = excluded.seq, h = excluded.h, at = excluded.at, d = excluded.d, data = excluded.data, wait = excluded.wait
              WHERE rep_up.h <> excluded.h OR rep_up.d <> excluded.d`,
           )
-          .bind(repId, r.k, r.kind, recs.length - 1 - i, r.h, at, r.d ? 1 : 0, r.data, (HANDLED_KINDS as readonly string[]).includes(r.kind) ? 1 : 0),
+          .bind(repId, r.k, r.kind, recs.length - 1 - i, r.h, at, r.d ? 1 : 0, r.data, !r.d && (HANDLED_KINDS as readonly string[]).includes(r.kind) ? 1 : 0),
       ),
       db.prepare("INSERT INTO rep_day (rep_id, day, n) VALUES (?1, ?2, ?3) ON CONFLICT(rep_id, day) DO UPDATE SET n = n + excluded.n").bind(repId, day, recs.length),
       usageStmt(db, now, recs.length * 2 + 4),
     ]);
-    await seen(db, repId, now, null);
+    await seen(db, repId, phone, now, null);
     return res(200, { ok: true, changed: recs.filter((_, i) => (out[i + 1]?.meta.changes ?? 0) > 0).length, left: LINK_MAX_PER_DAY - today - recs.length });
   }
 
   if (path === "/v1/r2/state" && req.method === "POST") {
-    const b = (req.body ?? {}) as { phone?: unknown; data?: unknown; got?: unknown };
-    if (!isPhone(b.phone) || typeof b.data !== "string" || b.data.length === 0 || b.data.length > 20_000) return err(400, "bad_request", "phone or data is not valid");
+    const data = ((req.body ?? {}) as { data?: unknown }).data;
+    if (typeof data !== "string" || data.length === 0 || data.length > 20_000) return err(400, "bad_request", "data is not valid");
     await db.batch([
       db
         .prepare(
-          `INSERT INTO rep_state (rep_id, v, phone, seen, got, data, at) VALUES (?1, 2, ?2, ?3, ?4, ?5, ?3)
-           ON CONFLICT(rep_id) DO UPDATE SET v = 2, phone = excluded.phone, seen = excluded.seen, got = MAX(rep_state.got, excluded.got), data = excluded.data, at = excluded.at`,
+          `INSERT INTO rep_state (rep_id, v, phone, seen, got, data, at) VALUES (?1, 2, ?2, ?3, 0, ?4, ?3)
+           ON CONFLICT(rep_id) DO UPDATE SET v = 2, phone = excluded.phone, seen = excluded.seen, data = excluded.data, at = excluded.at`,
         )
-        .bind(repId, b.phone, at, num(b.got), b.data),
+        .bind(repId, phone, at, data),
       usageStmt(db, now, 3),
     ]);
     return res(200, { ok: true });
@@ -153,7 +159,7 @@ export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, r
     const up = (await db.prepare("SELECT k, kind, h, d, CASE WHEN done_h = h THEN 1 ELSE 0 END AS done, CASE WHEN done_h = h THEN note END AS note FROM rep_up WHERE rep_id = ?1").bind(repId).all<{ k: string; kind: string; h: string; d: number; done: number; note: string | null }>())
       .results;
     const down = (await db.prepare("SELECT k, kind, h, d, seq FROM rep_down WHERE rep_id = ?1").bind(repId).all<{ k: string; kind: string; h: string; d: number; seq: number }>()).results;
-    await seen(db, repId, now, null);
+    await seen(db, repId, phone, now, null);
     return res(200, {
       ok: true,
       up: up.map((r) => ({ k: r.k, kind: r.kind, h: r.h, d: r.d === 1, done: r.done === 1, ...(r.note ? { note: r.note } : {}) })),
@@ -164,14 +170,18 @@ export async function repLinkRoutes(db: Db, path: string, req: Req, now: Date, r
   return err(404, "not_found", "unknown path");
 }
 
-/** «آخر اتصال من هاتفه» (at most every 3 minutes), and how far his phone applied what was given to him (when it moved). */
-async function seen(db: Db, repId: string, now: Date, got: number | null): Promise<void> {
-  const row = await db.prepare("SELECT seen, got FROM rep_state WHERE rep_id = ?1").bind(repId).first<{ seen: string | null; got: number }>();
+/** «آخر اتصال من هاتفه» (at most every 3 minutes), and how far his phone applied what was given to him (when it moved). The first phone
+ * that speaks here is his phone. */
+async function seen(db: Db, repId: string, phone: string, now: Date, got: number | null): Promise<void> {
+  const row = await db.prepare("SELECT seen, got, phone FROM rep_state WHERE rep_id = ?1").bind(repId).first<{ seen: string | null; got: number; phone: string | null }>();
   const fresh = row?.seen && now.getTime() - Date.parse(row.seen) < SEEN_EVERY_MS;
-  if (row && fresh && (got === null || got === row.got)) return;
+  if (row && row.phone && fresh && (got === null || got === row.got)) return;
   await db
-    .prepare("INSERT INTO rep_state (rep_id, v, seen, got) VALUES (?1, 2, ?2, ?3) ON CONFLICT(rep_id) DO UPDATE SET v = 2, seen = excluded.seen, got = CASE WHEN ?4 = 1 THEN excluded.got ELSE rep_state.got END")
-    .bind(repId, now.toISOString(), got ?? 0, got === null ? 0 : 1)
+    .prepare(
+      `INSERT INTO rep_state (rep_id, v, phone, seen, got) VALUES (?1, 2, ?5, ?2, ?3)
+       ON CONFLICT(rep_id) DO UPDATE SET v = 2, phone = excluded.phone, seen = excluded.seen, got = CASE WHEN ?4 = 1 THEN excluded.got ELSE rep_state.got END`,
+    )
+    .bind(repId, now.toISOString(), got ?? 0, got === null ? 0 : 1, phone)
     .run();
 }
 
@@ -200,25 +210,33 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
     if (!isMemberId(body.by)) return err(400, "bad_request", "by (the member id) is missing");
     const ms = Math.max(30_000, Math.min(LINK_LEASE_MAX_MS, num(body.ms) || 300_000));
     if (body.free === true) {
-      await db.prepare("DELETE FROM lease WHERE name = 'reps' AND holder = ?1").bind(body.by).run();
+      // the row stays (it remembers the newest app version seen) - it is only free again
+      await db.prepare("UPDATE lease SET until = ?2 WHERE name = 'reps' AND holder = ?1 AND until > ?2").bind(body.by, at).run();
       return res(200, { ok: true, mine: false });
     }
+    // `v`: how this app builds what a rep gets. A phone not updated yet would write its older shape over the newer one, and the updated
+    // phone would write it back, for ever - so it waits, unless no newer app was seen for 3 days
+    const v = num(body.v);
     const until = new Date(now.getTime() + ms).toISOString();
     const got = await db
-      .prepare("INSERT INTO lease (name, holder, until) VALUES ('reps', ?1, ?2) ON CONFLICT(name) DO UPDATE SET holder = excluded.holder, until = excluded.until WHERE lease.holder = excluded.holder OR lease.until <= ?3")
-      .bind(body.by, until, at)
+      .prepare(
+        `INSERT INTO lease (name, holder, until, v, v_at) VALUES ('reps', ?1, ?2, ?4, ?3)
+         ON CONFLICT(name) DO UPDATE SET holder = excluded.holder, until = excluded.until, v = excluded.v, v_at = excluded.v_at
+         WHERE (lease.holder = excluded.holder OR lease.until <= ?3) AND (excluded.v >= lease.v OR lease.v_at <= ?5)`,
+      )
+      .bind(body.by, until, at, v, new Date(now.getTime() - LINK_OLD_APP_MS).toISOString())
       .run();
     if ((got.meta.changes ?? 0) > 0) return res(200, { ok: true, mine: true, holder: body.by, until });
-    const row = await db.prepare("SELECT holder, until FROM lease WHERE name = 'reps'").first<{ holder: string; until: string }>();
-    return res(200, { ok: true, mine: false, holder: row?.holder ?? "", until: row?.until ?? "" });
+    const row = await db.prepare("SELECT holder, until, v FROM lease WHERE name = 'reps'").first<{ holder: string; until: string; v: number }>();
+    return res(200, { ok: true, mine: false, holder: row?.holder ?? "", until: row?.until ?? "", ...(row && row.v > v ? { older: true } : {}) });
   }
 
   if (path === "/v1/r2/up" && req.method === "GET") {
     const after = num(req.query.after);
     const top = await seqOf(db, "up");
     if (after > top) return res(200, { ok: true, reset: true, rows: [], seq: 0, more: false });
-    const only = req.query.only === "ses" ? "ses" : "";
-    const skip = req.query.skip === "ses" ? "ses" : "";
+    const only = kindIn(req.query.only, UP_KINDS);
+    const skip = kindIn(req.query.skip, UP_KINDS);
     const rows = (
       await db
         // a record the team already handled goes without its content (only its mark) - except a session: every phone takes it
@@ -242,10 +260,13 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
     // what the lease holder has to handle now, whatever its cursor is: a phone that took the lease over continues from here
     if (!isMemberId(req.query.by)) return err(400, "bad_request", "by (the member id) is missing");
     if (await isBehind(db, req.query.by, req.query.team)) return BEHIND();
+    // `reps`: the ones whose link this phone holds - what waits for another phone must not fill its page
+    // `after`: the pages after the first one (what this phone took and did not answer yet still waits here)
+    const reps = typeof req.query.reps === "string" ? req.query.reps.split(",").filter(isRepId).join(",") : "";
     const rows = (
       await db
-        .prepare("SELECT rep_id, k, kind, seq, h, at, d, data FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 ORDER BY seq LIMIT ?1")
-        .bind(LINK_PAGE + 1)
+        .prepare("SELECT rep_id, k, kind, seq, h, at, d, data FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 AND seq > ?3 AND (?2 = '' OR instr(',' || ?2 || ',', ',' || rep_id || ',') > 0) ORDER BY seq LIMIT ?1")
+        .bind(LINK_PAGE + 1, reps, num(req.query.after))
         .all<{ rep_id: string; k: string; kind: string; seq: number; h: string; at: string; d: number; data: string }>()
     ).results;
     const { page, more } = pageOf(rows, LINK_PAGE, LINK_PAGE_CHARS, (r) => r.data.length);
@@ -300,11 +321,34 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
           .bind(body.repId, r.k, r.kind, n - 1 - i, r.h, at, body.by, r.d ? 1 : 0, r.data),
       ),
       ...touch.map((k, i) =>
-        db.prepare("UPDATE rep_down SET seq = (SELECT n FROM seqs WHERE name = 'down') - ?3 WHERE rep_id = ?1 AND k = ?2").bind(body.repId, k, touch.length - 1 - i),
+        db.prepare("UPDATE rep_down SET seq = (SELECT n FROM seqs WHERE name = 'down') - ?3, at = ?4 WHERE rep_id = ?1 AND k = ?2").bind(body.repId, k, touch.length - 1 - i, at),
       ),
       usageStmt(db, now, n * 2 + 3),
     ]);
     return res(200, { ok: true, changed: recs.filter((_, i) => (out[i + 1]?.meta.changes ?? 0) > 0).length, seq: await seqOf(db, "down") });
+  }
+
+  if (path === "/v1/r2/digest" && req.method === "GET" && req.query.repId === undefined) {
+    // what every linked rep was given after `after`: names and hashes only (each phone keeps the list, and reads only what moved)
+    const after = num(req.query.after);
+    const top = await seqOf(db, "down");
+    if (after > top) return res(200, { ok: true, reset: true, rows: [], seq: 0, more: false });
+    const rows = (
+      await db
+        .prepare(
+          "SELECT d.rep_id, d.k, d.kind, d.h, d.d, d.seq FROM rep_tokens t CROSS JOIN rep_down d ON d.rep_id = t.rep_id AND d.seq > ?1 WHERE t.revoked = 0 ORDER BY d.seq LIMIT ?2",
+        )
+        .bind(after, LINK_DIGEST_PAGE + 1)
+        .all<{ rep_id: string; k: string; kind: string; h: string; d: number; seq: number }>()
+    ).results;
+    const more = rows.length > LINK_DIGEST_PAGE;
+    const page = rows.slice(0, LINK_DIGEST_PAGE);
+    return res(200, {
+      ok: true,
+      rows: page.map((r) => ({ repId: r.rep_id, k: r.k, kind: r.kind, h: r.h, d: r.d === 1, seq: r.seq })),
+      seq: more ? page[page.length - 1]!.seq : Math.max(top, after),
+      more,
+    });
   }
 
   if (path === "/v1/r2/digest" && req.method === "GET") {
@@ -337,13 +381,18 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
     const tokens = (await db.prepare("SELECT rep_id, created, revoked, last_seen FROM rep_tokens").all<{ rep_id: string; created: string; revoked: number; last_seen: string | null }>()).results;
     const states = (await db.prepare("SELECT rep_id, v, phone, seen, got, data, at FROM rep_state").all<{ rep_id: string; v: number; phone: string | null; seen: string | null; got: number; data: string | null; at: string | null }>()).results;
     const waiting = (await db.prepare("SELECT rep_id, COUNT(*) AS n FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 GROUP BY rep_id").all<{ rep_id: string; n: number }>()).results;
-    // one look-up per rep (a GROUP BY would read every record of every rep)
-    const down = (await db.prepare("SELECT t.rep_id, (SELECT MAX(seq) FROM rep_down d WHERE d.rep_id = t.rep_id) AS m FROM rep_tokens t").all<{ rep_id: string; m: number | null }>()).results;
+    // the last record given to each, and when: one look-up per rep (a GROUP BY would read every record of every rep)
+    const down = (
+      await db
+        .prepare("SELECT t.rep_id, d.seq AS m, d.at AS m_at FROM rep_tokens t LEFT JOIN rep_down d ON d.rep_id = t.rep_id AND d.seq = (SELECT MAX(x.seq) FROM rep_down x WHERE x.rep_id = t.rep_id)")
+        .all<{ rep_id: string; m: number | null; m_at: string | null }>()
+    ).results;
     const lease = await db.prepare("SELECT holder, until FROM lease WHERE name = 'reps'").first<{ holder: string; until: string }>();
     return res(200, {
       ok: true,
       reps: tokens.map((t) => {
         const s = states.find((x) => x.rep_id === t.rep_id);
+        const last = down.find((x) => x.rep_id === t.rep_id);
         return {
           repId: t.rep_id,
           created: t.created,
@@ -352,7 +401,8 @@ export async function teamLinkRoutes(db: Db, path: string, req: Req, now: Date):
           seen: s?.seen ?? t.last_seen,
           phone: s?.phone ?? null,
           got: s?.got ?? 0,
-          top: down.find((x) => x.rep_id === t.rep_id)?.m ?? 0,
+          top: last?.m ?? 0,
+          topAt: last?.m_at ?? null,
           state: s?.data ?? null,
           stateAt: s?.at ?? null,
           waiting: waiting.find((x) => x.rep_id === t.rep_id)?.n ?? 0,
@@ -393,11 +443,20 @@ export async function takePair(db: Db, req: Req, now: Date): Promise<Res> {
   const b = (req.body ?? {}) as { id?: unknown; phone?: unknown };
   if (!isHex64(b.id) || !isPhone(b.phone)) return err(400, "bad_request", "id or phone is not valid");
   const at = now.toISOString();
-  const row = await db.prepare("SELECT data, exp, phone FROM rep_pair WHERE id = ?1").bind(b.id).first<{ data: string; exp: string; phone: string | null }>();
+  const row = await db.prepare("SELECT rep_id, data, exp, phone FROM rep_pair WHERE id = ?1").bind(b.id).first<{ rep_id: string; data: string; exp: string; phone: string | null }>();
   if (!row) return err(404, "no_pair", "this code does not exist or was replaced by a newer one");
   if (row.exp < at) return err(410, "pair_expired", "this code is too old");
   const took = await db.prepare("UPDATE rep_pair SET phone = ?2, taken_at = COALESCE(taken_at, ?3) WHERE id = ?1 AND (phone IS NULL OR phone = ?2)").bind(b.id, b.phone, at).run();
   if ((took.meta.changes ?? 0) === 0) return err(410, "pair_taken", "this code was already used on another phone");
+  // from here this is his phone: the one before (lost, sold, changed) is told so and gets nothing more
+  await db
+    .prepare(
+      `INSERT INTO rep_state (rep_id, v, phone, seen, got) VALUES (?1, 2, ?2, ?3, 0)
+       ON CONFLICT(rep_id) DO UPDATE SET v = 2, seen = excluded.seen, got = CASE WHEN rep_state.phone = excluded.phone THEN rep_state.got ELSE 0 END,
+         data = CASE WHEN rep_state.phone = excluded.phone THEN rep_state.data END, phone = excluded.phone`,
+    )
+    .bind(row.rep_id, b.phone, at)
+    .run();
   return res(200, { ok: true, data: row.data });
 }
 

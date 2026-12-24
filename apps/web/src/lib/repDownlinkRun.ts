@@ -28,6 +28,7 @@ import {
   type InboxRenewal, type RenewRequest, type RepInbox,
 } from "./repDownlink";
 import { repDeviceCode } from "./repDeviceTransfer";
+import { REP_LINK_NOW_EVENT, repLinkOn, repPhoneId } from "./repLinkState";
 import { repPosition } from "./repPosition";
 import { applyRepRatePlans } from "./repRates";
 import { listRepDeviceCommissions, listRepresentatives, loadRepresentativeStore, loadRepSettlements, type Representative } from "./repStore";
@@ -36,10 +37,10 @@ import { repCurrencyOf } from "./repWallets";
 export const REP_DOWNLINK_EVENT = "starnet:rep-downlink";
 
 const INBOX_KEY = "starnet.repInbox";
-const RENEW_STATES_KEY = "starnet.repRenewals";
+export const RENEW_STATES_KEY = "starnet.repRenewals";
 const PUSHED_KEY = "starnet.repInboxPushed";
 /** Business data (backed up, and shared by the team's phones): the renewal requests. */
-const RENEW_KEY = "starnet_rep_renew_v1";
+export const RENEW_KEY = "starnet_rep_renew_v1";
 
 function readJson<T>(key: string, fallback: T): T {
   try {
@@ -87,18 +88,23 @@ export async function handleRenewRow(row: { id: string; repId: string; data: str
     return "done";
   }
   if (msg.repId !== row.repId || typeof msg.id !== "string" || typeof msg.deviceId !== "string" || typeof msg.at !== "string") return "done";
-  const taken = receiveRenewal(loadRenewRequests(), { id: msg.id, deviceId: msg.deviceId, at: msg.at }, row.repId, loadDemoAccounts(demoAccounts), loadClientStore());
+  takeRenewal(row.repId, rep.name, { id: msg.id, deviceId: msg.deviceId, at: msg.at }, now);
+  return "done";
+}
+
+/** 🔁 One request of a rep's, already opened: added (and told at once), or refused with the reason his phone shows. */
+export function takeRenewal(repId: string, repName: string, msg: { id: string; deviceId: string; at: string }, now: Date): void {
+  const taken = receiveRenewal(loadRenewRequests(), msg, repId, loadDemoAccounts(demoAccounts), loadClientStore());
   if (!taken.ok) {
     if (!taken.duplicate && taken.toRep) {
-      saveRenewRequests(refuseRenewal(loadRenewRequests(), { id: msg.id, deviceId: msg.deviceId, at: msg.at }, row.repId, taken.toRep, now));
-      announce(`⚠️ طلب تجديد من ${rep.name} لم يُقبل: ${taken.reason} - وصله الرفض مع السبب`, "/representatives", now.getTime());
+      saveRenewRequests(refuseRenewal(loadRenewRequests(), msg, repId, taken.toRep, now));
+      announce(`⚠️ طلب تجديد من ${repName} لم يُقبل: ${taken.reason} - وصله الرفض مع السبب`, "/representatives", now.getTime());
     }
-    return "done";
+    return;
   }
   saveRenewRequests(taken.list);
   const r = taken.request;
-  announce(`🔁 ${rep.name} يطلب تجديد جهاز «${r.deviceName}»${r.customerName ? ` (${r.customerName})` : ""}${r.renewalDate ? ` · التجديد ${r.renewalDate}` : ""}`, "/representatives", now.getTime());
-  return "done";
+  announce(`🔁 ${repName} يطلب تجديد جهاز «${r.deviceName}»${r.customerName ? ` (${r.customerName})` : ""}${r.renewalDate ? ` · التجديد ${r.renewalDate}` : ""}`, "/representatives", now.getTime());
 }
 
 /** ✅ تم التجديد / ❌ رفض (with a reason): the rep sees it in his next snapshot (pushed at once). */
@@ -243,7 +249,8 @@ export function applyInboxRates(store: CurrencyStore, inbox: RepInbox): Currency
 /** 📥 Reads his own inbox: a new snapshot is stored, the rates and the renewal states follow it. */
 export async function pullRepInbox(cfg: { url: string; token: string }, code: string, repId: string): Promise<{ changed: boolean; error?: string }> {
   const have = loadRepInbox();
-  const got = await cfCall<{ at?: string; data?: string; unchanged?: boolean; empty?: boolean }>({ url: cfg.url, secret: cfg.token }, "GET", "/v1/rep/inbox", timedFetch, { query: have ? { since: have.at } : {} });
+  const p = (await repPhoneId()) ?? "";
+  const got = await cfCall<{ at?: string; data?: string; unchanged?: boolean; empty?: boolean }>({ url: cfg.url, secret: cfg.token }, "GET", "/v1/rep/inbox", timedFetch, { query: { p, ...(have ? { since: have.at } : {}) } });
   if (!got.ok) return { changed: false, error: got.message };
   if (got.value.empty || got.value.unchanged || !got.value.data || !got.value.at) return { changed: false };
   let inbox: RepInbox | null;
@@ -253,25 +260,36 @@ export async function pullRepInbox(cfg: { url: string; token: string }, code: st
     return { changed: false, error: err instanceof WrongPasswordError ? "رمز نسختك لا يفتح ما أرسله المسؤول" : "ملف غير صالح" };
   }
   if (!inbox) return { changed: false, error: "ملف غير صالح" };
-  if (!writeJson(INBOX_KEY, { at: got.value.at, gotAt: new Date().toISOString(), inbox } satisfies StoredInbox)) return { changed: false, error: "الذاكرة ممتلئة" };
+  if (!storeInbox(inbox, got.value.at)) return { changed: false, error: "الذاكرة ممتلئة" };
   const rates = applyInboxRates(loadCurrencyStore(), inbox);
   // 📌 mirrored: a rate pinned in the copy he got must still follow the operator's new one
   if (JSON.stringify(rates) !== JSON.stringify(loadCurrencyStore())) saveCurrencyStore(rates, { mirror: true });
+  return { changed: true };
+}
+
+/** 📥 The snapshot is his «حساب» screen from now on, and the operator's decisions replace his «sent» requests. False = no room. */
+export function storeInbox(inbox: RepInbox, at: string, now: Date = new Date()): boolean {
+  if (!writeJson(INBOX_KEY, { at, gotAt: now.toISOString(), inbox } satisfies StoredInbox)) return false;
   writeJson(RENEW_STATES_KEY, mergeRenewalStates(loadRenewStates(), inbox.renewals));
   tell();
-  return { changed: true };
+  return true;
 }
 
 /** 🔁 «اطلب تجديد»: one request per device; it changes nothing and records no money, it only reaches the operator. */
 export async function requestRenewal(cfg: { url: string; token: string }, code: string, repId: string, deviceId: string, now: Date = new Date()): Promise<{ ok: true } | { ok: false; message: string }> {
   const states = loadRenewStates();
   if (states[deviceId]?.state === "sent") return { ok: false, message: "طلبك لهذا الجهاز عند المسؤول بالفعل" };
+  // 🔗 the second version of the link: kept here and sent by the next round (now, or when the internet is back)
+  const queue = repLinkOn();
   const id = `rq-${now.getTime().toString(36)}-${(typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID().replace(/-/g, "") : Math.random().toString(36).slice(2)).slice(0, 12)}`;
   const at = now.toISOString();
-  const data = JSON.stringify(await encryptBackup({ id, repId, deviceId, at }, code));
-  const got = await cfCall({ url: cfg.url, secret: cfg.token }, "POST", "/v1/rep/send", timedFetch, { body: { msgs: [{ id, kind: "renew", at, iv: "-", data }] } });
-  if (!got.ok) return { ok: false, message: got.message };
-  writeJson(RENEW_STATES_KEY, { ...states, [deviceId]: { id, state: "sent", at } satisfies InboxRenewal });
+  if (!queue) {
+    const data = JSON.stringify(await encryptBackup({ id, repId, deviceId, at }, code));
+    const got = await cfCall({ url: cfg.url, secret: cfg.token }, "POST", "/v1/rep/send", timedFetch, { query: { p: (await repPhoneId()) ?? "" }, body: { msgs: [{ id, kind: "renew", at, iv: "-", data }] } });
+    if (!got.ok) return { ok: false, message: got.message };
+  }
+  if (!writeJson(RENEW_STATES_KEY, { ...states, [deviceId]: { id, state: "sent", at } satisfies InboxRenewal })) return { ok: false, message: "ذاكرة الهاتف ممتلئة - لم يُحفظ الطلب" };
   tell();
+  if (queue) window.dispatchEvent(new Event(REP_LINK_NOW_EVENT));
   return { ok: true };
 }

@@ -10,8 +10,10 @@ const TOKEN_B = "b".repeat(64);
 const T0 = new Date("2026-12-24T10:00:00.000Z");
 const later = (ms: number) => new Date(T0.getTime() + ms);
 
+/** A rep's request names his phone (`p`) - as his app does. */
+const PHONE: Record<string, string> = { [TOKEN_A]: "phone-000A", [TOKEN_B]: "phone-000B" };
 const call = (db: Db, method: string, path: string, bearer: string | null, body: unknown = null, query: Record<string, string> = {}, now: Date = T0) =>
-  handle(db, { method, path, query, bearer, body, size: JSON.stringify(body ?? "").length }, now);
+  handle(db, { method, path, query: bearer && PHONE[bearer] ? { p: PHONE[bearer]!, ...query } : query, bearer, body, size: JSON.stringify(body ?? "").length }, now);
 
 const key = (n: number | string) => String(n).padStart(32, "0");
 const rec = (k: number | string, over: Partial<{ kind: string; h: string; d: boolean; data: string }> = {}) => ({ k: key(k), kind: "dev", h: key(1), d: false, data: `sealed-${k}`, ...over });
@@ -92,15 +94,38 @@ describe("the rep's records to the team", () => {
     expect(((await call(db, "GET", "/v1/r2/mine", TOKEN_A)).json as { up: { k: string; done: boolean; note?: string }[] }).up.find((r) => r.k === key(1))).toEqual({ k: key(1), kind: "dev", h: key(7), d: false, done: false });
   });
 
+  it("a phone asks for the reps it knows: what waits for another phone never fills its page", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2)] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_B, { recs: [rec(3)] });
+    const of = async (reps?: string) => ((await call(db, "GET", "/v1/r2/waiting", MEMBER, null, { by: "p1", ...(reps === undefined ? {} : { reps }) })).json as { rows: Rows }).rows.map((r) => r.k);
+    expect(await of("B")).toEqual([key(3)]);
+    expect(await of("A,B")).toEqual([key(1), key(2), key(3)]);
+    expect(await of("X")).toEqual([]);
+    expect(await of()).toEqual([key(1), key(2), key(3)]);
+  });
+
+  it("a record he removed asks nothing of the team: no phone has to handle it", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2)] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1, { d: true, h: key(9), data: "" })] });
+    expect(((await call(db, "GET", "/v1/r2/waiting", MEMBER, null, { by: "p1" })).json as { rows: Rows }).rows.map((r) => r.k)).toEqual([key(2)]);
+    // sent again later: it waits again
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1, { h: key(3) })] });
+    expect(((await call(db, "GET", "/v1/r2/waiting", MEMBER, null, { by: "p1" })).json as { rows: Rows }).rows.map((r) => r.k)).toEqual([key(2), key(1)]);
+  });
+
   it("the background page leaves the sessions to the app, and the app asks for them alone", async () => {
     const db = await team();
-    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2, { kind: "ses" }), rec(3)] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2, { kind: "ses" }), rec(3), rec(4, { kind: "lst" })] });
     const ask = async (q: Record<string, string>) => {
       const r = (await call(db, "GET", "/v1/r2/up", MEMBER, null, q)).json as { rows: Rows; seq: number };
       return [r.rows.map((x) => x.k), r.seq];
     };
-    expect(await ask({ after: "0", skip: "ses" })).toEqual([[key(1), key(3)], 3]);
-    expect(await ask({ after: "0", only: "ses" })).toEqual([[key(2)], 3]);
+    expect(await ask({ after: "0", skip: "ses" })).toEqual([[key(1), key(3), key(4)], 4]);
+    expect(await ask({ after: "0", only: "ses" })).toEqual([[key(2)], 4]);
+    expect(await ask({ after: "0", only: "lst" })).toEqual([[key(4)], 4]);
   });
 
   it("a long list comes in pages by size, and the number to go on from is the last one read", async () => {
@@ -179,9 +204,9 @@ describe("what the operator gives a rep", () => {
     expect(await of()).toMatchObject({ seen: later(40_000).toISOString(), got: 2 });
     await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "2", got: "2" }, later(400_000));
     expect((await of()).seen).toBe(later(400_000).toISOString());
-    await call(db, "POST", "/v1/r2/state", TOKEN_A, { phone: "phone-0001", data: "sealed-state", got: 2 }, {}, later(410_000));
+    await call(db, "POST", "/v1/r2/state", TOKEN_A, { data: "sealed-state" }, {}, later(410_000));
     await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(5), rec(6, { kind: "lst" })] }, {}, later(420_000));
-    expect(await of()).toMatchObject({ state: "sealed-state", phone: "phone-0001", waiting: 1, got: 2, top: 2 });
+    expect(await of()).toMatchObject({ state: "sealed-state", phone: "phone-000A", waiting: 1, got: 2, top: 2 });
   });
 
   it("the comparison lists hold names and hashes only", async () => {
@@ -232,8 +257,10 @@ describe("who may do what", () => {
       ["GET", "/v1/r2/mine"],
       ["POST", "/v1/r2/docs/read"],
     ] as const) {
-      expect([path, (await call(db, method, path, MEMBER, {})).status]).toEqual([path, 401]);
-      expect([path, (await call(db, method, path, null, {})).status]).toEqual([path, 401]);
+      expect([path, (await call(db, method, path, MEMBER, {}, { p: "phone-000A" })).status]).toEqual([path, 401]);
+      expect([path, (await call(db, method, path, null, {}, { p: "phone-000A" })).status]).toEqual([path, 401]);
+      // … and it must say which phone it is
+      expect([path, (await call(db, method, path, TOKEN_A, {}, { p: "" })).status]).toEqual([path, 400]);
     }
   });
 
@@ -274,6 +301,27 @@ describe("the one-time code", () => {
     expect((await call(db, "GET", "/v1/r2/pair", MEMBER, null, { repId: "A" })).json).toMatchObject({ pair: { takenAt: T0.toISOString() } });
     expect((await take("phone-0001", later(3_600_001))).json.code).toBe("pair_expired");
   });
+  it("the phone that opens it is his only phone from then on: the one before is told so and gets nothing", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1)] });
+    const pull = (p: string) => call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "0", got: "1", p });
+    // the first phone that speaks with his token is his
+    expect((await pull("phone-000A")).status).toBe(200);
+    expect((await pull("phone-0002")).json.code).toBe("other_phone");
+    // the first version's routes know it too (an old app names no phone)
+    expect((await call(db, "GET", "/v1/rep/me", TOKEN_A, null, { p: "" })).json.code).toBe("other_phone");
+    expect((await call(db, "GET", "/v1/rep/me", TOKEN_A)).status).toBe(200);
+    // his new phone opens a code: it starts from nothing, the old one stops
+    await call(db, "POST", "/v1/r2/pair", MEMBER, { id: ID, repId: "A", data: "sealed-invite" });
+    expect((await call(db, "POST", "/v1/pair", null, { id: ID, phone: "phone-0002" })).status).toBe(200);
+    const of = async () => ((await call(db, "GET", "/v1/r2/reps", MEMBER)).json as { reps: Record<string, unknown>[] }).reps.find((r) => r.repId === "A")!;
+    expect(await of()).toMatchObject({ phone: "phone-0002", got: 0, v: 2 });
+    expect((await pull("phone-000A")).json.code).toBe("other_phone");
+    expect((await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] })).json.code).toBe("other_phone");
+    expect((await call(db, "POST", "/v1/r2/docs/read", TOKEN_A, { list: [{ col: "r/A/chat" }] })).json.code).toBe("other_phone");
+    expect((await pull("phone-0002")).json).toMatchObject({ ok: true, rows: [{ k: key(1) }] });
+  });
   it("a newer code closes the one before; an unknown one says so", async () => {
     const db = await team();
     await call(db, "POST", "/v1/r2/pair", MEMBER, { id: ID, repId: "A", data: "one" });
@@ -308,15 +356,52 @@ describe("only a phone in step with the team works for the reps", () => {
   });
 });
 
+describe("an older app never writes over a newer one", () => {
+  const ask = async (db: Db, by: string, v: number, ms: number) => (await call(db, "POST", "/v1/r2/lease", MEMBER, { by, ms: 60_000, v }, {}, later(ms))).json;
+  it("a phone not updated yet waits while an updated one was seen in the last 3 days, then takes over", async () => {
+    const db = await team();
+    expect(await ask(db, "p1", 3, 0)).toMatchObject({ mine: true });
+    // free again (the round ended): the older app is told it is older, the same version may take it
+    await call(db, "POST", "/v1/r2/lease", MEMBER, { by: "p1", free: true }, {}, later(1_000));
+    expect(await ask(db, "p2", 2, 2_000)).toMatchObject({ mine: false, older: true });
+    expect(await ask(db, "p3", 3, 3_000)).toMatchObject({ mine: true, holder: "p3" });
+    // someone else's turn is not «older»
+    const busy = await ask(db, "p1", 4, 4_000);
+    expect(busy).toMatchObject({ mine: false, holder: "p3" });
+    expect(busy).not.toHaveProperty("older");
+    // no updated phone for more than 3 days: the older one does the work
+    expect(await ask(db, "p2", 2, 3 * 86_400_000 + 10_000)).toMatchObject({ mine: true, holder: "p2" });
+  });
+});
+
 describe("the hints on the team's own request", () => {
   it("a new record of a rep, a document and an old-version message each move their number", async () => {
     const db = await team();
-    const x = async () => ((await call(db, "GET", "/v1/pull", MEMBER, null, { after: "0" })).json as { x: { u: number; d: number; b: number } }).x;
-    expect(await x()).toEqual({ u: 0, d: 0, b: 0 });
+    const x = async () => ((await call(db, "GET", "/v1/pull", MEMBER, null, { after: "0" })).json as { x: { u: number; w: number; d: number; b: number } }).x;
+    expect(await x()).toEqual({ u: 0, w: 0, d: 0, b: 0 });
     await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] });
     await call(db, "POST", "/v1/r2/docs/write", TOKEN_A, { by: "A", ops: [{ op: "put", col: "r/A/flags", id: "f1", f: { sealed: "s" } }] });
     await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [{ id: "msg-00000001", kind: "devices", at: T0.toISOString(), iv: "i", data: "d" }] });
-    expect(await x()).toEqual({ u: 1, d: 1, b: 1 });
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1), rec(2)] });
+    expect(await x()).toEqual({ u: 1, w: 2, d: 1, b: 1 });
+  });
+  it("what every rep was given, after a number: names and hashes only, and only what moved", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1), rec(2)] });
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "B", recs: [rec(3)] });
+    const log = async (after: number) => (await call(db, "GET", "/v1/r2/digest", MEMBER, null, { after: String(after) })).json as unknown as { rows: (Rows[number] & { repId: string })[]; seq: number; more: boolean };
+    const all = await log(0);
+    expect([all.rows.map((r) => [r.repId, r.k]), all.seq, all.more]).toEqual([[["A", key(1)], ["A", key(2)], ["B", key(3)]], 3, false]);
+    expect(JSON.stringify(all)).not.toContain("sealed-");
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1, { d: true, h: key(9), data: "" })] });
+    expect((await log(3)).rows).toEqual([{ repId: "A", k: key(1), kind: "dev", h: key(9), d: true, seq: 4 }]);
+    expect((await log(4)).rows).toEqual([]);
+    expect(await log(50)).toMatchObject({ reset: true, seq: 0 });
+    // a cancelled rep is no one's work any more
+    await call(db, "POST", "/v1/rep/revoke", OWNER, { repId: "B" });
+    expect((await log(0)).rows.map((r) => r.repId)).toEqual(["A", "A"]);
   });
   it("the reads stay small: one pull of a team phone with nothing new reads a few rows, not the tables", async () => {
     const db = await team();
@@ -324,6 +409,7 @@ describe("the hints on the team's own request", () => {
     const plan = (sql: string) => db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => String(r.detail)).join(" | ");
     expect(plan("SELECT rep_id FROM rep_up WHERE seq > 5 ORDER BY seq LIMIT 10")).toContain("rep_up_seq");
     expect(plan("SELECT k FROM rep_down WHERE rep_id = 'A' AND seq > 5 ORDER BY seq LIMIT 10")).toContain("rep_down_seq (rep_id=? AND seq>?)");
+    expect(plan("SELECT d.k FROM rep_tokens t CROSS JOIN rep_down d ON d.rep_id = t.rep_id AND d.seq > 5 WHERE t.revoked = 0 ORDER BY d.seq LIMIT 10")).toContain("rep_down_seq (rep_id=? AND seq>?)");
     expect(plan("SELECT seq FROM records WHERE seq > 5 AND by <> 'x' ORDER BY seq LIMIT 1")).toContain("seq>?");
     expect(plan("SELECT k FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 ORDER BY seq LIMIT 10")).toContain("rep_up_wait");
     expect(plan("SELECT rep_id, COUNT(*) AS n FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 GROUP BY rep_id")).toContain("rep_up_wait");

@@ -16,7 +16,8 @@ type Touchable = Pick<StarlinkAccountSummary, "id">;
 /** device id → ISO time it was opened / edited / its balance removed on this phone. */
 export type RecentLog = Record<string, string>;
 
-const KEY = "starnet.recentDevices";
+export const RECENT_KEY = "starnet.recentDevices";
+const KEY = RECENT_KEY;
 const MAX_LOG = 100;
 /** How many devices «آخر جهاز» lists. */
 export const RECENT_LIMIT = 30;
