@@ -16,32 +16,11 @@
  *  - `reset` (owner only, typed confirmation) empties the space and starts a new epoch - phones notice and rejoin.
  */
 
-export interface Stmt {
-  bind(...values: unknown[]): Stmt;
-  first<T = Record<string, unknown>>(): Promise<T | null>;
-  all<T = Record<string, unknown>>(): Promise<{ results: T[] }>;
-  run(): Promise<{ meta: { changes?: number } }>;
-}
+import { dayOf, err, isHex64, isRepId, MAX_BODY_CHARS, MAX_DATA_CHARS, res, sameText, sha256Hex, type Db, type Req, type Res, type Stmt } from "./base";
+import { docRoutes } from "./docs";
+import { forgetRep, REP_LINK_PATHS, repLinkRoutes, takePair, teamLinkRoutes } from "./repLink";
 
-export interface Db {
-  prepare(sql: string): Stmt;
-  batch(statements: Stmt[]): Promise<{ meta: { changes?: number } }[]>;
-}
-
-export interface Req {
-  method: string;
-  path: string;
-  query: Record<string, string>;
-  bearer: string | null;
-  body: unknown;
-  /** Raw body length (characters) - checked before the body is parsed by the caller too. */
-  size?: number;
-}
-
-export interface Res {
-  status: number;
-  json: Record<string, unknown>;
-}
+export { MAX_BODY_CHARS, MAX_DATA_CHARS, sameText, sha256Hex, type Db, type Req, type Res, type Stmt } from "./base";
 
 /** D1's free plan (his Nov 2026 check, verified Dec 12 2026): per day, rows read / rows written (enforced since Sep 1 2026). */
 export const FREE_READS_PER_DAY = 5_000_000;
@@ -50,8 +29,6 @@ export const FREE_WRITES_PER_DAY = 100_000;
 export const WRITES_PER_RECORD = 3;
 
 export const MAX_OPS_PER_PUSH = 100;
-export const MAX_DATA_CHARS = 1_200_000;
-export const MAX_BODY_CHARS = 1_600_000;
 export const PULL_PAGE = 500;
 export const PULL_CHARS = 1_500_000;
 
@@ -84,24 +61,6 @@ interface SpaceRow {
   seed_count: number | null;
 }
 
-const isHex64 = (v: unknown): v is string => typeof v === "string" && /^[0-9a-f]{64}$/.test(v);
-
-export async function sha256Hex(text: string): Promise<string> {
-  const buf = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(text));
-  return Array.from(new Uint8Array(buf), (b) => b.toString(16).padStart(2, "0")).join("");
-}
-
-/** Equal strings, in time that does not depend on where they differ. */
-export function sameText(a: string, b: string): boolean {
-  if (a.length !== b.length) return false;
-  let diff = 0;
-  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
-  return diff === 0;
-}
-
-const res = (status: number, json: Record<string, unknown>): Res => ({ status, json });
-const err = (status: number, code: string, message: string, more: Record<string, unknown> = {}): Res => res(status, { ok: false, code, message, ...more });
-
 async function spaceRow(db: Db): Promise<SpaceRow | null> {
   return db.prepare("SELECT owner_hash, member_hash, state, epoch, created, opened_at, seed_count FROM space WHERE one = 1").first<SpaceRow>();
 }
@@ -114,8 +73,6 @@ async function roleOf(space: SpaceRow, bearer: string | null): Promise<Role | nu
   return null;
 }
 
-const dayOf = (now: Date) => now.toISOString().slice(0, 10);
-
 async function usageOf(db: Db, now: Date) {
   const row = await db.prepare("SELECT reads, writes, requests FROM usage WHERE day = ?1").bind(dayOf(now)).first<{ reads: number; writes: number; requests: number }>();
   return { day: dayOf(now), reads: row?.reads ?? 0, writes: row?.writes ?? 0, requests: row?.requests ?? 0, readLimit: FREE_READS_PER_DAY, writeLimit: FREE_WRITES_PER_DAY };
@@ -123,6 +80,14 @@ async function usageOf(db: Db, now: Date) {
 
 const countLive = async (db: Db) => (await db.prepare("SELECT COUNT(*) AS n FROM records WHERE d = 0").first<{ n: number }>())?.n ?? 0;
 const maxSeq = async (db: Db) => (await db.prepare("SELECT COALESCE(MAX(seq), 0) AS m FROM records").first<{ m: number }>())?.m ?? 0;
+
+/** 🔔 What else is new, told on the request every team phone makes anyway (every few seconds): the last number of the reps' records (`u`),
+ * of the documents - chat, sessions, warnings (`d`) - and of the first version's boxes (`b`). A phone asks for them only when they moved. */
+async function hints(db: Db): Promise<{ u: number; d: number; b: number }> {
+  const rows = (await db.prepare("SELECT name, n FROM seqs WHERE name IN ('up', 'docs') UNION ALL SELECT 'box', COALESCE(MAX(seq), 0) FROM rep_box").all<{ name: string; n: number }>()).results;
+  const of = (name: string) => rows.find((r) => r.name === name)?.n ?? 0;
+  return { u: of("up"), d: of("docs"), b: of("box") };
+}
 
 interface PushOp {
   id: string;
@@ -178,9 +143,20 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
   // 🤝 A rep's own token: only these two routes, only his own box - he reads nothing of the team's
   if (path === "/v1/rep/send" || path === "/v1/rep/me" || (path === "/v1/rep/inbox" && req.method === "GET")) return repRoutes(db, path, req, now);
 
+  // 🔗 his one-time code (no token yet), and the second version of his link (repLink.ts): his own records only
+  if (path === "/v1/pair" && req.method === "POST") return takePair(db, req, now);
+  if (REP_LINK_PATHS.has(path)) {
+    const who = await repOfToken(db, req.bearer);
+    if (who === "revoked") return err(401, "revoked", "this rep's link was cancelled by the operator");
+    if (!who) return err(401, "unauthorized", "wrong rep token");
+    return path.startsWith("/v1/r2/docs/") ? docRoutes(db, path.slice("/v1/r2".length), req, now, { repId: who.repId }) : repLinkRoutes(db, path, req, now, who.repId);
+  }
+
   const role = await roleOf(space, req.bearer);
   if (!role) return err(401, "unauthorized", "wrong team secret");
   if (path.startsWith("/v1/rep/")) return teamRepRoutes(db, path, req, now);
+  if (path.startsWith("/v1/r2/")) return teamLinkRoutes(db, path, req, now);
+  if (path.startsWith("/v1/docs/")) return docRoutes(db, path.slice("/v1".length), req, now, "team");
 
   if (path === "/v1/info" && req.method === "GET") {
     // the live count scans every record (the check after the upload) - asked for only with ?count=1
@@ -247,7 +223,7 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
       }
       page.push(row);
     }
-    return res(200, { ok: true, epoch: space.epoch, state: space.state, rows: page.map((r) => ({ ...r, d: r.d === 1 })), maxSeq: page.length ? page[page.length - 1]!.seq : after, more });
+    return res(200, { ok: true, epoch: space.epoch, state: space.state, rows: page.map((r) => ({ ...r, d: r.d === 1 })), maxSeq: page.length ? page[page.length - 1]!.seq : after, more, x: await hints(db) });
   }
 
   if (path === "/v1/seal" && req.method === "POST") {
@@ -272,7 +248,6 @@ export async function handle(db: Db, req: Req, now: Date = new Date()): Promise<
 
 // ---- 🤝 the reps' boxes ----
 
-const isRepId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{1,40}$/.test(v);
 const isMsgId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_-]{8,64}$/.test(v);
 
 /** Which rep this token belongs to (a revoked or unknown token is nobody). */
@@ -353,10 +328,13 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
   const body = (req.body ?? {}) as Record<string, unknown>;
   if (path === "/v1/rep/token" && req.method === "POST") {
     if (!isRepId(body.repId) || !isHex64(body.tokenHash)) return err(400, "bad_request", "repId or tokenHash is not valid");
-    await db
-      .prepare("INSERT INTO rep_tokens (rep_id, token_hash, created, revoked) VALUES (?1, ?2, ?3, 0) ON CONFLICT(rep_id) DO UPDATE SET token_hash = excluded.token_hash, created = excluded.created, revoked = 0")
-      .bind(body.repId, body.tokenHash, now.toISOString())
-      .run();
+    await db.batch([
+      // 🔗 another token: what was sealed for the one before can't be opened any more (the same token again keeps it all)
+      ...forgetRep(db, body.repId, body.tokenHash),
+      db
+        .prepare("INSERT INTO rep_tokens (rep_id, token_hash, created, revoked) VALUES (?1, ?2, ?3, 0) ON CONFLICT(rep_id) DO UPDATE SET token_hash = excluded.token_hash, created = excluded.created, revoked = 0")
+        .bind(body.repId, body.tokenHash, now.toISOString()),
+    ]);
     return res(200, { ok: true });
   }
   if (path === "/v1/rep/revoke" && req.method === "POST") {
@@ -366,6 +344,7 @@ async function teamRepRoutes(db: Db, path: string, req: Req, now: Date): Promise
       db.prepare("DELETE FROM rep_taken WHERE id IN (SELECT id FROM rep_box WHERE rep_id = ?1)").bind(body.repId),
       db.prepare("DELETE FROM rep_box WHERE rep_id = ?1 AND dir = 'up'").bind(body.repId),
       db.prepare("DELETE FROM rep_inbox WHERE rep_id = ?1").bind(body.repId),
+      ...forgetRep(db, body.repId),
     ]);
     return res(200, { ok: true });
   }
