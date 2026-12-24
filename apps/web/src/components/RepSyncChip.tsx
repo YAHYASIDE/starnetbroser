@@ -15,6 +15,12 @@ import { loadRepSyncLog, REP_SYNC_EVENT, revokeRepSync, runOwnerPull } from "@/l
 import { ACCOUNTS_KEY } from "@/lib/repWorkspace";
 import { buildWhatsAppLink } from "@/lib/whatsapp";
 
+/** Opens a rep's sync sheet from another place of the page («🔔 يحتاج انتباهك», «⋯»): his chip is on it. */
+const OPEN_REP_SYNC = "starnet:open-rep-sync";
+export function openRepSync(repId: string): void {
+  window.dispatchEvent(new CustomEvent<string>(OPEN_REP_SYNC, { detail: repId }));
+}
+
 /**
  * 🔄 On the rep's card: does his phone hold the same devices, and when was it last here - and the sheet behind it: one answer on top, his
  * numbers, «🔎 قارن وأصلح» and «🔗 اربط هاتفه» (his Dec 24 2026 «إصلاح شامل… لتكون دقيقة وبدون البوت»; the words: lib/repLinkSheet.ts).
@@ -30,6 +36,13 @@ export function RepSyncChip({ repId, repName, here }: { repId: string; repName: 
       for (const e of [REP_SYNC_EVENT, REP_TEAM_EVENT]) window.removeEventListener(e, on);
     };
   }, []);
+  useEffect(() => {
+    const on = (e: Event) => {
+      if ((e as CustomEvent<string>).detail === repId) setOpen(true);
+    };
+    window.addEventListener(OPEN_REP_SYNC, on);
+    return () => window.removeEventListener(OPEN_REP_SYNC, on);
+  }, [repId, setOpen]);
   const chip = repChip(repRow(repId, here), new Date());
   return (
     <>

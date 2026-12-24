@@ -64,8 +64,9 @@ export function duplicateMark(deviceId: string | undefined, byDevice: Map<string
   const groups = byDevice.get(deviceId);
   if (!groups?.length) return null;
   const parts = groups.map((g) => {
-    const others = g.ids.filter((id) => id !== deviceId).map((id) => nameOf(id) || "بلا اسم");
-    return `${g.kind === "email" ? "نفس الإيميل" : "نفس الاسم"} في: ${others.slice(0, 3).join("، ")}${others.length > 3 ? ` و${others.length - 3} أخرى` : ""}`;
+    // (only the names that are written: this runs for every row of a long statement)
+    const others = g.ids.filter((id) => id !== deviceId);
+    return `${g.kind === "email" ? "نفس الإيميل" : "نفس الاسم"} في: ${others.slice(0, 3).map((id) => nameOf(id) || "بلا اسم").join("، ")}${others.length > 3 ? ` و${others.length - 3} أخرى` : ""}`;
   });
   return `🔁 مكرر · ${parts.join(" · ")}`;
 }

@@ -38,11 +38,11 @@ export const SIMPLE_ADD_DEVICE = "act:add-device-simple";
 
 export const REP_FEATURES: RepFeature[] = [
   // 📄 pages
-  { id: "page:home", group: "pages", icon: "🏠", label: "الرئيسية", hint: "أجهزته وبطاقاتها", path: "/", base: true, locked: true },
-  { id: "page:clients", group: "pages", icon: "👥", label: "الزبائن", hint: "زبائنه وكشوفاتهم", path: "/clients", base: true, keywords: ["زبون", "كشف"] },
-  { id: "page:my-reports", group: "pages", icon: "📊", label: "تقاريري", hint: "حسابه معك", path: "/representatives", base: true, keywords: ["حساب", "مندوب"] },
+  { id: "page:home", group: "pages", icon: "🏠", label: "أجهزتي (الرئيسية)", hint: "أجهزته وبطاقاتها", path: "/", base: true, locked: true },
+  { id: "page:clients", group: "pages", icon: "👥", label: "زبائني", hint: "زبائنه ومبالغهم للقراءة فقط", path: "/clients", base: true, keywords: ["زبون", "كشف"] },
+  { id: "page:my-reports", group: "pages", icon: "📊", label: "أرباحي", hint: "حصته من الربح فقط - لا حسابه معك", path: "/representatives", base: true, keywords: ["تقاريري", "حصة", "ربح"] },
   { id: "page:reminders", group: "pages", icon: "🔔", label: "التذكيرات", hint: "تذكيرات أجهزته", path: "/reminders", base: true },
-  { id: "page:tools", group: "pages", icon: "🧰", label: "الأدوات", hint: "دفعة سريعة، خطة اليوم، وعود الدفع", path: "/tools", base: true, keywords: ["دفعة", "خطة", "وعود"] },
+  { id: "page:tools", group: "pages", icon: "🧰", label: "خطة اليوم", hint: "من المزيد", path: "/tools", base: true, keywords: ["الأدوات", "خطة"] },
   { id: "page:currencies", group: "pages", icon: "💱", label: "العملات", hint: "أسعار الصرف", path: "/currencies", base: true, keywords: ["سعر", "صرف", "أوقية", "سيفا"] },
   { id: "page:mailboxes", group: "pages", icon: "📧", label: "البريد المسجّل", hint: "صناديق بريد أجهزته", path: "/mailboxes", base: true, keywords: ["إيميل", "بريد", "outlook"] },
   { id: "page:settings", group: "pages", icon: "⚙️", label: "الإعدادات", hint: "إعدادات هاتفه", path: "/settings", base: true, locked: true },

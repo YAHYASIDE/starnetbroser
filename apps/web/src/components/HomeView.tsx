@@ -10,6 +10,11 @@ import { isRepWorkspace, repCan } from "@/lib/repMode";
 import { resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTarget";
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
 import { currentRepPending } from "@/lib/repWorkspace";
+import { RepHomeSyncLine, RepHomeTiles } from "@/components/RepHomeHead";
+import { useRepInbox } from "@/components/useRepInbox";
+import { byNearestEnd, inRepTile, REP_TILES, repTileCounts, type RepHomeFacts, type RepTile } from "@/lib/repHome";
+import { phoneSignedOut } from "@/lib/repLinkPhone";
+import { devicesWord } from "@/lib/repLinkSheet";
 import { HeldDeletions } from "@/components/HeldDeletions";
 import { RepLinkBanner } from "@/components/RepLinkBanner";
 import { RepPairBanner } from "@/components/RepPairBanner";
@@ -485,7 +490,11 @@ export function HomeView({
   const [searchFocused, setSearchFocused] = useState(false);
   const [selectedDay, setSelectedDay] = useKeptState<DayKey | null>("home.day", null);
   // 🕘 The home opens on «آخر جهاز» (his Oct 2026 choice); the desk's devices page shows all.
-  const [statFilter, setStatFilter] = useKeptState<StatFilterKind | null>(`home.statFilter.${deskPage ?? ""}`, deskPage === "devices" ? null : "recent");
+  const [pickedStat, setStatFilter] = useKeptState<StatFilterKind | null>(`home.statFilter.${deskPage ?? ""}`, deskPage === "devices" ? null : "recent");
+  // 🏠 The rep's home has its three tiles instead of the circles (lib/repHome.ts).
+  const [repWorkspace, setRepWorkspace] = useState(false);
+  const [repTile, setRepTile] = useKeptState<RepTile | null>("home.repTile", null);
+  const statFilter = repWorkspace ? null : pickedStat;
   // 🤝 Which rep's circle is open (statFilter "rep").
   const [repRingId, setRepRingId] = useKeptState<string | null>("home.repRing", null);
   // 📌 His private pins + purple notes per device (lib/deviceNotes.ts) - never sent to a rep.
@@ -831,7 +840,6 @@ export function HomeView({
   // 📱 On a rep's phone: devices with something he recorded that the operator hasn't confirmed.
   /** 📱 His own devices the operator does not have yet: what each one's chip says. */
   const [repPendingIds, setRepPendingIds] = useState<Map<string, string>>(() => new Map());
-  const [repWorkspace, setRepWorkspace] = useState(false);
   const [repPendingCount, setRepPendingCount] = useState(0);
   const [repSent, setRepSent] = useState<RepChangesSent | null>(null);
   const [repSending, setRepSending] = useState(false);
@@ -2591,6 +2599,7 @@ export function HomeView({
       setClientFocus(null);
       setFaultFilter(null);
       setStatFilter("recent");
+      setRepTile(null);
       window.scrollTo({ top: 0 });
     };
     window.addEventListener(HOME_RESET_EVENT, onReset);
@@ -2972,9 +2981,35 @@ export function HomeView({
   );
 
 
+  // 🏠 The rep's list: a tile's devices (a search or a day reaches all of them), the nearest end first.
+  const { stored: repInboxStored } = useRepInbox();
+  const repFacts = useMemo<RepHomeFacts | null>(() => {
+    if (!repWorkspace) return null;
+    const byId = new Map(activeAccounts.map((a) => [a.id, a]));
+    return {
+      daysLeft: (id) => {
+        const a = byId.get(id);
+        return a ? daysRemainingNumber(a.rechargeDate || a.standbyDate) : null;
+      },
+      owed: (id) => repInboxStored?.inbox.devices[id]?.owed,
+      signedOut: new Set([...needsLoginIds, ...phoneSignedOut()]),
+      resting: (id) => {
+        const a = byId.get(id);
+        return Boolean(a && (isFaulty(a) || isCanceledDevice(a)));
+      },
+    };
+  }, [repWorkspace, activeAccounts, repInboxStored, needsLoginIds]);
+  const repCounts = useMemo(() => (repFacts ? repTileCounts(activeAccounts.map((a) => a.id), repFacts) : null), [repFacts, activeAccounts]);
+  const repList = useMemo(() => {
+    if (!repFacts) return null;
+    const narrowed = repTile && !listQuery.trim() && selectedDay === null ? filtered.filter((a) => inRepTile(a.id, repTile, repFacts)) : filtered;
+    return byNearestEnd(narrowed, repFacts);
+  }, [repFacts, repTile, listQuery, selectedDay, filtered]);
+
   const visible =
     viewMode === "archived" ? archivedAccounts
     : viewMode === "trash" ? trashAccounts
+    : repList ? repList
     : showAll || listQuery || clientFocus !== null || selectedDay !== null || statFilter !== null ? filtered : expiredOrNearExpiry;
 
   const renderCard = (account: StarlinkAccountSummary) =>
@@ -3361,7 +3396,7 @@ export function HomeView({
       <UpdateBanner {...updateBannerText(updateReady)} commit={updateCommit ?? undefined} ready={updateReady} onTap={ignoreFreshTap("update")} />
     )}
 
-    {suspendedWithDebt.length > 0 && (
+    {!repWorkspace && suspendedWithDebt.length > 0 && (
       <Link href="/starlink" className="backup-banner d-alert-banner home-slim" onClick={ignoreFreshTap("d-alert")}>
         <span aria-hidden="true">⚠️</span>
         <span>
@@ -3529,7 +3564,7 @@ export function HomeView({
     )}
 
     {pendingRepRequestCount > 0 && (
-      <Link href="/representatives" className="backup-banner home-slim">
+      <Link href="/representatives#rep-inbox" className="backup-banner home-slim">
         <span aria-hidden="true">📥</span>
         <span>
           <strong>{pendingRepRequestCount === 1 ? "طلب من مندوب بانتظار موافقتك" : `${pendingRepRequestCount} طلبات من المندوبين بانتظار موافقتك`}</strong>
@@ -3733,6 +3768,9 @@ export function HomeView({
         </div>
       </header>
 
+      {repWorkspace ? (
+      <h1 className="section-title rep-home-title">أجهزتي</h1>
+      ) : (
       <nav className="home-shortcuts" aria-label="اختصارات">
         <Link href="/tools#today" className="home-shortcut">
           <span aria-hidden="true">✅</span>
@@ -3752,6 +3790,7 @@ export function HomeView({
           الأدوات
         </Link>
       </nav>
+      )}
       </>
       )}
 
@@ -3767,7 +3806,7 @@ export function HomeView({
           className={`search-input dashboard-search${query ? " has-query" : ""}`}
           type="search"
           inputMode="search"
-          placeholder="ابحث: جهاز، Kit، اشتراك، زبون، هاتف، مندوب…"
+          placeholder={repWorkspace ? "ابحث عن جهاز أو زبون" : "ابحث: جهاز، Kit، اشتراك، زبون، هاتف، مندوب…"}
           value={query}
           onChange={(e) => startSearch(e.target.value)}
           onFocus={() => setSearchFocused(true)}
@@ -3913,7 +3952,11 @@ export function HomeView({
       {!desk && (
       <HelpHint
         title="الصفحة الرئيسية"
-        steps={[
+        steps={repWorkspace ? [
+          "المربعات الثلاثة فوق: اضغط واحدًا لترى أجهزته فقط، واضغطه مرة ثانية لترى الكل.",
+          "«🔁 اطلب تجديد» على البطاقة يرسل الطلب للمسؤول، ويظهر رده على البطاقة نفسها.",
+          "زر + في الأسفل لإضافة جهاز جديد - يصل المسؤول وحده.",
+        ] : [
           "اضغط على أي يوم في التقويم لعرض الحسابات المستحقة للتجديد في ذلك اليوم.",
           "اضغط 'التفاصيل' على أي حساب ثم 'إضافة دفعة' لتسجيل أول مبلغ - اختر 'عليه' لشحنة جديدة أو 'له' لدفعة استلمتها.",
           "استخدم زر + في الأسفل للوصول إلى العملات وسلة المحذوفات والأرشيف.",
@@ -3936,7 +3979,26 @@ export function HomeView({
         />
       )}
 
-      {viewMode === "active" && !desk && (
+      {viewMode === "active" && !desk && repWorkspace && repCounts && (
+        <>
+          <RepHomeTiles
+            counts={repCounts}
+            active={repTile}
+            onPick={(tile) => {
+              setRepTile(tile);
+              setSelectedDay(null);
+              setQuery("");
+            }}
+          />
+          <RepHomeSyncLine />
+          <details className="rep-home-days">
+            <summary>📅 التجديد حسب اليوم</summary>
+            <DayCircles counts={dayCounts} selectedDay={selectedDay} onSelectDay={setSelectedDay} onLongPressDay={setLongPressDay} />
+          </details>
+        </>
+      )}
+
+      {viewMode === "active" && !desk && !repWorkspace && (
         <>
           {ringsNode}
 
@@ -3969,12 +4031,15 @@ export function HomeView({
                 : viewMode === "trash" ? "سلة المحذوفات"
                 : clientFocus
                   ? `👤 أجهزة ${getClient(clientStore, clientFocus)?.name ?? "الزبون"}${statFilter ? ` · ${STAT_FILTER_TITLES[statFilter]}` : ""}`
+                : repWorkspace
+                  ? query ? "نتيجة البحث" : selectedDay !== null ? `تجديد يوم ${selectedDay}` : repTile ? REP_TILES[repTile].title : "الأقرب انتهاءً"
                 : statFilter
                   ? statFilter === "rep" ? `🤝 أجهزة ${getRepresentative(representativeStore, repRingId ?? undefined)?.name ?? "المندوب"}` : STAT_FILTER_TITLES[statFilter]
                   : showAll || query || selectedDay !== null ? "الحسابات" : "تحتاج إلى متابعة"}
             </h2>
             <p className="section-caption">
-              {visible.length} حساب
+              {repWorkspace ? devicesWord(visible.length) : `${visible.length} حساب`}
+              {repWorkspace && repTile && !query && selectedDay === null && ` · ${REP_TILES[repTile].hint}`}
               {clientFocus && viewMode === "active" && (
                 <>
                   {" · "}
@@ -3985,7 +4050,10 @@ export function HomeView({
               )}
             </p>
           </div>
-          {viewMode === "active" && (
+          {repWorkspace && (repTile !== null || selectedDay !== null) && !query && (
+            <button className="text-action" onClick={() => { setRepTile(null); setSelectedDay(null); }}>عرض الكل</button>
+          )}
+          {viewMode === "active" && !repWorkspace && (
             statFilter ? (
               <div className="section-header-actions">
                 {statFilter === "fromRep" && visible.length > 0 && (
@@ -4086,6 +4154,7 @@ export function HomeView({
           <p className="empty-state">
             {viewMode === "archived" ? "لا توجد أجهزة مؤرشفة."
               : viewMode === "trash" ? "سلة المحذوفات فارغة."
+              : repWorkspace && repTile && !query && selectedDay === null ? REP_TILES[repTile].empty
               : "لا توجد حسابات مطابقة."}
           </p>
         ) : (
@@ -4129,7 +4198,7 @@ export function HomeView({
             render={renderCard}
             idOf={(a) => a.id}
             keptKey="home.paged"
-            resetKey={`${viewMode}|${listQuery}|${statFilter ?? ""}|${clientFocus ?? ""}|${selectedDay ?? ""}|${showAll}|${faultFilter ?? ""}`}
+            resetKey={`${viewMode}|${listQuery}|${statFilter ?? ""}|${clientFocus ?? ""}|${selectedDay ?? ""}|${showAll}|${faultFilter ?? ""}|${repTile ?? ""}`}
             revealId={revealId}
           />
           ))

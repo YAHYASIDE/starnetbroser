@@ -3,7 +3,7 @@ import { closeWorld, openWorld, type FakePhone, type World } from "../testkit/ph
 import {
   addOnRep, chipsOf, device, devicesOn, editDevices, joinOffice, linkRep, liveIds, officeData, openAll, openOffice, pairMessageFor, panelOf, paste, repPhone, repRecord, repRound, settle, sheetOf, signIn, teamRound, teamSync, write,
 } from "../testkit/repTeam";
-import { changesWord, devicesWord, extraOf, phonePanel, phoneRoundText, repChip, repSheet, repsLines, type RepRow, type RepSheetInput } from "./repLinkSheet";
+import { changesWord, devicesWord, extraOf, homeSyncLine, phonePanel, phoneRoundText, repChip, repSheet, repsLines, repTrouble, type RepRow, type RepSheetInput } from "./repLinkSheet";
 import type { PhoneLinkView } from "./repLinkPhone";
 import type * as Cf from "./cfSync";
 import type * as LinkLib from "./deviceLink";
@@ -151,8 +151,8 @@ describe("🔄 the chip on his card, and all the reps in one place", () => {
   const row = (over: Partial<RepRow> = {}): RepRow => ({ linked: true, server: server(), list: list(["a", "b", "c"]), listAt: ago(1), here: ["a", "b", "c"], ...over });
 
   it("the same number of different devices is not «matched»", () => {
-    expect(repChip(row(), NOW)).toEqual({ text: "🔄 متطابق 3 ✓ · منذ دقيقتين", alert: false });
-    expect(repChip(row({ here: ["a", "b", "z"] }), NOW)).toEqual({ text: "🔄 ينقص هاتفه جهاز واحد · منذ دقيقتين", alert: true });
+    expect(repChip(row(), NOW)).toEqual({ text: "✓ متطابق · منذ دقيقتين", alert: false });
+    expect(repChip(row({ here: ["a", "b", "z"] }), NOW)).toEqual({ text: "⚠️ ينقص هاتفه جهاز واحد · منذ دقيقتين", alert: true });
     expect(repChip(row({ here: ["a", "b"] }), NOW).text).toBe("🔄 عندك 2 · عنده 3 · منذ دقيقتين");
     expect(repChip(row({ here: ["a", "b", "c", "d"], server: server({ topAt: ago(0) }) }), NOW)).toEqual({ text: "🔄 في الطريق إليه جهاز واحد · منذ دقيقتين", alert: false });
   });
@@ -160,16 +160,26 @@ describe("🔄 the chip on his card, and all the reps in one place", () => {
   it("a device of his that was refused is not waited for, and devices held until the operator agrees are said first", () => {
     const his = row({ list: { d: { a: ["x", 1, 0], b: ["x", 1, 0], no: ["x", 1, 1] } }, here: ["a", "b"] });
     expect(repChip(his, NOW).text).toContain("عندك 2 · عنده 3");
-    expect(repChip({ ...his, settled: new Set(["no"]) }, NOW)).toEqual({ text: "🔄 متطابق 2 ✓ · منذ دقيقتين", alert: false });
-    expect(repChip(row({ here: ["a"], leave: 21 }), NOW)).toEqual({ text: "🔄 21 جهازًا تنتظر موافقتك لتخرج من هاتفه · منذ دقيقتين", alert: true });
+    expect(repChip({ ...his, settled: new Set(["no"]) }, NOW)).toEqual({ text: "✓ متطابق · منذ دقيقتين", alert: false });
+    expect(repChip(row({ here: ["a"], leave: 21 }), NOW)).toEqual({ text: "⚠️ 21 جهازًا تنتظر موافقتك لتخرج من هاتفه · منذ دقيقتين", alert: true });
     expect(repsLines([{ name: "أ", ...row({ here: ["a"], leave: 21 }) }], NOW)[0]!.level).toBe("bad");
   });
 
   it("says what is wrong with his phone when it is not the devices", () => {
     expect(repChip(row({ server: server({ v: 1 }) }), NOW).text).toContain("تطبيقه قديم");
-    expect(repChip(row({ server: null, linked: false }), NOW)).toEqual({ text: "🔗 هاتفه غير مربوط", alert: false });
+    expect(repChip(row({ server: null, linked: false }), NOW)).toEqual({ text: "🔗 اربط هاتفه", alert: false });
     expect(repChip(row({ server: server({ revoked: true }) }), NOW).alert).toBe(true);
     expect(repChip(row({ server: server({ seen: ago(3 * DAY) }) }), NOW).alert).toBe(true);
+    expect(repChip(row({ server: server({ seen: ago(3 * DAY) }) }), NOW).text).toBe("⚠️ لم يتصل هاتفه منذ 3 أيام");
+  });
+  it("🔔 what needs him over the cards: nothing when all is well, when it is not linked, or when he stopped it himself", () => {
+    expect(repTrouble(row(), NOW)).toBeNull();
+    expect(repTrouble(row({ server: null, linked: false }), NOW)).toBeNull();
+    expect(repTrouble(row({ server: server({ revoked: true }) }), NOW)).toBeNull();
+    expect(repTrouble(row({ here: ["a", "b", "z"] }), NOW)).toBe("ينقص هاتفه جهاز واحد");
+    expect(repTrouble(row({ server: server({ seen: ago(3 * DAY) }) }), NOW)).toBe("لم يتصل هاتفه منذ 3 أيام");
+    expect(repTrouble(row({ server: server({ seen: undefined }) }), NOW)).toContain("لم يتصل بعد");
+    expect(repTrouble(row({ server: server({ v: 1 }) }), NOW)).toContain("تطبيقه قديم");
   });
 
   it("one line per rep, the worst first, the ones with no link counted together", () => {
@@ -202,6 +212,17 @@ describe("📱 the rep's own panel (the words)", () => {
     const offline = phonePanel(v({ waiting: 1, error: "لا اتصال بخادم المزامنة", errorAt: ago(3) }), NOW);
     expect(offline.verdict.text).toBe("لا اتصال بالإنترنت (منذ 3 دقائق) - يُعاد وحده. آخر مزامنة منذ دقيقة");
     expect(offline.pair).toBe(false);
+  });
+  it("🏠 his home page: one line, and what he must act on before «كل شيء وصل»", () => {
+    expect(homeSyncLine(v(), NOW)).toEqual({ level: "ok", text: "كل شيء وصل المسؤول · منذ دقيقة" });
+    expect(homeSyncLine(v({ linked: false }), NOW)?.level).toBe("bad");
+    // the red banner says these two
+    expect(homeSyncLine(v({ stopped: "أُلغي ربط هاتفك" }), NOW)).toBeNull();
+    expect(homeSyncLine(v({ wrongCode: true }), NOW)).toBeNull();
+    expect(homeSyncLine(v({ waiting: 2 }), NOW)).toEqual({ level: "wait", text: "في الطريق إلى المسؤول: تغييران" });
+    expect(homeSyncLine(v({ refused: [{ name: "جهاز", why: "مكرر" }] }), NOW)).toEqual({ level: "warn", text: "لم يُقبل مما أضفته: جهاز واحد - اضغط لترى السبب" });
+    expect(homeSyncLine(v({ unanswered: 1 }), NOW)?.level).toBe("wait");
+    expect(homeSyncLine(v({ error: "لا اتصال بخادم المزامنة", errorAt: ago(3) }), NOW)?.text).toContain("لا اتصال بالإنترنت");
   });
   it("«زامن الآن» says what it did", () => {
     expect(phoneRoundText({ v2: true, changed: false, sent: 0 })).toBe("✓ لا جديد - كل شيء متطابق");

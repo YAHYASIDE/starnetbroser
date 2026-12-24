@@ -341,7 +341,9 @@ export function AccountCard({
     onTravelPrice = undefined;
   }
   const router = useRouter();
-  const { renewals: renewStates } = useRepInbox();
+  const { renewals: renewStates, stored: repInboxStored } = useRepInbox();
+  // 🧾 A rep's phone has no ledger of these debts: only what the operator says («لا دين» is said when he said it, never from an empty ledger).
+  const repInboxDevice = repInboxStored?.inbox.devices[account.id];
   const [travelPriceOpen, setTravelPriceOpen] = useState(false);
   const travelPending = isTravelPending(account);
   // 🧾 Only the last charge on the card (lib/cardDue.ts) - the statement keeps every operation.
@@ -643,6 +645,7 @@ export function AccountCard({
   });
   const [showFaultDialog, setShowFaultDialog] = useState(false);
   const [showRenewalDialog, setShowRenewalDialog] = useState(false);
+  const [askingRenewal, setAskingRenewal] = useState(false);
   const [showPromise, setShowPromise] = useState(false);
   const [showActivation, setShowActivation] = useState(false);
   const [showMailForward, setShowMailForward] = useState(false);
@@ -681,7 +684,8 @@ export function AccountCard({
 
   // ⏰ A device that ends tonight gets a one-tap reminder with the offer (the same text as the menu's first item).
   const endsTonight = remainingDays === 1;
-  const tonightButton = whatsappAvailable && endsTonight && (
+  // (a rep has it as the first line of the WhatsApp menu: his row keeps «فتح الحساب» and «اطلب تجديد» whole)
+  const tonightButton = whatsappAvailable && endsTonight && !repLocked && (
     <button
       type="button"
       className="whatsapp-btn tonight-wa-btn"
@@ -1244,7 +1248,9 @@ export function AccountCard({
       )}
 
       <div className="account-card-pill-row">
-        {LEDGER_CURRENCIES.every((c) => !ledgerBalances[c]) ? (
+        {repLocked ? (
+          repInboxDevice && Object.values(repInboxDevice.owed ?? {}).every((v) => v <= 0.004) && <span className="badge badge-green">لا دين</span>
+        ) : LEDGER_CURRENCIES.every((c) => !ledgerBalances[c]) ? (
           <span className="badge badge-green">لا يوجد مستحق</span>
         ) : (
           LEDGER_CURRENCIES.map((c) => {
@@ -1353,10 +1359,25 @@ export function AccountCard({
                 <IconCash /> دفعة
               </button>
             )}
+            {/* 🔁 The rep's everyday button (Dec 24 2026): out of ⋯, where «تحديث» went instead. */}
+            {repLocked && (
+              <button
+                type="button"
+                className="card-action card-daily-action card-act-ask"
+                data-tour="rep-ask-renewal"
+                disabled={askingRenewal || renewStates[account.id]?.state === "sent"}
+                onClick={() => {
+                  setAskingRenewal(true);
+                  void askRenewal(account.id, account.name || deviceEmail(account)).finally(() => setAskingRenewal(false));
+                }}
+              >
+                {renewStates[account.id]?.state === "sent" ? "⏳ عند المسؤول" : askingRenewal ? "⏳ يُرسل…" : "🔁 اطلب تجديد"}
+              </button>
+            )}
             {/* 🔄 «تحديث» where «تجديد» was (التجديد in ⋯) - the normal sync, his Oct 18 2026 choice. */}
-            <button type="button" className="card-action card-daily-action card-act-sync" onClick={() => void handleQuickSync()} disabled={syncingCard} title="تحديث هذا الجهاز من Starlink">
+            {!repLocked && <button type="button" className="card-action card-daily-action card-act-sync" onClick={() => void handleQuickSync()} disabled={syncingCard} title="تحديث هذا الجهاز من Starlink">
               <IconSync /> {syncingCard ? "جارٍ…" : "تحديث"}
-            </button>
+            </button>}
             <button type="button" className="card-action card-daily-action card-daily-more card-act-more" onClick={() => setShowMore(true)} aria-label="المزيد">
               <IconMore />
             </button>
@@ -1581,7 +1602,7 @@ export function AccountCard({
                   ? [{ icon: "📧", label: mailSignedIn ? "البريد (مسجّل)" : "البريد", run: () => void handleOpenMail() }]
                   : []),
                 ...(!repLocked ? [{ icon: "📅", label: "تجديد", run: () => setShowRenewalDialog(true) }] : []),
-                ...(repLocked ? [{ icon: "🔁", label: renewStates[account.id]?.state === "sent" ? "⏳ طلب التجديد عند المسؤول" : "اطلب تجديد", run: () => { if (renewStates[account.id]?.state !== "sent") void askRenewal(account.id, account.name || deviceEmail(account)); } }] : []),
+                ...(repLocked ? [{ icon: "🔄", label: syncingCard ? "جارٍ التحديث…" : "تحديث من Starlink", run: () => { if (!syncingCard) void handleQuickSync(); } }] : []),
                 { icon: "📨", label: "رسالة التفعيل", run: () => setShowActivation(true) },
                 // 📨 the device's mail is on his own domain: keep the customer's personal address and remind him of the Cloudflare rule (his Dec 16 2026)
                 ...(!repApp && isOwnMailAddress(deviceEmail(account)) ? [{ icon: "📨", label: forwardMenuLabel(loadMailForwards()[account.id]), run: () => setShowMailForward(true) }] : []),

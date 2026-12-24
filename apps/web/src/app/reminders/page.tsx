@@ -57,6 +57,9 @@ export default function RemindersPage() {
   const hiddenReps = useMemo(() => hiddenRepIds(repStore), [repStore]);
   // 🤝 The reps follow their own devices and customers - his Oct 2026 ask «ازل عني فيها اجهزة
   // المندوبين». Only «توقفت وعليها D» keeps every device: he pays Starlink for theirs too.
+  // 📱 On a rep's phone: no store, no promises, no Starlink bill - those pages are not his (lib/repPermissions.ts). The debts on his devices
+  // come from the operator and are on his home page («عليها دين»); this phone's own ledger has none, so «no debts» here would be untrue.
+  const rep = isRepWorkspace();
   const own = useMemo(() => (isRepWorkspace() ? { accounts, clients: clientStore } : ownerOnly(accounts, clientStore)), [accounts, clientStore]);
   const ownAccounts = own.accounts;
   const ownClientStore = own.clients;
@@ -195,7 +198,7 @@ export default function RemindersPage() {
         </section>
       )}
 
-      {duePromises.length > 0 && (
+      {!rep && duePromises.length > 0 && (
         <section className="section">
           <h2 className="report-section-title">🤝 وعود دفع مستحقة ({duePromises.length})</h2>
           <ul className="ledger-entry-list">
@@ -219,7 +222,7 @@ export default function RemindersPage() {
         </section>
       )}
 
-      {suspendedWithDebt.length > 0 && (
+      {!rep && suspendedWithDebt.length > 0 && (
         <section className="section sl-alert">
           <h2 className="report-section-title">⚠️ توقفت وعليها D - ادفع لستارلينك ({suspendedWithDebt.length})</h2>
           <ul className="ledger-entry-list">
@@ -262,7 +265,7 @@ export default function RemindersPage() {
         </section>
       )}
 
-      <DebtAgingSection
+      {!rep && <DebtAgingSection
         debtors={debtors}
         targetOf={(d) => {
           if (d.kind === "device") {
@@ -272,7 +275,7 @@ export default function RemindersPage() {
           const client = clientStore[d.id];
           return client ? targetOfClient(client) : { kind: "customer" };
         }}
-      />
+      />}
 
       <section className="section">
         <h2 className="report-section-title">تجديدات مستحقة ({renewalReminders.length})</h2>
@@ -309,6 +312,8 @@ export default function RemindersPage() {
         )}
       </section>
 
+      {!rep && (
+      <>
       <section className="section">
         <h2 className="report-section-title">ديون الأجهزة (اشتراكات Starlink) ({deviceDebtReminders.length})</h2>
         {deviceDebtReminders.length === 0 ? (
@@ -413,6 +418,8 @@ export default function RemindersPage() {
           </Link>
         </p>
       </section>
+      </>
+      )}
 
       {backupOverdue && (
         <section className="section">

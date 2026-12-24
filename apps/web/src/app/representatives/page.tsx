@@ -19,6 +19,7 @@ import { DateInput } from "@/components/DateInput";
 import { LIVE_SYNC_EVENT } from "@/lib/liveSync";
 import { createContext, CSSProperties, FormEvent, useCallback, useContext, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
 import { confirmAndDeleteLedgerEntry, LedgerEntryEditor } from "@/components/LedgerEntryEditor";
 import { methodLabel } from "@/lib/payCurrency";
 import { getCurrency, loadCurrencyStore } from "@/lib/currencyStore";
@@ -29,6 +30,7 @@ import { setRepAutoStatement, setRepCustomersHidden, setRepCustomersStay, setRep
 import { repDeletedRows } from "@/lib/repStore";
 import { doubleShareGroups, hideDoubles, isDoubleHidden, loadDoubleCutoffs, loadDoublesSeen, saveDoublesSeen, showDoubles, type DoublesSeen } from "@/lib/repDoubleShares";
 import { deletedNow, restoreDeletedOp } from "@/lib/deletedOpsStore";
+import type { DeletedOp } from "@/lib/deletedOps";
 import { requestDataReload } from "@/lib/dataReload";
 import { shipmentProfitMoment } from "@/lib/accountingStore";
 import { loadProfitReset } from "@/lib/profitReset";
@@ -119,8 +121,14 @@ import { refreshTelegramReplies } from "@/lib/telegramCommands";
 import { listAccounts } from "@/lib/apiClient";
 import { partyHue, partyInitials } from "@/lib/partyColor";
 import { buildRepSummaryMessage, buildWhatsAppLink } from "@/lib/whatsapp";
-import { ActionFace, PartySheet } from "@/components/AccountsSection";
-import { RepSyncChip } from "@/components/RepSyncChip";
+import { PartySheet } from "@/components/AccountsSection";
+import { openRepSync, RepSyncChip } from "@/components/RepSyncChip";
+import { RepAttentionList } from "@/components/RepAttentionList";
+import { REP_TABS, repHeadline, repPageHref, repPageOf, type RepTab } from "@/lib/repCards";
+import { auditRep } from "@/lib/repAudit";
+import { devicesWord } from "@/lib/repLinkSheet";
+import { loadRepLedgerBook } from "@/lib/repLedgers";
+import { loadRepRequests } from "@/lib/repRequests";
 import { dropRepLink } from "@/lib/repSyncRun";
 import { repOnLink } from "@/lib/repSyncStore";
 import { RenewRequestsSection } from "@/components/RenewRequestsSection";
@@ -209,9 +217,39 @@ function RepresentativesPageInner() {
   // 📊 On a rep's phone this page is «تقاريري»: his own account only, nothing to change.
   const [repView, setRepView] = useKeptState("reps.view", false);
   const [editingRepId, setEditingRepId] = useState<string | null>(null);
-  // Opened from "إقفال الشهر" (reports): ?rep=<id>&month=yyyy-mm opens that rep's statement for
-  // that month, ready for its PDF.
-  const [focus, setFocus] = useKeptState<{ repId: string; month: string } | null>("reps.focus", null);
+  // 📄 A rep's own page is in the address: ?rep=<id>&tab=devices - so the phone's back button closes it, and "إقفال الشهر" (reports)
+  // opens ?rep=<id>&month=yyyy-mm on that month, ready for its PDF.
+  const params = useSearchParams();
+  const page = useMemo(() => repPageOf(params), [params]);
+  const listScroll = useRef<number | null>(null);
+  const openedHere = useRef(false);
+  function openRepPage(repId: string, tab: RepTab = "account") {
+    if (page?.repId === repId) {
+      // another tab of the same page: back still leaves the page, not tab by tab
+      window.history.replaceState(null, "", repPageHref(repId, tab));
+      return;
+    }
+    listScroll.current = window.scrollY;
+    openedHere.current = true;
+    window.history.pushState(null, "", repPageHref(repId, tab));
+  }
+  function closeRepPage() {
+    if (openedHere.current) window.history.back();
+    else window.history.replaceState(null, "", window.location.pathname);
+  }
+  // 📥 The requests under «🔔 يحتاج انتباهك»: closed until asked for, or when a notification / the home page brought him to them.
+  const [requestsOpen, setRequestsOpen] = useKeptState("reps.requests", false);
+  const requestsRef = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const follow = () => {
+      if (window.location.hash !== "#rep-inbox") return;
+      setRequestsOpen(true);
+      window.setTimeout(() => requestsRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 400);
+    };
+    follow();
+    window.addEventListener("hashchange", follow);
+    return () => window.removeEventListener("hashchange", follow);
+  }, [setRequestsOpen]);
   // ☁️ The live link brought a rep's customer / device link (lib/liveSync.ts).
   useEffect(() => {
     const reload = () => {
@@ -220,13 +258,6 @@ function RepresentativesPageInner() {
     };
     window.addEventListener(LIVE_SYNC_EVENT, reload);
     return () => window.removeEventListener(LIVE_SYNC_EVENT, reload);
-  }, []);
-
-  useEffect(() => {
-    const params = new URLSearchParams(window.location.search);
-    const repId = params.get("rep");
-    const month = params.get("month");
-    if (repId && month && /^\d{4}-\d{2}$/.test(month)) setFocus({ repId, month });
   }, []);
 
   /** Everything this page shows, read again from the phone - after a request is approved, a
@@ -309,8 +340,20 @@ function RepresentativesPageInner() {
   }
 
   const representatives = useMemo(() => listRepresentatives(representativeStore), [representativeStore]);
+  const openRep = page ? representativeStore[page.repId] : undefined;
+  // in: the top of his page; back out: the list where it was left
+  const openRepId = openRep?.id;
+  useEffect(() => {
+    if (openRepId) window.scrollTo(0, 0);
+    else if (listScroll.current !== null) {
+      window.scrollTo(0, listScroll.current);
+      listScroll.current = null;
+      openedHere.current = false;
+    }
+  }, [openRepId]);
   // His own customers (repClients.ts): what they owe him, and what he owes us for them.
   const replays = useMemo(() => replayRepClients(clientStore, accounts, ledgerStore, repBook), [clientStore, accounts, ledgerStore, repBook]);
+  const deletedOps = useMemo(() => (typeof window === "undefined" ? [] : deletedNow()), [clientStore, ledgerStore, settlements, repBook, representativeStore]); // eslint-disable-line react-hooks/exhaustive-deps -- read again after any change of the records
 
   // ↕️ the cards' order (his Nov 1 2026 choice): his own / by name / most devices / most owed - this phone's view setting
   const [repSort, setRepSort] = useState<{ sort: RepSort; order: string[] }>({ sort: "manual", order: [] });
@@ -521,40 +564,44 @@ function RepresentativesPageInner() {
   return (
     <FxContext.Provider value={fx}>
     <main className="home">
+      {!openRep && (
+      <>
       <div className="session-header">
         <Link href="/" className="btn-link">
           ← رجوع
         </Link>
-        <h1 className="section-title">{repView ? "📊 تقاريري" : "المندوبون"}</h1>
+        <h1 className="section-title">{repView ? "📊 تقاريري" : `المندوبون${representatives.length > 0 ? ` (${representatives.length})` : ""}`}</h1>
         <button type="button" className="btn-link rep-refresh" onClick={() => void refreshNow()} disabled={refreshing}>
           {refreshing ? "⏳" : "🔄 تحديث"}
         </button>
       </div>
 
+      {!repView && <RepAttentionList reps={orderedReps} accounts={accounts} requestsOpen={requestsOpen} onRequests={() => setRequestsOpen((v) => !v)} />}
+
       {!repView && (
-        <div className="agent-actions">
-          <SendRatesToReps reps={representatives} accounts={accounts} />
-          <DuplicatesButton accounts={accounts} />
+        <div ref={requestsRef} hidden={!requestsOpen}>
+          <RenewRequestsSection />
+          <RepInboxSection />
+          <RepRequestsSection
+            representatives={representatives}
+            accounts={accounts}
+            clientStore={clientStore}
+            onChanged={() => {
+              reloadAll();
+              // The rep's bot shows his new balance / debts right away, not a minute later.
+              void refreshTelegramReplies().catch(() => {});
+            }}
+          />
         </div>
       )}
-
-      {!repView && <RenewRequestsSection />}
-
-      {!repView && <RepInboxSection />}
-
-      {!repView && <RepRequestsSection
-        representatives={representatives}
-        accounts={accounts}
-        clientStore={clientStore}
-        onChanged={() => {
-          reloadAll();
-          // The rep's bot shows his new balance / debts right away, not a minute later.
-          void refreshTelegramReplies().catch(() => {});
-        }}
-      />}
+      </>
+      )}
 
       <section className="section">
         <div className="party-section party-section-reps">
+          {!openRep && (
+          <details className="rep-totals" data-tour="rep-totals">
+          <summary>مجموع الأرباح والمستحقات</summary>
           <div className="rep-display" role="radiogroup" aria-label="عرض المبالغ بـ">
             <span>عرض المبالغ بـ</span>
             {(["MRU", "SIFA", "both"] as RepDisplay[]).map((d) => (
@@ -584,9 +631,17 @@ function RepresentativesPageInner() {
               <strong>{fx.list(nonZero(overview.owed).length ? overview.owed : {})}</strong>
             </div>
           </div>}
+          </details>
+          )}
 
-          {!repView && <div className="party-toolbar">
-            <span className="settings-hint">{representatives.length} مندوب</span>
+          {!repView && !openRep && (
+            <div className="agent-actions">
+              <SendRatesToReps reps={representatives} accounts={accounts} />
+              <DuplicatesButton accounts={accounts} />
+            </div>
+          )}
+
+          {!repView && !openRep && <div className="party-toolbar">
             {representatives.length > 1 && (
               <select
                 className="search-input rep-sort-select"
@@ -612,13 +667,13 @@ function RepresentativesPageInner() {
             </button>
           </div>}
 
-          {showAddForm && <RepresentativeForm onSubmit={handleCreate} onCancel={() => setShowAddForm(false)} />}
+          {showAddForm && !openRep && <RepresentativeForm onSubmit={handleCreate} onCancel={() => setShowAddForm(false)} />}
 
           {representatives.length === 0 && !showAddForm ? (
             <p className="empty-state">لا يوجد مندوبون بعد.</p>
           ) : (
-            <ul className="party-card-list">
-              {orderedReps.map((rep) =>
+            <ul className={openRep ? "rep-page-holder" : "party-card-list"}>
+              {(openRep ? [openRep] : orderedReps).map((rep) =>
                 editingRepId === rep.id ? (
                   <li key={rep.id} className="party-card">
                     <RepresentativeForm
@@ -639,11 +694,15 @@ function RepresentativesPageInner() {
                     accounts={accounts}
                     clientStore={clientStore}
                     replays={replays}
+                    deletedOps={deletedOps}
                     repBook={repBook}
                     onTransferClients={(ids) => handleTransferClients(rep.id, ids)}
                     onMixedToRep={(clientId) => handleMixedToRep(rep.id, clientId)}
                     onLooseDevice={(accountId) => handleLooseDevice(rep.id, accountId)}
                     storeItems={storeItems}
+                    tab={openRep ? page!.tab : null}
+                    onOpen={(tab) => openRepPage(rep.id, tab)}
+                    onClose={closeRepPage}
                     onEdit={() => setEditingRepId(rep.id)}
                     onSettle={(input) => handleSettlement(rep.id, input)}
                     onUpdateSettlement={handleUpdateSettlement}
@@ -669,9 +728,12 @@ function RepresentativesPageInner() {
                       }
                       return stamped.count;
                     }}
-                    onDelete={() => handleDeleteRep(rep.id)}
+                    onDelete={() => {
+                      handleDeleteRep(rep.id);
+                      if (openRep) closeRepPage();
+                    }}
                     onLedgerChange={setLedgerStore}
-                    focusMonth={focus?.repId === rep.id ? focus.month : undefined}
+                    focusMonth={openRep ? page!.month : undefined}
                     readOnly={repView}
                   />
                   </FxContext.Provider>
@@ -749,6 +811,8 @@ interface RepCardProps {
   accounts: StarlinkAccountSummary[];
   clientStore: ClientStore;
   replays: Map<string, ClientReplay>;
+  /** 🗑️ Every deleted operation - read once for all the cards (it goes through the whole ledger). */
+  deletedOps: DeletedOp[];
   repBook: RepBookEntry[];
   onTransferClients: (clientIds: string[]) => void;
   onMixedToRep: (clientId: string) => void;
@@ -762,7 +826,11 @@ interface RepCardProps {
   onReset: (resets: RepResets) => void;
   onDelete: () => void;
   onLedgerChange: (next: LedgerByAccount) => void;
-  /** Open the statement on this month (yyyy-mm) and scroll to this card. */
+  /** 📄 null = his card in the list; else his own page, on this tab. */
+  tab: RepTab | null;
+  onOpen: (tab: RepTab) => void;
+  onClose: () => void;
+  /** Open the statement on this month (yyyy-mm). */
   focusMonth?: string;
   /** 📊 The rep's own «تقاريري»: everything to read, nothing to change. */
   readOnly?: boolean;
@@ -780,9 +848,8 @@ interface RepCardProps {
   onSetRates?: (plan: RepRatePlan | null, since: string) => number;
 }
 
-type RepPanel = "statement" | "devices" | "clients" | null;
 type RepSheet =
-  | { kind: "settle" | "whatsapp" | "manage" | "reset" | "delete" | "appCode" | "rates" }
+  | { kind: "settle" | "whatsapp" | "menu" | "send" | "review" | "reset" | "delete" | "appCode" | "rates" }
   | { kind: "settlement"; settlement: RepSettlement }
   | { kind: "shipment"; row: RepDeviceCommissionRow }
   | { kind: "customerOp"; op: RepCustomerOp }
@@ -813,11 +880,15 @@ function RepCard({
   accounts,
   clientStore,
   replays: allReplays,
+  deletedOps,
   repBook,
   onTransferClients,
   onMixedToRep,
   onLooseDevice,
   storeItems,
+  tab,
+  onOpen,
+  onClose,
   onEdit,
   onSettle,
   onUpdateSettlement,
@@ -837,7 +908,6 @@ function RepCard({
 }: RepCardProps) {
   // 🔒 His customers stay with him: no customer list here, only what he owes.
   const customersHidden = Boolean(rep.customersHidden);
-  const [panel, setPanel] = useKeptState<RepPanel>("reps.panel", null);
   const [sheet, setSheet] = useState<RepSheet>(null);
   // 📂 «حساباته»: the full page of his accounts (his Oct 12 2026 ask).
   const [accountsOpen, setAccountsOpen] = useState(false);
@@ -847,17 +917,16 @@ function RepCard({
   const [customPeriod, setCustomPeriod] = useKeptState<RepPeriod>("reps.customPeriod", { from: "", to: "" });
   const thisMonth = todayDateInputValue().slice(0, 7);
   const [periodMonth, setPeriodMonth] = useState(thisMonth);
+  const [olderOpen, setOlderOpen] = useKeptState("reps.olderOpen", false);
   const monthChoices = useMemo(() => {
     const recent = recentMonths(todayDateInputValue(), 12);
     return recent.includes(periodMonth) ? recent : [periodMonth, ...recent];
   }, [periodMonth]);
-  const cardRef = useRef<HTMLLIElement>(null);
   useEffect(() => {
     if (!focusMonth) return;
-    setPanel("statement");
     setPeriodKind("month");
     setPeriodMonth(focusMonth);
-    setTimeout(() => cardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 150);
+    setOlderOpen(true);
   }, [focusMonth]);
   // 🗄 Which version of his account the statement shows: 0 = the current one, then each period
   // between two earlier resets (lib/repResets.ts).
@@ -946,7 +1015,6 @@ function RepCard({
   const owedByDevice = customersHidden ? operationsByDevice(operations) : new Map(devicesDebt.rows.map((row) => [row.accountId, row.owed]));
 
   const allDays = useMemo(() => {
-    if (panel !== "statement" && sheet?.kind !== "reset") return [];
     const archive = showArchive;
     const source = archive
       ? {
@@ -960,9 +1028,9 @@ function RepCard({
       ? repOperations(rep.id, allReplays, accounts, ledgerStore, { allHisDevices: customersHidden }).filter((op) => inRepVersion(version, { date: op.date, createdAt: op.at }))
       : operations;
     // 🗑️ his deleted operations, where they were deleted (not in an archived version)
-    const deleted = archive ? [] : repDeletedRows(rep.id, deletedNow(), new Set(operations.map((o) => o.accountId)), rep.resetFrom?.at);
+    const deleted = archive ? [] : repDeletedRows(rep.id, deletedOps, new Set(operations.map((o) => o.accountId)), rep.resetFrom?.at);
     return buildRepDailyStatement(rep.id, source.deviceRows, source.invoices, source.settlements, customerOps, deleted);
-  }, [panel, sheet, showArchive, version, rep, allDeviceRows, invoices, settlements, active, operations, allReplays, accounts, ledgerStore, customersHidden]);
+  }, [showArchive, version, rep, allDeviceRows, invoices, settlements, active, operations, allReplays, accounts, ledgerStore, customersHidden, deletedOps]);
   const period = periodKind === "month" ? monthRange(periodMonth) : repPeriod(periodKind, todayDateInputValue(), customPeriod);
   const statement = useMemo(() => buildRepPeriodStatement(allDays, period, fx.convert), [allDays, period.from, period.to, fx]); // eslint-disable-line react-hooks/exhaustive-deps
   // 🧾 «الآن»: his whole current account, whatever the period below; the last 24 hours under it.
@@ -970,6 +1038,14 @@ function RepCard({
   const nowNative = useMemo(() => buildRepPeriodStatement(allDays, {}, keepCurrency), [allDays]);
   const since = useMemo(() => last24h(), [allDays]); // eslint-disable-line react-hooks/exhaustive-deps
   const [rowSheet, setRowSheet] = useState<RepTableLine | null>(null);
+  // 1️⃣ the card's one number: the same two balances as on his page
+  const headline = useMemo(() => repHeadline(nowNative.debt.closing, nowStatement.profit.closing), [nowNative, nowStatement]);
+  // «آخر العمليات» of his page: both accounts, whatever was recorded last on top
+  const lastLines = useMemo(() => {
+    if (tab !== "account") return [];
+    const all = (["debt", "profit"] as const).flatMap((account) => repStatementTable(nowStatement, nowNative, account, fx.convert, "0").slice(0, 6).map((line) => ({ account, line })));
+    return all.sort((a, b) => b.line.row.createdAt.localeCompare(a.line.row.createdAt)).slice(0, 6);
+  }, [tab, nowStatement, nowNative, fx]);
   // 🧾 email under the device · 📸 the payment's photo (his Nov 8 2026 ask; lib/repRowExtras.ts)
   const [opLog, setOpLog] = useState<OpLogStore>({});
   const [keptProofs, setKeptProofs] = useState<Set<string>>(new Set());
@@ -977,6 +1053,7 @@ function RepCard({
     setOpLog(loadOpLog());
     void listProofIds().then((ids) => setKeptProofs(new Set(ids)));
   }, [rowSheet]);
+  const deviceNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
   const dupByDevice = useMemo(() => duplicatesByDevice(findDuplicates(accounts)), [accounts]);
   // 🔁 the same operation twice on his account (his Nov 29 2026): marked on its rows, listed under «🔁 عمليات مكررة»
   const opGroups = useMemo(() => findDuplicateOps(allDays.flatMap((day) => day.rows)), [allDays]);
@@ -984,7 +1061,7 @@ function RepCard({
   const rowExtras: RowExtras = {
     email: (row) => rowDeviceEmail(row, accounts),
     hasPhoto: (row) => rowHasPhoto(row, opLog, rep.id, keptProofs),
-    dup: (row) => [opMarks.get(row.id), duplicateMark(rowDeviceId(row), dupByDevice, (id) => accounts.find((a) => a.id === id)?.name ?? "")].filter(Boolean).join(" · ") || null,
+    dup: (row) => [opMarks.get(row.id), duplicateMark(rowDeviceId(row), dupByDevice, (id) => deviceNames.get(id) ?? "")].filter(Boolean).join(" · ") || null,
   };
   // 💱 «⚠️ عملة مختلفة» on a line whose operation is in another currency than his.
   const wrongRow = (row: RepStatementRow) =>
@@ -1008,6 +1085,15 @@ function RepCard({
   const net = useMemo(() => repNetPosition(owedToUsForClients, netBalance, fx.convert), [owedToUsForClients, netBalance, fx]);
   const netSign = Object.values(net).find((v) => Math.abs(v) > EPSILON) ?? 0;
   const balanceSign = Object.values(netBalance).find((v) => Math.abs(v) > EPSILON) ?? 0;
+  // 🔍 «فحص» counted for «مراجعة (N)» - his page only
+  const auditCount = useMemo(
+    () =>
+      tab === "account" && !readOnly
+        ? auditRep({ repId: rep.id, repName: rep.name, settlements, ledger: ledgerStore, accounts, ledgerBook: loadRepLedgerBook(), requests: loadRepRequests(), cash: loadCashEntries() }).length
+        : 0,
+    [tab, readOnly, rep.id, rep.name, settlements, ledgerStore, accounts],
+  );
+  const reviewCount = doubleShares.length + opGroups.length + auditCount;
   const canWhatsApp = buildWhatsAppLink(rep.phone) !== null;
   const deletion = useMemo(
     () => (sheet?.kind === "delete" ? planRepDeletion(rep.id, { settlements, ledgerStore, invoices, accounts }).counts : null),
@@ -1108,164 +1194,293 @@ function RepCard({
           ? `شهر ${monthLabel(periodMonth)}`
           : `من ${period.from ? ltrText(period.from) : "البداية"} إلى ${period.to ? ltrText(period.to) : "اليوم"}`;
 
+  // 📂 what opens from «⋯» on his card, and from «المزيد» on his page
+  const openOptions = (
+    <>
+      {!tab && <Option icon="📡" title={`أجهزته (${devices.length})`} onClick={() => { setSheet(null); onOpen("devices"); }} />}
+      {!tab && !customersHidden && <Option icon="👥" title={`زبائنه (${repClients.filter((r) => r.current).length})`} onClick={() => { setSheet(null); onOpen("clients"); }} />}
+      <Option icon="📂" title="حساباته" hint="كل حساب له وحده، وتسجيل عملية عليه" onClick={() => { setSheet(null); setAccountsOpen(true); }} />
+      {/* 📜 every operation the money bot sent him, numbered, with its source and photos (his Nov 5 2026 ask) */}
+      <Option icon="📜" title="السجل" hint="ما أرسله له بوت المال، بالرقم والصورة" tour="op-log-button" onClick={() => { setSheet(null); setOpLogOpen(true); }} />
+      {canWhatsApp && !readOnly && <Option icon="💬" title="واتساب" hint={rep.phone} onClick={() => setSheet({ kind: "whatsapp" })} />}
+      {!readOnly && <Option icon="🔄" title="مزامنة هاتفه" hint="هل عنده نفس الأجهزة، وربط هاتفه" onClick={() => { setSheet(null); openRepSync(rep.id); }} />}
+      {!tab && !readOnly && <Option icon="⚙️" title="إدارة" hint="بياناته وسعره وصلاحياته وتصفير حسابه" onClick={() => { setSheet(null); onOpen("more"); }} />}
+    </>
+  );
+  const manageOptions = !readOnly && (
+    <>
+            <button type="button" className="party-sheet-option" onClick={() => { setSheet(null); onEdit(); }}>
+              <span aria-hidden="true">✎</span>
+              <span>
+                <strong>تعديل البيانات</strong>
+                <small>الاسم والهاتف والنسبة وتحمّل الخسارة</small>
+              </span>
+            </button>
+            <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "appCode" })}>
+              <span aria-hidden="true">📱</span>
+              <span>
+                <strong>تطبيق المندوب</strong>
+                <small>ربط هاتفه برسالة واحدة، وصلاحيات تطبيقه</small>
+              </span>
+            </button>
+            {onSetCustomersStay && (
+              <button
+                type="button"
+                className="party-sheet-option"
+                onClick={() => {
+                  const next = !rep.customersStay;
+                  const question = next
+                    ? `👥 زبائن أجهزة ${rep.name} يبقون عندك؟\n\n• زبون جهاز تعطيه له يبقى في زبائنك ولا ينتقل إليه.\n• التجديد على أجهزته دين على الزبون، ونسبته من الربح تبقى كما هي.\n• زبائنه الذين صاروا له من قبل: تُسأل بعدها هل يرجعون إليك، وعلى من ما عليهم.${rep.customersHidden ? "\n• «زبائنه عنده فقط» يُطفأ: زبائنك ظاهرون." : ""}`
+                    : `زبائن أجهزة ${rep.name} الجديدة يصيرون له من جديد (الدين عليه)؟`;
+                  if (!window.confirm(question)) return;
+                  onSetCustomersStay(next);
+                  setSheet(null);
+                }}
+              >
+                <span aria-hidden="true">👥</span>
+                <span>
+                  <strong>{rep.customersStay ? "زبائنه يصيرون له (الدين عليه)" : "زبائنه يبقون عندي"}</strong>
+                  <small>{rep.customersStay ? "الآن: زبائن أجهزته عندك والدين على الزبون" : "الآن: زبون جهازه يصير له والدين على المندوب"}</small>
+                </span>
+              </button>
+            )}
+            {onSetAutoStatement && (
+              <button
+                type="button"
+                className="party-sheet-option"
+                onClick={() => {
+                  const next = !rep.autoStatement;
+                  if (next && !isRepLinkedToBot(rep.id)) {
+                    window.alert(`${rep.name} غير مربوط ببوت المندوبين - اربطه أولًا من الإعدادات ← بوت المندوبين.`);
+                    return;
+                  }
+                  const question = next
+                    ? `📄 كشف بعد كل عملية لـ${rep.name}؟\n\nكل عملية جديدة عليه (تجديد، دفعة، تسليم…) يصله بعدها كشف حسابه PDF في بوت المندوبين: «المبلغ المتبقي عليه» وآخر 10 عمليات. يعمل والتطبيق مفتوح. العمليات القديمة لا تُرسل.`
+                    : `إيقاف «كشف بعد كل عملية» لـ${rep.name}؟`;
+                  if (!window.confirm(question)) return;
+                  onSetAutoStatement(next);
+                  setSheet(null);
+                }}
+              >
+                <span aria-hidden="true">📄</span>
+                <span>
+                  <strong>{rep.autoStatement ? "إيقاف الكشف بعد كل عملية" : "كشف بعد كل عملية"}</strong>
+                  <small>{rep.autoStatement ? "الآن: يصله كشف (آخر 10 عمليات) بعد كل عملية" : "يصله كشف حسابه PDF بآخر 10 عمليات بعد كل عملية"}</small>
+                </span>
+              </button>
+            )}
+            {onAskReturnClients && ownClientIds.length > 0 && (
+              <button
+                type="button"
+                className="party-sheet-option"
+                onClick={() => {
+                  setSheet(null);
+                  onAskReturnClients(ownClientIds);
+                }}
+              >
+                <span aria-hidden="true">↩️</span>
+                <span>
+                  <strong>رجّع زبائنه الحاليين إليّ ({ownClientIds.length})</strong>
+                  <small>صاروا له قبل «زبائنه يبقون عندي» - تختار على من ما عليهم</small>
+                </span>
+              </button>
+            )}
+            {onSetCustomersHidden && !rep.customersStay && (
+              <button
+                type="button"
+                className="party-sheet-option"
+                onClick={() => {
+                  const next = !customersHidden;
+                  const question = next
+                    ? `🔒 زبائن ${rep.name} عنده فقط؟\n\n• يختفي زبائنه من صفحة الزبائن ومن بطاقات أجهزته (يظهر اسمه بدلهم).\n• رسائل واتساب والتذكيرات لأجهزته تذهب له هو.\n• أجهزته وتجديدها وما يدين لك به يبقى كما هو.\n• لا يُحذف شيء، وتعيده بنفس الزر.`
+                    : `إظهار زبائن ${rep.name} من جديد في التطبيق؟`;
+                  if (!window.confirm(question)) return;
+                  onSetCustomersHidden(next);
+                  setSheet(null);
+                }}
+              >
+                <span aria-hidden="true">🔒</span>
+                <span>
+                  <strong>{customersHidden ? "إظهار زبائنه من جديد" : "زبائنه عنده فقط"}</strong>
+                  <small>{customersHidden ? "زبائنه مخفيون الآن - تسجّل عليه هو فقط" : "تخفي زبائنه عنك وتسجّل عليه هو فقط - لا يُحذف شيء"}</small>
+                </span>
+              </button>
+            )}
+            {onSetRates && (
+              <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "rates" })}>
+                <span aria-hidden="true">💱</span>
+                <span>
+                  <strong>سعر المندوب</strong>
+                  <small>{rep.usdRates ? repRatesSummary(rep.usdRates) : "سعر دولار خاص له يُحسب به ربحه ونصيبه"}</small>
+                </span>
+              </button>
+            )}
+            <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "reset" })}>
+              <span aria-hidden="true">🔄</span>
+              <span>
+                <strong>{rep.resetFrom ? "التصفير وإلغاؤه" : "تصفير الحساب"}</strong>
+                <small>بداية جديدة من تاريخ - العمليات القديمة تبقى في الأرشيف</small>
+              </span>
+            </button>
+            <button type="button" className="party-sheet-option party-sheet-option-danger" onClick={() => setSheet({ kind: "delete" })}>
+              <span aria-hidden="true">🗑</span>
+              <span>
+                <strong>حذف المندوب</strong>
+                <small>يحذف عملياته، وتبقى أجهزته بدون مندوب</small>
+              </span>
+            </button>
+    </>
+  );
   return (
-    <li ref={cardRef} className="party-card rep-card" style={{ "--party-hue": partyHue(rep.id) } as CSSProperties}>
-      <div className="party-card-head">
-        <span className="party-avatar" aria-hidden="true">{partyInitials(rep.name)}</span>
-        <div className="party-card-title">
-          <strong>🤝 {rep.name}</strong>
-          <span className="party-card-sub">
-            <bdi dir="ltr">{rep.phone || "بدون هاتف"}</bdi>
-            <span className="party-mini-chip" title={retiredCount ? `${retiredCount} في الأرشيف أو المحذوفات` : undefined}>
-              📡 {devices.length}
-              {retiredCount > 0 && <small> (+{retiredCount} 🗄)</small>}
+    <li className={tab ? "rep-page" : "party-card rep-card rep-card-slim"} style={{ "--party-hue": partyHue(rep.id) } as CSSProperties}>
+      {tab ? (
+        <>
+          <div className="session-header rep-page-head">
+            <button type="button" className="btn-link" onClick={onClose} aria-label="رجوع إلى المندوبين">
+              ← المندوبون
+            </button>
+            <h1 className="section-title">{rep.name}</h1>
+            <span className="rep-percent" title={rep.sharesLosses ? "يتحمّل نسبته من الخسارة" : undefined}>
+              {rep.commissionPercent}%{rep.sharesLosses ? " ⚖️" : ""}
             </span>
-          </span>
-        </div>
-        <span className="rep-percent" title={rep.sharesLosses ? "يتحمّل نسبته من الخسارة" : undefined}>
-          {rep.commissionPercent}%{rep.sharesLosses ? " ⚖️" : ""}
-        </span>
-      </div>
-
+          </div>
+          <nav className="rep-tabs" role="tablist" aria-label={`صفحة ${rep.name}`} data-tour="rep-tabs">
+            {REP_TABS.map((t) => (
+              <button key={t.id} type="button" role="tab" aria-selected={tab === t.id} className={`rep-tab${tab === t.id ? " is-active" : ""}`} onClick={() => onOpen(t.id)}>
+                {t.label}
+                {t.id === "devices" && <small>{devices.length}</small>}
+                {t.id === "clients" && !customersHidden && <small>{repClients.filter((r) => r.current).length}</small>}
+              </button>
+            ))}
+          </nav>
+          <div className="party-chips rep-page-chips">
+            {!readOnly && <RepSyncChip repId={rep.id} repName={rep.name} here={devices.map((d) => d.id)} />}
+            {customersHidden && <span className="party-chip rep-chip-hidden">🔒 زبائنه عنده فقط</span>}
+            {rep.autoStatement && <AutoStatementChip repId={rep.id} />}
+          </div>
       {gaps && (
-        <button type="button" className="rep-copy-stale" data-tour="rep-copy-stale" onClick={() => setSheet({ kind: "appCode" })}>
-          {copyGapsText(gaps)}
-        </button>
-      )}
-
-      <div className="party-stats rep-stats">
-        <div className="party-stat">
-          <span>الربح</span>
-          <StatValues values={account.totals.deviceProfit} />
-        </div>
-        <div className="party-stat party-stat-adjusted">
-          <span>حصته</span>
-          <StatValues values={account.totals.repShare} />
-        </div>
-        <div className={`party-stat ${balanceSign > EPSILON ? "party-stat-due" : balanceSign < -EPSILON ? "party-stat-clear" : ""}`}>
-          <span>{balanceSign < -EPSILON ? "عليه" : "مستحق له"}</span>
-          <StatValues values={netBalance} absolute />
-        </div>
-      </div>
-
-      {(repClients.length > 0 || customersHidden) && (
-        <div className={`rep-devices-debt${Object.values(owedToUsForClients).some((v) => v > EPSILON) ? " rep-devices-debt-due" : ""}`}>
-          <span>{customersHidden ? "🧾 عليه لك عن أجهزته" : `🧾 عليه لك عن زبائنه (${repClients.filter((r) => r.current).length})`}</span>
-          {Object.keys(owedToUsForClients).length === 0 ? <strong>لا شيء ✓</strong> : <StatValues values={owedToUsForClients} />}
-        </div>
-      )}
-      {(repClients.length > 0 || customersHidden) && (
-        <div className={`rep-devices-debt rep-net${netSign > EPSILON ? " rep-devices-debt-due" : ""}`}>
-          <span>
-            ⚖️ الصافي {netSign > EPSILON ? "عليه لك" : netSign < -EPSILON ? "له عندك" : ""}
-            <small>{customersHidden ? " (عليه عن أجهزته − حصته، بسعر اليوم)" : " (عليه عن زبائنه − حصته، بسعر اليوم)"}</small>
-          </span>
-          {Object.keys(net).length === 0 ? <strong>متوازن ✓</strong> : <StatValues values={net} absolute />}
-        </div>
-      )}
-      {!customersHidden && (repClients.length === 0 || devicesDebt.rows.length > 0) && (
-        <div className={`rep-devices-debt${devicesDebt.rows.length > 0 ? " rep-devices-debt-due" : ""}`}>
-          <span>💳 ديون أجهزته على الزبائن{devicesDebt.rows.length > 0 ? ` (${devicesDebt.rows.length} جهاز)` : ""}</span>
-          {devicesDebt.rows.length === 0 ? <strong>لا ديون ✓</strong> : <StatValues values={devicesDebt.totalByCurrency} />}
-        </div>
-      )}
-
-      {(customersHidden || rep.autoStatement || !readOnly) && (
-        <div className="party-chips">
-          {customersHidden && <span className="party-chip rep-chip-hidden">🔒 زبائنه عنده فقط</span>}
-          {rep.autoStatement && <AutoStatementChip repId={rep.id} />}
+            <button type="button" className="rep-copy-stale" data-tour="rep-copy-stale" onClick={() => setSheet({ kind: "appCode" })}>
+              {copyGapsText(gaps)}
+            </button>
+          )}
+        </>
+      ) : (
+        <>
+          <button type="button" className="rep-slim-head" onClick={() => onOpen("account")}>
+            <span className="party-avatar" aria-hidden="true">{partyInitials(rep.name)}</span>
+            <strong>{rep.name}</strong>
+            <span className="rep-slim-devices" title={retiredCount ? `${retiredCount} في الأرشيف أو المحذوفات` : undefined}>
+              📡 {devices.length > 0 ? devicesWord(devices.length) : "لا أجهزة"}
+            </span>
+          </button>
+          <button type="button" className={`rep-slim-number rep-slim-${headline.tone}`} onClick={() => onOpen("account")} data-tour="rep-one-number">
+            <span>{headline.label}</span>
+            <span className="rep-slim-values">
+              {headline.tone === "even" ? <strong>متوازن ✓</strong> : <StatValues values={headline.values} />}
+              {headline.other && <small>وله عندك {bookText(headline.other)}</small>}
+              {!headline.fromProfit && nonZero(nowStatement.profit.closing).length > 0 && <small>📈 ربحه: {balanceText(nowStatement.profit.closing)}</small>}
+            </span>
+          </button>
           {!readOnly && <RepSyncChip repId={rep.id} repName={rep.name} here={devices.map((d) => d.id)} />}
-        </div>
-      )}
-
-      {(rep.resetFrom || deviceTotals.pendingCount > 0) && (
-        <div className="party-chips">
-          {rep.resetFrom && (
-            <span className="party-chip rep-chip-reset">
-              🔄 حساب جديد منذ <bdi dir="ltr">{rep.resetFrom.date}</bdi>
-            </span>
-          )}
-          {deviceTotals.pendingCount > 0 && (
-            <span className="party-chip">
-              ⏳ {deviceTotals.pendingCount} بانتظار D
-              {deviceTotals.expectedRepShareUsd > 0.0001 && <> · حصته المتوقعة {fx.usd(deviceTotals.expectedRepShareUsd)}</>}
-            </span>
-          )}
-        </div>
+          <div className="rep-slim-actions">
+            <button type="button" className="dialog-primary" onClick={() => onOpen("account")}>
+              📄 الكشف
+            </button>
+            {!readOnly && (
+              <button type="button" className="dialog-secondary" onClick={() => setSheet({ kind: "settle" })}>
+                💵 تسوية
+              </button>
+            )}
+            <button type="button" className="dialog-secondary rep-slim-more" aria-label={`المزيد - ${rep.name}`} onClick={() => setSheet({ kind: "menu" })}>
+              ⋯
+            </button>
+          </div>
+        </>
       )}
 
       {opLogOpen && <RepOpLogSheet repId={rep.id} repName={rep.name} onClose={() => setOpLogOpen(false)} />}
       {auditOpen && (
         <RepAuditSheet repId={rep.id} repName={rep.name} settlements={settlements} ledgerStore={ledgerStore} accounts={accounts} onClose={() => setAuditOpen(false)} />
       )}
-      <div className="party-actions">
-        <button
-          type="button"
-          className={`party-action${panel === "statement" ? " party-action-active" : ""}`}
-          onClick={() => setPanel((p) => (p === "statement" ? null : "statement"))}
-        >
-          <ActionFace icon="📄" label="الكشف" />
-        </button>
-        <button type="button" className="party-action party-action-accounts" onClick={() => setAccountsOpen(true)}>
-          <ActionFace icon="📂" label="حساباته" />
-        </button>
-        {/* 📜 every operation the money bot sent him, numbered, with its source and photos (his Nov 5 2026 ask) */}
-        <button type="button" className="party-action" onClick={() => setOpLogOpen(true)} data-tour="op-log-button">
-          <ActionFace icon="📜" label="السجل" />
-        </button>
-        {/* 🔍 the council's first step (his Oct 22 2026 choice): what looks wrong in his records, read only. */}
-        <button type="button" className="party-action" onClick={() => setAuditOpen(true)} data-tour="rep-audit">
-          <ActionFace icon="🔍" label="فحص" />
-        </button>
-        {!readOnly && <button type="button" className="party-action party-action-balance" onClick={() => setSheet({ kind: "settle" })}>
-          <ActionFace icon="💵" label="تسوية" />
-        </button>}
-        {canWhatsApp && !readOnly && (
-          <button type="button" className="party-action party-action-whatsapp" onClick={() => setSheet({ kind: "whatsapp" })}>
-            <ActionFace icon="💬" label="واتساب" />
-          </button>
-        )}
-        <button
-          type="button"
-          className={`party-action${panel === "devices" ? " party-action-active" : ""}`}
-          onClick={() => setPanel((p) => (p === "devices" ? null : "devices"))}
-        >
-          <ActionFace icon="📡" label="الأجهزة" count={devices.length} />
-        </button>
-        {!customersHidden && <button
-          type="button"
-          className={`party-action${panel === "clients" ? " party-action-active" : ""}`}
-          onClick={() => setPanel((p) => (p === "clients" ? null : "clients"))}
-        >
-          <ActionFace icon="👥" label="زبائنه" count={repClients.filter((r) => r.current).length} />
-        </button>}
-        {!readOnly && <button type="button" className="party-action" onClick={() => setSheet({ kind: "manage" })}>
-          <ActionFace icon="⚙️" label="إدارة" />
-        </button>}
-      </div>
 
-      {panel === "statement" && (
+      {sheet?.kind === "menu" && (
+        <PartySheet title={rep.name} onClose={() => setSheet(null)}>
+          <div className="party-sheet-options">{openOptions}</div>
+        </PartySheet>
+      )}
+
+      {sheet?.kind === "send" && (
+        <PartySheet title={`📤 أرسل الكشف - ${rep.name}`} onClose={() => setSheet(null)}>
+          <div className="rep-send-options">
+            <PdfButton className="dialog-secondary" label="🖨️ تصدير الكشف PDF" build={statementDoc} />
+            <PdfButton className="dialog-secondary" label="📈 كشف الأرباح PDF" build={profitDoc} />
+            {!readOnly && (
+              <button
+                type="button"
+                className="dialog-secondary"
+                disabled={sendState.busy}
+                onClick={() => {
+                  if (!isRepLinkedToBot(rep.id)) {
+                    setSendState({ busy: false, ok: false, message: "المندوب غير مربوط ببوت المندوبين بعد - صدّر الملف بـ«🖨️ تصدير الكشف PDF» وأرسله له واتساب." });
+                    return;
+                  }
+                  void sendStatementToRep();
+                }}
+              >
+                {sendState.busy ? "⏳ جارِ الإرسال…" : "📤 أرسل له الكشف"}
+              </button>
+            )}
+            {!readOnly && (
+              <button
+                type="button"
+                className="dialog-secondary"
+                disabled={sendState.busy}
+                onClick={() => {
+                  if (!isRepLinkedToBot(rep.id)) {
+                    setSendState({ busy: false, ok: false, message: "المندوب غير مربوط ببوت المندوبين بعد - صدّر الملف بـ«📈 كشف الأرباح PDF» وأرسله له واتساب." });
+                    return;
+                  }
+                  void sendStatementToRep("profit");
+                }}
+              >
+                📤 أرسل له كشف الأرباح
+              </button>
+            )}
+          </div>
+          {sendState.message && <p className={sendState.ok ? "pdf-sent-note" : "account-card-alert ledger-form-error"}>{sendState.message}</p>}
+        </PartySheet>
+      )}
+
+      {sheet?.kind === "review" && (
+        <PartySheet title={`🔍 مراجعة - ${rep.name}`} onClose={() => setSheet(null)}>
+          <p className="settings-hint">كل ما يفحص حسابه في مكان واحد. لا يتغير شيء وحده: ترى، ثم تقرر أنت.</p>
+          <RepDuplicateOpsButton groups={opGroups} />
+          <div className="party-sheet-options">
+            {doubleShares.length > 0 && (
+              <button type="button" className="rep-double-banner" data-tour="rep-double-shares" onClick={() => setSheet({ kind: "doubles" })}>
+                ⚠️ {doubleShares.length === 1 ? "جهاز له" : `${doubleShares.length} أجهزة لها`} حصتان في نفس الشهر - راجعها
+              </button>
+            )}
+            <Option icon="🩺" title={`فحص حسابه${auditCount > 0 ? ` (${auditCount})` : " ✓"}`} hint="دفعة ناقصة، قيد كاش يتيم، جهاز خرج وعليه دين…" tour="rep-audit" onClick={() => { setSheet(null); setAuditOpen(true); }} />
+            <Option icon="📈" title="فحص حساب الربح" hint="كيف حُسبت حصته في كل شحنة" tour="rep-profit-audit" onClick={() => setSheet({ kind: "audit" })} />
+            <Option icon="🔎" title="فحص أرباح المندوبين" hint="كل المندوبين: ما نقص أو زاد في أرباحهم" tour="rep-earnings-audit" onClick={() => setSheet({ kind: "earnings" })} />
+            <Option icon="📥" title="قارن بكشف المندوب (PDF)" hint="كشفه أمام كشفك، والفروق سطرًا سطرًا" tour="rep-statement-compare" onClick={() => setSheet({ kind: "compare" })} />
+          </div>
+        </PartySheet>
+      )}
+
+      {tab === "more" && (
+        <div className="party-sheet-options rep-page-more">
+          {openOptions}
+          {!readOnly && <h2 className="report-section-title">⚙️ إدارة</h2>}
+          {manageOptions}
+        </div>
+      )}
+      {tab === "clients" && customersHidden && <p className="party-empty">🔒 زبائنه عنده فقط - لا تظهر أسماؤهم هنا. تعيدهم من «المزيد» ← «إظهار زبائنه من جديد».</p>}
+
+      {tab === "account" && (
         <div className="party-panel rep-statement">
           {!readOnly && <RepDRemovalsCard repId={rep.id} deviceName={(id) => accounts.find((a) => a.id === id)?.name || "جهاز"} />}
-          {doubleShares.length > 0 && !readOnly && (
-            <button type="button" className="rep-double-banner" data-tour="rep-double-shares" onClick={() => setSheet({ kind: "doubles" })}>
-              ⚠️ {doubleShares.length === 1 ? "جهاز له" : `${doubleShares.length} أجهزة لها`} حصتان في نفس الشهر - راجعها
-            </button>
-          )}
-          {!readOnly && (
-            <button type="button" className="text-action rep-audit-open" data-tour="rep-profit-audit" onClick={() => setSheet({ kind: "audit" })}>
-              🔍 فحص حساب الربح
-            </button>
-          )}
-          {!readOnly && (
-            <button type="button" className="text-action rep-audit-open" data-tour="rep-earnings-audit" onClick={() => setSheet({ kind: "earnings" })}>
-              🔎 فحص أرباح المندوبين
-            </button>
-          )}
-          <button type="button" className="text-action rep-compare-open" data-tour="rep-statement-compare" onClick={() => setSheet({ kind: "compare" })}>
-            📥 قارن بكشف المندوب (PDF)
-          </button>
-          <RepDuplicateOpsButton groups={opGroups} />
           {/* 🧾 His Oct 29 2026 design: only what's on him / his profit now, each with the last 24 hours as a
               small statement (before · movement · after); older periods folded below. */}
           {/* 💱 one block per currency (his Nov 2 2026 ask: a أوقية loan sat among his سيفا renewals) */}
@@ -1294,45 +1509,62 @@ function RepCard({
             empty="لا عمليات على ربحه في آخر 24 ساعة."
             tone="profit"
           />
-          <div className="party-panel-tools">
-            <PdfButton className="party-action party-action-pdf" label="🖨️ تصدير الكشف PDF" build={statementDoc} />
-            <PdfButton className="party-action party-action-pdf" label="📈 كشف الأرباح PDF" build={profitDoc} />
-            {!readOnly && (
-              <button
-                type="button"
-                className="party-action party-action-pdf"
-                data-tour="rep-send-statement"
-                disabled={sendState.busy}
-                onClick={() => {
-                  if (!isRepLinkedToBot(rep.id)) {
-                    setSendState({ busy: false, ok: false, message: "المندوب غير مربوط ببوت المندوبين بعد - صدّر الملف بـ«🖨️ تصدير الكشف PDF» وأرسله له واتساب." });
-                    return;
-                  }
-                  void sendStatementToRep();
-                }}
-              >
-                {sendState.busy ? "⏳ جارِ الإرسال…" : "📤 أرسل له الكشف"}
+          {!readOnly && (
+            <div className="rep-page-actions">
+              <button type="button" className="dialog-primary" onClick={() => setSheet({ kind: "settle" })}>
+                💵 تسوية
               </button>
-            )}
-            {!readOnly && (
-              <button
-                type="button"
-                className="party-action party-action-pdf"
-                disabled={sendState.busy}
-                onClick={() => {
-                  if (!isRepLinkedToBot(rep.id)) {
-                    setSendState({ busy: false, ok: false, message: "المندوب غير مربوط ببوت المندوبين بعد - صدّر الملف بـ«📈 كشف الأرباح PDF» وأرسله له واتساب." });
-                    return;
-                  }
-                  void sendStatementToRep("profit");
-                }}
-              >
-                📤 أرسل له كشف الأرباح
+              <button type="button" className="dialog-secondary" data-tour="rep-send-statement" onClick={() => { setSendState({ busy: false }); setSheet({ kind: "send" }); }}>
+                📤 أرسل الكشف
               </button>
-            )}
-          </div>
-          {sendState.message && <p className={sendState.ok ? "pdf-sent-note" : "account-card-alert ledger-form-error"}>{sendState.message}</p>}
-          <details className="rep-older">
+            </div>
+          )}
+
+          <h2 className="report-section-title">آخر العمليات</h2>
+          {lastLines.length === 0 ? (
+            <p className="party-empty">لا عمليات بعد.</p>
+          ) : (
+            <ul className="rep-last" data-tour="rep-last">
+              {lastLines.map(({ account: side, line }) => (
+                <li key={`${side}-${line.key}`}>
+                  <button type="button" onClick={() => setRowSheet(line)}>
+                    <span className="rep-last-what">
+                      <strong>{line.merged ? "🤲 سلّمها المندوب" : describeRow(line.row)}</strong>
+                      <small>
+                        <bdi dir="ltr">{line.row.date}</bdi>
+                        {side === "profit" ? " · 📈 ربحه" : ""}
+                        {!line.merged && wrongRow(line.row) ? " · ⚠️ عملة مختلفة" : ""}
+                      </small>
+                    </span>
+                    <span className="rep-last-move">
+                      {line.row.type === "deleted" ? (
+                        <s><bdi dir="ltr">{formatAmount(line.row.amount)}</bdi> {currencyLabel(line.row.currency)}</s>
+                      ) : (
+                        nonZero(line.delta).map(([code, v]) => (
+                          <span key={code} className={v > 0 ? "rep-now-for" : "rep-now-on"}>
+                            <bdi dir="ltr">{`${v > 0 ? "+" : "-"}${formatAmount(Math.abs(v))}`}</bdi> <small>{currencyLabel(code)}</small>
+                          </span>
+                        ))
+                      )}
+                    </span>
+                  </button>
+                </li>
+              ))}
+            </ul>
+          )}
+
+          {!readOnly && (
+            <button type="button" className={`rep-review${reviewCount > 0 ? " has-some" : ""}`} data-tour="rep-review" onClick={() => setSheet({ kind: "review" })}>
+              <strong>🔍 مراجعة{reviewCount > 0 ? ` (${reviewCount})` : " ✓"}</strong>
+              <small>
+                {reviewCount > 0
+                  ? [doubleShares.length > 0 && `حصص مكررة ${doubleShares.length}`, opGroups.length > 0 && `عمليات مكررة ${opGroups.length}`, auditCount > 0 && `فحص حسابه ${auditCount}`].filter(Boolean).join(" · ")
+                  : "لا شيء يحتاج مراجعة. هنا أيضًا المقارنة بكشفه وفحص الأرباح."}
+              </small>
+            </button>
+          )}
+
+          <details className="rep-older" open={olderOpen} onToggle={(e) => setOlderOpen(e.currentTarget.open)}>
             <summary>📜 كل العمليات حسب الفترة</summary>
             <div className="rep-period-chips" role="tablist" aria-label="فترة الكشف">
               {(["day", "yesterday", "month", "custom", "all"] as RepPeriodKind[]).map((kind) => (
@@ -1382,7 +1614,8 @@ function RepCard({
               </label>
             )}
 
-            {statement.days.length === 0 ? (
+            {/* (years of rows: built only when they are looked at) */}
+            {!olderOpen ? null : statement.days.length === 0 ? (
               <p className="party-empty">{allDays.length === 0 ? "لا توجد عمليات بعد." : "لا توجد عمليات في هذه الفترة."}</p>
             ) : (
               <>
@@ -1393,6 +1626,60 @@ function RepCard({
               </>
             )}
             <RepProfitList breakdown={profits} accountName={accountName} />
+          </details>
+          <details className="rep-older rep-figures">
+            <summary>🧮 الربح والحصة والصافي</summary>
+      <div className="party-stats rep-stats">
+              <div className="party-stat">
+                <span>الربح</span>
+                <StatValues values={account.totals.deviceProfit} />
+              </div>
+              <div className="party-stat party-stat-adjusted">
+                <span>حصته</span>
+                <StatValues values={account.totals.repShare} />
+              </div>
+              <div className={`party-stat ${balanceSign > EPSILON ? "party-stat-due" : balanceSign < -EPSILON ? "party-stat-clear" : ""}`}>
+                <span>{balanceSign < -EPSILON ? "عليه" : "مستحق له"}</span>
+                <StatValues values={netBalance} absolute />
+              </div>
+            </div>
+      
+            {(repClients.length > 0 || customersHidden) && (
+              <div className={`rep-devices-debt${Object.values(owedToUsForClients).some((v) => v > EPSILON) ? " rep-devices-debt-due" : ""}`}>
+                <span>{customersHidden ? "🧾 عليه لك عن أجهزته" : `🧾 عليه لك عن زبائنه (${repClients.filter((r) => r.current).length})`}</span>
+                {Object.keys(owedToUsForClients).length === 0 ? <strong>لا شيء ✓</strong> : <StatValues values={owedToUsForClients} />}
+              </div>
+            )}
+            {(repClients.length > 0 || customersHidden) && (
+              <div className={`rep-devices-debt rep-net${netSign > EPSILON ? " rep-devices-debt-due" : ""}`}>
+                <span>
+                  ⚖️ الصافي {netSign > EPSILON ? "عليه لك" : netSign < -EPSILON ? "له عندك" : ""}
+                  <small>{customersHidden ? " (عليه عن أجهزته − حصته، بسعر اليوم)" : " (عليه عن زبائنه − حصته، بسعر اليوم)"}</small>
+                </span>
+                {Object.keys(net).length === 0 ? <strong>متوازن ✓</strong> : <StatValues values={net} absolute />}
+              </div>
+            )}
+            {!customersHidden && (repClients.length === 0 || devicesDebt.rows.length > 0) && (
+              <div className={`rep-devices-debt${devicesDebt.rows.length > 0 ? " rep-devices-debt-due" : ""}`}>
+                <span>💳 ديون أجهزته على الزبائن{devicesDebt.rows.length > 0 ? ` (${devicesDebt.rows.length} جهاز)` : ""}</span>
+                {devicesDebt.rows.length === 0 ? <strong>لا ديون ✓</strong> : <StatValues values={devicesDebt.totalByCurrency} />}
+              </div>
+            )}
+      {(rep.resetFrom || deviceTotals.pendingCount > 0) && (
+              <div className="party-chips">
+                {rep.resetFrom && (
+                  <span className="party-chip rep-chip-reset">
+                    🔄 حساب جديد منذ <bdi dir="ltr">{rep.resetFrom.date}</bdi>
+                  </span>
+                )}
+                {deviceTotals.pendingCount > 0 && (
+                  <span className="party-chip">
+                    ⏳ {deviceTotals.pendingCount} بانتظار D
+                    {deviceTotals.expectedRepShareUsd > 0.0001 && <> · حصته المتوقعة {fx.usd(deviceTotals.expectedRepShareUsd)}</>}
+                  </span>
+                )}
+              </div>
+            )}
           </details>
         </div>
       )}
@@ -1498,10 +1785,10 @@ function RepCard({
         </PartySheet>
       )}
 
-      {panel === "clients" && !customersHidden && (
+      {tab === "clients" && !customersHidden && (
         <div className="party-panel rep-clients">
           {untangleCount > 0 && !readOnly && !rep.customersStay && (
-            <button type="button" className="btn-secondary rep-transfer-btn" onClick={() => setSheet({ kind: "transfer" })}>
+            <button type="button" className="dialog-secondary rep-transfer-btn" onClick={() => setSheet({ kind: "transfer" })}>
               🔁 كل زبائنه عليه ({untangleCount})
             </button>
           )}
@@ -1571,7 +1858,7 @@ function RepCard({
         </div>
       )}
 
-      {panel === "devices" && (
+      {tab === "devices" && (
         <div className="party-panel">
           {devices.length === 0 ? (
             <p className="party-empty">لا يوجد جهاز مرتبط - يُربط من نافذة تعديل الجهاز في الصفحة الرئيسية.</p>
@@ -1609,7 +1896,7 @@ function RepCard({
               candidates={transferCandidates}
               onConfirm={(ids) => {
                 onTransferClients(ids);
-                setPanel("clients");
+                onOpen("clients");
               }}
             />
           )}
@@ -1927,133 +2214,6 @@ function RepCard({
         </PartySheet>
       )}
 
-      {sheet?.kind === "manage" && (
-        <PartySheet title={`إدارة - ${rep.name}`} onClose={() => setSheet(null)}>
-          <div className="party-sheet-options">
-            <button type="button" className="party-sheet-option" onClick={() => { setSheet(null); onEdit(); }}>
-              <span aria-hidden="true">✎</span>
-              <span>
-                <strong>تعديل البيانات</strong>
-                <small>الاسم والهاتف والنسبة وتحمّل الخسارة</small>
-              </span>
-            </button>
-            <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "appCode" })}>
-              <span aria-hidden="true">📱</span>
-              <span>
-                <strong>تطبيق المندوب</strong>
-                <small>ربط هاتفه برسالة واحدة، وصلاحيات تطبيقه</small>
-              </span>
-            </button>
-            {onSetCustomersStay && (
-              <button
-                type="button"
-                className="party-sheet-option"
-                onClick={() => {
-                  const next = !rep.customersStay;
-                  const question = next
-                    ? `👥 زبائن أجهزة ${rep.name} يبقون عندك؟\n\n• زبون جهاز تعطيه له يبقى في زبائنك ولا ينتقل إليه.\n• التجديد على أجهزته دين على الزبون، ونسبته من الربح تبقى كما هي.\n• زبائنه الذين صاروا له من قبل: تُسأل بعدها هل يرجعون إليك، وعلى من ما عليهم.${rep.customersHidden ? "\n• «زبائنه عنده فقط» يُطفأ: زبائنك ظاهرون." : ""}`
-                    : `زبائن أجهزة ${rep.name} الجديدة يصيرون له من جديد (الدين عليه)؟`;
-                  if (!window.confirm(question)) return;
-                  onSetCustomersStay(next);
-                  setSheet(null);
-                }}
-              >
-                <span aria-hidden="true">👥</span>
-                <span>
-                  <strong>{rep.customersStay ? "زبائنه يصيرون له (الدين عليه)" : "زبائنه يبقون عندي"}</strong>
-                  <small>{rep.customersStay ? "الآن: زبائن أجهزته عندك والدين على الزبون" : "الآن: زبون جهازه يصير له والدين على المندوب"}</small>
-                </span>
-              </button>
-            )}
-            {onSetAutoStatement && (
-              <button
-                type="button"
-                className="party-sheet-option"
-                onClick={() => {
-                  const next = !rep.autoStatement;
-                  if (next && !isRepLinkedToBot(rep.id)) {
-                    window.alert(`${rep.name} غير مربوط ببوت المندوبين - اربطه أولًا من الإعدادات ← بوت المندوبين.`);
-                    return;
-                  }
-                  const question = next
-                    ? `📄 كشف بعد كل عملية لـ${rep.name}؟\n\nكل عملية جديدة عليه (تجديد، دفعة، تسليم…) يصله بعدها كشف حسابه PDF في بوت المندوبين: «المبلغ المتبقي عليه» وآخر 10 عمليات. يعمل والتطبيق مفتوح. العمليات القديمة لا تُرسل.`
-                    : `إيقاف «كشف بعد كل عملية» لـ${rep.name}؟`;
-                  if (!window.confirm(question)) return;
-                  onSetAutoStatement(next);
-                  setSheet(null);
-                }}
-              >
-                <span aria-hidden="true">📄</span>
-                <span>
-                  <strong>{rep.autoStatement ? "إيقاف الكشف بعد كل عملية" : "كشف بعد كل عملية"}</strong>
-                  <small>{rep.autoStatement ? "الآن: يصله كشف (آخر 10 عمليات) بعد كل عملية" : "يصله كشف حسابه PDF بآخر 10 عمليات بعد كل عملية"}</small>
-                </span>
-              </button>
-            )}
-            {onAskReturnClients && ownClientIds.length > 0 && (
-              <button
-                type="button"
-                className="party-sheet-option"
-                onClick={() => {
-                  setSheet(null);
-                  onAskReturnClients(ownClientIds);
-                }}
-              >
-                <span aria-hidden="true">↩️</span>
-                <span>
-                  <strong>رجّع زبائنه الحاليين إليّ ({ownClientIds.length})</strong>
-                  <small>صاروا له قبل «زبائنه يبقون عندي» - تختار على من ما عليهم</small>
-                </span>
-              </button>
-            )}
-            {onSetCustomersHidden && !rep.customersStay && (
-              <button
-                type="button"
-                className="party-sheet-option"
-                onClick={() => {
-                  const next = !customersHidden;
-                  const question = next
-                    ? `🔒 زبائن ${rep.name} عنده فقط؟\n\n• يختفي زبائنه من صفحة الزبائن ومن بطاقات أجهزته (يظهر اسمه بدلهم).\n• رسائل واتساب والتذكيرات لأجهزته تذهب له هو.\n• أجهزته وتجديدها وما يدين لك به يبقى كما هو.\n• لا يُحذف شيء، وتعيده بنفس الزر.`
-                    : `إظهار زبائن ${rep.name} من جديد في التطبيق؟`;
-                  if (!window.confirm(question)) return;
-                  onSetCustomersHidden(next);
-                  setSheet(null);
-                }}
-              >
-                <span aria-hidden="true">🔒</span>
-                <span>
-                  <strong>{customersHidden ? "إظهار زبائنه من جديد" : "زبائنه عنده فقط"}</strong>
-                  <small>{customersHidden ? "زبائنه مخفيون الآن - تسجّل عليه هو فقط" : "تخفي زبائنه عنك وتسجّل عليه هو فقط - لا يُحذف شيء"}</small>
-                </span>
-              </button>
-            )}
-            {onSetRates && (
-              <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "rates" })}>
-                <span aria-hidden="true">💱</span>
-                <span>
-                  <strong>سعر المندوب</strong>
-                  <small>{rep.usdRates ? repRatesSummary(rep.usdRates) : "سعر دولار خاص له يُحسب به ربحه ونصيبه"}</small>
-                </span>
-              </button>
-            )}
-            <button type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "reset" })}>
-              <span aria-hidden="true">🔄</span>
-              <span>
-                <strong>{rep.resetFrom ? "التصفير وإلغاؤه" : "تصفير الحساب"}</strong>
-                <small>بداية جديدة من تاريخ - العمليات القديمة تبقى في الأرشيف</small>
-              </span>
-            </button>
-            <button type="button" className="party-sheet-option party-sheet-option-danger" onClick={() => setSheet({ kind: "delete" })}>
-              <span aria-hidden="true">🗑</span>
-              <span>
-                <strong>حذف المندوب</strong>
-                <small>يحذف عملياته، وتبقى أجهزته بدون مندوب</small>
-              </span>
-            </button>
-          </div>
-        </PartySheet>
-      )}
-
       {sheet?.kind === "rates" && onSetRates && (
         <PartySheet title={`💱 سعر المندوب - ${rep.name}`} onClose={() => setSheet(null)}>
           <RepRatesForm
@@ -2181,6 +2341,19 @@ function RepCard({
 }
 
 
+/** One line of a sheet: what it opens, and in a few words why. */
+function Option({ icon, title, hint, tour, onClick }: { icon: string; title: string; hint?: string; tour?: string; onClick: () => void }) {
+  return (
+    <button type="button" className="party-sheet-option" data-tour={tour} onClick={onClick}>
+      <span aria-hidden="true">{icon}</span>
+      <span>
+        <strong>{title}</strong>
+        {hint && <small>{hint}</small>}
+      </span>
+    </button>
+  );
+}
+
 /** Stacked figures for a stat tile - one line per display currency. */
 function StatValues({ values, absolute = false }: { values: Record<string, number>; absolute?: boolean }) {
   const entries = Object.entries(values);
@@ -2195,10 +2368,6 @@ function StatValues({ values, absolute = false }: { values: Record<string, numbe
     </>
   );
 }
-
-
-
-
 
 function SettlementForm({
   initial,
@@ -3141,6 +3310,9 @@ function RowPhoto({ plan }: { plan: { keys: string[]; fileId?: string; bot?: "re
   );
 }
 
+/** Rows drawn at once; the next ones a tap away (a rep with 283 devices has thousands). */
+const TABLE_STEP = 100;
+
 function RepStatementTable({
   lines,
   describe,
@@ -3160,6 +3332,7 @@ function RepStatementTable({
   /** 🧾 the device's email under its name, 📸 when the payment came with a photo (his Nov 8 2026 ask) */
   extras?: RowExtras;
 }) {
+  const [shown, setShown] = useState(TABLE_STEP);
   if (lines.length === 0) return <p className="party-empty">{empty ?? "لا توجد عمليات."}</p>;
   // 🤲 the parts of one handed-over sum (devices of his customers first, the rest in his account) - each says so
   // (his Nov 5 2026 report: «600» read as an operation the rep never typed)
@@ -3200,7 +3373,7 @@ function RepStatementTable({
           </tr>
         </thead>
         <tbody>
-          {lines.map((line) => {
+          {lines.slice(0, shown).map((line) => {
             const open = onOpen && (!onlyMerged || line.merged) ? () => onOpen(line) : undefined;
             return (
             <tr key={line.key} className={`${open ? "is-tappable" : ""}${!line.merged && extras?.dup?.(line.row) ? " rep-table-dup-row" : ""}`.trim() || undefined} onClick={open} data-tour={line.merged ? "rep-handover-merged" : undefined}>
@@ -3241,6 +3414,11 @@ function RepStatementTable({
           })}
         </tbody>
       </table>
+      {lines.length > shown && (
+        <button type="button" className="text-action rep-table-more" onClick={() => setShown((n) => n + TABLE_STEP * 2)}>
+          عرض المزيد ({lines.length - shown})
+        </button>
+      )}
     </div>
   );
 }

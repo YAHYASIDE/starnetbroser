@@ -245,14 +245,27 @@ function compareRow(r: RepRow, now: Date): { text: string; same: boolean; late: 
 export function repChip(r: RepRow, now: Date): { text: string; alert: boolean } {
   const s = r.server;
   if (s?.revoked) return { text: "🔗 ربطه ملغى", alert: true };
-  if (!s) return r.linked ? { text: "🔄 مزامنة", alert: false } : { text: "🔗 هاتفه غير مربوط", alert: false };
+  if (!s) return r.linked ? { text: "🔄 مزامنة", alert: false } : { text: "🔗 اربط هاتفه", alert: false };
   if (!s.seen) return { text: "🔗 هاتفه لم يتصل بعد", alert: true };
   const age = ageWords(s.seen, now);
   if (s.v < 2) return { text: `📲 تطبيقه قديم · ${age}`, alert: true };
   const quiet = now.getTime() - Date.parse(s.seen) > DAY;
   const got = compareRow(r, now);
   if (!got) return { text: `🔄 مربوط · ${age}`, alert: quiet };
-  return { text: `🔄 ${got.text}${got.same ? " ✓" : ""} · ${age}`, alert: quiet || got.late };
+  if (quiet && !got.late) return { text: `⚠️ لم يتصل هاتفه ${age}`, alert: true };
+  const alert = got.late;
+  return { text: `${alert ? "⚠️" : got.same ? "✓" : "🔄"} ${got.same ? "متطابق" : got.text} · ${age}`, alert };
+}
+
+/** 🔔 What needs the operator on this rep's phone, for the list over the cards. Null = nothing (not linked, or stopped by him, is no alarm). */
+export function repTrouble(r: RepRow, now: Date): string | null {
+  const s = r.server;
+  if (!s || s.revoked) return null;
+  if (!s.seen) return "هاتفه لم يتصل بعد - أرسل له رسالة الربط";
+  const got = s.v < 2 ? null : compareRow(r, now);
+  if (got?.late) return got.text;
+  if (now.getTime() - Date.parse(s.seen) > DAY) return `لم يتصل هاتفه ${ageWords(s.seen, now)}`;
+  return s.v < 2 ? "تطبيقه قديم - أرسل له رابط التحديث" : null;
 }
 
 /** 🤝 «حالة مزامنة المندوبين»: one line per rep, the worst first. */
@@ -277,7 +290,7 @@ export function repsLines(rows: (RepRow & { name: string })[], now: Date): Sheet
   }
   const sorted = worstFirst(lines);
   // starts with words, not a digit (a leading number jumps to the wrong side in Arabic text)
-  if (unlinked > 0) sorted.push({ level: "info", text: `هواتفهم غير مربوطة: ${unlinked === 1 ? "مندوب واحد" : unlinked === 2 ? "مندوبان" : unlinked <= 10 ? `${unlinked} مندوبين` : `${unlinked} مندوبًا`} - «🔗 اربط هاتفه» من «🔄 مزامنة» على بطاقته` });
+  if (unlinked > 0) sorted.push({ level: "info", text: `هواتفهم غير مربوطة: ${unlinked === 1 ? "مندوب واحد" : unlinked === 2 ? "مندوبان" : unlinked <= 10 ? `${unlinked} مندوبين` : `${unlinked} مندوبًا`} - اضغط «🔗 اربط هاتفه» على بطاقته` });
   return sorted;
 }
 
@@ -309,6 +322,17 @@ export function phonePanel(v: PhoneLinkView, now: Date): { verdict: SheetLine; l
   // (sent is not arrived: nobody took it yet)
   if (v.unanswered > 0) return { verdict: { level: "wait", text: `أُرسل ما أضفته (${devicesWord(v.unanswered)}) - يصل المسؤول حين يفتح تطبيقه` }, lines, pair: false };
   return { verdict: { level: "ok", text: `متطابق مع المسؤول: ${devicesWord(v.devices)}${last ? ` · ${last}` : ""}` }, lines, pair: false };
+}
+
+/** 🏠 The one line on his home page. Null = the red banner over it says it already (a link that stopped). */
+export function homeSyncLine(v: PhoneLinkView, now: Date): SheetLine | null {
+  if (!v.linked) return { level: "bad", text: "هاتفك غير مربوط بالمسؤول - اضغط هنا لتربطه" };
+  if (v.stopped || v.wrongCode) return null;
+  const { verdict } = phonePanel(v, now);
+  // (what he has to do something about first: a refused device never arrives by itself)
+  if (v.refused.length > 0 && verdict.level !== "warn") return { level: "warn", text: `لم يُقبل مما أضفته: ${devicesWord(v.refused.length)} - اضغط لترى السبب` };
+  if (verdict.level !== "ok") return v.waiting > 0 && verdict.level === "wait" ? { level: "wait", text: `في الطريق إلى المسؤول: ${changesWord(v.waiting)}` } : verdict;
+  return { level: "ok", text: `كل شيء وصل المسؤول${v.lastOkAt ? ` · ${ageWords(v.lastOkAt, now)}` : ""}` };
 }
 
 /** «🔄 زامن الآن» on his phone: what it did. */

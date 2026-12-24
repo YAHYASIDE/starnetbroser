@@ -198,13 +198,13 @@ export function RepClientsView() {
   );
 }
 
-/** 📊 The rep's «تقاريري» (his Dec 20 2026 decision): his SHARE of the profit only - never his account with the operator. */
+/** 📈 The rep's «أرباحي» (his Dec 20 2026 decision): his SHARE of the profit only - never his account with the operator. */
 export function RepShareView() {
   const { stored } = useRepInbox();
   const share = stored?.inbox.share;
   return (
     <main className="home">
-      <h1 className="section-title">📊 حصتي من الأرباح</h1>
+      <h1 className="section-title">📈 أرباحي</h1>
       <InboxAge />
       {!share ? (
         <p className="settings-hint">لم تصل بعد بيانات من المسؤول.</p>
