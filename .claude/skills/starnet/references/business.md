@@ -4300,6 +4300,10 @@ is never pressed while a field is empty - it refills and saves on the next try (
 
 - «🧹 إخفاء الحصص القديمة»: a rep's double shares of months before the current month are hidden from the warning and its
   list. Nothing is deleted - they stay in the statement. Stored per rep (`starnet_double_cutoff_v1`).
+- **Dec 24 2026 «زر الإخفاء للحصص غير جيد ولا يعمل»**: all he saw was of the current month, so the button changed nothing. Now
+  «🧹 إخفاء الكل (N)» hides whatever is shown and «✓ إخفاء» one device; «↩️ إظهار المخفية» brings them back; a new share on the
+  device shows it again (`starnet_double_seen_v1`, shared with the team). The old cut is still read. Hidden ones can be shown again from
+  «🔍 فحص حساب الربح». Digit emojis (1️⃣) showed as empty boxes on his phone in these sheets - replaced.
 
 ## 🎙️ Floating assistant - phase 1 (Dec 6 2026)
 

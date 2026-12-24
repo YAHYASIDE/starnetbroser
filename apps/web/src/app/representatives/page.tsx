@@ -25,7 +25,7 @@ import { RepAppCodePanel } from "@/components/RepAppCodePanel";
 import { copyGaps, copyGapsText, loadRepCopySentDevices } from "@/lib/repCopy";
 import { setRepAutoStatement, setRepCustomersHidden, setRepCustomersStay, setRepRates } from "@/lib/repStore";
 import { repDeletedRows } from "@/lib/repStore";
-import { doubleShareGroups, loadDoubleCutoffs, saveDoubleCutoff } from "@/lib/repDoubleShares";
+import { doubleShareGroups, hideDoubles, isDoubleHidden, loadDoubleCutoffs, loadDoublesSeen, saveDoublesSeen, showDoubles, type DoublesSeen } from "@/lib/repDoubleShares";
 import { deletedNow, restoreDeletedOp } from "@/lib/deletedOpsStore";
 import { requestDataReload } from "@/lib/dataReload";
 import { shipmentProfitMoment } from "@/lib/accountingStore";
@@ -881,9 +881,19 @@ function RepCard({
   const [editingShipment, setEditingShipment] = useState<{ accountId: string; entry: LedgerEntry } | null>(null);
   const allDeviceRows = useMemo(() => listRepDeviceCommissions(rep.id, ledgerStore), [rep.id, ledgerStore]);
   // ⚠️ a device with two shares in one month (his Nov 13 2026 report) - told, never changed by itself
-  // 🧹 the months before the cut are hidden (his «تختفي الحصص القديمة»); nothing is deleted
-  const [hideBefore, setHideBefore] = useState<string | undefined>(() => loadDoubleCutoffs()[rep.id]);
-  const doubleShares = useMemo(() => doubleShareGroups(allDeviceRows, hideBefore), [allDeviceRows, hideBefore]);
+  // 🧹 what he hid is not shown again until another share lands on that device; nothing is deleted
+  const [doublesSeen, setDoublesSeen] = useState<DoublesSeen>(loadDoublesSeen);
+  const allDoubles = useMemo(() => doubleShareGroups(allDeviceRows, loadDoubleCutoffs()[rep.id]), [allDeviceRows, rep.id]);
+  const doubleShares = useMemo(() => allDoubles.filter((g) => !isDoubleHidden(doublesSeen, rep.id, g)), [allDoubles, doublesSeen, rep.id]);
+  const hiddenDoubles = useMemo(() => allDoubles.filter((g) => isDoubleHidden(doublesSeen, rep.id, g)), [allDoubles, doublesSeen, rep.id]);
+  const [doublesNote, setDoublesNote] = useState("");
+  const keepDoublesSeen = (change: typeof hideDoubles, groups: typeof allDoubles) => {
+    // (read again: another phone of the team may have hidden some meanwhile)
+    const next = change(loadDoublesSeen(), rep.id, groups, new Date().toISOString());
+    if (!saveDoublesSeen(next)) return setDoublesNote("⚠️ لم يُحفظ - ذاكرة الهاتف ممتلئة");
+    setDoublesNote("");
+    setDoublesSeen(next);
+  };
   const secondShares = useMemo(() => new Set(doubleShares.flatMap((g) => g.rows.slice(1).map((r) => r.entry.id))), [doubleShares]);
   // Only records after his reset (تصفير) count; older ones are the archive.
   const active = useMemo(
@@ -1696,6 +1706,18 @@ function RepCard({
 
       {sheet?.kind === "audit" && (
         <PartySheet title="🔍 فحص حساب الربح" onClose={() => setSheet(null)}>
+          {!readOnly && hiddenDoubles.length > 0 && (
+            <button
+              type="button"
+              className="text-action"
+              onClick={() => {
+                keepDoublesSeen(showDoubles, hiddenDoubles);
+                setSheet({ kind: "doubles" });
+              }}
+            >
+              ↩️ إظهار الحصص المكررة المخفية ({hiddenDoubles.length})
+            </button>
+          )}
           <RepProfitAuditSheet
             rows={allDeviceRows}
             ops={opLog[rep.id]?.ops ?? []}
@@ -1719,30 +1741,39 @@ function RepCard({
 
       {sheet?.kind === "doubles" && (
         <PartySheet title="⚠️ حصتان لنفس الجهاز في شهر" onClose={() => setSheet(null)}>
-          <p className="settings-hint">كل شحن على جهاز المندوب يعطيه حصته. هذه الأجهزة نزلت لها حصتان أو أكثر في نفس الشهر - افتح ما لا يجب أن يُحسب وعدّله أو احذفه.</p>
+          <p className="settings-hint">كل شحن على جهاز المندوب يعطيه حصته. هذه الأجهزة نزلت لها حصتان أو أكثر في نفس الشهر. افتح ما لا يجب أن يُحسب وعدّله أو احذفه، وأخفِ ما راجعته: لا يُحذف شيء، ويظهر الجهاز من جديد إن نزلت له حصة أخرى.</p>
           {!readOnly && doubleShares.length > 0 && (
             <button
               type="button"
               className="dialog-secondary"
-              onClick={() => {
-                const now = new Date();
-                const thisMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`;
-                saveDoubleCutoff(rep.id, thisMonth);
-                setHideBefore(thisMonth);
-              }}
+              onClick={() => keepDoublesSeen(hideDoubles, doubleShares)}
             >
-              🧹 إخفاء الحصص القديمة - البدء من هذا الشهر
+              🧹 إخفاء الكل ({doubleShares.length})
+            </button>
+          )}
+          {doublesNote && <p role="alert" className="settings-hint">{doublesNote}</p>}
+          {doubleShares.length === 0 && <p className="party-empty">✓ لا شيء ينتظر المراجعة</p>}
+          {!readOnly && hiddenDoubles.length > 0 && (
+            <button type="button" className="text-action" onClick={() => keepDoublesSeen(showDoubles, hiddenDoubles)}>
+              ↩️ إظهار المخفية ({hiddenDoubles.length})
             </button>
           )}
           <div className="rep-double-list">
             {doubleShares.map((g) => (
               <section key={`${g.accountId}-${g.month}`} className="rep-double-group">
-                <strong>
-                  📡 {accountName(g.accountId)} · <bdi dir="ltr">{g.month}</bdi>
-                </strong>
+                <div className="rep-double-head">
+                  <strong>
+                    📡 <bdi>{accountName(g.accountId)}</bdi> · <bdi dir="ltr">{g.month}</bdi>
+                  </strong>
+                  {!readOnly && (
+                    <button type="button" className="rep-double-hide" onClick={() => keepDoublesSeen(hideDoubles, [g])}>
+                      ✓ إخفاء
+                    </button>
+                  )}
+                </div>
                 {g.rows.map((r, i) => (
                   <button key={r.entry.id} type="button" className="party-sheet-option" onClick={() => setSheet({ kind: "shipment", row: r })}>
-                    <span aria-hidden="true">{i === 0 ? "1️⃣" : "⚠️"}</span>
+                    <span aria-hidden="true">{i === 0 ? "📌" : "⚠️"}</span>
                     <span>
                       <strong>
                         حصته {fx.usd(r.repShareUsd ?? 0, r.entry)} · شحن <bdi dir="ltr">{formatAmount(r.entry.amount)}</bdi> {currencyLabel(r.entry.currency)}
