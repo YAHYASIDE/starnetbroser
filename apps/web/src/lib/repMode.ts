@@ -2,6 +2,7 @@
 
 import { loadRepMode, saveRepMode } from "./repDeviceTransfer";
 import { loadRepCopy, saveRepCopy } from "./repCopy";
+import { clearRepLink } from "./repLinkState";
 import { clearRepWorkspace, hasRepWorkspace } from "./repWorkspace";
 import { allowedPaths, pathAllowed, REP_FORBIDDEN_PATHS, repPermissions, SIMPLE_ADD_DEVICE } from "./repPermissions";
 
@@ -37,6 +38,7 @@ export const REP_SENDER_EVENT = "starnet:rep-sender";
 /** Leaving rep mode removes the operator's data from this phone. */
 export function exitRepMode(): void {
   clearRepWorkspace();
+  clearRepLink();
   saveRepCopy(null);
   saveRepMode(null);
 }

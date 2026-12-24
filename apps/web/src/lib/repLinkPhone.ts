@@ -27,7 +27,7 @@ import { makePacer, pagePace } from "./pacer";
 import { loadRecentLog } from "./recentDevices";
 import { loadRepCopy, saveRepCopy, type RepCopy } from "./repCopy";
 import { REP_WORKSPACE_EVENT } from "./repCopyApply";
-import { ensureRepPhoneKey } from "./repDeviceTransfer";
+import { ensureRepPhoneKey, loadRepModeDevices, saveRepModeDevices } from "./repDeviceTransfer";
 import { loadRenewStates, RENEW_STATES_KEY, storeInbox } from "./repDownlinkRun";
 import { contentHash, linkMark, openRec, recKey, repLinkKeys, sealRec, type RepLinkKeys } from "./repLinkCrypto";
 import { absorbTwins, foldDown, INBOX_NAME, INDEX_NAME, KNOWN_NAME, MAIN_NAME, RATES_NAME, readAgainFrom, type DownKind, type DownRow, type Folded } from "./repLinkDown";
@@ -36,6 +36,7 @@ import {
   devicesHere, devName, idOf, LIST_NAME, listMembers, lostHere, planPut, renName, reviewHeld, sesName, sessionsToPut, signedOf, wantedDevices, wantedList, wantedRenewals, identityOf,
   type DeviceCookies, type HeldUp, type UpKind, type UpNote, type UpSession, type WantedUp,
 } from "./repLinkUp";
+import { moveModeDevices } from "./repModeMove";
 import { EDIT_FIELDS, openedRecently } from "./repSync";
 import { ACCOUNTS_KEY, applyRepWorkspace, CLIENTS_KEY, readStores, recordHash, REP_BASE_KEY, type StoreValues } from "./repWorkspace";
 import { isSignedInSession } from "./sessionTicket";
@@ -51,6 +52,8 @@ const SESSIONS_MS = 30 * 60_000;
 /** … and this soon after a device of his went out: the operator's answer comes with it. */
 const ANSWER_MS = 90_000;
 const SESSION_SLICE = 25;
+/** The devices he opened a moment ago are read again this often (at once when he comes back to the app). */
+const OPENED_MS = 40_000;
 /** The list goes at once when a device came, went, or was signed into; when only the operator's versions moved, this often. */
 const LIST_MS = 5 * 60_000;
 const REPORT_MS = 30 * 60_000;
@@ -76,6 +79,12 @@ export interface PhoneRoundOptions {
   idle?: () => boolean;
   /** «أرسل الآن»: everything is looked at now. */
   force?: boolean;
+  /** Weak internet (his button): the long read of all the sign-ins waits; what he just did goes. */
+  light?: boolean;
+  /** He came back to the app (from a device's browser, say): what he opened is read now. */
+  back?: boolean;
+  /** The background page only: the app came to the screen - it goes on from here (asked before each request). */
+  stop?: () => boolean;
   now?: Date;
   fetchFn?: FetchFn;
 }
@@ -88,6 +97,9 @@ interface Ctx {
   now: Date;
   background: boolean;
   force: boolean;
+  light: boolean;
+  back: boolean;
+  stop: () => boolean;
   idle: () => boolean;
   fetchFn: FetchFn;
   sent: number;
@@ -100,6 +112,8 @@ class RoundStopped extends Error {
     super(fail.message);
   }
 }
+/** The app in front took over: nothing went wrong. */
+class Yielded extends Error {}
 
 const due = (at: string | undefined, ms: number, now: Date) => {
   const age = at ? now.getTime() - Date.parse(at) : Infinity;
@@ -108,6 +122,7 @@ const due = (at: string | undefined, ms: number, now: Date) => {
 };
 
 async function ask<T>(ctx: Ctx, method: "GET" | "POST", path: string, opts: { body?: unknown; query?: Record<string, string | number> } = {}): Promise<T> {
+  if (ctx.stop()) throw new Yielded();
   const got = await cfCall<T>({ url: ctx.link.url, secret: ctx.link.token }, method, path, ctx.fetchFn, { ...opts, query: { ...opts.query, p: ctx.phone } });
   if (!got.ok) throw new RoundStopped(got);
   return got.value;
@@ -434,18 +449,34 @@ async function outOf(ctx: Ctx, wanted: Record<string, WantedUp>, kinds: UpKind[]
   return out;
 }
 
+/** 📱 What he typed in «📱 أجهزة للإرسال» (it went out only as files through the bot) joins his app's own devices (repModeMove.ts). */
+async function takeOldSender(ctx: Ctx): Promise<void> {
+  const list = loadRepModeDevices();
+  if (!list.some((d) => !d.sentAt) || !(ctx.background || ctx.force || ctx.idle())) return;
+  const got = moveModeDevices(readStores(), list, ctx.now);
+  if (!got) return;
+  for (const [key, value] of Object.entries(got.stores)) window.localStorage.setItem(key, JSON.stringify(value));
+  await onDisk();
+  saveRepModeDevices(got.left);
+  if (got.moved.length > 0) ctx.changed = true;
+}
+
 /** 📤 His devices, his customers' names, his renewal requests. */
 async function sendRecords(ctx: Ctx): Promise<void> {
   const wanted = { ...wantedDevices(hisStores(), givenBase()), ...wantedRenewals(loadRenewStates()) };
   await putRecs(ctx, await outOf(ctx, wanted, ["dev", "ren"]));
 }
 
+let openedRead = 0;
+
 /** 🔑 The sign-ins: the devices he opened now, and all of them every half hour - in slices, going on after the app was closed. */
 async function sendSessions(ctx: Ctx): Promise<void> {
   if (ctx.background || !isRunningInAndroidApp()) return;
   const { state } = ctx;
   const devices = new Map(devicesNow().filter((a) => !a.archivedAt).map((a) => [a.id, a]));
-  const opened = openedRecently([...devices.keys()], loadRecentLog(), ctx.now);
+  const again = ctx.back || ctx.force || Math.abs(ctx.now.getTime() - openedRead) >= OPENED_MS;
+  const opened = again ? openedRecently([...devices.keys()], loadRecentLog(), ctx.now) : [];
+  if (opened.length > 0) openedRead = ctx.now.getTime();
   if (!state.walk?.length && (ctx.force || due(state.sessAt, SESSIONS_MS, ctx.now))) state.walk = [...devices.keys()];
   const first = new Set(opened);
   const queue = [...opened, ...(state.walk ?? []).filter((id) => devices.has(id) && !first.has(id))];
@@ -453,8 +484,8 @@ async function sendSessions(ctx: Ctx): Promise<void> {
   const over = Object.keys(state.sent).filter((name) => name.startsWith("ses:") && (!devices.has(idOf(name)) || state.signed[idOf(name)] === 0));
   await putRecs(ctx, await Promise.all(over.map(async (name) => ({ name, k: await recKey(ctx.keys, name), kind: "ses" as const, v: "" }))));
   for (let i = 0; i < queue.length; i += SESSION_SLICE) {
-    // the devices he just opened go now; the long read waits while he uses the app
-    if (i >= opened.length && !ctx.force && !ctx.idle()) break;
+    // the devices he just opened go now; the long read waits while he uses the app (and for a better internet)
+    if (i >= opened.length && !ctx.force && (ctx.light || !ctx.idle())) break;
     const ids = queue.slice(i, i + SESSION_SLICE);
     let failed = false;
     const read = await exportAccountSessions(ids, true, { onError: () => (failed = true) });
@@ -595,8 +626,16 @@ const STOP_WORDS: Record<NonNullable<RepLinkState["stopped"]>, string> = {
 };
 export const stopWords = (why: NonNullable<RepLinkState["stopped"]>) => STOP_WORDS[why];
 
-/** One round. Never throws. */
-export async function runRepLinkRound(opts: PhoneRoundOptions = {}): Promise<PhoneRound> {
+let line: Promise<unknown> = Promise.resolve();
+
+/** One round, after the one that is running (a button never runs beside the app's own round). Never throws. */
+export function runRepLinkRound(opts: PhoneRoundOptions = {}): Promise<PhoneRound> {
+  const next = line.then(() => round(opts));
+  line = next.catch(() => undefined);
+  return next;
+}
+
+async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
   const link = phoneLink();
   if (!link) return { v2: false, changed: false, sent: 0, skipped: "no-link" };
   const now = opts.now ?? new Date();
@@ -615,6 +654,9 @@ export async function runRepLinkRound(opts: PhoneRoundOptions = {}): Promise<Pho
     now,
     background,
     force: Boolean(opts.force),
+    light: Boolean(opts.light),
+    back: Boolean(opts.back),
+    stop: opts.stop ?? (() => false),
     idle: opts.idle ?? (() => true),
     fetchFn: opts.fetchFn ?? timedFetch,
     sent: 0,
@@ -638,6 +680,7 @@ export async function runRepLinkRound(opts: PhoneRoundOptions = {}): Promise<Pho
     // the operator's phone does not speak this version yet: the first one goes on (repSyncRun.ts)
     if (!state.listed) return done(state.unread ? "رمز هاتفك ليس رمزك عند المسؤول - اطلب منه ربطًا جديدًا" : undefined);
     await tidyBrowsers(ctx);
+    await takeOldSender(ctx);
     const quiet = () => {
       const texts = madeFrom();
       return !ctx.force && settled !== null && settled.state === JSON.stringify(state) && settled.texts.every((t, i) => t === texts[i]);
@@ -652,6 +695,7 @@ export async function runRepLinkRound(opts: PhoneRoundOptions = {}): Promise<Pho
     await sendReport(ctx);
     return done(state.unread || state.badKey ? "رمز هاتفك ليس رمزك عند المسؤول - اطلب منه ربطًا جديدًا" : undefined);
   } catch (err) {
+    if (err instanceof Yielded) return { v2: state.listed === true, changed: ctx.changed, sent: ctx.sent };
     if (err instanceof RoundStopped) {
       const code = err.fail.code;
       // an older server knows nothing of these addresses and answers «unauthorized»: that is no cancelled link

@@ -4,6 +4,7 @@ import { WrongPasswordError } from "./backupCrypto";
 import { deleteIsolatedAccountSession, importAccountSessions } from "./localBrowser";
 import { isOlderCopy, isRepCopyFile, keepSyncLink, loadRepCopy, OtherPhoneError, readRepCopyFile, removedDeviceIds, saveRepCopy, withoutSessions } from "./repCopy";
 import { ensureRepPhoneKey } from "./repDeviceTransfer";
+import { rereadRepLink } from "./repLinkState";
 import { applyRepWorkspace } from "./repWorkspace";
 import { saveLiveSyncConfig } from "./liveSyncConfig";
 import { markLiveSyncRebaseline } from "./liveSync";
@@ -35,6 +36,8 @@ export async function applyRepCopyText(text: string, code: string): Promise<Appl
     // ☁️ The copy's customers / links are the operator's, never the rep's changes (lib/liveSync.ts).
     if (stores) markLiveSyncRebaseline();
     if (!saveRepCopy(keepSyncLink(current, summary))) return { ok: false, message: "ذاكرة الهاتف ممتلئة - تعذّر حفظ النسخة" };
+    // 🔗 a file may be older than what the link brought: the link's records are laid over it at the next round
+    rereadRepLink();
     if (typeof window !== "undefined") window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
     return { ok: true, message: `✓ وصلت نسخة جديدة: ${next.devices.length} جهاز${removed.length ? ` · حُذف ${removed.length}` : ""}` };
   } catch (err) {

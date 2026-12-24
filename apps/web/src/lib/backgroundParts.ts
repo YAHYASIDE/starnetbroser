@@ -58,7 +58,8 @@ export function partsOff(): string[] {
 
 /**
  * 🔒 These two always run - nothing stops them (his Nov 27 2026 «اجعل البوتات وربط الفريق يعملان دائمًا ولا يمكن
- * إيقافهما»): the bots answer, and the team link (Firebase or Cloudflare) keeps every phone's data the same.
+ * إيقافهما»): the bots answer, and the team link (Firebase or Cloudflare) keeps every phone's data the same. The reps' link is part of
+ * «link» since Dec 24 2026 (one path for everyone, and nothing that can be left switched off).
  */
 export const ALWAYS_ON_PARTS = ["telegram", "link"] as const;
 
@@ -92,7 +93,7 @@ export function setPartRunning(part: string, run: boolean): void {
 /** The background parts, in his words. */
 export const BACKGROUND_PARTS: { id: string; label: string }[] = [
   { id: "telegram", label: "🤖 البوتات (تيليغرام)" },
-  { id: "link", label: "👥 ربط الفريق (Firebase / Cloudflare)" },
+  { id: "link", label: "👥 ربط الفريق والمندوبين (Cloudflare / Firebase)" },
   { id: "chat", label: "💬 الدردشة والمكالمات" },
   { id: "whatsapp", label: "💬 واتساب (الإيميلات والوكيل)" },
   { id: "reps", label: "🤝 نسخ المندوبين وكشوفهم التلقائية وتحذيراتهم" },
@@ -103,24 +104,25 @@ export const BACKGROUND_PARTS: { id: string; label: string }[] = [
 /**
  * ⏱️ Each background runner starts on its own, a few seconds after the one before (his Dec 12 2026 «التطبيق يعلّق جدًا»:
  * the parts of one group - e.g. the link's four runners - all started in the same second, and all background work came
- * back at once). The team link first, then the rest in this order; the gap is never under RUNNER_GAP_MS.
+ * back at once). The team link first, the reps' link right after it (it used to wait 67 s: a rep who opened the app, signed in and closed it
+ * sent nothing), then the rest in this order; the gap is never under RUNNER_GAP_MS.
  */
 export const RUNNER_START_MS = {
   deviceLink: 2000,
-  liveSync: 6000,
-  teamSyncLine: 9500,
-  portal: 13000,
-  telegram: 18000,
-  whatsapp: 23000,
-  waCloud: 28000,
-  chat: 33000,
-  call: 37000,
-  repCopy: 42000,
-  repStatement: 47000,
-  repFlag: 52000,
-  receipts: 57000,
-  browser: 62000,
-  repSync: 67000,
+  repSync: 5500,
+  liveSync: 9000,
+  teamSyncLine: 12500,
+  portal: 16000,
+  telegram: 21000,
+  whatsapp: 26000,
+  waCloud: 31000,
+  chat: 36000,
+  call: 40000,
+  repCopy: 45000,
+  repStatement: 50000,
+  repFlag: 55000,
+  receipts: 60000,
+  browser: 65000,
 } as const;
 
 export type RunnerName = keyof typeof RUNNER_START_MS;

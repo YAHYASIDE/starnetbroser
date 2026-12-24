@@ -134,6 +134,17 @@ export function rereadRepLink(): void {
   if (state.mark) saveRepLink({ ...state, cur: 0, curSes: 0, have: {} });
 }
 
+/** This phone was linked (again) with the operator's code: a stop from before is over, and both sides are compared at the next round. */
+export function linkAgain(): void {
+  const state = loadRepLink();
+  if (state.mark) {
+    const { stopped: _why, stoppedAt: _when, mineAt: _mine, ...rest } = state;
+    void [_why, _when, _mine];
+    saveRepLink(rest);
+  }
+  saveRepLinkTick({});
+}
+
 export interface PhoneLink {
   repId: string;
   url: string;

@@ -62,7 +62,7 @@ const UNSEEN_GAP_MS = 2 * 60_000;
 
 /** He isn't in the middle of something: no open sheet / dialog, no field being typed in, no conversation open, and
  * he hasn't touched or typed for QUIET_MS. A round that brings changes rebuilds the page, so it waits for this. */
-function isIdle(): boolean {
+export function isIdle(): boolean {
   // 🔔 the background page has no screen to disturb: it is always free
   if (inLinkBg()) return true;
   if (document.visibilityState !== "visible") return false;
@@ -81,7 +81,7 @@ function isIdle(): boolean {
  */
 /** 📲 Phone-only notes the background page writes for the reps' sync (his inbox, his requests, the sync lines): the open
  * page shows them again too. */
-const RELOAD_ALSO = ["starnet.repInbox", "starnet.repRenewals", "starnet.repSyncState", "starnet.repPullState"] as const;
+const RELOAD_ALSO = ["starnet.repInbox", "starnet.repRenewals", "starnet.repSyncState", "starnet.repPullState", "starnet.repLink", "starnet.repLinkReps", "starnet.repLinkLists"] as const;
 
 /** 🔄 Takes into this page's memory what the other page wrote (lib/bigStorage.ts syncFromOthers). Never throws. */
 export async function readOtherPage(bg: boolean): Promise<void> {
