@@ -2,7 +2,7 @@
 
 /**
  * 🔗 A rep's phone is linked with ONE message, without the bot (his Dec 24 2026 «دقيقة وبدون البوت»): the operator taps «🔗 اربط هاتفه», the
- * rep gets it on WhatsApp, copies it, and pastes it in «📱 وضع المندوب». His devices then arrive by themselves (repLinkPhone.ts).
+ * rep gets it on WhatsApp, copies it, and pastes it on the first page of his app. His devices then arrive by themselves (repLinkPhone.ts).
  *
  * What the message carries is a random secret and the server's address - nothing else. The rep's token and code wait on the server sealed with
  * that secret (the server never sees it), for ONE phone, for 48 hours: the message is worth nothing afterwards, and a second phone that opens
@@ -100,7 +100,8 @@ export function pairMessage(repName: string, code: string): string {
     "1️⃣ ثبّت التطبيق أو حدّثه من هنا:",
     APK_DOWNLOAD_URL,
     "2️⃣ انسخ هذه الرسالة كلها.",
-    "3️⃣ في التطبيق: الإعدادات ← «📱 وضع المندوب» ← «📋 الصق كود الربط».",
+    "3️⃣ افتح التطبيق واضغط «الصق كود الربط» في الصفحة الأولى.",
+    "(هاتفك مربوط من قبل؟ من الإعدادات ← «🔗 المزامنة مع المسؤول»)",
     "",
     code,
     "",
@@ -217,22 +218,34 @@ export async function makeRepPair(repId: string, opts: { fetchFn?: FetchFn; rene
 
 // ---------------------------------------------------------------- the rep's phone
 
+/** This phone is one of the team's. */
+const isTeamPhone = (): boolean => {
+  const storage = browserLinkStorage();
+  return Boolean(loadCfConfig(storage)?.secret || loadLinkConfig(storage));
+};
+
+/** How many devices of its own a phone has (the samples a new app shows are nobody's). */
+function ownDevices(): number {
+  try {
+    const list: unknown = JSON.parse(window.localStorage.getItem(ACCOUNTS_KEY) ?? "[]");
+    return Array.isArray(list) ? (list as { id?: unknown; deletedAt?: string }[]).filter((a) => a && !a.deletedAt && !String(a.id).startsWith("demo-")).length : 0;
+  } catch {
+    return 0;
+  }
+}
+
+/** A phone with nothing on it: nobody's yet. */
+export const phoneIsEmpty = (): boolean => !loadRepMode() && !hasRepWorkspace() && !isTeamPhone() && ownDevices() === 0;
+
 /** 🛑 A rep's link replaces the devices of the phone it is opened on: never on a phone of the operator, or one with data of its own. */
 export async function pairRefusal(who: string): Promise<string | null> {
-  const storage = browserLinkStorage();
-  if (loadCfConfig(storage)?.secret || loadLinkConfig(storage)) return "🛑 هذا هاتف من هواتف المسؤول وفيه بياناته - يُفتح الكود على هاتف المندوب فقط";
+  if (isTeamPhone()) return "🛑 هذا هاتف من هواتف المسؤول وفيه بياناته - يُفتح الكود على هاتف المندوب فقط";
   if (loadRepMode()) {
     const copy = loadRepCopy();
     return copy && (await repMark(copy.repId)) !== who ? `🛑 هذا الهاتف مربوط باسم «${copy.repName}» - اخرج من وضع المندوب أولًا (الإعدادات) ثم الصق الكود` : null;
   }
   if (hasRepWorkspace()) return null;
-  let devices = 0;
-  try {
-    const list: unknown = JSON.parse(window.localStorage.getItem(ACCOUNTS_KEY) ?? "[]");
-    devices = Array.isArray(list) ? (list as { id?: unknown; deletedAt?: string }[]).filter((a) => a && !a.deletedAt && !String(a.id).startsWith("demo-")).length : 0;
-  } catch {
-    devices = 0;
-  }
+  const devices = ownDevices();
   // starts with words, not a digit (a leading number jumps to the wrong side in Arabic text)
   return devices > 0 ? `🛑 على هذا الهاتف أجهزة مسجّلة من قبل (${devices}) ليست لمندوب مربوط، والربط يستبدلها - لم يُربط. استعمل هاتف المندوب نفسه` : null;
 }

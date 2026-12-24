@@ -58,7 +58,7 @@ describe("🔄 what the sheet says (the words)", () => {
     const missing = { gaps: gaps({ missing: ["d2"], there: 2 }) };
     // given after his last list
     const way = repSheet(input({ server: server({ topAt: ago(1) }), view: view(missing) }));
-    expect(way.verdict).toEqual({ level: "warn", text: "في الطريق إلى هاتفه: جهاز واحد - يصل خلال دقيقة", names: ["جهاز 2"] });
+    expect(way.verdict).toEqual({ level: "wait", text: "في الطريق إلى هاتفه: جهاز واحد - يصل خلال دقيقة", names: ["جهاز 2"] });
     expect(repSheet(input({ server: server({ top: 21, seen: ago(90) }), view: view(missing) })).verdict.text).toContain("يصل عند اتصاله");
     // he took everything, he sent his list after it, and it is not there
     const real = repSheet(input({ view: view(missing) }));
@@ -128,6 +128,14 @@ describe("🔄 the chip on his card, and all the reps in one place", () => {
     expect(repChip(row({ here: ["a", "b", "c", "d"], server: server({ topAt: ago(0) }) }), NOW)).toEqual({ text: "🔄 في الطريق إليه جهاز واحد · منذ دقيقتين", alert: false });
   });
 
+  it("a device of his that was refused is not waited for, and devices held until the operator agrees are said first", () => {
+    const his = row({ list: { d: { a: ["x", 1, 0], b: ["x", 1, 0], no: ["x", 1, 1] } }, here: ["a", "b"] });
+    expect(repChip(his, NOW).text).toContain("عندك 2 · عنده 3");
+    expect(repChip({ ...his, settled: new Set(["no"]) }, NOW)).toEqual({ text: "🔄 متطابق 2 ✓ · منذ دقيقتين", alert: false });
+    expect(repChip(row({ here: ["a"], leave: 21 }), NOW)).toEqual({ text: "🔄 21 جهازًا تنتظر موافقتك لتخرج من هاتفه · منذ دقيقتين", alert: true });
+    expect(repsLines([{ name: "أ", ...row({ here: ["a"], leave: 21 }) }], NOW)[0]!.level).toBe("bad");
+  });
+
   it("says what is wrong with his phone when it is not the devices", () => {
     expect(repChip(row({ server: server({ v: 1 }) }), NOW).text).toContain("تطبيقه قديم");
     expect(repChip(row({ server: null, linked: false }), NOW)).toEqual({ text: "🔗 هاتفه غير مربوط", alert: false });
@@ -159,7 +167,7 @@ describe("📱 the rep's own panel (the words)", () => {
     expect(phonePanel(v({ linked: false }), NOW).pair).toBe(true);
     expect(phonePanel(v({ stopped: "أُلغي ربط هاتفك" }), NOW)).toMatchObject({ pair: true, verdict: { level: "bad", text: "أُلغي ربط هاتفك" } });
     expect(phonePanel(v({ wrongCode: true }), NOW).pair).toBe(true);
-    expect(phonePanel(v({ waiting: 2 }), NOW).verdict).toEqual({ level: "warn", text: "ما أضفته في الطريق إلى المسؤول" });
+    expect(phonePanel(v({ waiting: 2 }), NOW).verdict).toEqual({ level: "wait", text: "ما أضفته في الطريق إلى المسؤول" });
     const offline = phonePanel(v({ waiting: 1, error: "لا اتصال بخادم المزامنة", errorAt: ago(3) }), NOW);
     expect(offline.verdict.text).toBe("لا اتصال بالإنترنت (منذ 3 دقائق) - يُعاد وحده. آخر مزامنة منذ دقيقة");
     expect(offline.pair).toBe(false);
@@ -201,7 +209,7 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
     const rep = w.phone("مندوب أ");
     expect((await panelOf(w, rep)).pair).toBe(true);
     await paste(w, rep, text);
-    expect((await panelOf(w, rep)).verdict).toEqual({ level: "warn", text: "هاتفك مربوط - يستلم أجهزتك من المسؤول…" });
+    expect((await panelOf(w, rep)).verdict).toEqual({ level: "wait", text: "هاتفك مربوط - يستلم أجهزتك من المسؤول…" });
     await teamRound(w, main);
     await repRound(w, rep);
     expect((await panelOf(w, rep)).verdict).toEqual({ level: "ok", text: "متطابق مع المسؤول: 12 جهازًا · الآن" });
@@ -219,12 +227,14 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
     editDevices(main, (list) => [...list, device("a900", "A", { name: "جهاز جديد" })]);
     await teamRound(w, main);
     const way = await sheetOf(w, main, "A");
-    expect(way.verdict).toMatchObject({ level: "warn", names: ["جهاز جديد"] });
+    expect(way.verdict).toMatchObject({ level: "wait", names: ["جهاز جديد"] });
     expect(way.verdict.text).toContain("في الطريق إلى هاتفه: جهاز واحد");
     // his phone was off for two days: who has to do what
     w.wait(2 * DAY * 60_000);
     await teamRound(w, main);
-    expect((await sheetOf(w, main, "A")).verdict.text).toContain("يفتح تطبيقه فيصله");
+    const off = (await sheetOf(w, main, "A")).verdict;
+    expect(off.level).toBe("warn");
+    expect(off.text).toContain("يفتح تطبيقه فيصله");
     await repRound(w, rep);
     await teamRound(w, main);
     expect((await sheetOf(w, main, "A")).verdict).toEqual({ level: "ok", text: "متطابق: الأجهزة نفسها عندك وعلى هاتفه (13)" });
@@ -251,7 +261,7 @@ describe("🔄 the sheet on whole phones (the real server)", () => {
     expect(Object.keys(chips).sort()).toEqual(["again", "theirs"]);
     expect(chips.again).toContain("🚫 لم يقبله المسؤول: الجهاز في محذوفات المسؤول");
     const panel = await panelOf(w, rep);
-    expect(panel.lines.map((l) => l.text).join("\n")).toMatch(/لم يقبل المسؤول «محذوف».*\n.*لم يقبل المسؤول «لغيره»/);
+    expect(panel.lines.map((l) => l.text).join("\n")).toMatch(/لم يقبل المسؤول «لغيره».*\n.*لم يقبل المسؤول «محذوف»/);
   });
 
   it("the operator took a device back from him: said, until his phone lets it go", async () => {

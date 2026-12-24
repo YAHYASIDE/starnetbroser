@@ -713,7 +713,7 @@ export function phoneLinkView(): PhoneLinkView {
     signedOut: here.filter((d) => state.signed[d.id] === 0).map((d) => names.get(d.id) ?? "جهاز"),
     left: listed ? (state.walk?.length ?? 0) : 0,
     waiting: plan.put.length + plan.gone.length,
-    refused: listed ? Object.entries(state.notes).flatMap(([id, n]) => (n.s === "no" && names.has(id) ? [{ name: names.get(id)!, why: n.why ?? "" }] : [])) : [],
+    refused: listed ? Object.entries(state.notes).flatMap(([id, n]) => (n.s === "no" && names.has(id) ? [{ name: names.get(id)!, why: n.why ?? "" }] : [])).sort((a, b) => a.name.localeCompare(b.name, "ar")) : [],
     lastOkAt: mine ? (tick.lastOkAt ?? null) : null,
     error: mine ? (tick.error ?? null) : null,
     errorAt: mine ? (tick.errorAt ?? null) : null,

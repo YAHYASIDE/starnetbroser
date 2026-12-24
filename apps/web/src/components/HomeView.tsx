@@ -11,6 +11,7 @@ import { resolveMessageTarget, routeLink, targetLabel } from "@/lib/repMessageTa
 import { deviceTwins, mergeDevices, notDuplicatePatches } from "@/lib/deviceMerge";
 import { currentRepPending } from "@/lib/repWorkspace";
 import { RepLinkBanner } from "@/components/RepLinkBanner";
+import { RepPairBanner } from "@/components/RepPairBanner";
 import { phonePending } from "@/lib/repLinkPhone";
 import { REP_LINK_EVENT, repLinkOn } from "@/lib/repLinkState";
 import { loadRepChangesSent, shareRepChanges, type RepChangesSent } from "@/lib/repChangesSend";
@@ -3555,7 +3556,7 @@ export function HomeView({
       );
     })}
 
-    {repWorkspace && <RepLinkBanner />}
+    {repWorkspace ? <RepLinkBanner /> : <RepPairBanner />}
     {repWorkspace && repPendingCount > 0 && (
       <button
         type="button"

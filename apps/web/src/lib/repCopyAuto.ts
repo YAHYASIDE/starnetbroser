@@ -11,6 +11,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import { copyGaps, copySnapshot, loadRepCopySentDevices, repCopyAccounts } from "./repCopy";
 import { alertsFingerprint, loadDeviceAlerts, type DeviceAlertsStore } from "./deviceAlerts";
 import type { CurrencyStore } from "./currencyStore";
+import { ageWords } from "./repDownlink";
 
 export const AUTO_COPY_QUIET_MS = 10 * 60_000;
 /** 💱 A rate / a pin changed (his Nov 21 2026 «السعر المثبّت يصل للمندوبين فورًا، لا بعد 10 دقائق»): the copy goes after
@@ -144,14 +145,23 @@ export function withSyncedRates(rows: RepSendRow[], synced: string[]): RepSendRo
   return rows.map((r) => (got.has(r.repId) ? { ...r, status: "sent" as const, note: `الأسعار وصلت بالمزامنة · النسخة: ${r.note}` } : r));
 }
 
-/** 🔗 The reps whose phones are on the link: the round that just ran gave them the rates (or says why not). `tokens`: the links this phone holds. */
-export function linkedRates(reps: { id: string; name: string }[], round: { error?: string; skipped?: string }, tokens: string[]): RepSendRow[] {
+/** A phone that called this recently takes a new rate within the minute. */
+const AWAKE_MS = 5 * 60_000;
+
+/**
+ * 🔗 The reps whose phones are on the link: the round that just ran gave them the rates (or says why not). `tokens`: the links this phone holds ·
+ * `seen`: when each phone last called.
+ */
+export function linkedRates(reps: { id: string; name: string }[], round: { error?: string; skipped?: string }, tokens: string[], seen: Record<string, string | null>, now: Date = new Date()): RepSendRow[] {
   return reps.map((r) => {
     const row = (status: RepSendRow["status"], note: string): RepSendRow => ({ repId: r.id, name: r.name, status, note });
     if (round.error) return row("failed", round.error);
     if (round.skipped === "no-cloudflare") return row("failed", "مزامنة Cloudflare غير مفعّلة على هذا الهاتف");
     // his link is on another phone of the team: that one gives him the rates once they reach it
-    return row("sent", tokens.includes(r.id) ? "الأسعار عند الخادم - تصل هاتفه خلال دقيقة" : "تصله من هاتفك الآخر بعد مزامنة الفريق");
+    if (!tokens.includes(r.id)) return row("sent", "تصله من هاتفك الآخر بعد مزامنة الفريق");
+    const at = seen[r.id];
+    if (at && now.getTime() - Date.parse(at) < AWAKE_MS) return row("sent", "الأسعار عند الخادم - تصل هاتفه خلال دقيقة");
+    return row("sent", `الأسعار عند الخادم - يأخذها هاتفه حين يتصل${at ? ` (آخر اتصال ${ageWords(at, now)})` : ""}`);
   });
 }
 

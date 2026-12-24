@@ -129,6 +129,9 @@ describe("🔗 linking a rep's phone with one message (whole phones, the real se
     expect(await paste(w, alone, text)).toMatchObject({ ok: false });
     expect(pairCalls(alone)).toBe(0);
     expect(devicesOn(alone)).toHaveLength(1);
+    // the first page offers the link only on a phone that is nobody's
+    const empty = (p: FakePhone) => w.on(p, async (lib) => (await lib<typeof Pair>("repPair")).phoneIsEmpty());
+    expect([await empty(main), await empty(second), await empty(alone), await empty(w.phone("بلا شيء"))]).toEqual([false, false, false, true]);
     // the samples a new app shows are nobody's devices
     const fresh = w.phone("هاتف جديد", { [ACCOUNTS]: [{ id: "demo-1", name: "مثال" }] });
     expect(await w.on(fresh, async (lib) => (await lib<typeof import("./repPair")>("repPair")).pairRefusal(await repMark("A")))).toBeNull();
