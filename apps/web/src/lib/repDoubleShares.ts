@@ -23,7 +23,8 @@ function landed(row: RepDeviceCommissionRow): boolean {
 }
 
 /** 🧹 «إخفاء القديم» (his Dec 6 2026 «تختفي الحصص القديمة»): a rep's shares of months before `hideBefore` (yyyy-mm) are
- * hidden from the warning and its list - they stay in the statement, nothing is deleted. Stored per rep. */
+ * hidden from the warning and its list - they stay in the statement, nothing is deleted. Stored per rep. (Read only since
+ * Dec 24 2026: what he hides now is what he sees, `hideDoubles` below.) */
 export const DOUBLE_CUTOFF_KEY = "starnet_double_cutoff_v1";
 
 export function loadDoubleCutoffs(): Record<string, string> {
@@ -35,12 +36,46 @@ export function loadDoubleCutoffs(): Record<string, string> {
   }
 }
 
-export function saveDoubleCutoff(repId: string, month: string): void {
+/**
+ * 🧹 What he looked at and hid (his Dec 24 2026 «زر الإخفاء غير جيد ولا يعمل»: the button hid only the months before this one, and all he saw
+ * was of this month). By rep + device + month, with the shares that were there: another share that lands on the device later shows it again.
+ */
+export const DOUBLE_SEEN_KEY = "starnet_double_seen_v1";
+export type DoublesSeen = Record<string, { ids: string[]; at: string }>;
+
+const seenKey = (repId: string, g: Pick<DoubleShareGroup, "accountId" | "month">) => `${repId}|${g.accountId}|${g.month}`;
+
+export function loadDoublesSeen(): DoublesSeen {
   try {
-    window.localStorage.setItem(DOUBLE_CUTOFF_KEY, JSON.stringify({ ...loadDoubleCutoffs(), [repId]: month }));
+    const v: unknown = JSON.parse(window.localStorage.getItem(DOUBLE_SEEN_KEY) ?? "{}");
+    return v && typeof v === "object" && !Array.isArray(v) ? (v as DoublesSeen) : {};
   } catch {
-    // storage full - nothing hidden
+    return {};
   }
+}
+
+/** False = the phone is full: nothing was hidden. */
+export function saveDoublesSeen(seen: DoublesSeen): boolean {
+  try {
+    window.localStorage.setItem(DOUBLE_SEEN_KEY, JSON.stringify(seen));
+    return true;
+  } catch {
+    return false;
+  }
+}
+
+export function isDoubleHidden(seen: DoublesSeen, repId: string, g: DoubleShareGroup): boolean {
+  const ids = seen[seenKey(repId, g)]?.ids;
+  return Array.isArray(ids) && g.rows.every((r) => ids.includes(r.entry.id));
+}
+
+export function hideDoubles(seen: DoublesSeen, repId: string, groups: DoubleShareGroup[], at: string): DoublesSeen {
+  return { ...seen, ...Object.fromEntries(groups.map((g) => [seenKey(repId, g), { ids: g.rows.map((r) => r.entry.id), at }])) };
+}
+
+/** ↩️ Shown again. The records are emptied, not removed: many removed at once would look to the team link like data that vanished. */
+export function showDoubles(seen: DoublesSeen, repId: string, groups: DoubleShareGroup[], at: string): DoublesSeen {
+  return { ...seen, ...Object.fromEntries(groups.map((g) => [seenKey(repId, g), { ids: [], at }])) };
 }
 
 /** Every device + month with two shares or more, newest month first. */

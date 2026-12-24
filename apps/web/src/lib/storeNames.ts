@@ -7,6 +7,7 @@ const STORE_NAMES: Record<string, string> = {
   starnet_store_items_v1: "أصناف المتجر",
   starnet_cash_entries_v1: "الكاش",
   starnet_rep_settlements_v1: "تسويات المندوبين",
+  starnet_double_seen_v1: "الحصص المكررة المخفية",
   starnet_representatives_v1: "المندوبون",
   starnet_suppliers_v1: "الموردون",
   starnet_currencies_v1: "العملات",

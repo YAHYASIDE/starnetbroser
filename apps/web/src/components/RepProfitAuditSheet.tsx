@@ -87,7 +87,7 @@ export function RepProfitAuditSheet({
         <input className="search-input" type="datetime-local" dir="ltr" value={since} onChange={(e) => setSince(e.target.value)} />
       </label>
 
-      <h3 className="rep-audit-title">1️⃣ حصص دخلت بعد هذا الوقت وتاريخها أقدم ({audit.late.length})</h3>
+      <h3 className="rep-audit-title">1) حصص دخلت بعد هذا الوقت وتاريخها أقدم ({audit.late.length})</h3>
       {audit.late.length === 0 && <p className="settings-hint">لا شيء.</p>}
       {audit.late.map((l) => (
         <button key={l.row.entry.id} type="button" className="party-sheet-option" onClick={() => onOpen(l.row)}>
@@ -103,12 +103,12 @@ export function RepProfitAuditSheet({
         </button>
       ))}
 
-      <h3 className="rep-audit-title">2️⃣ حصتان لنفس الجهاز في شهر ({audit.doubles.length})</h3>
+      <h3 className="rep-audit-title">2) حصتان لنفس الجهاز في شهر ({audit.doubles.length})</h3>
       {audit.doubles.length === 0 && <p className="settings-hint">لا شيء.</p>}
       {audit.doubles.map((g) =>
         g.rows.map((r, i) => (
           <button key={r.entry.id} type="button" className="party-sheet-option" onClick={() => onOpen(r)}>
-            <span aria-hidden="true">{i === 0 ? "1️⃣" : "⚠️"}</span>
+            <span aria-hidden="true">{i === 0 ? "📌" : "⚠️"}</span>
             <span>
               <strong>
                 {device(g.accountId)} · <bdi dir="ltr">{g.month}</bdi> · حصته {share(r)}
@@ -122,7 +122,7 @@ export function RepProfitAuditSheet({
         )),
       )}
 
-      <h3 className="rep-audit-title">3️⃣ عمليات تغيّرت حصتها بعد رسالة البوت ({audit.drifts.length})</h3>
+      <h3 className="rep-audit-title">3) عمليات تغيّرت حصتها بعد رسالة البوت ({audit.drifts.length})</h3>
       {audit.drifts.length === 0 && <p className="settings-hint">لا شيء.</p>}
       {audit.drifts.map((d) => (
         <button key={d.op.serial} type="button" className="party-sheet-option" onClick={() => onOpen(d.row)}>
