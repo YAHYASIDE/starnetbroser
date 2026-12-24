@@ -72,3 +72,84 @@ CREATE TABLE IF NOT EXISTS rep_inbox (
   at TEXT NOT NULL,
   data TEXT NOT NULL
 ) WITHOUT ROWID;
+
+-- 🔗 The reps' link, second version (his Dec 24 2026 decision: accurate, and without the bot). Nothing is a message: every device, session
+-- and setting is ONE sealed record, replaced when it changes. `k` / `h` are keyed hashes (the record's name, its content).
+-- A counter never goes back, so a deleted row never hides the next change.
+CREATE TABLE IF NOT EXISTS seqs (
+  name TEXT PRIMARY KEY,
+  n INTEGER NOT NULL
+) WITHOUT ROWID;
+-- what the rep's phone holds (only his token writes it); `done_h` = the version the team handled, `note` = its sealed answer, `wait` = 1 while
+-- the team has to handle it (its own small index: asking «what waits?» never reads the whole table - the free plan counts rows read)
+CREATE TABLE IF NOT EXISTS rep_up (
+  rep_id TEXT NOT NULL,
+  k TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  h TEXT NOT NULL,
+  at TEXT NOT NULL,
+  d INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  wait INTEGER NOT NULL DEFAULT 0,
+  done_h TEXT,
+  done_at TEXT,
+  done_by TEXT,
+  note TEXT,
+  PRIMARY KEY (rep_id, k)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS rep_up_seq ON rep_up (seq);
+CREATE INDEX IF NOT EXISTS rep_up_wait ON rep_up (seq, rep_id) WHERE wait = 1;
+-- what the operator gives him (only the team writes it, only he reads it)
+CREATE TABLE IF NOT EXISTS rep_down (
+  rep_id TEXT NOT NULL,
+  k TEXT NOT NULL,
+  kind TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  h TEXT NOT NULL,
+  at TEXT NOT NULL,
+  by TEXT NOT NULL,
+  d INTEGER NOT NULL,
+  data TEXT NOT NULL,
+  PRIMARY KEY (rep_id, k)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS rep_down_seq ON rep_down (rep_id, seq);
+-- how his phone is doing: the link's version, when it was last seen, up to where it applied, and its own sealed words
+CREATE TABLE IF NOT EXISTS rep_state (
+  rep_id TEXT PRIMARY KEY,
+  v INTEGER NOT NULL,
+  phone TEXT,
+  seen TEXT,
+  got INTEGER NOT NULL DEFAULT 0,
+  data TEXT,
+  at TEXT
+) WITHOUT ROWID;
+-- one team phone at a time writes for the reps
+CREATE TABLE IF NOT EXISTS lease (
+  name TEXT PRIMARY KEY,
+  holder TEXT NOT NULL,
+  until TEXT NOT NULL
+) WITHOUT ROWID;
+-- a rep's one-time code (its hash is the id; the first phone that opens it takes it)
+CREATE TABLE IF NOT EXISTS rep_pair (
+  id TEXT PRIMARY KEY,
+  rep_id TEXT NOT NULL,
+  data TEXT NOT NULL,
+  exp TEXT NOT NULL,
+  phone TEXT,
+  taken_at TEXT
+) WITHOUT ROWID;
+
+-- 🗂️ The small documents that used to be on Firebase (his Dec 24 2026 «نعم، الكل على Cloudflare»): the team's sessions, chat, calls,
+-- warnings, alerts. `col` = t/<name> (the team's) or r/<rep id>/<name> (between the team and one rep); `f` = its text fields, sealed.
+CREATE TABLE IF NOT EXISTS docs (
+  col TEXT NOT NULL,
+  id TEXT NOT NULL,
+  seq INTEGER NOT NULL,
+  created TEXT NOT NULL,
+  at TEXT NOT NULL,
+  by TEXT NOT NULL,
+  f TEXT NOT NULL,
+  PRIMARY KEY (col, id)
+) WITHOUT ROWID;
+CREATE INDEX IF NOT EXISTS docs_col_seq ON docs (col, seq);

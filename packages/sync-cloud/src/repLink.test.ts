@@ -1,0 +1,333 @@
+import { describe, expect, it } from "vitest";
+import { handle, sha256Hex, type Db } from "./core";
+import { LINK_MAX_PER_DAY, LINK_MAX_RECS, UP_KINDS } from "./repLink";
+import { testDb } from "./testDb";
+
+const OWNER = "o".repeat(40);
+const MEMBER = "m".repeat(40);
+const TOKEN_A = "a".repeat(64);
+const TOKEN_B = "b".repeat(64);
+const T0 = new Date("2026-12-24T10:00:00.000Z");
+const later = (ms: number) => new Date(T0.getTime() + ms);
+
+const call = (db: Db, method: string, path: string, bearer: string | null, body: unknown = null, query: Record<string, string> = {}, now: Date = T0) =>
+  handle(db, { method, path, query, bearer, body, size: JSON.stringify(body ?? "").length }, now);
+
+const key = (n: number | string) => String(n).padStart(32, "0");
+const rec = (k: number | string, over: Partial<{ kind: string; h: string; d: boolean; data: string }> = {}) => ({ k: key(k), kind: "dev", h: key(1), d: false, data: `sealed-${k}`, ...over });
+
+async function team() {
+  const db = await testDb();
+  await call(db, "POST", "/v1/space", null, { ownerHash: await sha256Hex(OWNER), memberHash: await sha256Hex(MEMBER) });
+  await call(db, "POST", "/v1/seal", OWNER, { count: 0 });
+  await call(db, "POST", "/v1/rep/token", OWNER, { repId: "A", tokenHash: await sha256Hex(TOKEN_A) });
+  await call(db, "POST", "/v1/rep/token", OWNER, { repId: "B", tokenHash: await sha256Hex(TOKEN_B) });
+  return db;
+}
+const lease = (db: Db, by = "p1", now = T0) => call(db, "POST", "/v1/r2/lease", MEMBER, { by, ms: 300_000 }, {}, now);
+type Rows = { repId?: string; k: string; kind: string; seq: number; h: string; d: boolean; done?: boolean; data: string }[];
+
+describe("the rep's records to the team", () => {
+  it("a record is ONE row: sent again unchanged it does not move, changed it takes a new number", async () => {
+    const db = await team();
+    const first = await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2), rec(3, { kind: "ses" })] });
+    expect(first.json).toMatchObject({ ok: true, changed: 3 });
+    const up = (await call(db, "GET", "/v1/r2/up", MEMBER, null, { after: "0" })).json as unknown as { rows: Rows; seq: number };
+    expect(up.rows.map((r) => [r.repId, r.k, r.kind, r.seq])).toEqual([["A", key(1), "dev", 1], ["A", key(2), "dev", 2], ["A", key(3), "ses", 3]]);
+    expect(up.seq).toBe(3);
+    // the same content again: nothing moves, a phone that already read it reads nothing
+    expect((await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2)] })).json).toMatchObject({ changed: 0 });
+    expect(((await call(db, "GET", "/v1/r2/up", MEMBER, null, { after: "3" })).json as { rows: Rows }).rows).toEqual([]);
+    // one changed: only it comes
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2, { h: key(9), data: "newer" })] });
+    const next = (await call(db, "GET", "/v1/r2/up", MEMBER, null, { after: "3" })).json as unknown as { rows: Rows };
+    expect(next.rows.map((r) => [r.k, r.data])).toEqual([[key(2), "newer"]]);
+  });
+
+  it("money has no kind: anything but his four kinds is refused, and nothing of that request is kept", async () => {
+    const db = await team();
+    for (const kind of ["pay", "money", "deliver", "ledger", "inb", "set", "idx", ""]) {
+      const r = await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2, { kind })] });
+      expect([kind, r.status, r.json.code]).toEqual([kind, 400, "bad_kind"]);
+    }
+    expect(db.raw.prepare("SELECT COUNT(*) AS n FROM rep_up").all()[0]!.n).toBe(0);
+    expect([...UP_KINDS]).toEqual(["dev", "ses", "lst", "ren"]);
+  });
+
+  it("refuses bad shapes, too many at once, a repeated key and too many in a day", async () => {
+    const db = await team();
+    const bad = async (recs: unknown) => (await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs })).status;
+    expect(await bad([])).toBe(400);
+    expect(await bad("x")).toBe(400);
+    expect(await bad([rec("z".repeat(32))])).toBe(400);
+    expect(await bad([rec(1), rec(1)])).toBe(400);
+    expect(await bad([rec(1, { data: "" })])).toBe(400);
+    expect(await bad(Array.from({ length: LINK_MAX_RECS + 1 }, (_, i) => rec(i)))).toBe(400);
+    db.raw.exec(`INSERT INTO rep_day VALUES ('A', '2026-12-24/2', ${LINK_MAX_PER_DAY})`);
+    expect((await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] })).json.code).toBe("day_limit");
+    // the first version's own daily limit is another counter
+    expect((await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [{ id: "msg-00000001", kind: "devices", at: T0.toISOString(), iv: "i", data: "d" }] })).status).toBe(200);
+  });
+
+  it("the team says «handled» per version: the rep sees the receipt, no phone gets it again, a newer version waits again", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2, { kind: "ren" }), rec(3, { kind: "ses" })] });
+    const waiting = async () => ((await call(db, "GET", "/v1/r2/waiting", MEMBER, null, { by: "p1" })).json as { rows: Rows }).rows.map((r) => r.k);
+    // sessions are never «waiting»: every phone takes them by itself
+    expect(await waiting()).toEqual([key(1), key(2)]);
+    const done = await call(db, "POST", "/v1/r2/done", MEMBER, { by: "p1", items: [{ repId: "A", k: key(1), h: key(1), note: "sealed-answer" }] });
+    expect(done.json).toMatchObject({ ok: true, done: 1 });
+    expect(await waiting()).toEqual([key(2)]);
+    // the handled one goes to the other phones without its content
+    const up = (await call(db, "GET", "/v1/r2/up", OWNER, null, { after: "0" })).json as { rows: Rows };
+    expect(up.rows.map((r) => [r.k, r.done, r.data])).toEqual([[key(1), true, ""], [key(2), false, "sealed-2"], [key(3), false, "sealed-3"]]);
+    const mine = (await call(db, "GET", "/v1/r2/mine", TOKEN_A)).json as { up: { k: string; done: boolean; note?: string }[] };
+    expect(mine.up.find((r) => r.k === key(1))).toMatchObject({ done: true, note: "sealed-answer" });
+    expect(mine.up.find((r) => r.k === key(2))).toMatchObject({ done: false });
+    // a newer version while the old one was being handled: the answer to the old one does not cover it
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1, { h: key(7), data: "v7" })] });
+    expect((await call(db, "POST", "/v1/r2/done", MEMBER, { by: "p1", items: [{ repId: "A", k: key(1), h: key(1) }] })).json).toMatchObject({ done: 0 });
+    expect(await waiting()).toEqual([key(2), key(1)]);
+    expect(((await call(db, "GET", "/v1/r2/mine", TOKEN_A)).json as { up: { k: string; done: boolean; note?: string }[] }).up.find((r) => r.k === key(1))).toEqual({ k: key(1), kind: "dev", h: key(7), d: false, done: false });
+  });
+
+  it("the background page leaves the sessions to the app, and the app asks for them alone", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1), rec(2, { kind: "ses" }), rec(3)] });
+    const ask = async (q: Record<string, string>) => {
+      const r = (await call(db, "GET", "/v1/r2/up", MEMBER, null, q)).json as { rows: Rows; seq: number };
+      return [r.rows.map((x) => x.k), r.seq];
+    };
+    expect(await ask({ after: "0", skip: "ses" })).toEqual([[key(1), key(3)], 3]);
+    expect(await ask({ after: "0", only: "ses" })).toEqual([[key(2)], 3]);
+  });
+
+  it("a long list comes in pages by size, and the number to go on from is the last one read", async () => {
+    const db = await team();
+    const big = "x".repeat(300_000);
+    for (let i = 1; i <= 5; i++) await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(i, { data: big })] });
+    const seen: string[] = [];
+    let after = 0;
+    let rounds = 0;
+    for (;;) {
+      const r = (await call(db, "GET", "/v1/r2/up", MEMBER, null, { after: String(after) })).json as unknown as { rows: Rows; seq: number; more: boolean };
+      seen.push(...r.rows.map((x) => x.k));
+      after = r.seq;
+      rounds += 1;
+      if (!r.more) break;
+    }
+    expect(seen).toEqual([1, 2, 3, 4, 5].map(key));
+    expect(rounds).toBe(3);
+  });
+});
+
+describe("what the operator gives a rep", () => {
+  it("only the phone holding the lease writes; the rep reads only his own, and only what moved", async () => {
+    const db = await team();
+    const put = (by: string, repId: string, recs: unknown[], now = T0, more: Record<string, unknown> = {}) => call(db, "POST", "/v1/r2/down", MEMBER, { by, repId, recs, ...more }, {}, now);
+    expect((await put("p1", "A", [rec(1)])).json.code).toBe("no_lease");
+    expect((await lease(db, "p1")).json).toMatchObject({ mine: true });
+    expect((await lease(db, "p2")).json).toMatchObject({ mine: false, holder: "p1" });
+    expect((await put("p2", "A", [rec(1)])).json.code).toBe("no_lease");
+    expect((await put("p1", "A", [rec(1), rec(2, { kind: "set" })])).json).toMatchObject({ ok: true, changed: 2 });
+    await put("p1", "B", [rec(8)]);
+    const mine = (await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "0" })).json as unknown as { rows: Rows; seq: number };
+    expect(mine.rows.map((r) => r.k)).toEqual([key(1), key(2)]);
+    // another rep's records do not make him look again: his number is past them
+    expect(mine.seq).toBe(3);
+    expect(((await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "3" })).json as { rows: Rows }).rows).toEqual([]);
+    // one goes away: he is told (the row stays, empty)
+    await put("p1", "A", [rec(1, { d: true, h: key(5), data: "" })]);
+    expect(((await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "3" })).json as { rows: Rows }).rows).toMatchObject([{ k: key(1), d: true, data: "" }]);
+    // the lease ends by itself (the phone holding it was switched off): the other one takes it
+    expect((await lease(db, "p2", later(300_001))).json).toMatchObject({ mine: true });
+    expect((await put("p1", "A", [rec(1)], later(300_001))).json.code).toBe("no_lease");
+    expect((await put("p2", "A", [rec(1)], later(300_001))).status).toBe(200);
+  });
+
+  it("a record his phone lost is given again without being written anew", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1), rec(2)] });
+    const before = (await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "0" })).json as unknown as { seq: number };
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", touch: [key(2)] });
+    const again = (await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: String(before.seq) })).json as { rows: Rows };
+    expect(again.rows.map((r) => [r.k, r.data])).toEqual([[key(2), "sealed-2"]]);
+  });
+
+  it("a phone that knows more than the server (a new database) is told to start again", async () => {
+    const db = await team();
+    expect((await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "50" })).json).toMatchObject({ reset: true, seq: 0 });
+    expect((await call(db, "GET", "/v1/r2/up", MEMBER, null, { after: "50" })).json).toMatchObject({ reset: true, seq: 0 });
+  });
+
+  it("the operator sees how his phone is doing: last contact, how far it applied, what waits", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1), rec(2)] });
+    const of = async (now = T0) => ((await call(db, "GET", "/v1/r2/reps", MEMBER, null, {}, now)).json as { reps: Record<string, unknown>[] }).reps.find((r) => r.repId === "A")!;
+    // an older app has said nothing here yet
+    expect(await of()).toMatchObject({ v: 1, seen: null, got: 0, top: 2, waiting: 0, state: null });
+    await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "0", got: "0" }, later(1000));
+    expect(await of()).toMatchObject({ v: 2, seen: later(1000).toISOString(), got: 0, top: 2 });
+    // a quiet round soon after writes nothing …
+    await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "2", got: "0" }, later(20_000));
+    expect((await of()).seen).toBe(later(1000).toISOString());
+    // … unless it applied more meanwhile, or 3 minutes passed
+    await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "2", got: "2" }, later(40_000));
+    expect(await of()).toMatchObject({ seen: later(40_000).toISOString(), got: 2 });
+    await call(db, "GET", "/v1/r2/pull", TOKEN_A, null, { after: "2", got: "2" }, later(400_000));
+    expect((await of()).seen).toBe(later(400_000).toISOString());
+    await call(db, "POST", "/v1/r2/state", TOKEN_A, { phone: "phone-0001", data: "sealed-state", got: 2 }, {}, later(410_000));
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(5), rec(6, { kind: "lst" })] }, {}, later(420_000));
+    expect(await of()).toMatchObject({ state: "sealed-state", phone: "phone-0001", waiting: 1, got: 2, top: 2 });
+  });
+
+  it("the comparison lists hold names and hashes only", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1), rec(2, { kind: "ses" })] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(5)] });
+    const digest = (await call(db, "GET", "/v1/r2/digest", MEMBER, null, { repId: "A", up: "1" })).json as { down: Record<string, unknown>[]; up: Record<string, unknown>[] };
+    expect(digest.down).toHaveLength(2);
+    expect(digest.up).toMatchObject([{ k: key(5), done: false }]);
+    expect(JSON.stringify(digest)).not.toContain("sealed-");
+    const mine = (await call(db, "GET", "/v1/r2/mine", TOKEN_A)).json;
+    expect(mine.down).toHaveLength(2);
+    expect(JSON.stringify(mine)).not.toContain("sealed-");
+    expect((await call(db, "GET", "/v1/r2/rec", MEMBER, null, { repId: "A", k: key(5) })).json).toMatchObject({ row: { data: "sealed-5", repId: "A" } });
+    expect((await call(db, "GET", "/v1/r2/rec", MEMBER, null, { repId: "A", k: key(77) })).json).toMatchObject({ row: null });
+  });
+});
+
+describe("who may do what", () => {
+  it("a rep's token opens nothing of the team's, and the team's secret is no rep's token", async () => {
+    const db = await team();
+    for (const [method, path] of [
+      ["GET", "/v1/pull"],
+      ["GET", "/v1/info"],
+      ["POST", "/v1/push"],
+      ["GET", "/v1/r2/up"],
+      ["GET", "/v1/r2/waiting"],
+      ["POST", "/v1/r2/done"],
+      ["POST", "/v1/r2/down"],
+      ["GET", "/v1/r2/digest"],
+      ["GET", "/v1/r2/rec"],
+      ["GET", "/v1/r2/reps"],
+      ["POST", "/v1/r2/pair"],
+      ["POST", "/v1/r2/lease"],
+      ["POST", "/v1/docs/read"],
+      ["POST", "/v1/docs/write"],
+      ["POST", "/v1/rep/token"],
+      ["GET", "/v1/rep/list"],
+    ] as const) {
+      const r = await call(db, method, path, TOKEN_A, {}, { repId: "B" });
+      expect([path, r.status]).toEqual([path, 401]);
+    }
+    for (const [method, path] of [
+      ["GET", "/v1/r2/pull"],
+      ["POST", "/v1/r2/put"],
+      ["POST", "/v1/r2/state"],
+      ["GET", "/v1/r2/mine"],
+      ["POST", "/v1/r2/docs/read"],
+    ] as const) {
+      expect([path, (await call(db, method, path, MEMBER, {})).status]).toEqual([path, 401]);
+      expect([path, (await call(db, method, path, null, {})).status]).toEqual([path, 401]);
+    }
+  });
+
+  it("a cancelled link: the token opens nothing any more, and everything sealed for it is gone", async () => {
+    const db = await team();
+    await lease(db);
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] });
+    await call(db, "POST", "/v1/r2/put", TOKEN_B, { recs: [rec(1)] });
+    await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1)] });
+    await call(db, "POST", "/v1/rep/revoke", OWNER, { repId: "A" });
+    expect((await call(db, "GET", "/v1/r2/pull", TOKEN_A)).json.code).toBe("revoked");
+    expect((await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] })).json.code).toBe("revoked");
+    expect((await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(1)] })).json.code).toBe("no_token");
+    const left = (t: string) => db.raw.prepare(`SELECT rep_id FROM ${t}`).all().map((r) => r.rep_id);
+    expect([left("rep_up"), left("rep_down"), left("rep_state")]).toEqual([["B"], [], ["B"]]);
+  });
+
+  it("the same token registered again keeps everything; another one starts empty", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] });
+    const count = () => db.raw.prepare("SELECT COUNT(*) AS n FROM rep_up").all()[0]!.n;
+    await call(db, "POST", "/v1/rep/token", OWNER, { repId: "A", tokenHash: await sha256Hex(TOKEN_A) });
+    expect(count()).toBe(1);
+    await call(db, "POST", "/v1/rep/token", OWNER, { repId: "A", tokenHash: await sha256Hex("c".repeat(64)) });
+    expect(count()).toBe(0);
+  });
+});
+
+describe("the one-time code", () => {
+  const ID = "1".repeat(64);
+  it("works once: the first phone takes it, the same phone may ask again, another one is refused", async () => {
+    const db = await team();
+    expect((await call(db, "POST", "/v1/r2/pair", MEMBER, { id: ID, repId: "A", data: "sealed-invite", ms: 3_600_000 })).status).toBe(200);
+    const take = (phone: string, now = T0) => call(db, "POST", "/v1/pair", null, { id: ID, phone }, {}, now);
+    expect((await take("phone-0001")).json).toMatchObject({ ok: true, data: "sealed-invite" });
+    expect((await take("phone-0001")).status).toBe(200);
+    expect((await take("phone-0002")).json.code).toBe("pair_taken");
+    expect((await call(db, "GET", "/v1/r2/pair", MEMBER, null, { repId: "A" })).json).toMatchObject({ pair: { takenAt: T0.toISOString() } });
+    expect((await take("phone-0001", later(3_600_001))).json.code).toBe("pair_expired");
+  });
+  it("a newer code closes the one before; an unknown one says so", async () => {
+    const db = await team();
+    await call(db, "POST", "/v1/r2/pair", MEMBER, { id: ID, repId: "A", data: "one" });
+    await call(db, "POST", "/v1/r2/pair", MEMBER, { id: "2".repeat(64), repId: "A", data: "two" });
+    expect((await call(db, "POST", "/v1/pair", null, { id: ID, phone: "phone-0001" })).json.code).toBe("no_pair");
+    expect((await call(db, "POST", "/v1/pair", null, { id: "2".repeat(64), phone: "phone-0001" })).json).toMatchObject({ data: "two" });
+    expect((await call(db, "POST", "/v1/pair", null, { id: "x", phone: "phone-0001" })).status).toBe(400);
+    // a rep without a link can't be paired
+    expect((await call(db, "POST", "/v1/r2/pair", MEMBER, { id: "3".repeat(64), repId: "Z", data: "x" })).json.code).toBe("no_token");
+  });
+});
+
+describe("only a phone in step with the team works for the reps", () => {
+  const push = (db: Db, by: string, id: string, at: string) => call(db, "POST", "/v1/push", MEMBER, { by, reads: 0, ops: [{ id: id.padEnd(64, "0"), at, d: false, iv: "iv", data: "sealed" }] });
+  it("a change of another phone after my cursor: I am told «behind» and nothing is written; once I hold it, I write", async () => {
+    const db = await team();
+    await lease(db);
+    const down = (team: number) => call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", team, recs: [rec(1)] });
+    const waiting = (team: number) => call(db, "GET", "/v1/r2/waiting", MEMBER, null, { by: "p1", team: String(team) });
+    // my own change does not make me behind: I have it
+    await push(db, "p1", "a1", "2026-12-24T09:00:00.000Z");
+    expect((await down(0)).json).toMatchObject({ ok: true, changed: 1 });
+    // another phone writes something: whatever my clock says, I lack it
+    await push(db, "p2", "b2", "2026-12-24T09:00:01.000Z");
+    expect((await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", team: 1, recs: [rec(1, { h: key(7), data: "old copy" })] })).json.code).toBe("behind");
+    expect((await waiting(1)).json.code).toBe("behind");
+    expect(db.raw.prepare("SELECT data FROM rep_down").all()).toEqual([{ data: "sealed-1" }]);
+    expect((await waiting(2)).status).toBe(200);
+    expect((await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", team: 2, recs: [rec(1, { h: key(7), data: "newer" })] })).json).toMatchObject({ ok: true, changed: 1 });
+    // a phone that says nothing about its place is taken as holding nothing
+    expect((await call(db, "POST", "/v1/r2/down", MEMBER, { by: "p1", repId: "A", recs: [rec(2)] })).json.code).toBe("behind");
+  });
+});
+
+describe("the hints on the team's own request", () => {
+  it("a new record of a rep, a document and an old-version message each move their number", async () => {
+    const db = await team();
+    const x = async () => ((await call(db, "GET", "/v1/pull", MEMBER, null, { after: "0" })).json as { x: { u: number; d: number; b: number } }).x;
+    expect(await x()).toEqual({ u: 0, d: 0, b: 0 });
+    await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: [rec(1)] });
+    await call(db, "POST", "/v1/r2/docs/write", TOKEN_A, { by: "A", ops: [{ op: "put", col: "r/A/flags", id: "f1", f: { sealed: "s" } }] });
+    await call(db, "POST", "/v1/rep/send", TOKEN_A, { msgs: [{ id: "msg-00000001", kind: "devices", at: T0.toISOString(), iv: "i", data: "d" }] });
+    expect(await x()).toEqual({ u: 1, d: 1, b: 1 });
+  });
+  it("the reads stay small: one pull of a team phone with nothing new reads a few rows, not the tables", async () => {
+    const db = await team();
+    for (let i = 0; i < 6; i++) await call(db, "POST", "/v1/r2/put", TOKEN_A, { recs: Array.from({ length: 50 }, (_, j) => rec(i * 50 + j)) });
+    const plan = (sql: string) => db.raw.prepare(`EXPLAIN QUERY PLAN ${sql}`).all().map((r) => String(r.detail)).join(" | ");
+    expect(plan("SELECT rep_id FROM rep_up WHERE seq > 5 ORDER BY seq LIMIT 10")).toContain("rep_up_seq");
+    expect(plan("SELECT k FROM rep_down WHERE rep_id = 'A' AND seq > 5 ORDER BY seq LIMIT 10")).toContain("rep_down_seq (rep_id=? AND seq>?)");
+    expect(plan("SELECT seq FROM records WHERE seq > 5 AND by <> 'x' ORDER BY seq LIMIT 1")).toContain("seq>?");
+    expect(plan("SELECT k FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 ORDER BY seq LIMIT 10")).toContain("rep_up_wait");
+    expect(plan("SELECT rep_id, COUNT(*) AS n FROM rep_up INDEXED BY rep_up_wait WHERE wait = 1 GROUP BY rep_id")).toContain("rep_up_wait");
+    expect(plan("SELECT t.rep_id, (SELECT MAX(seq) FROM rep_down d WHERE d.rep_id = t.rep_id) AS m FROM rep_tokens t")).toContain("rep_down_seq (rep_id=?)");
+    expect(plan("SELECT d.col FROM json_each('[]') j JOIN docs d ON d.col = json_extract(j.value, '$.col') AND d.seq > json_extract(j.value, '$.seq')")).toContain("docs_col_seq (col=? AND seq>?)");
+  });
+});
