@@ -14,10 +14,15 @@
  *     localStorage - the gate shows «أعد المحاولة» instead.
  *  5. Each save is noted in a tiny journal («starnet.bigDirty») until IndexedDB confirms it: after a phone killed
  *     mid-save, the next start takes the newer localStorage copy (small keys).
+ *  6. 🤝 Two pages of the app share this data (the app in front, the hidden page of the background service), each with its own copy in memory.
+ *     A page never writes over what the other one wrote: every write checks, inside its own IndexedDB transaction, that the key still
+ *     holds what this page knows; if not, the two copies are put together record by record (lib/pageMerge.ts).
  * Pure core (BigStore) over injected backends - tested in bigStorage.test.ts.
  */
 
 import { isFinancialKey } from "./financialKeys";
+import { inLinkBg } from "./linkBackground";
+import { mergeStored } from "./pageMerge";
 
 export const MANAGED_PREFIX = "starnet";
 export const DIRTY_KEY = "starnet.bigDirty";
@@ -33,22 +38,32 @@ export const MIRROR_LIMIT = 2_500_000;
  */
 export const NATIVE_ONLY = ["starnet.theme", "starnet.deskSidebar", "starnet.boots", "starnet.safeMode", "starnet.safeAllowed", "starnet.safeAsk", "starnet.safeAuto", "starnet.splashShown", "starnet.linkBgWrote", "starnet.linkOwner", "starnet.repSyncOwner"];
 
-/**
- * 🔄 Which key each page (the app in front, the background page of the team link) last wrote to IndexedDB, and when:
- * key → "time:page". In localStorage itself, so both pages see it - each holds its own copy of the data in memory, and
- * the background page used to round with the copy it loaded when it started, writing old stores over what he had saved
- * in front since (the Dec 21 2026 audit). Each page re-reads what the other wrote (`syncFromOthers`).
- */
+/** The background page's own journal: each page notes only its own saves. */
+export const DIRTY_BG_KEY = "starnet.bigDirty.bg";
+/** Older builds' note «which page wrote what, and when» (by the clock; now the versions kept inside IndexedDB say it). */
 export const WRITES_KEY = "starnet.bigWrites";
 
-export const isManaged = (key: string) => key.startsWith(MANAGED_PREFIX) && key !== DIRTY_KEY && key !== INFO_KEY && key !== WRITES_KEY && !NATIVE_ONLY.includes(key);
+const OWN_NOTES = [DIRTY_KEY, DIRTY_BG_KEY, INFO_KEY, WRITES_KEY];
+export const isManaged = (key: string) => key.startsWith(MANAGED_PREFIX) && !OWN_NOTES.includes(key) && !NATIVE_ONLY.includes(key);
+
+/** 🔄 Which write each key holds: key → "page.number". Kept beside the data, changed in the same transaction. */
+export type Versions = Record<string, string>;
+
+/** 🤝 What a write needs to know so it never replaces another page's (absent = a storage with one page only). */
+export interface WriteGuard {
+  /** The version this page knows of that key ("" = none). */
+  known: (key: string) => string;
+  /** The version this write gives. */
+  version: string;
+  /** Another page wrote that key since: the value to keep, given what is stored now. */
+  settle: (key: string, stored: string | null) => string | null;
+}
 
 export interface KvBackend {
   loadAll(): Promise<Map<string, string>>;
-  put(key: string, value: string): Promise<void>;
-  del(key: string): Promise<void>;
-  /** Several saves in ONE transaction (value null = removed). */
-  writeMany(changes: [string, string | null][]): Promise<void>;
+  /** Several saves in ONE transaction (value null = removed). With a guard: a key another page wrote since is settled, and what was kept for
+   * it is answered. */
+  writeMany(changes: [string, string | null][], guard?: WriteGuard): Promise<Map<string, string | null> | void>;
   /** Replaces everything with `entries` (the first move). */
   replaceAll(entries: Map<string, string>): Promise<void>;
   /** Keeps one untouched copy of what localStorage held before the move. */
@@ -58,6 +73,8 @@ export interface KvBackend {
   isMoved(): Promise<boolean>;
   /** Only these keys (absent = removed). Without it `loadAll` is used. */
   getMany?(keys: string[]): Promise<Map<string, string>>;
+  /** Which write each key holds now (absent = one page only). */
+  readVersions?(): Promise<Versions>;
 }
 
 /** localStorage's own (unwrapped) methods. */
@@ -92,12 +109,18 @@ export class BigStore {
   private timer: ReturnType<typeof setTimeout> | null = null;
   private running: Promise<void> | null = null;
   private lastWriteOk = true;
-  /** 🔄 This page among the pages sharing the data (WRITES_KEY). */
+  /** 🔄 This page among the pages sharing the data. */
   readonly pageId = Math.random().toString(36).slice(2, 10);
-  /** 🔄 The other pages' writes up to this time are in memory here. */
-  private seenAt = 0;
-  /** 🔄 When this page last saved each key (a newer save here is never replaced by another page's older one). */
-  private savedAt = new Map<string, number>();
+  private writeNo = 0;
+  /** 🔄 The version of each key that this page's copy was read from, or that it wrote. */
+  private versions: Versions = {};
+  /** 🤝 What IndexedDB held, as this page knows, under the saves that wait: the common copy if the other page wrote meanwhile. */
+  private bases = new Map<string, string | null>();
+  /** The keys being written now. */
+  private writing = new Set<string>();
+  /** 🤝 Keys whose value here changed because the other page's save was put together with this page's. */
+  private taken = new Set<string>();
+  private journalKey: string;
 
   constructor(
     private backend: KvBackend,
@@ -105,13 +128,14 @@ export class BigStore {
     private limits = { maxValue: MIRROR_MAX_VALUE, total: MIRROR_LIMIT },
     /** How long saves gather before one IndexedDB write (ms). */
     private delayMs = 300,
-    private clock: () => number = () => Date.now(),
-  ) {}
+    /** The app in front (false = the hidden page of the background service): its change wins when both changed the same field. */
+    private front = true,
+  ) {
+    this.journalKey = front ? DIRTY_KEY : DIRTY_BG_KEY;
+  }
 
   async init(now = new Date()): Promise<StartResult> {
     let migrated = this.native.get(INFO_KEY) !== null;
-    // what any page wrote before this load is in what is loaded now
-    this.seenAt = this.clock();
     try {
       migrated = migrated || (await this.backend.isMoved());
       if (!migrated) {
@@ -135,39 +159,57 @@ export class BigStore {
           // a full localStorage: IndexedDB holds the note
         }
         this.mem = back;
-        this.native.remove(DIRTY_KEY);
+        this.forgetNotes();
         this.trimNative();
         return { kind: "moved", info };
       }
+      // the versions first: a value written between the two reads is newer than its version here, and is looked at again
+      this.versions = (await this.backend.readVersions?.()) ?? {};
       const fromDb = await this.backend.loadAll();
       // saves that never reached IndexedDB (the phone was killed mid-save)
-      for (const [k, op] of Object.entries(this.readJournal())) {
-        if (op === "d") {
-          fromDb.delete(k);
-          await this.backend.del(k);
-        } else if (op === "m") {
-          const v = this.native.get(k);
-          if (v !== null) {
-            fromDb.set(k, v);
-            await this.backend.put(k, v);
-          }
-        }
+      const cut = new Map<string, string | null>();
+      const from = new Map<string, string>();
+      for (const [k, note] of [...Object.entries(this.readJournal(DIRTY_BG_KEY)), ...Object.entries(this.readJournal(DIRTY_KEY))]) {
+        const op = note.slice(0, 1) as JournalOp;
+        if (op === "x") continue;
+        const v = op === "d" ? null : this.native.get(k);
+        if (op === "m" && v === null) continue;
+        cut.set(k, v);
+        // the version that save was made on (an older build's note has none: as it is stored)
+        from.set(k, note.length > 1 ? note.slice(2) : (this.versions[k] ?? ""));
       }
       // a starnet key written to localStorage outside the wrapper (e.g. before it was installed)
       for (const k of this.native.keys()) {
-        if (!isManaged(k) || fromDb.has(k)) continue;
+        if (!isManaged(k) || fromDb.has(k) || cut.has(k)) continue;
         const v = this.native.get(k);
-        if (v === null) continue;
-        fromDb.set(k, v);
-        await this.backend.put(k, v);
+        if (v !== null) cut.set(k, v);
+      }
+      if (cut.size) {
+        const version = this.nextVersion();
+        // the other page had written that key after the save was cut: both stay (there is no common copy to compare with)
+        const kept = await this.backend.writeMany([...cut], { version, known: (k) => from.get(k) ?? this.versions[k] ?? "", settle: (k, stored) => mergeStored(undefined, cut.get(k) ?? null, stored, true) });
+        for (const [k, v] of [...cut, ...(kept ?? [])]) {
+          if (v === null) fromDb.delete(k);
+          else fromDb.set(k, v);
+          this.versions[k] = version;
+        }
       }
       this.mem = fromDb;
-      this.native.remove(DIRTY_KEY);
+      this.forgetNotes();
       this.trimNative();
       return { kind: "loaded" };
     } catch {
       return { kind: "failed", migrated };
     }
+  }
+
+  /** Both pages' journals are in IndexedDB now. */
+  private forgetNotes(): void {
+    for (const k of [DIRTY_KEY, DIRTY_BG_KEY, WRITES_KEY]) this.native.remove(k);
+  }
+
+  private nextVersion(): string {
+    return `${this.pageId}.${++this.writeNo}`;
   }
 
   /** The big keys' localStorage copies go (IndexedDB holds them, checked); the rest stay as a mirror. */
@@ -195,10 +237,12 @@ export class BigStore {
     this.keyList = null;
   }
 
-  private readJournal(): Record<string, JournalOp> {
+  /** Key → what the cut save was ("m" / "d" / "x"), then a space and the version it was made on (nothing = never written before). */
+  private readJournal(at: string): Record<string, string> {
     try {
-      const v = JSON.parse(this.native.get(DIRTY_KEY) ?? "{}") as unknown;
-      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, JournalOp>) : {};
+      const v = JSON.parse(this.native.get(at) ?? "{}") as unknown;
+      if (!v || typeof v !== "object" || Array.isArray(v)) return {};
+      return Object.fromEntries(Object.entries(v).filter((e): e is [string, string] => typeof e[1] === "string"));
     } catch {
       return {};
     }
@@ -206,8 +250,8 @@ export class BigStore {
 
   private writeJournal(): void {
     try {
-      if (this.journal.size) this.native.set(DIRTY_KEY, JSON.stringify(Object.fromEntries(this.journal)));
-      else this.native.remove(DIRTY_KEY);
+      if (this.journal.size) this.native.set(this.journalKey, JSON.stringify(Object.fromEntries([...this.journal].map(([k, op]) => [k, `${op} ${this.versions[k] ?? ""}`]))));
+      else this.native.remove(this.journalKey);
     } catch {
       // the journal is a safety net only
     }
@@ -218,27 +262,41 @@ export class BigStore {
   }
 
   set(key: string, value: string): void {
-    this.savedAt.set(key, this.clock());
-    if (!this.mem.has(key)) this.keyList = null;
-    this.mem.set(key, value);
+    this.noteBase(key);
+    this.setMem(key, value);
     const mirrored = this.mirror(key, value);
     this.persist(key, mirrored ? "m" : "x", value);
   }
 
   remove(key: string): void {
     if (!this.mem.has(key)) return;
-    this.savedAt.set(key, this.clock());
-    this.mem.delete(key);
-    this.keyList = null;
+    this.noteBase(key);
+    this.setMem(key, null);
     this.mirror(key, null);
     this.persist(key, "d", null);
+  }
+
+  private setMem(key: string, value: string | null): void {
+    if (value === null || !this.mem.has(key)) this.keyList = null;
+    if (value === null) this.mem.delete(key);
+    else this.mem.set(key, value);
+  }
+
+  /** The first save since the last write: what is under it. */
+  private noteBase(key: string): void {
+    if (!this.bases.has(key)) this.bases.set(key, this.get(key));
+  }
+
+  /** Saved here and not in IndexedDB yet. */
+  private unsaved(key: string): boolean {
+    return this.queued.has(key) || this.writing.has(key);
   }
 
   /** Every key: IndexedDB's and localStorage's own (settings outside "starnet"). */
   keys(): string[] {
     if (!this.keyList) {
       const all = new Set<string>(this.mem.keys());
-      for (const k of this.native.keys()) if (!isManaged(k) && k !== DIRTY_KEY) all.add(k);
+      for (const k of this.native.keys()) if (!isManaged(k) && k !== DIRTY_KEY && k !== DIRTY_BG_KEY) all.add(k);
       this.keyList = [...all];
     }
     return this.keyList;
@@ -276,21 +334,34 @@ export class BigStore {
   private writeQueued(): Promise<void> {
     const changes = [...this.queued];
     const ops = new Map(this.queuedOps);
+    const bases = new Map(changes.map(([k]) => [k, this.bases.get(k) ?? null]));
+    const values = new Map(changes);
     this.queued.clear();
     this.queuedOps.clear();
+    // a save made from here on has what is being written under it
+    this.bases.clear();
+    this.writing = new Set(values.keys());
+    const version = this.nextVersion();
+    const guard: WriteGuard = {
+      version,
+      known: (k) => this.versions[k] ?? "",
+      settle: (k, stored) => mergeStored(bases.get(k), values.get(k) ?? null, stored, this.front),
+    };
     const run = this.backend
-      .writeMany(changes)
-      .then(() => {
+      .writeMany(changes, guard)
+      .then((settled) => {
         this.lastWriteOk = true;
+        for (const [k] of changes) this.versions[k] = version;
+        for (const [k, kept] of settled ?? []) this.takeSettled(k, values.get(k) ?? null, kept);
         // confirmed: off the journal, unless saved again meanwhile (still queued)
         for (const [k] of changes) if (!this.queued.has(k)) this.journal.delete(k);
         this.writeJournal();
-        this.noteWrites(changes.map(([k]) => k));
       })
       .catch(() => {
         this.lastWriteOk = false;
         // stays in the journal (the next start takes the localStorage copy when it fitted); tried again with the next save
         for (const [k, v] of changes) {
+          this.bases.set(k, bases.get(k) ?? null);
           if (!this.queued.has(k)) {
             this.queued.set(k, v);
             this.queuedOps.set(k, ops.get(k) ?? "x");
@@ -299,63 +370,58 @@ export class BigStore {
       })
       .finally(() => {
         this.running = null;
+        this.writing.clear();
       });
     this.running = run;
     return run;
   }
 
-  private readWrites(): Record<string, string> {
-    try {
-      const v = JSON.parse(this.native.get(WRITES_KEY) ?? "{}") as unknown;
-      return v && typeof v === "object" && !Array.isArray(v) ? (v as Record<string, string>) : {};
-    } catch {
-      return {};
+  /** 🤝 The other page had written this key: `kept` is what IndexedDB holds now, `wrote` what this page asked to write. */
+  private takeSettled(key: string, wrote: string | null, kept: string | null): void {
+    if (kept === wrote) return;
+    let now = kept;
+    if (this.queued.has(key)) {
+      // saved here again meanwhile: that save goes on top of what is stored now
+      now = mergeStored(wrote, this.queued.get(key) ?? null, kept, this.front);
+      this.bases.set(key, kept);
+      this.queued.set(key, now);
     }
-  }
-
-  /** 🔄 These keys are in IndexedDB as this page wrote them (after the write was confirmed). */
-  private noteWrites(keys: string[]): void {
-    try {
-      const map = this.readWrites();
-      const mark = `${this.clock()}:${this.pageId}`;
-      for (const k of keys) map[k] = mark;
-      this.native.set(WRITES_KEY, JSON.stringify(map));
-    } catch {
-      // a full localStorage: the other page reads this key again at its next start
+    const changed = now !== this.get(key);
+    if (changed) {
+      this.setMem(key, now);
+      this.taken.add(key);
+    }
+    const mirrored = this.mirror(key, now);
+    if (this.queued.has(key)) {
+      const op: JournalOp = now === null ? "d" : mirrored ? "m" : "x";
+      this.queuedOps.set(key, op);
+      this.journal.set(key, op);
     }
   }
 
   /**
-   * 🔄 Re-reads from IndexedDB the keys another page (the background page, or the app in front) wrote since this page last
-   * looked - before the background page's round, and when the app comes back to the screen. A key saved here and not
-   * yet written keeps this page's value (it is the newer). Returns the keys whose value here changed.
+   * 🔄 Takes into memory what the other page (the background page, or the app in front) wrote since this page last looked - before every
+   * round, and when the app comes back to the screen. A key saved here and not written yet is left alone: the two are put together when it is
+   * written. Returns the keys whose value here changed.
    */
   async syncFromOthers(): Promise<string[]> {
-    const map = this.readWrites();
-    let newest = this.seenAt;
-    const theirs: string[] = [];
-    const mine = (k: string, t: number) => (this.savedAt.get(k) ?? -1) >= t;
-    for (const [k, mark] of Object.entries(map)) {
-      const cut = mark.indexOf(":");
-      const t = Number(mark.slice(0, cut));
-      if (!Number.isFinite(t) || t <= this.seenAt || mark.slice(cut + 1) === this.pageId) continue;
-      newest = Math.max(newest, t);
-      if (isManaged(k) && !mine(k, t)) theirs.push(k);
-    }
-    this.seenAt = newest;
-    if (theirs.length === 0) return [];
-    const got = this.backend.getMany ? await this.backend.getMany(theirs) : await this.backend.loadAll();
-    const changed: string[] = [];
-    for (const k of theirs) {
-      if (mine(k, Number(map[k]!.slice(0, map[k]!.indexOf(":"))))) continue; // saved here while reading: this page's is newer
+    const changed = new Set(this.taken);
+    this.taken.clear();
+    const stored = (await this.backend.readVersions?.()) ?? {};
+    const had = new Map<string, string>();
+    for (const [k, v] of Object.entries(stored)) if (isManaged(k) && v !== (this.versions[k] ?? "") && !this.unsaved(k)) had.set(k, this.versions[k] ?? "");
+    if (had.size === 0) return [...changed];
+    const got = this.backend.getMany ? await this.backend.getMany([...had.keys()]) : await this.backend.loadAll();
+    for (const [k, before] of had) {
+      // saved here while reading: put together when it is written (or already was)
+      if (this.unsaved(k) || (this.versions[k] ?? "") !== before) continue;
+      this.versions[k] = stored[k]!;
       const v = got.get(k) ?? null;
       if (v === this.get(k)) continue;
-      if (v === null) this.mem.delete(k);
-      else this.mem.set(k, v);
-      this.keyList = null;
-      changed.push(k);
+      this.setMem(k, v);
+      changed.add(k);
     }
-    return changed;
+    return [...changed];
   }
 
   /** True when localStorage now holds this value too. */
@@ -429,6 +495,8 @@ const DB_NAME = "starnet-data";
 const STORE = "kv";
 const BEFORE = "before";
 const MOVED_KEY = "moved";
+/** Beside the data (never among its keys): which write each key holds. */
+const VERSIONS_KEY = "versions";
 
 function openDb(): Promise<IDBDatabase> {
   return new Promise((resolve, reject) => {
@@ -478,15 +546,45 @@ export function indexedDbBackend(db: IDBDatabase): KvBackend {
         tx.onerror = () => reject(tx.error);
         tx.onabort = () => reject(tx.error);
       }),
-    put: (k, v) => write((s) => s.put(v, k)),
-    writeMany: (changes) =>
-      write((s) => {
-        for (const [k, v] of changes) {
-          if (v === null) s.delete(k);
-          else s.put(v, k);
+    // One transaction over the data and its versions: no other page can write between the check and the save.
+    writeMany: (changes, guard) =>
+      new Promise((resolve, reject) => {
+        const tx = db.transaction(guard ? [STORE, BEFORE] : STORE, "readwrite");
+        const data = tx.objectStore(STORE);
+        const settled = new Map<string, string | null>();
+        const put = (k: string, v: string | null) => void (v === null ? data.delete(k) : data.put(v, k));
+        tx.oncomplete = () => resolve(settled);
+        tx.onerror = () => reject(tx.error);
+        tx.onabort = () => reject(tx.error);
+        if (!guard) {
+          for (const [k, v] of changes) put(k, v);
+          return;
         }
+        const notes = tx.objectStore(BEFORE);
+        const known = notes.get(VERSIONS_KEY);
+        known.onsuccess = () => {
+          const versions: Versions = { ...(known.result as Versions | undefined) };
+          for (const [k, v] of changes) {
+            if ((versions[k] ?? "") === guard.known(k)) put(k, v);
+            else {
+              const now = data.get(k);
+              now.onsuccess = () => {
+                const keep = guard.settle(k, typeof now.result === "string" ? now.result : null);
+                settled.set(k, keep);
+                put(k, keep);
+              };
+            }
+            versions[k] = guard.version;
+          }
+          notes.put(versions, VERSIONS_KEY);
+        };
       }),
-    del: (k) => write((s) => s.delete(k)),
+    readVersions: () =>
+      new Promise((resolve, reject) => {
+        const req = db.transaction(BEFORE, "readonly").objectStore(BEFORE).get(VERSIONS_KEY);
+        req.onsuccess = () => resolve({ ...(req.result as Versions | undefined) });
+        req.onerror = () => reject(req.error);
+      }),
     getMany: (keys) =>
       new Promise((resolve, reject) => {
         const tx = db.transaction(STORE, "readonly");
@@ -527,7 +625,11 @@ export function bigStore(): BigStore | null {
   return installed;
 }
 
-/** For measuring how full the phone's localStorage itself is. */
+/** From now on this store is the page's own (startBigStorage; the tests' phones). */
+export function useBigStore(store: BigStore | null): void {
+  installed = store;
+}
+
 /** 💰 True when every money record is safely written (always true when the big storage is not in use: localStorage is
  * written at once). Used before a money screen closes. */
 export async function moneyWritesConfirmed(): Promise<boolean> {
@@ -540,6 +642,7 @@ export async function savedToDisk(): Promise<boolean> {
   return installed ? installed.flush().catch(() => false) : true;
 }
 
+/** For measuring how full the phone's localStorage itself is. */
 export function nativeStorageView(): Pick<Storage, "length" | "key" | "getItem"> {
   return installed ? installed.nativeView() : window.localStorage;
 }
@@ -624,11 +727,11 @@ export async function startBigStorage(): Promise<StartResult> {
   } catch {
     return { kind: "failed", migrated };
   }
-  const store = new BigStore(indexedDbBackend(db), native);
+  const store = new BigStore(indexedDbBackend(db), native, undefined, undefined, !inLinkBg());
   const result = await store.init();
   if (result.kind === "failed") return result;
   wrapStorage(store, ls);
-  installed = store;
+  useBigStore(store);
   // the app leaves the screen: push every save into IndexedDB now
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState === "hidden") void store.flush();

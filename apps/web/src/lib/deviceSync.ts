@@ -481,7 +481,8 @@ function identities(list: Json[]): string[] {
   });
 }
 
-function combineJson(base: Json | undefined, mine: Json, theirs: Json, mineNewer: boolean): Json {
+/** Two copies of one JSON value put together against the last common one (see combineSingle; lib/pageMerge.ts uses it for the app's two pages). */
+export function combineJson(base: Json | undefined, mine: Json, theirs: Json, mineNewer: boolean): Json {
   const m = canonical(mine);
   const t = canonical(theirs);
   if (m === t) return mine;

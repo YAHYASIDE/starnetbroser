@@ -25,6 +25,7 @@ import { confirmedKeys, dropFirebaseBase, isLinkedKey, LINK_BASE_KEY, LINK_STAMP
 import { addRefusedChanges, guardPinnedOp, refusedChange } from "./currencyPin";
 import { isQuotaError } from "./storageGuard";
 import { timedFetch } from "./lowNet";
+import { savedToDisk } from "./bigStorage";
 import { noteCfHints } from "./cfHints";
 import type { FetchFn } from "./firestoreRest";
 
@@ -426,6 +427,8 @@ export async function cfSeed(s: LinkStorage, fetchFn: FetchFn = timedFetch, now:
   const base: Baseline = { ...baseline };
   const copied = new Set<string>();
   const state = loadCfState(s);
+  // what is about to be noted as «the server has it» is on this phone's disk
+  if (!(await savedToDisk())) return { ok: false, message: STORAGE_FULL_MESSAGE, sent: 0 };
   for (const chunk of chunks) {
     const r = await cfCall<{ applied: boolean[] }>(cfg, "POST", "/v1/push", fetchFn, { body: { ops: chunk, by: cfg.memberId, reads: 0 } });
     if (!r.ok) {
@@ -518,6 +521,8 @@ export async function cfJoin(s: LinkStorage, code: string, name: string, fetchFn
     if (Object.keys(st.records).length === 0) continue;
     s.write(k, unflattenKey({ shape: st.shape, records: st.records, order: st.order }));
   }
+  // 💾 the team's data first, then the note that this phone has it: a phone killed in between would take what it lost for deleted here
+  if (!(await savedToDisk())) return { ok: false, message: `${STORAGE_FULL_MESSAGE} - لم ينضم هذا الهاتف` };
   const flat = flattenAll(s.readAll(), {});
   const joinedBase = baselineOf(flat);
   s.setSetting(BASE, JSON.stringify(joinedBase));
@@ -610,6 +615,8 @@ export interface CfRoundOptions {
   onWrote?: (key: string) => void;
   /** 🔎 «مزامنة الآن»: read the server's whole copy and compare it with this phone's, record by record (needs a full scan). */
   audit?: boolean;
+  /** The background page only: the app came to the screen - it goes on from here (asked once the server answered, before anything is written). */
+  stop?: () => boolean;
 }
 
 /** The self-check is asked again after this long (a quiet daily safety net on top of «مزامنة الآن»). */
@@ -640,7 +647,9 @@ const recKey = (k: string, r: string) => `${k}\u0000${r}`;
  * version of) is sent even when the agreed copy says «متفق». Which side is newer is decided by what the phone KNOWS, never
  * by guessing: the server refused our version earlier (`rejected`) → the server's wins; the record's time here (`stamps`)
  * is older than the server's row → the server's is applied; not older → ours is sent; no time known and different → left
- * alone and counted. Records only the server has are not pulled back (a deletion made here would come back). Pure.
+ * alone and counted. A record only the server has: the agreed copy knows it → it was deleted here, and that is on its way; it does not → this
+ * phone never had it (a phone that was killed right after it read it, before the Dec 24 2026 fix) → it comes in, unless something newer
+ * happened to it here. Pure.
  */
 export function auditRecords(
   flat: FlatData,
@@ -649,6 +658,7 @@ export function auditRecords(
   stamps: Stamps,
   rejected: ReadonlySet<string>,
   at: string,
+  agreed: Baseline,
 ): { send: SyncOp[]; pull: OpenOp[]; report: CfAudit } {
   const server = new Map<string, OpenOp>();
   for (const op of serverOps) server.set(recKey(op.k, op.r), op);
@@ -689,8 +699,11 @@ export function auditRecords(
     }
   }
   for (const [id, row] of server) {
-    if (row.v === null || inFlight.has(id)) continue;
-    if (!(flat[row.k]?.records[row.r] !== undefined)) serverOnly += 1;
+    if (row.v === null || inFlight.has(id) || flat[row.k]?.records[row.r] !== undefined) continue;
+    if (agreed[row.k]?.hashes[row.r] === undefined && stampOf(row.at) >= (stamps[row.k]?.[row.r] ?? 0)) {
+      pulled.push(row);
+      store(row.k).pulled += 1;
+    } else serverOnly += 1;
   }
   const stores = [...perStore.entries()]
     .filter(([, c]) => c.sent > 0 || c.pulled > 0 || c.local !== c.server)
@@ -768,6 +781,24 @@ export function unsentRecords(s: LinkStorage, keys: readonly string[]): Set<stri
   }
   const scoped = Object.fromEntries(keys.filter((k) => baseline[k]).map((k) => [k, baseline[k]!]));
   return new Set(diff(scoped, flattenSome(snapshot, baseline), new Date().toISOString(), confirmedKeys(s)).ops.map((o) => `${o.k}|${o.r}`));
+}
+
+/** Which of these records («store|record») this phone holds now. */
+export function recordsHere(s: LinkStorage, names: Iterable<string>): Set<string> {
+  const byStore = new Map<string, string[]>();
+  for (const n of names) {
+    const k = n.slice(0, n.indexOf("|"));
+    byStore.set(k, [...(byStore.get(k) ?? []), n]);
+  }
+  const baseline = cachedBaseline(s);
+  const out = new Set<string>();
+  for (const [k, list] of byStore) {
+    const raw = s.read(k);
+    if (raw === null) continue;
+    const { records } = flattenSome({ [k]: raw }, baseline)[k]!;
+    for (const n of list) if (n.slice(k.length + 1) in records) out.add(n);
+  }
+  return out;
 }
 
 /** Does this phone still hold a change of these stores that the team did not get yet? */
@@ -939,7 +970,9 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     cursor = got.value.cursor;
     rowsRead = got.value.rows + 1;
     behind = got.value.more;
-    remote = got.value.ops.filter((o) => o.by !== cfg.memberId);
+    // its own changes come back once - except one the agreed copy here knows nothing of: this phone was killed after it sent it and before its
+    // disk had it (the team has it, this phone lost it)
+    remote = got.value.ops.filter((o) => o.by !== cfg.memberId || baseline[o.k]?.hashes[o.r] !== (o.v === null ? undefined : hashText(o.v)));
   } else if (localOps.length === 0) {
     return { ok: state.lastOk !== false, message: state.lastMessage ?? "✓ متزامن", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
   }
@@ -963,6 +996,11 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       held = [...held, ...found.held];
     }
   }
+  // one of its own that changed again here since: what is here is the newer one, and goes out
+  if (remote.some((o) => o.by === cfg.memberId)) {
+    const sending = new Set(localOps.map((o) => recKey(o.k, o.r)));
+    remote = remote.filter((o) => o.by !== cfg.memberId || !sending.has(recKey(o.k, o.r)));
+  }
   // 🔎 the self-check: «مزامنة الآن» (or a record the server refused) reads the server's whole copy and compares it record by record
   let audit: CfAudit | undefined;
   const auditSent = new Set<string>();
@@ -973,13 +1011,15 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       rowsRead += all.value.rows;
       // 🤝 a one-record store the server refused is read back and put together with the copy here (not skipped as «in flight»)
       const inFlight = new Set([...localOps.filter((o) => !(o.s === "single" && wasRejected.has(`${o.k}|${o.r}`))).map((o) => recKey(o.k, o.r)), ...remote.map((o) => recKey(o.k, o.r))]);
-      const found = auditRecords(flat, all.value.ops, inFlight, cachedStamps(s), wasRejected, at);
+      const found = auditRecords(flat, all.value.ops, inFlight, cachedStamps(s), wasRejected, at, baseline);
       localOps = [...localOps, ...found.send];
       remote = [...remote, ...found.pull];
       for (const op of found.send) auditSent.add(`${op.k}|${op.r}`);
       audit = found.report;
     }
   }
+  // the app came to the screen while the server was answering: nothing was written yet, its own round does all of it
+  if (opts.stop?.()) return { ok: true, message: state.lastMessage ?? "✓ متزامن (Cloudflare)", sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [] };
   // 😴 nothing written here, nothing new from the server: the round never touches the data (only the cursor is kept)
   if (localOps.length === 0 && held.length === 0 && remote.length === 0 && !behind) {
     const quiet: RoundResult & { audit?: CfAudit } = { ok: true, message: audit ? auditLine(audit) : state.lastOk === false || !state.lastMessage ? "✓ متزامن (Cloudflare)" : state.lastMessage, sent: 0, applied: 0, changedKeys: [], conflicts: 0, held, incoming: [], ...(audit ? { audit } : {}) };
@@ -1082,14 +1122,17 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
       });
     }
     state.readsPending = reads;
-    const forgot = forgetChangeTimes(loadChangeTimes(s), answered);
-    if (forgot.changed) saveChangeTimes(s, forgot.times);
   } else {
     state.readsPending += rowsRead;
   }
 
-  // 4. remember what is agreed: everything as it stands, except what is still to send or still held
+  // 4. remember what is agreed: everything as it stands, except what is still to send or still held.
+  // 💾 The data goes to the disk first, then the agreed copy, then the number «read up to here» - never the other way round. The small notes are
+  // on the disk at once and the big stores a moment later: a phone killed in between believed it had what it lost (it never asked for it again),
+  // or took it for deleted here - and deleted it from the whole team (the Dec 24 2026 review).
+  const noRoom = () => done({ ...ROUND_FAIL(STORAGE_FULL_MESSAGE), sent, storageFull: true });
   if (localOps.length > 0 || merged.changedKeys.length > 0 || held.length > 0 || s.getSetting(BASE) === null) {
+    if (!(await savedToDisk())) return noRoom();
     const base = scope === null || s.getSetting(BASE) === null ? nextBaseline(merged.data, baseline, held) : nextBaselineFor(merged.data, baseline, held, new Set([...Object.keys(snapshot), ...scope, ...merged.changedKeys]));
     for (const [k, freshFlat] of late) {
       const looked = flat[k];
@@ -1112,6 +1155,10 @@ async function cfRound(s: LinkStorage, fetchFn: FetchFn, now: Date, opts: CfRoun
     singlesMoved = rememberSingles(singles, merged.data, base, true) || singlesMoved;
   }
   if (singlesMoved) saveSingleBases(s, singles);
+  // 🕰️ … and only now is the time of each change that went out forgotten (sent again after a cut save, it keeps its own time)
+  const forgot = forgetChangeTimes(loadChangeTimes(s), answered);
+  if (forgot.changed) saveChangeTimes(s, forgot.times);
+  if (!(await savedToDisk())) return noRoom();
 
   // 5. a daily counter reading now and then (the warning before the free limit)
   let usage = state.usage;

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BigStore, DIRTY_KEY, INFO_KEY, isManaged, WRITES_KEY, type KvBackend, type MigrationInfo, type NativeStorage } from "./bigStorage";
+import { BigStore, DIRTY_BG_KEY, DIRTY_KEY, INFO_KEY, isManaged, WRITES_KEY, type KvBackend, type MigrationInfo, type NativeStorage, type Versions, type WriteGuard } from "./bigStorage";
 
 class MemNative implements NativeStorage {
   data = new Map<string, string>();
@@ -47,23 +47,25 @@ class MemBackend implements KvBackend {
     if (this.corrupt) for (const k of out.keys()) out.set(k, "x");
     return out;
   }
-  async put(k: string, v: string) {
-    await this.gate();
-    if (this.failPut) throw new Error("put");
-    this.data.set(k, v);
-  }
-  async writeMany(changes: [string, string | null][]) {
+  versions: Versions = {};
+  /** Like the real one: the check and the save are one step (nothing awaited in between). */
+  async writeMany(changes: [string, string | null][], guard?: WriteGuard) {
     this.writes += 1;
     await this.gate();
     if (this.failPut) throw new Error("put");
+    const settled = new Map<string, string | null>();
     for (const [k, v] of changes) {
-      if (v === null) this.data.delete(k);
-      else this.data.set(k, v);
+      const free = !guard || (this.versions[k] ?? "") === guard.known(k);
+      const keep = free ? v : guard.settle(k, this.data.get(k) ?? null);
+      if (!free) settled.set(k, keep);
+      if (keep === null) this.data.delete(k);
+      else this.data.set(k, keep);
+      if (guard) this.versions[k] = guard.version;
     }
+    return settled;
   }
-  async del(k: string) {
-    await this.gate();
-    this.data.delete(k);
+  async readVersions() {
+    return { ...this.versions };
   }
   async replaceAll(e: Map<string, string>) {
     this.data = new Map(e);
@@ -181,7 +183,7 @@ describe("BigStore - after the move", () => {
     backend.hold = true;
     store.set("starnet.lang", "light");
     store.remove("starnet_customer_ledger_v1");
-    expect(JSON.parse(native.get(DIRTY_KEY) ?? "{}")).toEqual({ "starnet.lang": "m", starnet_customer_ledger_v1: "d" });
+    expect(JSON.parse(native.get(DIRTY_KEY) ?? "{}")).toEqual({ "starnet.lang": "m ", starnet_customer_ledger_v1: "d " });
     // killed: the held writes never land
     const next = new BigStore(backend, native, limits);
     backend.hold = false;
@@ -190,6 +192,15 @@ describe("BigStore - after the move", () => {
     expect(next.get("starnet_customer_ledger_v1")).toBeNull();
     expect(backend.data.get("starnet.lang")).toBe("light");
     expect(native.get(DIRTY_KEY)).toBeNull();
+  });
+
+  it("reads the journal an older build left (no version in its notes)", async () => {
+    const { native, backend } = await moved();
+    native.set("starnet.lang", "light");
+    native.set(DIRTY_KEY, JSON.stringify({ "starnet.lang": "m", starnet_customer_ledger_v1: "d", starnet_clients_v1: "x" }));
+    const next = new BigStore(backend, native, limits);
+    await next.init();
+    expect([next.get("starnet.lang"), next.get("starnet_customer_ledger_v1"), next.get("starnet_clients_v1")]).toEqual(["light", null, big(3000)]);
   });
 
   it("a big key whose save was cut keeps IndexedDB's last value (no localStorage copy to trust)", async () => {
@@ -211,7 +222,7 @@ describe("BigStore - after the move", () => {
     backend.failPut = true;
     store.set("starnet.lang", "light");
     await store.flush();
-    expect(JSON.parse(native.get(DIRTY_KEY) ?? "{}")).toEqual({ "starnet.lang": "m" });
+    expect(JSON.parse(native.get(DIRTY_KEY) ?? "{}")).toEqual({ "starnet.lang": "m " });
   });
 
   it("lists IndexedDB's keys and localStorage's own ones (backup / team link iterate localStorage)", async () => {
@@ -335,24 +346,27 @@ describe("⚡ saves gathered (his Nov 25 2026 «يدخل ويخرج تلقائي
 
 
 describe("🔄 two pages on the same data (the app in front, the team link's background page)", () => {
-  async function twoPages() {
+  const LEDGER = "starnet_customer_ledger_v1";
+  const DEVICES = "starnet_demo_accounts_v1";
+  type Device = { id: string; [field: string]: unknown };
+  async function twoPages(delay = 0) {
     const native = phone();
+    native.set(DEVICES, JSON.stringify([{ id: "d1", name: "one" }, { id: "d2", name: "two" }]));
     const backend = new MemBackend();
-    let now = 1000;
-    const clock = () => (now += 1);
-    const front = new BigStore(backend, native, limits, 0, clock);
+    const front = new BigStore(backend, native, limits, delay);
     await front.init();
-    const bg = new BigStore(backend, native, limits, 0, clock);
+    const bg = new BigStore(backend, native, limits, delay, false);
     await bg.init();
     return { native, backend, front, bg };
   }
-  const LEDGER = "starnet_customer_ledger_v1";
+  const list = (s: BigStore | MemBackend) => JSON.parse((s instanceof BigStore ? s.get(DEVICES) : s.data.get(DEVICES)) ?? "[]") as Device[];
+  const ids = (s: BigStore | MemBackend) => list(s).map((d) => d.id).sort();
+  const edit = (s: BigStore, change: (d: Device[]) => Device[]) => s.set(DEVICES, JSON.stringify(change(list(s))));
 
   it("the background page reads what the app saved after it started, and the app reads what the background wrote", async () => {
-    const { front, bg, native } = await twoPages();
+    const { front, bg } = await twoPages();
     front.set(LEDGER, '[{"id":"a","amount":100},{"id":"b","amount":13500}]');
     await front.flush();
-    expect(native.get(WRITES_KEY)).toContain(front.pageId);
     expect(bg.get(LEDGER)).toBe('[{"id":"a","amount":100}]');
     expect(await bg.syncFromOthers()).toEqual([LEDGER]);
     expect(bg.get(LEDGER)).toContain("13500");
@@ -368,17 +382,154 @@ describe("🔄 two pages on the same data (the app in front, the team link's bac
     expect(await bg.syncFromOthers()).toEqual([]);
   });
 
-  it("a newer save here is never replaced by the other page's older one", async () => {
-    const { front, bg } = await twoPages();
-    front.set(LEDGER, '[{"id":"old"}]');
+  it("🤝 the background page writes its older copy after he saved in front: both stay (it used to wipe what he had just added)", async () => {
+    const { backend, front, bg } = await twoPages();
+    // he opened the app, added a device and archived one, while the background page still waited for an answer …
+    edit(front, (l) => [...l.map((d) => (d.id === "d1" ? { ...d, archivedAt: "2026-12-24" } : d)), { id: "mine", name: "his new one" }]);
     await front.flush();
-    bg.set(LEDGER, '[{"id":"newer"}]'); // saved in the background after the app's write, not yet written
+    // … which then puts a rep's device and a changed name on the copy it holds
+    edit(bg, (l) => [...l.map((d) => (d.id === "d2" ? { ...d, name: "two, renamed" } : d)), { id: "rep1", name: "the rep's" }]);
+    await bg.flush();
+    expect(ids(backend)).toEqual(["d1", "d2", "mine", "rep1"]);
+    // the page that wrote second holds the whole of it at once, the other one at its next look
+    expect(ids(bg)).toEqual(["d1", "d2", "mine", "rep1"]);
+    expect(await bg.syncFromOthers()).toEqual([DEVICES]); // (its own memory changed under it: told once)
     expect(await bg.syncFromOthers()).toEqual([]);
-    expect(bg.get(LEDGER)).toBe('[{"id":"newer"}]');
+    expect(await front.syncFromOthers()).toEqual([DEVICES]);
+    expect(list(front)).toEqual(list(backend));
+    expect(list(front).find((d) => d.id === "d1")?.archivedAt).toBe("2026-12-24");
+    expect(list(front).find((d) => d.id === "d2")?.name).toBe("two, renamed");
   });
 
-  it("the shared notes stay out of the managed data", () => {
-    expect(isManaged(WRITES_KEY)).toBe(false);
-    expect(isManaged("starnet.linkBgWrote")).toBe(false);
+  it("🤝 what one page removed stays removed; the same field changed on both is the one of the app in front, whoever writes last", async () => {
+    for (const frontFirst of [true, false]) {
+      const { backend, front, bg } = await twoPages();
+      edit(front, (l) => l.filter((d) => d.id !== "d2").map((d) => ({ ...d, name: "front", phone: "1" })));
+      edit(bg, (l) => l.map((d) => (d.id === "d1" ? { ...d, name: "bg", note: "2" } : d)));
+      for (const p of frontFirst ? [front, bg] : [bg, front]) await p.flush();
+      expect(list(backend)).toEqual([{ id: "d1", name: "front", phone: "1", note: "2" }]);
+    }
+  });
+
+  it("🤝 saved again while its write was running, and the other page had written: all three stay", async () => {
+    const { backend, front, bg } = await twoPages();
+    edit(bg, (l) => [...l, { id: "rep1" }]);
+    await bg.flush();
+    backend.hold = true;
+    edit(front, (l) => [...l, { id: "one" }]);
+    const write = front.flush();
+    await new Promise((r) => setTimeout(r, 5));
+    edit(front, (l) => [...l.filter((d) => d.id !== "d1"), { id: "two" }]);
+    backend.hold = false;
+    backend.release();
+    await write;
+    await front.flush();
+    expect(ids(backend)).toEqual(["d2", "one", "rep1", "two"]);
+    expect(ids(front)).toEqual(["d2", "one", "rep1", "two"]);
+    expect(await front.syncFromOthers()).toEqual([DEVICES]);
+  });
+
+  it("a refused write is tried again on the right common copy", async () => {
+    const { backend, front, bg } = await twoPages();
+    backend.failPut = true;
+    edit(front, (l) => [...l, { id: "one" }]);
+    expect(await front.flush()).toBe(false);
+    edit(front, (l) => [...l.filter((d) => d.id !== "d1"), { id: "two" }]);
+    backend.failPut = false;
+    edit(bg, (l) => [...l, { id: "rep1" }]);
+    await bg.flush();
+    expect(await front.flush()).toBe(true);
+    expect(ids(backend)).toEqual(["d2", "one", "rep1", "two"]);
+  });
+
+  it("a save made while the other page's copy is being read is kept", async () => {
+    const { backend, front, bg } = await twoPages();
+    edit(bg, (l) => [...l, { id: "rep1" }]);
+    await bg.flush();
+    const all = backend.loadAll.bind(backend);
+    backend.loadAll = async () => {
+      const got = await all();
+      // he saves, and it is written, while this answer is on its way
+      edit(front, (l) => [...l, { id: "mine" }]);
+      await front.flush();
+      return got;
+    };
+    await front.syncFromOthers();
+    expect(ids(front)).toEqual(["d1", "d2", "mine", "rep1"]);
+    expect(ids(backend)).toEqual(["d1", "d2", "mine", "rep1"]);
+  });
+
+  it("killed in front with a save not written yet, and the background page had written that key: the next start keeps both", async () => {
+    const { native, backend, front, bg } = await twoPages();
+    edit(bg, (l) => [...l, { id: "rep1" }]);
+    await bg.flush();
+    backend.hold = true;
+    edit(front, (l) => [...l, { id: "mine" }]); // (small: its copy is in localStorage)
+    backend.hold = false;
+    const next = new BigStore(backend, native, limits, 0);
+    await next.init();
+    expect(ids(next)).toEqual(["d1", "d2", "mine", "rep1"]);
+    expect(ids(backend)).toEqual(["d1", "d2", "mine", "rep1"]);
+  });
+
+  it("each page keeps its own journal: the background page's writes never forget what the app still has to write", async () => {
+    const { native, backend, front, bg } = await twoPages(60_000);
+    backend.hold = true;
+    front.set("starnet.lang", "light");
+    bg.set("starnet.repLinkState", "1");
+    backend.hold = false;
+    await bg.flush();
+    expect(native.get(DIRTY_BG_KEY)).toBeNull();
+    expect(Object.keys(JSON.parse(native.get(DIRTY_KEY) ?? "{}") as object)).toEqual(["starnet.lang"]);
+    // killed now
+    const next = new BigStore(backend, native, limits, 0);
+    await next.init();
+    expect(next.get("starnet.lang")).toBe("light");
+  });
+
+  it("🎲 hundreds of saves on both pages, in any order: nothing anyone added is missing, and both pages end with the same list", async () => {
+    let seed = 7;
+    const rnd = (n: number) => {
+      seed = (seed * 1103515245 + 12345) & 0x7fffffff;
+      return seed % n;
+    };
+    for (let game = 0; game < 40; game++) {
+      const { backend, front, bg } = await twoPages(60_000);
+      const alive = new Set(["d1", "d2"]);
+      const gone = new Set<string>();
+      let n = 0;
+      const pages = [front, bg];
+      for (let step = 0; step < 60; step++) {
+        const p = pages[rnd(2)]!;
+        const what = rnd(10);
+        if (what < 4) {
+          const id = `n${game}-${n++}`;
+          edit(p, (l) => [...l, { id, v: 0 }]);
+          alive.add(id);
+        } else if (what < 6) {
+          edit(p, (l) => l.map((d) => (rnd(4) === 0 ? { ...d, [p === front ? "f" : "b"]: step } : d)));
+        } else if (what === 6) {
+          const here = ids(p);
+          if (here.length > 1) {
+            const id = here[rnd(here.length)]!;
+            edit(p, (l) => l.filter((d) => d.id !== id));
+            alive.delete(id);
+            gone.add(id);
+          }
+        } else if (what < 9) await p.flush();
+        else await p.syncFromOthers();
+      }
+      // both write, both read
+      for (const p of [front, bg, front]) await p.flush();
+      for (const p of pages) await p.syncFromOthers();
+      expect(ids(backend).filter((x) => !alive.has(x) && !gone.has(x))).toEqual([]);
+      expect([...alive].filter((x) => !ids(backend).includes(x))).toEqual([]);
+      expect(ids(front)).toEqual(ids(backend));
+      expect(ids(bg)).toEqual(ids(backend));
+    }
+  });
+
+  it("the pages' own notes stay out of the managed data", () => {
+    for (const k of [WRITES_KEY, DIRTY_KEY, DIRTY_BG_KEY, INFO_KEY, "starnet.linkBgWrote"]) expect(isManaged(k)).toBe(false);
   });
 });

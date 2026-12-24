@@ -262,7 +262,7 @@ export function closeWorld(): void {
  * phone's. (Two phones are never loaded at the same moment: the module registry is one.) */
 let loading: Promise<unknown> = Promise.resolve();
 const GRAPH = [
-  "cfSync", "cfHints", "repLinkTeam", "repLinkPhone", "repLinkState", "repSyncRun", "repSyncStore", "repDownlinkRun", "repCopy", "repDeviceTransfer", "repWorkspace", "repStore", "repMode",
+  "bigStorage", "cfSync", "cfHints", "repLinkTeam", "repLinkPhone", "repLinkState", "repSyncRun", "repSyncStore", "repDownlinkRun", "repCopy", "repDeviceTransfer", "repWorkspace", "repStore", "repMode",
   "demoAccountStore", "clientStore", "deviceLink", "repSync", "repLinkCrypto", "recentDevices", "currencyStore", "repCopyApply", "repPair", "repCopySend",
   "cloudDocs", "docsState", "docsRound", "chat", "chatIncoming", "chatOutbox", "chatTransport", "teamSelf", "repFlags", "flagSend", "flagsIncoming", "repFlagLink", "teamSessions", "cloudSessions", "sessionPlaces",
   "callLink", "alertWatchRun", "teamFirebase", "firestoreRest", "localBrowser",
