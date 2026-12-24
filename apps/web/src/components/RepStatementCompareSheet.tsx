@@ -1,12 +1,14 @@
 "use client";
 
-import { useMemo, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { DateInput } from "@/components/DateInput";
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "@/lib/ledgerStore";
 import { buildRepPeriodStatement, keepCurrency, repRowSplit } from "@/lib/repAccount";
 import { compareStatements, parseTheirStatement, theirSpan, type CompareLine, type OurRow, type PdfTextItem, type TheirRow } from "@/lib/repStatementCompare";
 import type { RepStatementDay, RepStatementRow } from "@/lib/repStore";
+import { compareReportText, isDiff, keyLines, lastEqualDay, lastSentAt, loadChoices, loadSentLog, pruneChoices, saveChoices, setChoice, summarize, type ChoiceKind } from "@/lib/repCompareResolve";
+import { shareText } from "@/lib/shareText";
 
 /** pdf.js, loaded only when he picks a file. The file is read in the phone and kept nowhere (it holds customers'
  * passwords - his choice «للمقارنة فقط»). */
@@ -52,16 +54,35 @@ const KIND_LABEL: Record<CompareLine["kind"], string> = {
  * 📥 «قارن بكشف المندوب» (his Dec 9 2026 ask): he loads the PDF the rep keeps himself, picks the period «من - إلى»,
  * and sees both accounts side by side - opening, closing, and every line (lib/repStatementCompare.ts).
  */
+/** What the line buttons can really do - supplied by the reps page, which owns the stores. Each opens the ordinary
+ * dialog or asks first; nothing here changes a record by itself (his Dec 24 2026 rule). */
+export interface CompareActions {
+  /** «➕ أضفه عندي»: his line → the operation form, pre-filled. */
+  onAdd: (draft: { date: string; amount: number; currency: string; email?: string }) => void;
+  /** «🗑️ احذفه» (to «🗑️ المحذوفات», restorable) - only for a record that can be deleted from here. */
+  canDelete: (row: RepStatementRow) => boolean;
+  onDelete: (row: RepStatementRow) => void;
+  /** «✏️ عدّل مبلغي إلى مبلغه» - opens the edit form with his amount. */
+  canEditAmount: (row: RepStatementRow, amount: number) => boolean;
+  onEditAmount: (row: RepStatementRow, amount: number) => void;
+}
+
 export function RepStatementCompareSheet({
+  repId,
+  repName,
   allDays,
   describe,
   email,
   onOpen,
+  actions,
 }: {
+  repId: string;
+  repName: string;
   allDays: RepStatementDay[];
   describe: (row: RepStatementRow) => string;
   email: (row: RepStatementRow) => string | undefined;
   onOpen?: (row: RepStatementRow) => void;
+  actions?: CompareActions;
 }) {
   const [theirs, setTheirs] = useState<TheirRow[] | null>(null);
   const [fileName, setFileName] = useState("");
@@ -70,6 +91,9 @@ export function RepStatementCompareSheet({
   const [from, setFrom] = useState("");
   const [to, setTo] = useState("");
   const [onlyDiff, setOnlyDiff] = useState(false);
+  // ✓ / تجاهل: kept per rep (business data, backed up) - it stays recorded that he decided it
+  const [choices, setChoices] = useState(() => loadChoices(repId));
+  const [note, setNote] = useState<string | null>(null);
 
   // the currencies on his «ما عليه», سيفا first
   const currencies = useMemo(() => {
@@ -100,6 +124,40 @@ export function RepStatementCompareSheet({
     return compareStatements({ theirs, ours, from, to, oursOpening });
   }, [theirs, ours, from, to, allDays, code]);
 
+  const keyed = useMemo(() => (result ? keyLines(result.lines) : []), [result]);
+  // a decision whose line is gone (the record was added / deleted / edited) falls away
+  useEffect(() => {
+    if (!result) return;
+    const pruned = pruneChoices(choices, keyed);
+    if (Object.keys(pruned).length !== Object.keys(choices).length) {
+      setChoices(pruned);
+      saveChoices(repId, pruned);
+    }
+  }, [result, keyed, choices, repId]);
+  const summary = useMemo(() => (result ? summarize(result, choices, keyed) : null), [result, choices, keyed]);
+  const equal = useMemo(() => (result ? lastEqualDay(result) : null), [result]);
+  const sentAt = useMemo(() => {
+    if (typeof window === "undefined") return null;
+    let auto: { at: string; ok: boolean } | undefined;
+    try {
+      auto = (JSON.parse(window.localStorage.getItem("starnet.repAutoStatementStatus") ?? "{}") as Record<string, { at: string; ok: boolean }>)[repId];
+    } catch {
+      auto = undefined;
+    }
+    return lastSentAt(loadSentLog(), repId, auto);
+  }, [repId]);
+  /** Our balance at the end of a day («عليه» positive): what the period before the next day carries in. */
+  const balanceOn = (date: string) => {
+    const next = new Date(`${date}T12:00:00Z`);
+    next.setUTCDate(next.getUTCDate() + 1);
+    return -(buildRepPeriodStatement(allDays, { from: next.toISOString().slice(0, 10) }, keepCurrency).debt.opening[code] ?? 0);
+  };
+  const decide = (key: string, kind: ChoiceKind | null) => {
+    const next = setChoice(choices, key, kind);
+    setChoices(next);
+    saveChoices(repId, next);
+  };
+
   async function pick(file: File | undefined) {
     if (!file) return;
     setBusy(true);
@@ -124,8 +182,8 @@ export function RepStatementCompareSheet({
     }
   }
 
-  const lines = result ? (onlyDiff ? result.lines.filter((l) => l.kind !== "same" && Math.abs(l.diff) >= 0.5) : result.lines) : [];
-  const diffCount = result ? result.lines.filter((l) => l.kind !== "same" && Math.abs(l.diff) >= 0.5).length : 0;
+  const lines = keyed.filter(({ line }) => (onlyDiff ? isDiff(line) : true));
+  const diffCount = keyed.filter(({ line }) => isDiff(line)).length;
 
   return (
     <div className="rep-compare">
@@ -171,6 +229,53 @@ export function RepStatementCompareSheet({
             <p className={`rep-compare-gap${Math.abs(result.closingGap) < 0.5 ? " is-ok" : ""}`}>الفرق في النهاية: {gap(result.closingGap)}</p>
             {result.theirs.openingFromLump && <p className="settings-hint">سطره الأول رصيد كامل دفعة واحدة - اعتبرته رصيد بدايته.</p>}
           </div>
+          {summary && equal && (
+            <div className={`rep-compare-status${summary.status === "open" ? "" : " is-ok"}`} data-tour="rep-compare-status">
+              <p className="rep-compare-status-main">
+                {summary.status === "match" ? (
+                  "✅ الحسابان متطابقان"
+                ) : summary.status === "decided" ? (
+                  <>✅ لا فروق مفتوحة - بقي فرق {n(summary.closingGap)} بقرارك ({summary.ignored + summary.kept} سطرًا)</>
+                ) : (
+                  <>⚠️ بقي {summary.open} {summary.open === 1 ? "فرق مفتوح" : "فروق مفتوحة"} من {summary.total}{summary.ignored + summary.kept > 0 ? <> · قررتَ في {summary.ignored + summary.kept}</> : null} · {gap(summary.closingGap)}</>
+                )}
+              </p>
+              {Math.abs(summary.openingGap) >= 0.5 && <p className="settings-hint">فرق البداية ({gap(summary.openingGap)}) ليس سطرًا - راجع ما قبل {result.from}.</p>}
+              <p>
+                🟰 آخر مرة كنا متساوين:{" "}
+                {equal.date ? (
+                  <>
+                    <bdi dir="ltr">{equal.date}</bdi> · الرصيد {owes(equal.balance)}
+                    {equal.after.length > 0 ? <> · بعدها {equal.after.length} {equal.after.length === 1 ? "فرق" : "فروق"} بمجموع <bdi dir="ltr">{equal.afterSum > 0 ? "+" : "−"}{formatAmount(Math.round(Math.abs(equal.afterSum) * 100) / 100)}</bdi></> : " - ولم يتغيّر شيء بعدها"}
+                  </>
+                ) : (
+                  "لم نتساوَ في هذه الفترة"
+                )}
+              </p>
+              <p>
+                📤 آخر كشف أرسلته له:{" "}
+                {sentAt ? (
+                  <>
+                    <bdi dir="ltr">{sentAt.slice(0, 10)}</bdi> · الرصيد يومها {owes(balanceOn(sentAt.slice(0, 10)))} <small>(من سجلاتي الآن)</small>
+                  </>
+                ) : (
+                  "لا أعرف - لم يُسجَّل إرسال بعد"
+                )}
+              </p>
+              <button
+                type="button"
+                className="text-action"
+                onClick={() =>
+                  void shareText(compareReportText({ repName, currencyLabel: LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code, result, choices, sentAt }), `مقارنة كشف ${repName}`).then((r) =>
+                    setNote(r === "failed" ? "تعذّر النسخ" : r === "copied" ? "✓ نُسخ التقرير" : null),
+                  )
+                }
+              >
+                📋 نسخ تقرير المقارنة
+              </button>
+              {note && <small className="settings-hint">{note}</small>}
+            </div>
+          )}
           <label className="rep-compare-only">
             <input type="checkbox" checked={onlyDiff} onChange={(e) => setOnlyDiff(e.target.checked)} /> الفروق فقط ({diffCount})
           </label>
@@ -178,12 +283,14 @@ export function RepStatementCompareSheet({
             <p className="party-empty">{onlyDiff ? "لا فروق في هذه الفترة." : "لا سطور في هذه الفترة."}</p>
           ) : (
             <ul className="rep-compare-list">
-              {lines.map((l, i) => {
+              {lines.map(({ line: l, key }) => {
                 const pay = l.kind === "pay" || l.kind === "payShift";
                 const bad = Math.abs(l.diff) >= 0.5;
                 const row = l.ours ? byId.get(l.ours.id) : undefined;
+                const choice = choices[key];
+                const pending = bad && !choice;
                 return (
-                  <li key={i} className={`rep-compare-line${bad ? " is-diff" : ""}`}>
+                  <li key={key} className={`rep-compare-line${bad ? " is-diff" : ""}${choice ? " is-decided" : ""}`}>
                     <div className="rep-compare-meta">
                       <span><bdi dir="ltr">{l.date}</bdi></span>
                       <span className={`rep-compare-kind${bad ? " is-diff" : ""}`}>{pay && !bad ? "💵 ✓" : KIND_LABEL[l.kind]}</span>
@@ -199,12 +306,43 @@ export function RepStatementCompareSheet({
                         {pay ? <strong>{l.theirsPaid ? <>دفع {n(l.theirsPaid)}</> : "—"}</strong> : l.theirs ? <><strong>{n(l.theirs.debit)}</strong><span>{l.theirs.details}</span></> : <strong>—</strong>}
                       </div>
                     </div>
+                    {choice && (
+                      <p className="rep-compare-decided">
+                        {choice.kind === "ignore" ? "🙈 تجاهلتَه" : "✓ أبقيتَه صحيحًا عندك"} · <bdi dir="ltr">{choice.at.slice(0, 10)}</bdi>{" "}
+                        <button type="button" className="text-action" onClick={() => decide(key, null)}>↩️ ألغِ القرار</button>
+                      </p>
+                    )}
+                    {pending && (
+                      <div className="rep-compare-actions">
+                        {l.kind === "theirs" && l.theirs && actions && (
+                          <button type="button" className="btn-secondary" onClick={() => actions.onAdd({ date: l.theirs!.date, amount: l.theirs!.debit, currency: code, email: l.theirs!.details.match(/[\w.+-]+@[\w.-]+/)?.[0] })}>
+                            ➕ أضفه عندي
+                          </button>
+                        )}
+                        {l.kind === "ours" && row && actions?.canDelete(row) && (
+                          <button type="button" className="btn-secondary rep-compare-danger" onClick={() => actions.onDelete(row)}>
+                            🗑️ احذفه
+                          </button>
+                        )}
+                        {l.kind === "amount" && l.theirs && row && actions?.canEditAmount(row, l.theirs.debit) && (
+                          <button type="button" className="btn-secondary" onClick={() => actions.onEditAmount(row, l.theirs!.debit)}>
+                            ✏️ عدّل مبلغي إلى مبلغه
+                          </button>
+                        )}
+                        <button type="button" className="btn-secondary" onClick={() => decide(key, "keep")}>
+                          {l.kind === "ours" ? "✓ صحيح عندي، اتركه" : l.kind === "theirs" ? "✓ لا يخصني، اتركه" : "✓ مبلغي هو الصحيح"}
+                        </button>
+                        <button type="button" className="btn-secondary" onClick={() => decide(key, "ignore")}>
+                          🙈 تجاهل
+                        </button>
+                      </div>
+                    )}
                   </li>
                 );
               })}
             </ul>
           )}
-          <p className="settings-hint">الفرق = حسابنا − حسابه («+» يعني عندنا عليه أكثر). المقارنة للقراءة فقط - لا يتغيّر شيء.</p>
+          <p className="settings-hint">الفرق = حسابنا − حسابه («+» يعني عندنا عليه أكثر). لا يتغيّر شيء إلا بضغطك على زر في سطر - وكل تغيير سجل عادي تراجعه وتحذفه.</p>
         </>
       )}
     </div>

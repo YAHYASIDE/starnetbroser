@@ -21356,6 +21356,16 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .rep-compare-side span { font-size: 0.78rem; color: var(--text-muted); overflow-wrap: anywhere; line-height: 1.5; }
 .rep-compare-side:disabled { opacity: 1; }
 .rep-compare-date { display: inline-block; white-space: nowrap; font-size: 0.78rem; }
+.rep-compare-status { display: flex; flex-direction: column; gap: 6px; padding: 10px 12px; border-radius: var(--radius-md); border: 1px solid var(--red); background: var(--surface); font-size: 0.88rem; line-height: 1.7; }
+.rep-compare-status.is-ok { border-color: var(--green); }
+.rep-compare-status p { margin: 0; overflow-wrap: anywhere; }
+.rep-compare-status-main { font-weight: 800; font-size: 0.95rem; }
+.rep-compare-line.is-decided { opacity: 0.8; border-style: dashed; }
+.rep-compare-decided { margin: 0; font-size: 0.82rem; color: var(--text-muted); }
+.rep-compare-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.rep-compare-actions .btn-secondary { flex: 1 1 auto; min-width: 0; padding: 6px 8px; font-size: 0.82rem; }
+.compare-over .dialog-backdrop, .compare-over .party-sheet-backdrop { z-index: 130; }
+.rep-compare-danger { color: var(--red); border-color: var(--red); }
 
 /* 📄 «كشف غير مرسلة» rows: a compact list, the buttons wrap at 360px. */
 .unsent-rows {

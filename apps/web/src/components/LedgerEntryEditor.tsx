@@ -51,9 +51,12 @@ export function LedgerEntryEditor({
   onSaved,
   onAllocationsSaved,
   onClose,
+  startAmount,
 }: {
   accountId: string;
   entry: LedgerEntry;
+  /** The form opens with this amount instead of the saved one (nothing changes until he saves) - «✏️ عدّل مبلغي إلى مبلغه». */
+  startAmount?: number;
   deviceName: string;
   ledgerStore: LedgerByAccount;
   onSaved: (next: LedgerByAccount) => void;
@@ -76,7 +79,7 @@ export function LedgerEntryEditor({
 
   return (
     <EditLedgerEntryDialog
-      entry={entry}
+      entry={startAmount !== undefined ? { ...entry, amount: startAmount } : entry}
       currencyStore={currencyStore}
       hasAllocations={hasAllocations}
       expectedCurrency={expectedCurrency}

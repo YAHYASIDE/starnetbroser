@@ -115,6 +115,8 @@ const KEY_LABELS: Record<string, string> = {
   starnet_agent_lessons_v1: "دروس وكيل واتساب",
   "starnet.whatsappAgentChats": "محادثات وكيل واتساب",
   starnet_rep_op_log_v1: "سجل عمليات المندوبين",
+  starnet_rep_compare_choices_v1: "قرارات مقارنة كشف المندوب",
+  starnet_rep_statement_sent_v1: "سجل الكشوف المرسلة للمندوبين",
   starnet_customer_message_log_v1: "سجل رسائل الزبائن",
 };
 
