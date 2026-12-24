@@ -8,7 +8,9 @@ import { rowDeviceEmail, rowDeviceId, rowHasPhoto, rowProofPlan } from "@/lib/re
 import { loadOpLog, type OpLogStore } from "@/lib/repOpLog";
 import { RepEarningsAuditSheet } from "@/components/RepEarningsAuditSheet";
 import { RepProfitAuditSheet } from "@/components/RepProfitAuditSheet";
-import { RepStatementCompareSheet } from "@/components/RepStatementCompareSheet";
+import { CompareAddEntry, type CompareAddDraft } from "@/components/CompareAddEntry";
+import { recordStatementSent } from "@/lib/repCompareResolve";
+import { RepStatementCompareSheet, type CompareActions } from "@/components/RepStatementCompareSheet";
 import { accountEmail as deviceEmail } from "@/lib/dayActions";
 import { getProof, listProofIds } from "@/lib/paymentProofStore";
 import { downloadRepImage } from "@/lib/telegram";
@@ -878,7 +880,9 @@ function RepCard({
     [accounts, clientStore, representatives, ledgerStore],
   );
   // A device operation opened for editing - a shipment, or a customer's renewal / payment (✎).
-  const [editingShipment, setEditingShipment] = useState<{ accountId: string; entry: LedgerEntry } | null>(null);
+  const [editingShipment, setEditingShipment] = useState<{ accountId: string; entry: LedgerEntry; startAmount?: number } | null>(null);
+  // ➕ «أضفه عندي» from «📥 قارن بكشف المندوب»: his line, waiting for the device and the form
+  const [compareAdd, setCompareAdd] = useState<CompareAddDraft | null>(null);
   const allDeviceRows = useMemo(() => listRepDeviceCommissions(rep.id, ledgerStore), [rep.id, ledgerStore]);
   // ⚠️ a device with two shares in one month (his Nov 13 2026 report) - told, never changed by itself
   // 🧹 what he hid is not shown again until another share lands on that device; nothing is deleted
@@ -1037,6 +1041,37 @@ function RepCard({
     return getClient(clientStore, accounts.find((a) => a.id === accountId)?.clientId)?.name;
   }
 
+  // 📥 The line buttons of «قارن بكشف المندوب»: a customer's operation is a ledger entry (edit / delete through the
+  // ordinary editors - deletions go to «🗑️ المحذوفات»), his payment is a settlement; nothing runs without his tap.
+  const compareEntry = (row: RepStatementRow) => (row.type === "customer" ? ledgerStore[row.op.accountId]?.find((e) => e.id === row.op.entryId) : undefined);
+  const compareActions: CompareActions = {
+    onAdd: (draft) => setCompareAdd({ date: draft.date, amount: draft.amount, currency: draft.currency as LedgerCurrency, email: draft.email }),
+    canDelete: (row) => Boolean(compareEntry(row)) || row.type === "settlement",
+    onDelete: (row) => {
+      if (row.type === "customer") {
+        const entry = compareEntry(row);
+        if (!entry) return;
+        const result = confirmAndDeleteLedgerEntry(ledgerStore, row.op.accountId, entry, accountName(row.op.accountId));
+        if (result) onLedgerChange(result.ledgerStore);
+      } else if (row.type === "settlement") {
+        if (!window.confirm("حذف هذه العملية؟ تنتقل إلى «🗑️ المحذوفات» وتستطيع استرجاعها.")) return;
+        onDeleteSettlement(row.settlement.id);
+      }
+    },
+    canEditAmount: (row, amount) => {
+      const entry = compareEntry(row);
+      return Boolean(entry && entry.kind === "debit" && row.type === "customer" && entry.currency === row.op.currency && Math.abs(entry.amount - Math.abs(row.op.amount)) < 0.01 && Math.abs(entry.amount - amount) >= 0.005);
+    },
+    onEditAmount: (row, amount) => {
+      const entry = compareEntry(row);
+      if (entry && row.type === "customer") setEditingShipment({ accountId: row.op.accountId, entry, startAmount: amount });
+    },
+  };
+  const compareDevices = useMemo(
+    () => [...new Set(allDays.flatMap((d) => d.rows.flatMap((r) => (r.type === "customer" ? [r.op.accountId] : []))))].map((id) => ({ id, name: accountName(id) })),
+    [allDays], // eslint-disable-line react-hooks/exhaustive-deps
+  );
+
   const docPeriod = () => periodLabel + (showArchive ? ` (نسخة ${versionLabel(version)})` : "");
 
   function statementDoc() {
@@ -1054,6 +1089,7 @@ function RepCard({
         ? await sendRepPdf(rep.id, statementDoc(), `📄 كشف حسابك (ما عليك) - ${periodLabel}`)
         : await sendRepPdf(rep.id, profitDoc(), `📈 كشف أرباحك - ${periodLabel}`);
     const what = which === "debt" ? "الكشف" : "كشف الأرباح";
+    if (result.ok && which === "debt") recordStatementSent(rep.id); // 📤 «آخر كشف أرسلته له» (قارن بكشف المندوب)
     setSendState(result.ok ? { busy: false, ok: true, message: `✓ أُرسل ${what} إلى ${rep.name} في تيليغرام` } : { busy: false, ok: false, message: result.message });
   }
 
@@ -1692,7 +1728,10 @@ function RepCard({
       {sheet?.kind === "compare" && (
         <PartySheet title="📥 قارن بكشف المندوب" onClose={() => setSheet(null)}>
           <RepStatementCompareSheet
+            repId={rep.id}
+            repName={rep.name}
             allDays={allDays}
+            actions={readOnly ? undefined : compareActions}
             describe={describeRow}
             email={rowExtras.email}
             onOpen={readOnly ? undefined : (row) => {
@@ -2117,15 +2156,25 @@ function RepCard({
         </PartySheet>
       )}
 
+      {/* the forms opened from «قارن بكشف المندوب» sit above its sheet (.compare-over) */}
       {editingShipment && (
+        <div className="compare-over">
         <LedgerEntryEditor
           accountId={editingShipment.accountId}
           entry={editingShipment.entry}
           deviceName={accountName(editingShipment.accountId)}
           ledgerStore={ledgerStore}
+          startAmount={editingShipment.startAmount}
           onSaved={onLedgerChange}
           onClose={() => setEditingShipment(null)}
         />
+        </div>
+      )}
+
+      {compareAdd && (
+        <div className="compare-over">
+          <CompareAddEntry draft={compareAdd} devices={compareDevices} ledgerStore={ledgerStore} onSaved={onLedgerChange} onClose={() => setCompareAdd(null)} />
+        </div>
       )}
     </li>
   );

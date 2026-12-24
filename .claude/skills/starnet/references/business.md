@@ -3909,6 +3909,24 @@ is never pressed while a field is empty - it refills and saves on the next try (
   last line before «من», and a first line that brings a whole balance at once is taken as his opening. Read only:
   `lib/repStatementCompare.ts` (pdf.js `pdfjs-dist` reads the text in the phone).
 
+- Dec 24 2026 - SETTLING the differences from the same screen (his ask, real case الحسين 25/11 → 24/12, 40 differences,
+  start «حسابنا أقل بـ 28,999.88», end «أعلى بـ 36,278»): under every differing line, by his choice only:
+  «عنده فقط» → «➕ أضفه عندي» (device picked, the matching email marked 🎯, then the ordinary operation form opens with
+  HIS amount / date / email - he confirms or edits, cancel saves nothing); «عندنا فقط» → «🗑️ احذفه» (the normal delete:
+  asks first, goes to «🗑️ المحذوفات», restorable) or «✓ صحيح عندي، اتركه»; different amount → «✏️ عدّل مبلغي إلى مبلغه»
+  (the edit form opens with his amount, only offered when the record's own amount is what the statement shows) or
+  «✓ مبلغي هو الصحيح»; «🙈 تجاهل» on any line - it stays recorded (`starnet_rep_compare_choices_v1`, per rep, with the
+  date; «↩️ ألغِ القرار»). NOTHING applies by itself; every change is an ordinary record. A choice is keyed by our
+  record id + his amount, so a line that changed asks again; a choice whose line is gone falls away.
+- After each choice the header recomputes live: start gap, end gap, differences left («بقي N من M · قررتَ في K»),
+  and at the end «✅ الحسابان متطابقان» (real gap 0) or «✅ لا فروق مفتوحة - بقي فرق X بقرارك». Two lines added:
+  «🟰 آخر مرة كنا متساوين: [date] · الرصيد … · بعدها N فروق بمجموع …» (the last day the running gap was 0), and
+  «📤 آخر كشف أرسلته له: [date] · الرصيد يومها …» (log `starnet_rep_statement_sent_v1`, written by the manual
+  «📤 أرسل له الكشف» and by the automatic statement; before the log existed it falls back to the automatic status
+  time; the balance is derived from the records now, marked «من سجلاتي الآن»). «📋 نسخ تقرير المقارنة» = dates,
+  amounts, kinds and his decisions, never a customer's name or email. PDF reading and the profit rules untouched.
+  Code: `lib/repCompareResolve.ts` (+test), `components/RepStatementCompareSheet.tsx`, `components/CompareAddEntry.tsx`.
+
 ## 🧹 «تفريغ المساحة» - his main phone full (Nov 23 2026)
 
 - His «عاجل جدًا: ذاكرة التطبيق ممتلئة - آخر تغيير لم يُحفظ… أضف زر تفريغ المساحة يحذف ما لا يلزم فقط. لا تحذف بيانات

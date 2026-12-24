@@ -20,6 +20,7 @@ import { autoCurrencyOf } from "@/lib/partyCurrency";
 import { loadPartyCurrencyContext } from "@/lib/partyCurrencyData";
 import { repCurrencyOf } from "@/lib/repWallets";
 import { buildRepAutoStatementPdf, repChangesCaption, repCurrentStatement, repSentRows, repStatementChanges, type RepStatementSources } from "@/lib/repStatementDoc";
+import { recordStatementSent } from "@/lib/repCompareResolve";
 import { tellOwner } from "@/lib/appEvents";
 import { listRepresentatives, loadRepresentativeStore, loadRepSettlements } from "@/lib/repStore";
 import { loadStoreItems } from "@/lib/storeStore";
@@ -114,6 +115,7 @@ export function RepAutoStatementRunner() {
               continue;
             }
             status[rep.id] = { at: new Date().toISOString(), ok: true };
+            recordStatementSent(rep.id); // 📤 «آخر كشف أرسلته له» (قارن بكشف المندوب)
           }
           // first round, a reset, or nothing he needs to hear about (old keys upgraded to stamps)
           next[rep.id] = stamps;
