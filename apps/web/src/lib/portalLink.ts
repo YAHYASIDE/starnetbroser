@@ -8,7 +8,7 @@ import { demoAccounts } from "./demoData";
 import { loadDemoAccounts, saveDemoAccounts } from "./demoAccountStore";
 import { loadClientStore, saveClientStore } from "./clientStore";
 import { LEDGER_CURRENCY_LABELS, loadLedgerStore, type LedgerCurrency } from "./ledgerStore";
-import { computeStockByItem, loadStoreItems, loadStoreTransactions } from "./storeStore";
+import { mainWarehouseStock, loadStoreItems, loadStoreTransactions } from "./storeStore";
 import { isStarlinkItem } from "./saleDevices";
 import { buildCatalog, catalogFingerprint } from "./portalCatalog";
 import { addUsedRef, loadPayWays, loadUsedRefs, methodLabel, saveUsedRefs } from "./paymentRefs";
@@ -16,6 +16,7 @@ import { createInvoice, loadInvoices } from "./invoiceStore";
 import { loadCashEntries } from "./cashStore";
 import { syncInvoiceCash } from "./invoiceEdit";
 import { commitInvoiceWithDevices } from "./saleDevicesStore";
+import { loadTransfers } from "./warehouseStore";
 import { getProof, putProof } from "./paymentProofStore";
 import { checkOrder, type OrderCheck } from "./portalOrders";
 import { clientByPhone, phoneKey } from "./whatsappDesk";
@@ -311,7 +312,7 @@ export function acceptPortalRequest(id: string): PortalAcceptResult {
 export function orderCheckOf(w: PortalWaiting): OrderCheck {
   const items = loadStoreItems();
   const pending = loadPortalWaiting().filter((x) => x.request.kind === "order").map((x) => ({ id: x.id, method: x.request.method ?? "", ref: x.request.ref ?? "" }));
-  return checkOrder(w.request, items, computeStockByItem(items, loadStoreTransactions()), isStarlinkItem, loadUsedRefs(), pending, w.id);
+  return checkOrder(w.request, items, mainWarehouseStock(items, loadStoreTransactions(), loadTransfers()), isStarlinkItem, loadUsedRefs(), pending, w.id);
 }
 
 /** The order's photo (its data URL), if it came with one. */
@@ -342,7 +343,7 @@ function acceptPortalOrder(w: PortalWaiting): PortalAcceptResult {
     clientId: client.id,
     paidAmount: check.total,
     note: `🌐 طلب من الرابط · ${methodLabel(req.method ?? "")} · رقم العملية ${req.ref ?? ""}`,
-  });
+  }, undefined, loadTransfers());
   if (!made.ok) return { made: false, error: made.message };
   const cash = syncInvoiceCash(loadCashEntries(), made.invoice, made.invoice.id);
   const saved = commitInvoiceWithDevices({ invoices: made.invoices, transactions: made.transactions, cash }, made.invoice, made.invoice.id);
@@ -449,7 +450,7 @@ export async function publishCatalog(force = false, fetchFn: FetchFn = timedFetc
   const items = loadStoreItems();
   const catalog = buildCatalog(
     Object.values(items),
-    computeStockByItem(items, loadStoreTransactions()),
+    mainWarehouseStock(items, loadStoreTransactions(), loadTransfers()),
     loadPayWays(),
     (code) => LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code,
     (it) => isStarlinkItem(it as { name: string; isStarlinkDevice?: boolean }),

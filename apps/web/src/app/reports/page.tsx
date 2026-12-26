@@ -755,7 +755,7 @@ export default function ReportsPage() {
           <div className="report-card">
             <div className="report-card-head">
               <h3>الديون على الزبائن</h3>
-              <Link href="/store" className="btn-link">المتجر ←</Link>
+              <Link href="/store#accounts" className="btn-link">المتجر ←</Link>
             </div>
             <ul className="net-lines">
               <NetLine label="غير مدفوع من فواتير الفترة" hint={`${unpaidSales.length} فاتورة`} value={unpaidSalesMru} />

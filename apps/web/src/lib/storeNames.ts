@@ -13,6 +13,8 @@ const STORE_NAMES: Record<string, string> = {
   starnet_currencies_v1: "العملات",
   starnet_money_accounts_v1: "أماكن المال",
   starnet_store_transactions_v1: "حركات المتجر",
+  starnet_store_transfers_v1: "النقل بين المخازن",
+  starnet_store_warehouses_v1: "مخازن المتجر",
   starnet_party_adjustments_v1: "تعديلات الحسابات",
   starnet_payment_allocations_v1: "توزيع الدفعات",
   starnet_payment_promises_v1: "الوعود",

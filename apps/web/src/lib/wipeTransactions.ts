@@ -21,6 +21,7 @@ export const TRANSACTION_KEYS = [
   "starnet_cash_closings_v1",
   "starnet_store_invoices_v1",
   "starnet_store_transactions_v1",
+  "starnet_store_transfers_v1",
   "starnet_party_adjustments_v1",
   "starnet_rep_settlements_v1",
   "starnet_rep_book_v1",

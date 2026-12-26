@@ -8,7 +8,7 @@
  */
 
 import { StoreTransactionList } from "./storeStore";
-import { Invoice, InvoiceList, invoiceTotal } from "./invoiceStore";
+import { Invoice, InvoiceList, invoiceTotal, returnCredit } from "./invoiceStore";
 import type { RatesFromUsd } from "./reportsView";
 
 /** Weighted-average cost per unit for one item, from every "buy" transaction ever recorded for
@@ -103,7 +103,8 @@ export function computeStoreSalesSummary(
     salesByCurrency[inv.currencyCode] = (salesByCurrency[inv.currencyCode] ?? 0) + sign * invoiceTotal(inv);
 
     for (const line of inv.lines) {
-      const avgCost = costOf(line.itemId, inv.currencyCode);
+      // the cost locked when it was sold (its return gives back the same); else the average, as before
+      const avgCost = line.unitCost ?? costOf(line.itemId, inv.currencyCode);
       if (avgCost !== undefined) {
         cogsByCurrency[inv.currencyCode] = (cogsByCurrency[inv.currencyCode] ?? 0) + sign * line.quantity * avgCost;
       } else if (!inv.returnOfInvoiceId) unknownCostLines += 1;
@@ -119,14 +120,22 @@ export function computeStoreSalesSummary(
   return { salesByCurrency, cogsByCurrency, shippingChargeByCurrency, shippingCostByCurrency, unknownCostLines };
 }
 
+/** invoice id → what its returns took off the account. */
+function creditByInvoice(invoices: InvoiceList): Map<string, number> {
+  const out = new Map<string, number>();
+  for (const inv of invoices) if (inv.returnOfInvoiceId) out.set(inv.returnOfInvoiceId, (out.get(inv.returnOfInvoiceId) ?? 0) + returnCredit(inv));
+  return out;
+}
+
 /** Total value of every sale invoice still (fully or partially) unpaid, grouped by currency - the
  * store's own total receivables. Mirrors computeSupplierStoreBalance's payables in spirit, but
  * across every client at once for a report tile rather than one person's own statement. */
 export function computeTotalReceivablesByCurrency(invoices: InvoiceList): Record<string, number> {
+  const returned = creditByInvoice(invoices);
   const result: Record<string, number> = {};
   for (const inv of invoices) {
     if (inv.kind !== "sale" || inv.returnOfInvoiceId) continue;
-    const due = invoiceTotal(inv) - inv.paidAmount;
+    const due = invoiceTotal(inv) - inv.paidAmount - (returned.get(inv.id) ?? 0);
     if (due <= 0.0001) continue;
     result[inv.currencyCode] = (result[inv.currencyCode] ?? 0) + due;
   }
@@ -136,10 +145,11 @@ export function computeTotalReceivablesByCurrency(invoices: InvoiceList): Record
 /** The mirror of computeTotalReceivablesByCurrency for purchases - total still owed to every
  * supplier at once. */
 export function computeTotalPayablesByCurrency(invoices: InvoiceList): Record<string, number> {
+  const returned = creditByInvoice(invoices);
   const result: Record<string, number> = {};
   for (const inv of invoices) {
     if (inv.kind !== "purchase" || inv.returnOfInvoiceId) continue;
-    const due = invoiceTotal(inv) - inv.paidAmount;
+    const due = invoiceTotal(inv) - inv.paidAmount - (returned.get(inv.id) ?? 0);
     if (due <= 0.0001) continue;
     result[inv.currencyCode] = (result[inv.currencyCode] ?? 0) + due;
   }

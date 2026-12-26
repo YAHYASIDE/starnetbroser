@@ -116,13 +116,18 @@ function collectSources(input: MoneyInput, range: DateRange): { by: Map<SourceKe
     if (s.kind === "cashHandover" && inRange(s.date, range)) put("rep", s.amount, s.currencyCode);
   }
   for (const inv of input.invoices) {
-    if (inv.kind !== "sale" || inv.returnOfInvoiceId || !inRange(inv.date, range)) continue;
-    if (inv.paidAmount > 0) put("store", inv.paidAmount, inv.currencyCode);
+    if (inv.kind !== "sale" || !inRange(inv.date, range)) continue;
+    if (inv.returnOfInvoiceId) {
+      // ↩️ what was given back to the customer from الكاش
+      if (inv.refund && inv.refundFrom !== "rep") put("store", -inv.refund, inv.currencyCode);
+      continue;
+    }
+    if (inv.paidAmount > 0 && inv.paidTo !== "rep") put("store", inv.paidAmount, inv.currencyCode);
     const unpaid = invoiceTotal(inv) - inv.paidAmount;
     if (unpaid > 0.005) credit.add(unpaid, inv.currencyCode, input.rates);
   }
   for (const c of input.cash) {
-    if (c.kind === "in" && !c.sourceKind && inRange(c.date, range)) put("manual", c.amount, c.currencyCode);
+    if (c.kind === "in" && !c.sourceKind && !c.invoiceId && inRange(c.date, range)) put("manual", c.amount, c.currencyCode);
   }
   return { by, sum, credit };
 }

@@ -60,6 +60,11 @@ export function InvoiceEditSheet({
   const [paid, setPaid] = useState(invoice.paidAmount ? String(invoice.paidAmount) : "");
   const [note, setNote] = useState(invoice.note ?? "");
   const [error, setError] = useState<string | null>(null);
+  // 🤝 a sale of the new store: the commission rule and who holds the money can be corrected.
+  const rule = !isReturn && invoice.representativeId ? invoice.repShare : undefined;
+  const [shareMode, setShareMode] = useState<"profit" | "amount">(rule?.mode === "amount" ? "amount" : "profit");
+  const [shareValue, setShareValue] = useState(rule?.mode === "profit" ? String(rule.percent) : rule ? String(rule.amount) : "");
+  const [paidTo, setPaidTo] = useState(invoice.paidTo);
 
   const num = (v: string) => Number(v.replace(/,/g, "").trim() || "0");
   const subtotal = lines.reduce((sum, l) => sum + num(l.quantity) * num(l.unitPrice) + (isSale && l.shipping ? num(l.shippingCharge) : 0), 0);
@@ -87,13 +92,14 @@ export function InvoiceEditSheet({
       discount: num(discount),
       paidAmount: num(paid),
       note,
+      ...(rule ? { repShare: shareMode === "amount" ? { mode: "amount" as const, amount: num(shareValue) } : { mode: "profit" as const, percent: num(shareValue) }, paidTo } : {}),
     });
     setError(message);
   }
 
   function remove() {
     const what = isReturn ? "هذا المرتجع" : "هذه الفاتورة";
-    if (!window.confirm(`حذف ${what} نهائيًا؟ يرجع المخزون، ويُحذف ما دخل الكاش منها. لا يمكن التراجع.`)) return;
+    if (!window.confirm(`إلغاء ${what} نهائيًا؟ يرجع المخزون، وتُزال نقودها ودينها وعمولتها. لا يمكن التراجع.`)) return;
     setError(onDelete());
   }
 
@@ -183,6 +189,10 @@ export function InvoiceEditSheet({
                       <input className="search-input" dir="ltr" value={unit.kit ?? ""} disabled={!editable} placeholder="KIT…" onChange={(e) => setUnit(i, k, { kit: e.target.value })} />
                     </label>
                     <label className="form-field">
+                      <span>SN</span>
+                      <input className="search-input" dir="ltr" value={unit.serial ?? ""} disabled={!editable} placeholder="اختياري" onChange={(e) => setUnit(i, k, { serial: e.target.value })} />
+                    </label>
+                    <label className="form-field">
                       <span>اسم الجهاز</span>
                       <input className="search-input" value={unit.name ?? ""} disabled={!editable} placeholder="اختياري" onChange={(e) => setUnit(i, k, { name: e.target.value })} />
                     </label>
@@ -216,6 +226,28 @@ export function InvoiceEditSheet({
           <input className="search-input" type="text" inputMode="decimal" dir="ltr" placeholder="0" value={paid} disabled={!editable} onChange={(e) => setPaid(e.target.value)} />
         </label>
       </div>
+      {rule && (
+        <div className="invoice-edit-pair">
+          <label className="form-field">
+            <span>🤝 عمولة المندوب</span>
+            <select className="search-input" value={shareMode} disabled={!editable} onChange={(e) => setShareMode(e.target.value as "profit" | "amount")}>
+              <option value="profit">% من الربح</option>
+              <option value="amount">مبلغ ({currencyLabel})</option>
+            </select>
+          </label>
+          <label className="form-field">
+            <span>{shareMode === "profit" ? "النسبة" : "المبلغ"}</span>
+            <input className="search-input" type="text" inputMode="decimal" dir="ltr" value={shareValue} disabled={!editable} onChange={(e) => setShareValue(e.target.value)} />
+          </label>
+          <label className="form-field">
+            <span>النقود</span>
+            <select className="search-input" value={paidTo ?? "owner"} disabled={!editable} onChange={(e) => setPaidTo(e.target.value as "rep" | "owner")}>
+              <option value="rep">عند المندوب</option>
+              <option value="owner">استلمتها أنا</option>
+            </select>
+          </label>
+        </div>
+      )}
       <input className="search-input" placeholder="ملاحظة (اختياري)" value={note} disabled={!editable} onChange={(e) => setNote(e.target.value)} />
       <div className="invoice-edit-total">
         <span>
@@ -236,11 +268,11 @@ export function InvoiceEditSheet({
         )}
         {(!lock || isReturn) && (
           <button type="button" className="dialog-danger" onClick={remove}>
-            🗑 {isReturn ? "حذف المرتجع" : "حذف الفاتورة"}
+            🗑 {isReturn ? "إلغاء المرتجع" : "إلغاء الفاتورة"}
           </button>
         )}
         <button type="button" className="text-action" onClick={onCancel}>
-          إلغاء
+          رجوع
         </button>
       </div>
     </form>

@@ -27,7 +27,7 @@
 import type { RemittanceList } from "./remittances";
 import { exchangeLabel, type ExchangeList } from "./exchanges";
 import type { CashEntryList } from "./cashStore";
-import { invoiceTotal, type InvoiceList } from "./invoiceStore";
+import { invoiceTotal, returnCredit, type InvoiceList } from "./invoiceStore";
 import { PAYMENT_METHOD_LABELS, type LedgerByAccount, type LedgerEntry, type PaymentMethod } from "./ledgerStore";
 import { CASH_ACCOUNT_ID, cashEntryWalletId, countsFrom, devicePaymentAccountId, type AccountsBook, type MoneyAccount } from "./moneyAccounts";
 import type { DebtBook, IncomeList } from "./myMoney";
@@ -161,7 +161,7 @@ export function collectedPart(input: Pick<MovementInput, "ledger" | "invoices" |
     if (inv.kind !== "sale") continue;
     const clientId = inv.returnOfInvoiceId ? byId.get(inv.returnOfInvoiceId)?.clientId : inv.clientId;
     if (!clientId) continue;
-    const delta = inv.returnOfInvoiceId ? -invoiceTotal(inv) : invoiceTotal(inv) - inv.paidAmount;
+    const delta = inv.returnOfInvoiceId ? -returnCredit(inv) : invoiceTotal(inv) - inv.paidAmount;
     rows.push({ party: `client:${clientId}`, currency: inv.currencyCode, date: inv.date, createdAt: inv.createdAt, delta });
   }
   for (const a of input.adjustments) {

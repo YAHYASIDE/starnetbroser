@@ -9,7 +9,7 @@ import { saveCashEntries, type CashEntryList } from "./cashStore";
 import { getClient, loadClientStore } from "./clientStore";
 import { commitDemoAccounts, loadDemoAccounts } from "./demoAccountStore";
 import { saveInvoices, type Invoice, type InvoiceList } from "./invoiceStore";
-import { releaseSaleDevices, syncSaleDevices, type SaleDevicesResult, isStarlinkItem } from "./saleDevices";
+import { releaseSaleDevices, returnSaleDevices, syncSaleDevices, undoReturnDevices, type SaleDevicesResult, isStarlinkItem } from "./saleDevices";
 import { saveTogether } from "./saveTogether";
 import { isDemoMode } from "./settingsStore";
 import { loadStoreItems, saveStoreTransactions, type StoreTransactionList } from "./storeStore";
@@ -20,7 +20,8 @@ const newDeviceId = () => (typeof crypto !== "undefined" && "randomUUID" in cryp
 
 /** The device list after this invoice (or its deletion, `invoice` undefined) - nothing written. */
 export function planSaleDevices(accounts: StarlinkAccountSummary[], invoice: Invoice | undefined, invoiceId: string, now = new Date().toISOString()): SaleDevicesResult {
-  if (!invoice) return releaseSaleDevices(accounts, invoiceId, now);
+  if (!invoice) return accounts.some((a) => a.storeReturnId === invoiceId) ? undoReturnDevices(accounts, invoiceId) : releaseSaleDevices(accounts, invoiceId, now);
+  if (invoice.returnOfInvoiceId) return returnSaleDevices(accounts, invoice, now);
   const items = loadStoreItems();
   const client = getClient(loadClientStore(), invoice.clientId);
   return syncSaleDevices(accounts, {

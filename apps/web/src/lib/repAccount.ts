@@ -12,11 +12,12 @@
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
-import type { Invoice } from "./invoiceStore";
+import { repCollected, type Invoice } from "./invoiceStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import { computeExpectedShipmentProfit, shipmentProfitMoment } from "./accountingStore";
 import { repShareRates } from "./repShareRules";
 import { repPriceOf, repProfitUsd } from "./repRates";
+import type { WarehouseBook } from "./warehouseStore";
 import type {
   RepDeviceCommissionRow,
   Representative,
@@ -136,7 +137,7 @@ export function repRowDelta(row: RepStatementRow, convert: RepConvert = keepCurr
     return Math.abs(row.op.amount) > EPSILON ? convert(-row.op.amount, row.op.currency) : {};
   }
   if (row.type === "invoice") {
-    const net = row.row.commissionAmount - Math.max(0, row.row.invoice.paidAmount);
+    const net = row.row.commissionAmount - repCollected(row.row.invoice);
     return Math.abs(net) > EPSILON ? convert(net, row.row.invoice.currencyCode) : {};
   }
   const s = row.settlement;
@@ -157,9 +158,9 @@ export function repRowSplit(row: RepStatementRow, convert: RepConvert = keepCurr
   if (row.type === "invoice") {
     const code = row.row.invoice.currencyCode;
     const commission = row.row.commissionAmount;
-    const paid = Math.max(0, row.row.invoice.paidAmount);
+    const paid = repCollected(row.row.invoice);
     return {
-      debt: paid > EPSILON ? convert(-paid, code) : {},
+      debt: Math.abs(paid) > EPSILON ? convert(-paid, code) : {},
       profit: Math.abs(commission) > EPSILON ? convert(commission, code) : {},
     };
   }
@@ -326,7 +327,8 @@ export function buildRepPeriodStatement(
       } else if (row.type === "invoice") {
         const code = row.row.invoice.currencyCode;
         add(totals.commissions, convert(row.row.commissionAmount, code));
-        if (row.row.invoice.paidAmount > 0) add(totals.cashCollected, convert(row.row.invoice.paidAmount, code));
+        const held = repCollected(row.row.invoice);
+        if (Math.abs(held) > EPSILON) add(totals.cashCollected, convert(held, code));
       } else if (row.type === "settlement") {
         const st = row.settlement;
         add(totals.settled[st.kind], convert(st.amount, st.currencyCode, st.rates));
@@ -483,7 +485,13 @@ export interface RepDeletionPlan {
   ledgerStore: LedgerByAccount;
   invoices: Invoice[];
   accounts: StarlinkAccountSummary[];
+  /** 🛒 Store sales whose money was with the rep: it becomes the invoice's own cash (syncInvoiceCash). */
+  cashInvoiceIds: string[];
+  /** 🏬 His warehouses, now ours. */
+  warehouses: WarehouseBook;
   counts: { settlements: number; shipments: number; invoices: number; devices: number };
+  /** 💵 That store money, by currency. */
+  storeCash: Record<string, number>;
 }
 
 /** Everything deleting a representative removes: his settlements, his share of every shipment
@@ -491,7 +499,7 @@ export interface RepDeletionPlan {
  * themselves stay, just without a representative. */
 export function planRepDeletion(
   repId: string,
-  data: { settlements: RepSettlementList; ledgerStore: LedgerByAccount; invoices: Invoice[]; accounts: StarlinkAccountSummary[] },
+  data: { settlements: RepSettlementList; ledgerStore: LedgerByAccount; invoices: Invoice[]; accounts: StarlinkAccountSummary[]; warehouses?: WarehouseBook },
 ): RepDeletionPlan {
   const removedSettlementIds = data.settlements.filter((s) => s.representativeId === repId).map((s) => s.id);
   let shipments = 0;
@@ -504,11 +512,21 @@ export function planRepDeletion(
       return { ...rest, representativeId: undefined, representativeCommissionPercent: undefined, representativeSharesLosses: undefined };
     });
   }
+  // 💵 The money of a sale from his warehouse entered الكاش through his settlements («استلمت منه»), which go with him.
+  // It must not vanish: from here it is the invoice's own cash, as for every sale without a rep.
+  const cashInvoiceIds: string[] = [];
+  const storeCash: Record<string, number> = {};
   let invoiceCount = 0;
   const invoices = data.invoices.map((inv) => {
     if (inv.representativeId !== repId) return inv;
     invoiceCount += 1;
-    return { ...inv, representativeId: undefined, representativeCommissionPercent: undefined };
+    const held = inv.paidTo === "rep" ? inv.paidAmount : inv.refundFrom === "rep" ? -(inv.refund ?? 0) : 0;
+    if (held !== 0) {
+      cashInvoiceIds.push(inv.id);
+      storeCash[inv.currencyCode] = (storeCash[inv.currencyCode] ?? 0) + held;
+    }
+    const { repShare: _share, paidTo: _paidTo, refundFrom: _from, ...rest } = inv;
+    return { ...rest, representativeId: undefined, representativeCommissionPercent: undefined };
   });
   let devices = 0;
   const accounts = data.accounts.map((account) => {
@@ -522,6 +540,15 @@ export function planRepDeletion(
     ledgerStore,
     invoices,
     accounts,
+    cashInvoiceIds,
+    storeCash,
+    warehouses: Object.fromEntries(
+      Object.entries(data.warehouses ?? {}).map(([id, w]) => {
+        if (w.repId !== repId) return [id, w];
+        const { repId: _rep, commissionMode: _mode, commissionValue: _value, commissionCurrency: _currency, ...rest } = w;
+        return [id, { ...rest, updatedAt: new Date().toISOString() }];
+      }),
+    ),
     counts: { settlements: removedSettlementIds.length, shipments, invoices: invoiceCount, devices },
   };
 }

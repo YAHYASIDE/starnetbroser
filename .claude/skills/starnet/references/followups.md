@@ -7,6 +7,10 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 ## 👤 عليك أنت
 
+- 🛒 Dec 26 2026 STAR NET POS: update ALL team phones first (an old version that edits a new invoice drops its commission / rep-cash fields),
+  then try on the real phone: one cash sale, one debt sale of a device, one rep-warehouse sale + «استلمت منه», one return, a PDF.
+  PR #5 stays open until he says to close it.
+
 - 🔍 Nov 23 2026: a rep's profit jump - open the rep's «🔍 فحص حساب الربح» from 21/11 21:50 on the main phone, «📤 أرسل القائمة»
   to me; then he decides what to delete / fix (nothing touched before his OK).
 
@@ -38,6 +42,8 @@ into the working session) and whenever a task closes - short, the open lines onl
    session on one device? USDT its own currency or as the dollar? Nothing of that plan is built before.
 
 ## 🛠️ لم يكتمل في التطبيق
+
+- 🛒 POS, not built (offer when he asks): store money straight to a bank / wallet instead of الكاش; the rep seeing his own warehouse in his app.
 
 - 🧯 Dec 21 2026: الفحص الشامل (تقرير خاص https://claude.ai/artifact/X97TXv3Mb5beKZiXVYb8n7). مبني: الدفعة A (تعديل الحركة، شاشة الخطأ، محذوفات الربط السريع، ملف المندوب) والدفعة B (مزامنة الفريق: إعادة الدمج المتأخرة، وقت التعديل لا وقت الإرسال، دمج المخازن ذات السجل الواحد، صفحة الخلفية تقرأ ما كتبه التطبيق) - غير مجرّبة على هواتف الفريق الحقيقية: يثبّت التحديث على كل هاتف مربوط. و(C) السرعة الأولى (بحث الرئيسية من ≈5 ث إلى أقل من ثانية لحرف مع 1,045 جهازًا، 40 بطاقة في كل مرة، «⚠️ مكرّر» خطي، التحذيرات تُقرأ مرة، نسخة المندوب حين تتغير البيانات فقط، جلسات الفريق لا تعمل في صفحة الخلفية). الباقي: D5 (بداية التخزين تثق بقاعدة IndexedDB فارغة)؛ سرعة باقي الصفحات (الزبائن، أموالي)، إعادة بناء الصفحة لأي تغيير من الفريق (حتى السجلات)، ملفات تيليغرام/واتساب الكبيرة في الكود الأصلي. و(د) أخطاء المندوب مبنية (نسخة جديدة برمز أو ربط جديد تُعيد هاتفه للعمل وترسل كل أجهزته وجلساتها، تنبيه لك إن لم يفتح رمزه ما أرسله، طلب التجديد المرفوض يصله «❌ رفض» بسببه) - تُجرّب مع الحسين.
   🔋 قفل الإيقاظ لبوت تيليغرام يبقى طوال الوقت عمدًا (بدونه هواتف HONOR/Huawei لا ترد إلا والتطبيق مفتوح) - يستهلك البطارية؛ اسأله: يبقى كما هو، أم يُخفَّف مع احتمال تأخر الردود والتطبيق مغلق؟

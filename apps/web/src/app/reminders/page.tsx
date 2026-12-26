@@ -413,7 +413,7 @@ export default function RemindersPage() {
           </ul>
         )}
         <p className="settings-hint">
-          <Link href="/store" className="btn-link">
+          <Link href="/store#stock" className="btn-link">
             إدارة المخزون في المتجر ←
           </Link>
         </p>

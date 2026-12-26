@@ -253,6 +253,8 @@ export interface StarlinkAccountSummary {
   /** 📦 The sale invoice's unit (one per device on a line) this device was made from - saving the
    * invoice again finds it instead of making a second device. */
   storeSaleUnitId?: string;
+  /** ↩️ The store return that sent this not-yet-activated device to the trash - deleting the return brings it back. */
+  storeReturnId?: string;
   /** The store item it was sold as («V4», «Mini»). */
   deviceModel?: string;
   /** ⏳ «غير مفعّل» (his Oct 22 2026 ask): sold by invoice, no Starlink account / subscription yet - no

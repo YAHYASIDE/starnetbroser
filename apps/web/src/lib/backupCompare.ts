@@ -33,7 +33,7 @@ export const COMPARE_STORES: StoreDef[] = [
   { id: "reps", key: "starnet_representatives_v1", shape: "map", label: "🤝 المندوبون", watch: ["name", "commissionPercent", "resetFrom", "deletedAt"] },
   { id: "settlements", key: "starnet_rep_settlements_v1", shape: "array", label: "🤝 عمليات المندوبين", watch: ["kind", "amount", "currencyCode", "date", "representativeId"] },
   { id: "cash", key: "starnet_cash_entries_v1", shape: "array", label: "💵 الكاش", watch: ["kind", "amount", "currencyCode", "date"] },
-  { id: "invoices", key: "starnet_store_invoices_v1", shape: "array", label: "🧾 الفواتير", watch: ["kind", "discount", "paidAmount", "currencyCode", "date", "representativeId"] },
+  { id: "invoices", key: "starnet_store_invoices_v1", shape: "array", label: "🧾 الفواتير", watch: ["kind", "discount", "paidAmount", "currencyCode", "date", "representativeId", "paidTo", "refund", "warehouseId"] },
   { id: "adjustments", key: "starnet_party_adjustments_v1", shape: "array", label: "⚖️ الأرصدة", watch: ["kind", "amount", "currencyCode", "date"] },
 ];
 
@@ -114,6 +114,9 @@ const FIELD_WORDS: Record<string, string> = {
   total: "المبلغ",
   paidAmount: "المدفوع",
   discount: "الخصم",
+  paidTo: "عند من النقود",
+  refund: "أُعيد نقدًا",
+  warehouseId: "المخزن",
   lines: "الأصناف",
   currency: "العملة",
   currencyCode: "العملة",

@@ -12,7 +12,7 @@
 import { rememberBase, writeMerged } from "./storeMerge";
 import { stampList, type Authored } from "./authorMark";
 import { currentAuthor } from "./authorName";
-import { Invoice, invoiceRepCommission } from "./invoiceStore";
+import { Invoice, invoiceRepCommission, repCollected } from "./invoiceStore";
 import { deletedDay, noteDeletions, settlementDeletions, type DeletedOp } from "./deletedOps";
 import { LedgerByAccount, LedgerCurrency, LedgerEntry } from "./ledgerStore";
 import { computeExpectedShipmentProfit, computeShipmentProfit, shipmentProfitDate, shipmentProfitMoment, ShipmentProfit } from "./accountingStore";
@@ -430,9 +430,10 @@ export function computeRepCashHeldByCurrency(
 ): Record<string, number> {
   const result: Record<string, number> = {};
   for (const inv of invoices) {
-    if (inv.kind !== "sale" || inv.returnOfInvoiceId || inv.representativeId !== representativeId) continue;
-    if (inv.paidAmount <= 0) continue;
-    result[inv.currencyCode] = (result[inv.currencyCode] ?? 0) + inv.paidAmount;
+    if (inv.representativeId !== representativeId) continue;
+    const held = repCollected(inv);
+    if (held === 0) continue;
+    result[inv.currencyCode] = (result[inv.currencyCode] ?? 0) + held;
   }
   for (const s of settlements) {
     if (s.representativeId !== representativeId || s.kind !== "cashHandover") continue;
@@ -454,7 +455,7 @@ export function computeRepCommissionOwedByCurrency(
   const result: Record<string, number> = {};
   addDeviceShares(result, deviceCommissions);
   for (const inv of invoices) {
-    if (inv.kind !== "sale" || inv.returnOfInvoiceId || inv.representativeId !== representativeId) continue;
+    if (inv.representativeId !== representativeId) continue;
     const commission = invoiceRepCommission(inv);
     if (commission === undefined || Math.abs(commission) < 0.000001) continue;
     result[inv.currencyCode] = (result[inv.currencyCode] ?? 0) + commission;
@@ -496,7 +497,7 @@ export function computeRepCommissionEarnedByCurrency(
   const result: Record<string, number> = {};
   addDeviceShares(result, deviceCommissions);
   for (const inv of invoices) {
-    if (inv.kind !== "sale" || inv.returnOfInvoiceId || inv.representativeId !== representativeId) continue;
+    if (inv.representativeId !== representativeId) continue;
     const commission = invoiceRepCommission(inv);
     if (commission === undefined || Math.abs(commission) < 0.000001) continue;
     result[inv.currencyCode] = (result[inv.currencyCode] ?? 0) + commission;
@@ -542,8 +543,6 @@ export function listRepInvoiceCommissions(representativeId: string, invoices: In
   return invoices
     .filter(
       (inv) =>
-        inv.kind === "sale" &&
-        !inv.returnOfInvoiceId &&
         inv.representativeId === representativeId &&
         invoiceRepCommission(inv) !== undefined,
     )

@@ -8,6 +8,7 @@
 import { DeviceStatus, type StarlinkAccountSummary } from "@starnet/shared";
 import { normalizeKit } from "./accountCreation";
 import type { Invoice, SaleUnit } from "./invoiceStore";
+import { MAIN_WAREHOUSE, type StoreTransferList, type TransferUnit } from "./storeStore";
 
 const DEVICE_NAME = /starlink|ستار ?لينك|\bkit\b|كيت|جهاز|طبق|dish|mini|ميني|\bv ?[2-9]\b|\bgen ?[1-9]\b|standard|ستاندرد|\bhp\b|flat/i;
 const ACCESSORY_NAME = /كابل|cable|راوتر|router|حامل|mount|محول|adapter|شاحن|charger|wire|سلك|pipe|ماسورة/i;
@@ -33,6 +34,15 @@ export function cleanKit(kit: string | undefined): string {
   return normalizeKit(kit ?? "");
 }
 
+/** The numbers a piece is known by (its KIT and / or its serial), cleaned. */
+export function unitIds(unit: TransferUnit | undefined): string[] {
+  return [...new Set([cleanKit(unit?.kit), cleanKit(unit?.serial)].filter(Boolean))];
+}
+
+export function unitText(unit: TransferUnit | undefined): string {
+  return unitIds(unit).join(" / ") || "بلا رقم";
+}
+
 export interface KitClash {
   kit: string;
   /** Typed twice in this same invoice. */
@@ -54,21 +64,21 @@ export function findKitClashes(units: SaleUnit[], accounts: StarlinkAccountSumma
   const seen = new Set<string>();
   const ownUnits = new Set(units.map((u) => u.id));
   for (const unit of units) {
-    const kit = cleanKit(unit.kit);
-    if (!kit) continue;
-    if (seen.has(kit)) {
-      if (!out.some((c) => c.kit === kit && c.sameInvoice)) out.push({ kit, sameInvoice: true });
-      continue;
+    for (const kit of unitIds(unit)) {
+      if (seen.has(kit)) {
+        if (!out.some((c) => c.kit === kit && c.sameInvoice)) out.push({ kit, sameInvoice: true });
+        continue;
+      }
+      seen.add(kit);
+      const owner = accounts.find(
+        (a) =>
+          !a.deletedAt &&
+          !(a.storeSaleUnitId && ownUnits.has(a.storeSaleUnitId)) &&
+          !(invoiceId && a.storeInvoiceId === invoiceId && a.storeSaleUnitId) &&
+          (cleanKit(a.kitNumber) === kit || cleanKit(a.serialNumber) === kit),
+      );
+      if (owner) out.push({ kit, accountId: owner.id, accountName: owner.name, clientId: owner.clientId });
     }
-    seen.add(kit);
-    const owner = accounts.find(
-      (a) =>
-        !a.deletedAt &&
-        !(a.storeSaleUnitId && ownUnits.has(a.storeSaleUnitId)) &&
-        !(invoiceId && a.storeInvoiceId === invoiceId && a.storeSaleUnitId) &&
-        (cleanKit(a.kitNumber) === kit || cleanKit(a.serialNumber) === kit),
-    );
-    if (owner) out.push({ kit, accountId: owner.id, accountName: owner.name, clientId: owner.clientId });
   }
   return out;
 }
@@ -150,6 +160,7 @@ export function syncSaleDevices(accounts: StarlinkAccountSummary[], input: SaleD
             name: typedName || fallbackName || model || "جهاز",
             phone: input.client?.phone ?? "",
             kitNumber: kit,
+            serialNumber: cleanKit(unit.serial),
             deviceModel: model || undefined,
             clientId: invoice.clientId,
             representativeId: invoice.representativeId,
@@ -167,6 +178,8 @@ export function syncSaleDevices(accounts: StarlinkAccountSummary[], input: SaleD
           ...current,
           ...(kit && kit !== cleanKit(current.kitNumber) ? { kitNumber: kit } : {}),
           ...(!kit && pending ? { kitNumber: "" } : {}),
+          // the serial typed on the invoice fills the device's - an empty one never wipes what Starlink's page gave.
+          ...(cleanKit(unit.serial) && cleanKit(unit.serial) !== cleanKit(current.serialNumber) ? { serialNumber: cleanKit(unit.serial) } : {}),
           // a typed name wins; an automatic one («الزبون - V4») follows the customer while still «غير مفعّل».
           ...(typedName ? { name: typedName } : pending && fallbackName ? { name: fallbackName } : {}),
           clientId: invoice.clientId,
@@ -214,42 +227,132 @@ export function missingKit(account: Pick<StarlinkAccountSummary, "kitNumber" | "
   return !cleanKit(account.kitNumber) && !cleanKit(account.serialNumber);
 }
 
-/** 📦 The KITs of an item still in stock (his Oct 22 2026 choice): typed on purchase invoices, not yet
- * on a sale invoice - offered as one-tap picks when selling. Oldest bought first. */
-export function stockKits(invoices: Invoice[], itemId: string): string[] {
-  const sold = new Set<string>();
-  for (const invoice of invoices) {
-    if (invoice.kind !== "sale" || invoice.returnOfInvoiceId) continue;
-    for (const line of invoice.lines) if (line.itemId === itemId) for (const u of line.units ?? []) if (cleanKit(u.kit)) sold.add(cleanKit(u.kit));
-  }
-  const out: string[] = [];
-  for (const invoice of [...invoices].sort((a, b) => (a.date + a.createdAt).localeCompare(b.date + b.createdAt))) {
-    if (invoice.kind !== "purchase" || invoice.returnOfInvoiceId) continue;
-    for (const line of invoice.lines) {
-      if (line.itemId !== itemId) continue;
-      for (const u of line.units ?? []) {
-        const kit = cleanKit(u.kit);
-        if (kit && !sold.has(kit) && !out.includes(kit)) out.push(kit);
+/** ↩️ A returned sale: its «غير مفعّل» devices go to the trash with the return (`storeReturnId`, so deleting the
+ * return brings them back); an activated one is never touched - it stays in «الأجهزة» until he deals with it. */
+export function returnSaleDevices(accounts: StarlinkAccountSummary[], ret: Invoice, now: string): SaleDevicesResult {
+  const back = new Set(ret.lines.flatMap((l) => l.units ?? []).map((u) => u.id));
+  const released: StarlinkAccountSummary[] = [];
+  const next = accounts.map((a) => {
+    if (!a.storeSaleUnitId || !back.has(a.storeSaleUnitId) || a.deletedAt || !a.pendingActivation) return a;
+    const out: StarlinkAccountSummary = { ...a, deletedAt: now, storeReturnId: ret.id };
+    released.push(out);
+    return out;
+  });
+  return { accounts: next, created: [], updated: [], released };
+}
+
+/** The return was deleted: the devices it sent to the trash are back. */
+export function undoReturnDevices(accounts: StarlinkAccountSummary[], returnId: string): SaleDevicesResult {
+  const updated: StarlinkAccountSummary[] = [];
+  const next = accounts.map((a) => {
+    if (a.storeReturnId !== returnId) return a;
+    const { storeReturnId: _return, deletedAt: _deleted, ...rest } = a;
+    updated.push(rest);
+    return rest;
+  });
+  return { accounts: next, created: [], updated, released: [] };
+}
+
+export interface StockDevice {
+  itemId: string;
+  warehouseId: string;
+  unit: SaleUnit;
+}
+
+/**
+ * 📦 The devices with a known KIT / SN still in the store, and in which warehouse - replayed in the order things were
+ * recorded: bought (or come back from a customer) = in, sold (or returned to the supplier) = out, a transfer that named
+ * the device moves it. Oldest first.
+ */
+export function deviceStock(invoices: Invoice[], transfers: StoreTransferList = []): StockDevice[] {
+  type Step = { at: string; run: () => void };
+  const here = new Map<string, StockDevice>();
+  /** Each with the day it came in. */
+  const all = new Map<StockDevice, string>();
+  /** Sold before its number was known here: the purchase typed later is that very piece, not a new one. */
+  const owed = new Map<string, string[]>();
+  const find = (ids: string[]) => ids.map((id) => here.get(id)).find(Boolean);
+  const drop = (d: StockDevice) => {
+    all.delete(d);
+    unitIds(d.unit).forEach((id) => here.delete(id));
+  };
+  const settle = (ids: string[]): boolean => {
+    const sale = ids.map((id) => owed.get(id)).find(Boolean);
+    sale?.forEach((id) => owed.delete(id));
+    return Boolean(sale);
+  };
+  const enter = (day: string, itemId: string, warehouseId: string, unit: SaleUnit) => {
+    if (find(unitIds(unit))) return;
+    const d = { itemId, warehouseId, unit };
+    all.set(d, day);
+    unitIds(unit).forEach((id) => here.set(id, d));
+  };
+  const steps: Step[] = [];
+  for (const inv of invoices) {
+    const at = inv.createdAt || inv.date;
+    const place = inv.warehouseId ?? MAIN_WAREHOUSE;
+    for (const l of inv.lines) {
+      for (const unit of l.units ?? []) {
+        const ids = unitIds(unit);
+        if (ids.length === 0) continue;
+        const bought = inv.kind === "purchase";
+        const back = Boolean(inv.returnOfInvoiceId);
+        steps.push({
+          at,
+          run: () => {
+            if (bought && !back) {
+              if (!settle(ids)) enter(inv.date, l.itemId, place, unit);
+            } else if (!bought && back) {
+              settle(ids);
+              enter(inv.date, l.itemId, place, unit);
+            } else {
+              const d = find(ids);
+              if (d) drop(d);
+              else if (!bought) ids.forEach((id) => owed.set(id, ids));
+            }
+          },
+        });
       }
     }
   }
-  return out;
+  for (const t of transfers) {
+    for (const l of t.lines) {
+      for (const unit of l.units ?? []) {
+        steps.push({
+          at: t.createdAt,
+          run: () => {
+            const d = find(unitIds(unit));
+            if (d) d.warehouseId = t.to;
+          },
+        });
+      }
+    }
+  }
+  // (sort is stable: things of the same moment keep the order of the lists)
+  steps.sort((a, b) => (a.at < b.at ? -1 : a.at > b.at ? 1 : 0)).forEach((s) => s.run());
+  return [...all].sort(([, a], [, b]) => (a < b ? -1 : a > b ? 1 : 0)).map(([d]) => d);
 }
 
-/** A purchase can't bring in a KIT typed twice, or one already in stock (bought and not sold). */
-export function findPurchaseKitClashes(units: SaleUnit[], invoices: Invoice[], itemId: string, invoiceId?: string): KitClash[] {
+/** 📦 The KITs of an item still in stock (his Oct 22 2026 choice): typed on purchase invoices, not yet
+ * on a sale invoice - offered as one-tap picks when selling. Oldest bought first. */
+export function stockKits(invoices: Invoice[], itemId: string): string[] {
+  return deviceStock(invoices).filter((d) => d.itemId === itemId).map((d) => cleanKit(d.unit.kit)).filter(Boolean);
+}
+
+/** A purchase can't bring in a KIT / SN typed twice, or one already in stock (bought and not sold). */
+export function findPurchaseKitClashes(units: SaleUnit[], invoices: Invoice[], itemId?: string, invoiceId?: string): KitClash[] {
   const out: KitClash[] = [];
   const seen = new Set<string>();
-  const inStock = new Set(stockKits(invoices.filter((i) => i.id !== invoiceId), itemId));
+  const inStock = new Set(deviceStock(invoices.filter((i) => i.id !== invoiceId)).filter((d) => !itemId || d.itemId === itemId).flatMap((d) => unitIds(d.unit)));
   for (const unit of units) {
-    const kit = cleanKit(unit.kit);
-    if (!kit) continue;
-    if (seen.has(kit)) {
-      if (!out.some((c) => c.kit === kit)) out.push({ kit, sameInvoice: true });
-      continue;
+    for (const kit of unitIds(unit)) {
+      if (seen.has(kit)) {
+        if (!out.some((c) => c.kit === kit)) out.push({ kit, sameInvoice: true });
+        continue;
+      }
+      seen.add(kit);
+      if (inStock.has(kit)) out.push({ kit, inStock: true });
     }
-    seen.add(kit);
-    if (inStock.has(kit)) out.push({ kit, inStock: true });
   }
   return out;
 }

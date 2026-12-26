@@ -40,9 +40,8 @@ import {
   updateSupplier,
 } from "@/lib/supplierStore";
 import { InvoiceList, loadInvoices } from "@/lib/invoiceStore";
-import { deleteInvoice, updateInvoice, type InvoiceEditInput, type InvoiceEditResult } from "@/lib/invoiceEdit";
-import { commitInvoiceWithDevices } from "@/lib/saleDevicesStore";
-import { loadStoreTransactions } from "@/lib/storeStore";
+import type { InvoiceEditInput } from "@/lib/invoiceEdit";
+import { saveInvoiceDelete, saveInvoiceEdit, type StoreSaveResult } from "@/lib/storeSave";
 import { computeBalanceByCurrency, LedgerByAccount, LedgerCurrency, type LedgerEntry, loadLedgerStore } from "@/lib/ledgerStore";
 import { AllocationsByAccount, loadAllocationStore } from "@/lib/paymentAllocationStore";
 import { demoAccounts } from "@/lib/demoData";
@@ -144,21 +143,15 @@ function ClientsPageInner() {
   }
 
   /** ✎ / 🗑 A store invoice from the statement: the invoice, its stock movements and its cash saved together. */
-  // 📦 its devices follow (KIT / customer) - all saved as one (lib/saleDevicesStore.ts).
-  function commitInvoiceEdit(result: InvoiceEditResult, invoiceId: string): string | null {
+  // 📦 its devices follow (KIT / customer) - all saved as one (lib/storeSave.ts).
+  function afterInvoice(result: StoreSaveResult): string | null {
     if (!result.ok) return result.message;
-    const saved = commitInvoiceWithDevices(result, result.invoice, invoiceId);
-    if (!saved.ok) return saved.message;
-    setInvoices(result.invoices);
-    if (saved.devices && (saved.devices.updated.length || saved.devices.released.length || saved.devices.created.length)) setAccounts(loadDemoAccounts([]));
+    setInvoices(loadInvoices());
+    if (result.devices && (result.devices.updated.length || result.devices.released.length || result.devices.created.length)) setAccounts(loadDemoAccounts([]));
     return null;
   }
-  function handleEditInvoice(invoiceId: string, input: InvoiceEditInput): string | null {
-    return commitInvoiceEdit(updateInvoice(loadInvoices(), loadStoreTransactions(), loadCashEntries(), invoiceId, input), invoiceId);
-  }
-  function handleDeleteInvoice(invoiceId: string): string | null {
-    return commitInvoiceEdit(deleteInvoice(loadInvoices(), loadStoreTransactions(), loadCashEntries(), invoiceId), invoiceId);
-  }
+  const handleEditInvoice = (invoiceId: string, input: InvoiceEditInput) => afterInvoice(saveInvoiceEdit(invoiceId, input));
+  const handleDeleteInvoice = (invoiceId: string) => afterInvoice(saveInvoiceDelete(invoiceId));
 
   function handleUpdateClient(clientId: string, input: CreateClientInput) {
     setClientStore(commitClientStore(clientStore, updateClient(clientStore, clientId, input)));

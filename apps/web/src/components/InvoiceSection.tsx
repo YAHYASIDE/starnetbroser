@@ -1,362 +1,191 @@
 "use client";
 
-import { DateInput } from "./DateInput";
-import { FormEvent, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { StarlinkAccountSummary } from "@starnet/shared";
-import { PartyAdjustment } from "@/lib/partyBalanceStore";
-import { Client, ClientStore, CreateClientInput, getClient } from "@/lib/clientStore";
-import { CreateSupplierInput, getSupplier, Supplier, SupplierStore } from "@/lib/supplierStore";
-import { CreateRepresentativeInput, getRepresentative, Representative, RepresentativeStore, repFromClientDevice } from "@/lib/repStore";
-import { LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS, LedgerCurrency } from "@/lib/ledgerStore";
-import { cleanKit, findKitClashes, findPurchaseKitClashes, isStarlinkItem, kitClashMessage, resizeUnits, stockKits } from "@/lib/saleDevices";
-import { itemRepPrice, listStoreItems, StoreItemRegistry, StoreTransactionList } from "@/lib/storeStore";
-import {
-  computeClientStoreBalance,
-  createInvoice,
-  Invoice,
-  invoicePaymentStatus,
-  invoiceTotal,
-  InvoiceKind,
-  InvoiceList,
-  listInvoices,
-  type SaleUnit,
-  returnedQuantityForLine,
-} from "@/lib/invoiceStore";
-import { buildInvoiceMessage } from "@/lib/whatsapp";
-import { isRepWorkspace } from "@/lib/repMode";
-import { resolveClientTarget, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
-import { PdfButton } from "./PdfButton";
-import { PartySheet } from "./AccountsSection";
-import { InvoiceEditSheet } from "./InvoiceEditSheet";
-import { invoiceLockReason, type InvoiceEditInput } from "@/lib/invoiceEdit";
-import { ltr, PrintableDocument } from "@/lib/pdfDocument";
+import { useMemo, useState } from "react";
+import { type Client, type ClientStore } from "@/lib/clientStore";
 import { formatAmount } from "@/lib/formatAmount";
-import { getDefaultInvoiceCurrency } from "@/lib/settingsStore";
-import { ClientPicker } from "./ClientPicker";
-import { SupplierPicker } from "./SupplierPicker";
-import { RepresentativePicker } from "./RepresentativePicker";
+import { normalizeSearchText } from "@/lib/homeInsights";
+import { invoiceLockReason, type InvoiceEditInput } from "@/lib/invoiceEdit";
+import { invoicePaymentStatus, invoiceRepCommission, invoiceTotal, listInvoices, type Invoice } from "@/lib/invoiceStore";
+import { posId, returnableLines, returnValue, type PosData } from "@/lib/posCart";
+import { unitText, unitIds } from "@/lib/saleDevices";
+import { buildInvoicePdf } from "@/lib/storeInvoicePdf";
+import { saveInvoiceDelete, saveInvoiceEdit, saveReturn, todayKey } from "@/lib/storeSave";
+import type { Supplier, SupplierStore } from "@/lib/supplierStore";
+import { warehouseName } from "@/lib/warehouseStore";
+import { PartySheet } from "./AccountsSection";
 import { AuthorMark } from "./AuthorMark";
+import { DateInput } from "./DateInput";
+import { InvoiceEditSheet } from "./InvoiceEditSheet";
+import { PdfButton } from "./PdfButton";
+import { currencyLabel, Field, InvoiceWhatsApp, Money, NumberField } from "./pos/shared";
 
-function todayDateInputValue(): string {
-  return new Date().toISOString().slice(0, 10);
-}
-
-function currencyLabel(code: string): string {
-  return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
-}
-
-/** getDefaultInvoiceCurrency() is never validated against LEDGER_CURRENCIES on write (see its own
- * doc comment) - an unrecognized/stale saved value falls back to "MRU" here, same as never having
- * set one, rather than putting an invalid value into this form's own typed state. */
-function defaultInvoiceCurrency(): LedgerCurrency {
-  const saved = getDefaultInvoiceCurrency();
-  return (LEDGER_CURRENCIES as string[]).includes(saved) ? (saved as LedgerCurrency) : "MRU";
-}
-
-interface DraftLine {
-  itemId: string;
-  quantity: string;
-  unitPrice: string;
-  /** Sale only - whether this line's shipping cost/charge inputs are shown at all (most lines
-   * have no shipping, so they stay collapsed until toggled on). */
-  shipping?: boolean;
-  shippingCost?: string;
-  shippingCharge?: string;
-  /** Set only in return mode - caps how much of this line can still be returned. */
-  maxReturnable?: number;
-  /** 🛰️ A Starlink device line: KIT / name per piece (lib/saleDevices.ts). */
-  units?: SaleUnit[];
-  /** 🤝 The rep's price for this line as typed (undefined = the item's saved one). */
-  repPrice?: string;
-}
+const PAGE = 30;
+type Filter = "all" | "sale" | "purchase" | "return" | "debt";
+const FILTERS: [Filter, string][] = [
+  ["all", "الكل"],
+  ["sale", "بيع"],
+  ["purchase", "شراء"],
+  ["return", "مرتجع"],
+  ["debt", "غير مدفوعة"],
+];
 
 interface Props {
-  items: StoreItemRegistry;
-  transactions: StoreTransactionList;
-  invoices: InvoiceList;
+  data: PosData;
   clients: Client[];
   clientStore: ClientStore;
   suppliers: Supplier[];
   supplierStore: SupplierStore;
-  representatives: Representative[];
-  representativeStore: RepresentativeStore;
-  accounts: StarlinkAccountSummary[];
-  /** Manual balance entries - counted in the credit-limit warning's existing-balance figure. */
-  partyAdjustments?: PartyAdjustment[];
-  onCreateClient: (input: CreateClientInput) => Client;
-  onCreateSupplier: (input: CreateSupplierInput) => Supplier;
-  onCreateRepresentative: (input: CreateRepresentativeInput) => Representative;
-  /** Saves the new invoice with its devices - an error message (nothing saved), or null. `chargeNow`:
-   * «⚡ شحن الاشتراك الآن» was chosen for its one device. */
-  onChange: (result: { invoices: InvoiceList; transactions: StoreTransactionList; invoice: Invoice; chargeNow?: boolean }) => string | null;
-  /** ✎ / 🗑 a past invoice (lib/invoiceEdit.ts) - an error message, or null when saved. */
-  onEditInvoice?: (invoiceId: string, input: InvoiceEditInput) => string | null;
-  onDeleteInvoice?: (invoiceId: string) => string | null;
-  /** «بيع» / «📥 شراء» on an item: opens a new sale (or purchase) invoice with that item on its first line. */
-  saleRequest?: { itemId: string; nonce: number; kind?: InvoiceKind } | null;
-  /** 🤝 A rep's price for an item typed in a sale invoice - kept on the item for his next sale. */
-  onRepPrice?: (itemId: string, repId: string, value: { price: number; currencyCode: string }) => void;
+  /** Something was written: the page reads the stores again. */
+  onSaved: () => void;
 }
 
-/** بطاقة المنتج والفواتير's own "الفواتير" half - sale/purchase invoices built on top of
- * storeStore.ts's buy/sell log (see invoiceStore.ts), supporting cash/credit/partial payment,
- * an invoice-level discount, returns, and sending a sale invoice to the customer over WhatsApp. */
-export function InvoiceSection({
-  items,
-  transactions,
-  invoices,
-  clients,
-  clientStore,
-  suppliers,
-  supplierStore,
-  representatives,
-  representativeStore,
-  accounts,
-  partyAdjustments = [],
-  onCreateClient,
-  onCreateSupplier,
-  onCreateRepresentative,
-  onChange,
-  saleRequest,
-  onEditInvoice,
-  onDeleteInvoice,
-  onRepPrice,
-}: Props) {
-  const [expanded, setExpanded] = useState(false);
-  const [showForm, setShowForm] = useState(false);
-  const [formItemId, setFormItemId] = useState<string | undefined>(undefined);
-  const sectionRef = useRef<HTMLElement>(null);
-
-  useEffect(() => {
-    if (!saleRequest) return;
-    setExpanded(true);
-    setReturningInvoice(null);
-    setFormItemId(saleRequest.itemId);
-    setShowForm(true);
-    window.setTimeout(() => sectionRef.current?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
-  }, [saleRequest]);
-  const [returningInvoice, setReturningInvoice] = useState<Invoice | null>(null);
-  const [expandedInvoiceId, setExpandedInvoiceId] = useState<string | null>(null);
-  // ✎ a past invoice edited from the list (his Oct 22 2026 ask «زر تعديل الفاتورة الماضية»).
+/** 🧾 Every invoice: search, open, ✎ edit, ↩ return, 🗑 cancel, 🖨️ PDF, 💬 WhatsApp. New ones are made in the register. */
+export function InvoiceSection({ data, clients, clientStore, suppliers, supplierStore, onSaved }: Props) {
+  const [query, setQuery] = useState("");
+  const [filter, setFilter] = useState<Filter>("all");
+  const [limit, setLimit] = useState(PAGE);
+  const [openId, setOpenId] = useState<string | null>(null);
   const [editingId, setEditingId] = useState<string | null>(null);
+  const [returning, setReturning] = useState<{ invoice: Invoice; id: string } | null>(null);
+  const { items, invoices, reps } = data;
   const editing = editingId ? invoices.find((i) => i.id === editingId) : undefined;
+  const partyOf = (invoice: Invoice) => (invoice.clientId ? clientStore[invoice.clientId] : invoice.supplierId ? supplierStore[invoice.supplierId] : undefined);
+  // a return has no party of its own: the original's
+  const originalOf = (invoice: Invoice) => (invoice.returnOfInvoiceId ? invoices.find((i) => i.id === invoice.returnOfInvoiceId) : undefined);
 
-  const itemList = useMemo(() => listStoreItems(items), [items]);
-  const sortedInvoices = useMemo(() => listInvoices(invoices), [invoices]);
-
-  function openNewForm() {
-    setReturningInvoice(null);
-    setFormItemId(undefined);
-    setShowForm(true);
-  }
-
-  function openReturnForm(invoice: Invoice) {
-    setShowForm(false);
-    setReturningInvoice(invoice);
-  }
-
-  function closeForms() {
-    setShowForm(false);
-    setReturningInvoice(null);
-  }
-
-  function submit(result: { invoices: InvoiceList; transactions: StoreTransactionList; invoice: Invoice; chargeNow?: boolean }): string | null {
-    const error = onChange(result);
-    if (!error) closeForms();
-    return error;
-  }
+  const returned = useMemo(() => new Set(invoices.flatMap((i) => i.returnOfInvoiceId ?? [])), [invoices]);
+  const sorted = useMemo(() => listInvoices(invoices), [invoices]);
+  const shown = useMemo(() => {
+    const q = normalizeSearchText(query);
+    return sorted.filter((i) => {
+      if (filter === "return" && !i.returnOfInvoiceId) return false;
+      if ((filter === "sale" || filter === "purchase") && (i.kind !== filter || i.returnOfInvoiceId)) return false;
+      if (filter === "debt" && (i.returnOfInvoiceId || invoicePaymentStatus(i) === "paid")) return false;
+      if (!q) return true;
+      const party = partyOf(originalOf(i) ?? i);
+      const words = [party?.name, party?.phone, i.date, i.note, i.id.slice(0, 8), i.representativeId && reps[i.representativeId]?.name, ...i.lines.flatMap((l) => [items[l.itemId]?.name, ...(l.units ?? []).flatMap(unitIds)])];
+      return normalizeSearchText(words.filter(Boolean).join(" ")).includes(q);
+    });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [sorted, query, filter, clientStore, supplierStore, items, reps]);
 
   return (
-    <section className="section" ref={sectionRef}>
-      <button
-        type="button"
-        className="report-collapse-toggle"
-        onClick={() => setExpanded((v) => !v)}
-        aria-expanded={expanded}
-      >
-        🧾 الفواتير (البيع والشراء) {expanded ? "▲" : "▼"}
-      </button>
-
-      {expanded && (
-        <>
-          <div className="store-items-header">
-            <span />
-            <button type="button" className="btn-icon" onClick={() => (showForm ? closeForms() : openNewForm())}>
-              {showForm ? "إلغاء" : "+ فاتورة جديدة"}
-            </button>
-          </div>
-
-          {showForm && (
-            <InvoiceForm
-              key={`${formItemId ?? "new"}-${saleRequest?.nonce ?? 0}`}
-              initialItemId={formItemId}
-              initialKind={formItemId ? saleRequest?.kind : undefined}
-              onRepPrice={onRepPrice}
-              items={itemList}
-              invoices={invoices}
-              clients={clients}
-              suppliers={suppliers}
-              representatives={representatives}
-              accounts={accounts}
-              partyAdjustments={partyAdjustments}
-              onCreateClient={onCreateClient}
-              onCreateSupplier={onCreateSupplier}
-              onCreateRepresentative={onCreateRepresentative}
-              onCancel={closeForms}
-              onSubmit={({ chargeNow, ...input }) => {
-                const result = createInvoice(invoices, transactions, input);
-                if (!result.ok) return result;
-                const error = submit({ invoices: result.invoices, transactions: result.transactions, invoice: result.invoice, chargeNow });
-                return error ? { ok: false, message: error } : result;
-              }}
-            />
-          )}
-
-          {returningInvoice && (
-            <ReturnForm
-              original={returningInvoice}
-              items={items}
-              invoices={invoices}
-              onCancel={closeForms}
-              onSubmit={(input) => {
-                const result = createInvoice(invoices, transactions, input);
-                if (!result.ok) return result;
-                const error = submit({ invoices: result.invoices, transactions: result.transactions, invoice: result.invoice });
-                return error ? { ok: false, message: error } : result;
-              }}
-            />
-          )}
-
-          {sortedInvoices.length === 0 && !showForm && !returningInvoice && (
-            <p className="empty-state">لا توجد فواتير بعد.</p>
-          )}
-
-          <ul className="ledger-entry-list">
-            {sortedInvoices.map((invoice) => {
-              const isOpen = expandedInvoiceId === invoice.id;
-              const total = invoiceTotal(invoice);
-              const status = invoicePaymentStatus(invoice);
-              const client = getClient(clientStore, invoice.clientId);
-              const supplier = getSupplier(supplierStore, invoice.supplierId);
-              const representative = getRepresentative(representativeStore, invoice.representativeId);
-              const counterpartyName = client?.name ?? supplier?.name;
-              const kindLabel = invoice.kind === "sale" ? "بيع" : "شراء";
-              // 🤝 A rep's customer: the send asks «المندوب أم الزبون» each time (his Dec 19 2026 change).
-              const target: MessageTarget = client && !isRepWorkspace() ? resolveClientTarget(client, [], representativeStore) : { kind: "customer" };
-              const waLink = client && (client.phone || target.kind !== "customer")
-                ? routeLink(target, client.phone, buildInvoiceMessage(invoice, items, client.name))
-                : null;
-
-              return (
-                <li key={invoice.id} className="ledger-entry-row">
-                  <div className="ledger-entry-row-top">
-                    <span className={`badge ${invoice.kind === "sale" ? "badge-green" : "badge-yellow"}`}>
-                      {invoice.returnOfInvoiceId ? `مرتجع ${kindLabel}` : kindLabel}
-                    </span>
-                    <span className="ledger-entry-amount" dir="ltr">
-                      {formatAmount(total)} {currencyLabel(invoice.currencyCode)}
-                    </span>
-                    <span className="ledger-entry-date" dir="ltr">
-                      {invoice.date}
-                    </span>
-                    <AuthorMark record={invoice} />
-                    <button type="button" className="text-action" onClick={() => setExpandedInvoiceId(isOpen ? null : invoice.id)}>
-                      {isOpen ? "إخفاء" : "التفاصيل"}
-                    </button>
-                  </div>
-                  <div className="ledger-entry-row-bottom">
-                    {counterpartyName && <span className="ledger-entry-method">{counterpartyName}</span>}
-                    {representative && <span className="ledger-entry-method">🤝 {representative.name}</span>}
-                    <span
-                      className={`badge ${status === "paid" ? "badge-green" : status === "partial" ? "badge-yellow" : "badge-red"}`}
-                    >
-                      {status === "paid" ? "مدفوعة" : status === "partial" ? "جزئيًا" : "دين"}
-                    </span>
-                    <button type="button" className="text-action" onClick={() => setEditingId(invoice.id)}>
-                      ✎ تعديل
-                    </button>
-                    {!invoice.returnOfInvoiceId && (
-                      <button type="button" className="text-action" onClick={() => openReturnForm(invoice)}>
-                        إرجاع
+    <section className="section" data-tour="store-invoices">
+      <input
+        className="search-input pos-search"
+        type="search"
+        placeholder="🔎 زبون، مادة، KIT، تاريخ…"
+        value={query}
+        onChange={(e) => {
+          setQuery(e.target.value);
+          setLimit(PAGE);
+        }}
+      />
+      <div className="pos-chips">
+        {FILTERS.map(([key, label]) => (
+          <button
+            key={key}
+            type="button"
+            aria-pressed={filter === key}
+            className={filter === key ? "active" : ""}
+            onClick={() => {
+              setFilter(key);
+              setLimit(PAGE);
+            }}
+          >
+            {label}
+          </button>
+        ))}
+      </div>
+      {shown.length === 0 && <p className="empty-state">{invoices.length === 0 ? "لا توجد فواتير بعد." : "لا نتيجة."}</p>}
+      <ul className="pos-invoices">
+        {shown.slice(0, limit).map((invoice) => {
+          const isReturn = Boolean(invoice.returnOfInvoiceId);
+          const original = originalOf(invoice);
+          const party = partyOf(original ?? invoice);
+          const rep = invoice.representativeId ? reps[invoice.representativeId] : undefined;
+          const status = invoicePaymentStatus(invoice);
+          const open = openId === invoice.id;
+          const kind = invoice.kind === "sale" ? "بيع" : "شراء";
+          return (
+            <li key={invoice.id} className={open ? "is-open" : ""}>
+              <button type="button" className="pos-invoice-head" aria-expanded={open} onClick={() => setOpenId(open ? null : invoice.id)}>
+                <span className={`badge ${isReturn ? "badge-red" : invoice.kind === "sale" ? "badge-green" : "badge-yellow"}`}>{isReturn ? `↩ مرتجع ${kind}` : kind}</span>
+                <strong>{party?.name ?? invoice.lines.map((l) => items[l.itemId]?.name ?? "مادة محذوفة").join("، ")}</strong>
+                <Money amount={invoiceTotal(invoice)} code={invoice.currencyCode} />
+                <small>
+                  <bdi dir="ltr">{invoice.date}</bdi>
+                  {party && ` · ${invoice.lines.map((l) => items[l.itemId]?.name ?? "مادة محذوفة").join("، ")}`}
+                  {rep && ` · 🤝 ${rep.name}`}
+                </small>
+                <span className={`pos-status is-${isReturn || returned.has(invoice.id) ? "return" : status}`}>
+                  {isReturn ? ((invoice.refund ?? 0) > 0 ? "أُعيدت نقود" : "من الحساب") : returned.has(invoice.id) ? "↩ عليها مرتجع" : status === "paid" ? "مدفوعة" : status === "partial" ? "جزئيًا" : "دين"}
+                </span>
+              </button>
+              {open && (
+                <div className="pos-invoice-body">
+                  <InvoiceDetails invoice={invoice} data={data} />
+                  <AuthorMark record={invoice} />
+                  <div className="pos-actions">
+                    {!isReturn && (
+                      <button type="button" className="text-action" onClick={() => setReturning({ invoice, id: posId() })}>
+                        ↩ إرجاع
                       </button>
                     )}
-                    {invoice.kind === "sale" && waLink && (
-                      <a className="text-action" href={waLink} target="_blank" rel="noreferrer">
-                        {target.kind === "customer" ? "إرسال عبر واتساب" : targetLabel(target, "")}
-                      </a>
-                    )}
-                    <PdfButton
-                      className="text-action"
-                      label="🖨️ PDF"
-                      build={() => buildInvoicePdf(invoice, items, counterpartyName, client?.phone ?? supplier?.phone, representative?.name)}
-                    />
+                    <button type="button" className="text-action" onClick={() => setEditingId(invoice.id)}>
+                      {isReturn ? "🗑 إلغاء المرتجع" : "✎ تعديل / إلغاء"}
+                    </button>
+                    <PdfButton className="text-action" label="🖨️ PDF" build={() => buildInvoicePdf(invoice, items, { name: party?.name, phone: party?.phone }, rep?.name)} />
+                    <InvoiceWhatsApp invoice={invoice} clientId={(original ?? invoice).clientId} items={items} clients={clientStore} reps={reps} />
                   </div>
-                  {isOpen && (
-                    <ul className="report-line-list">
-                      {invoice.lines.map((line, i) => {
-                        const item = items[line.itemId];
-                        return (
-                          <li key={i} className="report-line">
-                            <span>{item?.name ?? "مادة محذوفة"}</span>
-                            <strong dir="ltr">
-                              {formatAmount(line.quantity)} {item?.unit ?? ""} × {formatAmount(line.unitPrice)}{" "}
-                              {currencyLabel(invoice.currencyCode)}
-                            </strong>
-                          </li>
-                        );
-                      })}
-                      {invoice.lines.map(
-                        (line, i) =>
-                          line.shippingCharge !== undefined && (
-                            <li key={`ship-${i}`} className="report-line">
-                              <span>🚚 شحن {items[line.itemId]?.name ?? ""}</span>
-                              <strong dir="ltr">
-                                {formatAmount(line.shippingCharge)} {currencyLabel(invoice.currencyCode)}
-                                {line.shippingCost !== undefined &&
-                                  ` (التكلفة: ${formatAmount(line.shippingCost)} ${currencyLabel(invoice.currencyCode)})`}
-                              </strong>
-                            </li>
-                          ),
-                      )}
-                      {invoice.discount > 0 && (
-                        <li className="report-line">
-                          <span>الخصم</span>
-                          <strong dir="ltr">
-                            -{formatAmount(invoice.discount)} {currencyLabel(invoice.currencyCode)}
-                          </strong>
-                        </li>
-                      )}
-                      {invoice.note && (
-                        <li className="report-line">
-                          <span>ملاحظة</span>
-                          <strong>{invoice.note}</strong>
-                        </li>
-                      )}
-                    </ul>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
-        </>
+                </div>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      {shown.length > limit && (
+        <button type="button" className="dialog-secondary" onClick={() => setLimit((n) => n + PAGE)}>
+          المزيد ({shown.length - limit})
+        </button>
       )}
 
-      {editing && onEditInvoice && onDeleteInvoice && (
-        <PartySheet title={editing.returnOfInvoiceId ? "مرتجع" : `✎ تعديل فاتورة ${editing.kind === "sale" ? "البيع" : "الشراء"}`} onClose={() => setEditingId(null)}>
+      {returning && (
+        <PartySheet title="↩ إرجاع" onClose={() => setReturning(null)}>
+          <ReturnSheet
+            key={returning.id}
+            original={returning.invoice}
+            id={returning.id}
+            data={data}
+            partyName={partyOf(returning.invoice)?.name}
+            onDone={() => {
+              setReturning(null);
+              onSaved();
+            }}
+          />
+        </PartySheet>
+      )}
+
+      {editing && (
+        <PartySheet title={editing.returnOfInvoiceId ? "مرتجع" : `✎ فاتورة ${editing.kind === "sale" ? "البيع" : "الشراء"}`} onClose={() => setEditingId(null)}>
           <InvoiceEditSheet
             invoice={editing}
             currencyLabel={currencyLabel(editing.currencyCode)}
             lock={invoiceLockReason(invoices, editing.id)}
             parties={(editing.kind === "sale" ? clients : suppliers).map((p) => ({ id: p.id, name: p.name }))}
-            onSave={(input) => {
-              const error = onEditInvoice(editing.id, input);
-              if (!error) setEditingId(null);
-              return error;
+            onSave={(input: InvoiceEditInput) => {
+              const result = saveInvoiceEdit(editing.id, input);
+              if (!result.ok) return result.message;
+              setEditingId(null);
+              onSaved();
+              return null;
             }}
             onDelete={() => {
-              const error = onDeleteInvoice(editing.id);
-              if (!error) setEditingId(null);
-              return error;
+              const result = saveInvoiceDelete(editing.id);
+              if (!result.ok) return result.message;
+              setEditingId(null);
+              onSaved();
+              return null;
             }}
             onCancel={() => setEditingId(null)}
           />
@@ -366,724 +195,163 @@ export function InvoiceSection({
   );
 }
 
-interface InvoiceFormProps {
-  items: ReturnType<typeof listStoreItems>;
-  invoices: InvoiceList;
-  clients: Client[];
-  suppliers: Supplier[];
-  representatives: Representative[];
-  accounts: StarlinkAccountSummary[];
-  partyAdjustments: PartyAdjustment[];
-  onCreateClient: (input: CreateClientInput) => Client;
-  onCreateSupplier: (input: CreateSupplierInput) => Supplier;
-  onCreateRepresentative: (input: CreateRepresentativeInput) => Representative;
-  onCancel: () => void;
-  onSubmit: (input: Parameters<typeof createInvoice>[2] & { chargeNow?: boolean }) => ReturnType<typeof createInvoice>;
-  /** A sale invoice started from an item's «بيع» button: that item, quantity 1, its sale price. */
-  initialItemId?: string;
-  /** «📥 شراء» on an item opens a purchase invoice. */
-  initialKind?: InvoiceKind;
-  onRepPrice?: (itemId: string, repId: string, value: { price: number; currencyCode: string }) => void;
-}
-
-const newUnitId = () => (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `unit-${Date.now()}-${Math.random()}`);
-
-/** One titled block of the form (his Oct 22 2026 ask: «الزبون · الجهاز · السعر والدفع · الشحن والتفعيل»). */
-function FormSection({ step, title, hint, children }: { step: string; title: string; hint?: string; children: ReactNode }) {
+function InvoiceDetails({ invoice, data }: { invoice: Invoice; data: PosData }) {
+  const code = invoice.currencyCode;
+  const commission = invoiceRepCommission(invoice);
+  const isReturn = Boolean(invoice.returnOfInvoiceId);
+  const known = invoice.kind === "sale" && !isReturn && invoice.lines.every((l) => l.unitCost !== undefined);
+  const profit = known ? invoiceTotal(invoice) - invoice.lines.reduce((s, l) => s + l.unitCost! * l.quantity + (l.shippingCost ?? 0), 0) - (commission ?? 0) : undefined;
+  const rows: [string, React.ReactNode][] = [];
+  for (const [i, line] of invoice.lines.entries()) {
+    const item = data.items[line.itemId];
+    rows.push([
+      item?.name ?? "مادة محذوفة",
+      <bdi key={i} dir="ltr">
+        {formatAmount(line.quantity)} × {formatAmount(line.unitPrice)}
+      </bdi>,
+    ]);
+    for (const unit of line.units ?? []) if (unitIds(unit).length > 0) rows.push(["📡", <bdi key={unit.id} dir="ltr">{unitText(unit)}</bdi>]);
+    if (line.shippingCharge !== undefined) rows.push(["🚚 توصيل", <Money key={`s${i}`} amount={line.shippingCharge} code={code} />]);
+  }
+  if (invoice.discount > 0) rows.push(["الخصم", <Money key="d" amount={-invoice.discount} code={code} />]);
+  if (isReturn) rows.push(["أُعيد نقدًا", <span key="r"><Money amount={invoice.refund ?? 0} code={code} />{invoice.refundFrom === "rep" ? " (من المندوب)" : ""}</span>]);
+  else rows.push(["المدفوع", <span key="p"><Money amount={invoice.paidAmount} code={code} />{invoice.paidTo === "rep" ? " (عند المندوب)" : ""}</span>]);
+  if (commission !== undefined) rows.push(["🤝 عمولة المندوب", <Money key="c" amount={commission} code={code} />]);
+  if (profit !== undefined) rows.push([profit < 0 ? "⚠️ خسارة" : "ربحك", <Money key="g" amount={Math.abs(profit)} code={code} />]);
+  if (invoice.warehouseId) rows.push(["🏬 المخزن", warehouseName(data.warehouses, invoice.warehouseId)]);
+  if (invoice.note) rows.push(["ملاحظة", invoice.note]);
   return (
-    <section className="sale-section">
-      <header className="sale-section-head">
-        <span className="sale-section-step" aria-hidden="true">
-          {step}
-        </span>
-        <div>
-          <h3>{title}</h3>
-          {hint && <small>{hint}</small>}
+    <dl className="pos-details">
+      {rows.map(([label, value], i) => (
+        <div key={i}>
+          <dt>{label}</dt>
+          <dd>{value}</dd>
         </div>
-      </header>
-      <div className="sale-section-body">{children}</div>
-    </section>
+      ))}
+    </dl>
   );
 }
 
-function Field({ label, children, wide }: { label: string; children: ReactNode; wide?: boolean }) {
-  return (
-    <label className={`sale-field${wide ? " sale-field-wide" : ""}`}>
-      <span>{label}</span>
-      {children}
-    </label>
-  );
-}
-
-function InvoiceForm({
-  items,
-  invoices,
-  clients,
-  suppliers,
-  representatives,
-  accounts,
-  partyAdjustments,
-  onCreateClient,
-  onCreateSupplier,
-  onCreateRepresentative,
-  onCancel,
-  onSubmit,
-  initialItemId,
-  initialKind,
-  onRepPrice,
-}: InvoiceFormProps) {
-  const [kind, setKind] = useState<InvoiceKind>(initialKind ?? "sale");
-  const [priceTier, setPriceTier] = useState<"retail" | "wholesale">("retail");
-  const [date, setDate] = useState(todayDateInputValue());
-  const [currencyCode, setCurrencyCode] = useState<LedgerCurrency>(() => {
-    const initial = initialItemId ? items.find((i) => i.id === initialItemId) : undefined;
-    const saleCurrency = initialKind === "purchase" ? initial?.defaultPurchaseCurrencyCode : initial?.defaultSaleCurrencyCode;
-    return saleCurrency && (LEDGER_CURRENCIES as readonly string[]).includes(saleCurrency)
-      ? (saleCurrency as LedgerCurrency)
-      : defaultInvoiceCurrency();
-  });
-  // 🛰️ a device line keeps exactly one unit (KIT / name) per piece in its state, so each keeps its id.
-  // 📥 a purchase too: the KITs bought go into stock (picked when selling - lib/saleDevices.ts stockKits).
-  const withUnits = (line: DraftLine): DraftLine =>
-    isStarlinkItem(items.find((i) => i.id === line.itemId))
-      ? { ...line, units: resizeUnits(line.units, Number(line.quantity), newUnitId) }
-      : { ...line, units: undefined };
-  const [lines, setLines] = useState<DraftLine[]>(() => {
-    const item = initialItemId ? items.find((i) => i.id === initialItemId) : undefined;
-    if (!item) return [{ itemId: "", quantity: "1", unitPrice: "" }];
-    const price = initialKind === "purchase" ? item.defaultPurchasePrice : item.defaultSalePrice;
-    return [withUnits({ itemId: item.id, quantity: "1", unitPrice: price !== undefined ? String(price) : "" })];
-  });
-  const [discount, setDiscount] = useState("");
-  const [paidAmount, setPaidAmount] = useState("");
+/** ↩️ What comes back, then his choice each time (his Dec 26 2026 decision): the money given back, or off the account. */
+function ReturnSheet({ original, id, data, partyName, onDone }: { original: Invoice; id: string; data: PosData; partyName?: string; onDone: () => void }) {
+  const rows = useMemo(() => returnableLines(original, data.invoices), [original, data.invoices]);
+  const [picked, setPicked] = useState<Record<number, number>>({});
+  const [units, setUnits] = useState<string[]>([]);
+  const [way, setWay] = useState<"cash" | "account" | null>(null);
+  const [amount, setAmount] = useState<number | undefined>(undefined);
+  const [fromRep, setFromRep] = useState(original.paidTo === "rep");
+  const [date, setDate] = useState(todayKey());
   const [note, setNote] = useState("");
-  const [clientId, setClientId] = useState<string | undefined>(undefined);
-  const [supplierId, setSupplierId] = useState<string | undefined>(undefined);
-  const [linkRepresentative, setLinkRepresentative] = useState(false);
-  const [representativeId, setRepresentativeId] = useState<string | undefined>(undefined);
-  // ⚡ «شحن الاشتراك الآن» (his choice: الشحن = the Starlink subscription): after saving, the device's
-  // «شحن / تفعيل» opens on the home page. Off = the device waits as «غير مفعّل».
-  const [chargeNow, setChargeNow] = useState(false);
-  const saving = useRef(false);
-  // Tracks whether the CURRENT representativeId came from repFromClientDevice (the selected
-  // client's own linked device) rather than a direct operator pick in RepresentativePicker -
-  // undefined means "no auto-fill in effect", so a manual pick is never silently overwritten by a
-  // later client change, and an auto-filled value IS refreshed/cleared when the client changes
-  // again (see handleClientSelect below).
-  const [repAutoFilledForClientId, setRepAutoFilledForClientId] = useState<string | undefined>(undefined);
-  const isSale = kind === "sale";
+  const [error, setError] = useState<string | null>(null);
+  const sale = original.kind === "sale";
+  const code = original.currencyCode;
+  const lines = rows.map((r) => ({ index: r.index, quantity: r.units.length > 0 ? r.units.filter((u) => units.includes(u.id)).length : picked[r.index] ?? 0, unitIds: r.units.filter((u) => units.includes(u.id)).map((u) => u.id) }));
+  const value = returnValue(original, data.invoices, lines.filter((l) => l.quantity > 0));
+  const alreadyBack = data.invoices.filter((i) => i.returnOfInvoiceId === original.id).reduce((s, i) => s + (i.refund ?? 0), 0);
+  // what they paid of it is what can be given back; the unpaid part only comes off the debt - he can change it
+  const suggested = partyName ? Math.max(0, Math.min(value.total, original.paidAmount - alreadyBack)) : value.total;
+  const refund = way === "cash" ? amount ?? suggested : 0;
 
-  function handleClientSelect(nextClientId: string | undefined) {
-    setClientId(nextClientId);
-    if (!isSale) return;
-    if (representativeId !== undefined && repAutoFilledForClientId === undefined) return; // manual pick - never override
-    const autoRepId = repFromClientDevice(accounts, nextClientId);
-    if (autoRepId) {
-      setLinkRepresentative(true);
-      setRepresentativeId(autoRepId);
-      setRepAutoFilledForClientId(nextClientId);
-    } else if (repAutoFilledForClientId !== undefined) {
-      setRepresentativeId(undefined);
-      setRepAutoFilledForClientId(undefined);
-    }
+  function save() {
+    if (value.total <= 0) return setError("اختر ما يرجع");
+    if (!way) return setError("اختر: النقود أم الحساب");
+    const result = saveReturn(original.id, { lines, date, refund, fromRep, note }, id);
+    if (result.ok || result.duplicate) onDone();
+    else setError(result.message);
   }
 
-  function handleRepresentativeSelect(nextRepresentativeId: string | undefined) {
-    setRepresentativeId(nextRepresentativeId);
-    setRepAutoFilledForClientId(undefined); // any direct picker interaction counts as a manual pick
-  }
-
-  const [formError, setFormError] = useState<string | null>(null);
-  // 🤝 his fixed price for an item (StoreItem.repPrices), in this invoice's currency - locked on the line.
-  const activeRepId = isSale && linkRepresentative ? representativeId : undefined;
-  const lineRepPrice = (itemId: string) => itemRepPrice(items.find((i) => i.id === itemId), activeRepId, currencyCode);
-  // 🤝 his choice: the rep's fixed price is typed right here (prefilled from the item), saved for next time.
-  const lineRepValue = (line: DraftLine): number | undefined => {
-    const typed = line.repPrice;
-    const value = typed !== undefined ? Number(typed.replace(/,/g, "")) : lineRepPrice(line.itemId);
-    return value !== undefined && Number.isFinite(value) && value > 0 ? value : undefined;
-  };
-  // 🛰️ a Starlink device line (the item's own flag): one KIT / name per piece → one device each.
-  const isDeviceLine = (line: DraftLine) => isStarlinkItem(items.find((i) => i.id === line.itemId));
-  const unitsFor = (line: DraftLine) => (isDeviceLine(line) ? line.units ?? [] : []);
-  const allUnits = lines.flatMap(unitsFor);
-  const clashes = isSale
-    ? findKitClashes(allUnits, accounts)
-    : lines.flatMap((l) => (isDeviceLine(l) ? findPurchaseKitClashes(unitsFor(l), invoices, l.itemId) : []));
-  // 📦 the KITs of each item still in stock, not already typed in this invoice.
-  const typedKits = new Set(allUnits.map((u) => cleanKit(u.kit)).filter(Boolean));
-  const kitsInStock = (itemId: string) => stockKits(invoices, itemId).filter((k) => !typedKits.has(k));
-  const clashFor = (kit: string | undefined) => {
-    const clean = cleanKit(kit);
-    return clean ? clashes.find((c) => c.kit === clean) : undefined;
-  };
-  const clientNameOf = (id: string) => clients.find((c) => c.id === id)?.name;
-
-  function updateLine(index: number, patch: Partial<DraftLine>) {
-    setLines((current) => current.map((line, i) => (i === index ? withUnits({ ...line, ...patch }) : line)));
-  }
-
-  function updateUnit(index: number, unitIndex: number, patch: Partial<SaleUnit>) {
-    setLines((current) =>
-      current.map((line, i) => (i === index ? { ...line, units: (line.units ?? []).map((u, k) => (k === unitIndex ? { ...u, ...patch } : u)) } : line)),
-    );
-  }
-
-  function selectItemForLine(index: number, itemId: string) {
-    const item = items.find((i) => i.id === itemId);
-    const defaultPrice = isSale ? (priceTier === "wholesale" ? item?.defaultWholesalePrice : undefined) ?? item?.defaultSalePrice : item?.defaultPurchasePrice;
-    updateLine(index, { itemId, unitPrice: defaultPrice !== undefined ? String(defaultPrice) : "" });
-  }
-
-  function addLine() {
-    setLines((current) => [...current, { itemId: "", quantity: "1", unitPrice: "" }]);
-  }
-
-  function removeLine(index: number) {
-    setLines((current) => current.filter((_, i) => i !== index));
-  }
-
-  const subtotal = lines.reduce(
-    (sum, l) => sum + (Number(l.quantity) || 0) * (Number(l.unitPrice) || 0) + (isSale && l.shipping ? Number(l.shippingCharge) || 0 : 0),
-    0,
-  );
-  const parsedDiscount = Number(discount) || 0;
-  const total = Math.max(0, subtotal - parsedDiscount);
-  const paid = Number(paidAmount) || 0;
-  const remaining = total - paid;
-  const cur = currencyLabel(currencyCode);
-
-  // Warns (never blocks) when a credit sale would push this client's own store balance, in THIS
-  // invoice's own currency only (never summed/converted across currencies, same rule as every
-  // other balance in this app), past their optional Client.creditLimit.
-  const selectedClient = isSale ? clients.find((c) => c.id === clientId) : undefined;
-  const creditLimitWarning = useMemo(() => {
-    if (!selectedClient?.creditLimit) return null;
-    const existingBalance = computeClientStoreBalance(invoices, selectedClient.id, partyAdjustments)[currencyCode] ?? 0;
-    const thisInvoiceUnpaid = Math.max(0, total - paid);
-    const projected = existingBalance + thisInvoiceUnpaid;
-    if (projected <= selectedClient.creditLimit) return null;
-    return { projected, limit: selectedClient.creditLimit };
-  }, [selectedClient, invoices, partyAdjustments, currencyCode, total, paid]);
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    if (saving.current) return; // a second tap while saving never makes a second invoice
-    const validLines = lines.filter((l) => l.itemId && Number(l.quantity) > 0);
-    if (validLines.length === 0) {
-      setFormError("أضف صنفًا واحدًا على الأقل بكمية صحيحة");
-      return;
-    }
-    if (validLines.some((l) => isDeviceLine(l) && !Number.isInteger(Number(l.quantity)))) {
-      setFormError("عدد الأجهزة يجب أن يكون رقمًا صحيحًا (جهاز لكل KIT)");
-      return;
-    }
-    if (clashes.length > 0) {
-      setFormError(kitClashMessage(clashes[0]!, clientNameOf));
-      return;
-    }
-    if (isSale && allUnits.length > 0 && !clientId && !window.confirm("لم تختر الزبون - تُحفظ الأجهزة بلا زبون. متابعة؟")) return;
-    saving.current = true;
-    const result = onSubmit({
-      chargeNow: isSale && chargeNow && allUnits.length === 1,
-      kind,
-      date,
-      currencyCode,
-      lines: validLines.map((l) => ({
-        itemId: l.itemId,
-        quantity: Number(l.quantity),
-        unitPrice: Number(l.unitPrice),
-        shippingCost: isSale && l.shipping && l.shippingCost ? Number(l.shippingCost) : undefined,
-        shippingCharge: isSale && l.shipping && l.shippingCharge ? Number(l.shippingCharge) : undefined,
-        repUnitPrice: activeRepId ? lineRepValue(l) : undefined,
-        ...(isDeviceLine(l) ? { units: unitsFor(l).map((u) => ({ ...u, kit: cleanKit(u.kit) || undefined })) } : {}),
-      })),
-      discount: parsedDiscount,
-      paidAmount: paid,
-      clientId: isSale ? clientId : undefined,
-      supplierId: !isSale ? supplierId : undefined,
-      representativeId: isSale && linkRepresentative ? representativeId : undefined,
-      representativeCommissionPercent:
-        isSale && linkRepresentative && representativeId ? representatives.find((r) => r.id === representativeId)?.commissionPercent : undefined,
-      note,
-    });
-    saving.current = false;
-    if (!result.ok) {
-      setFormError(result.message);
-      return;
-    }
-    setFormError(null);
-    // 🤝 a price typed for the rep stays on the item for his next sale.
-    if (activeRepId && onRepPrice) {
-      for (const l of validLines) {
-        const value = lineRepValue(l);
-        if (value !== undefined && value !== lineRepPrice(l.itemId)) onRepPrice(l.itemId, activeRepId, { price: value, currencyCode });
-      }
-    }
-  }
-
+  if (rows.every((r) => r.left <= 0)) return <p className="empty-state">رجعت هذه الفاتورة كلها.</p>;
   return (
-    <form className="sale-form" onSubmit={submit}>
-      <div className="sale-form-top">
-        <div className="sale-kind-tabs" role="tablist" aria-label="نوع الفاتورة">
-          {(["sale", "purchase"] as const).map((k) => (
-            <button
-              key={k}
-              type="button"
-              role="tab"
-              aria-selected={kind === k}
-              className={kind === k ? "active" : ""}
-              onClick={() => {
-                setKind(k);
-                setClientId(undefined);
-                setSupplierId(undefined);
-              }}
-            >
-              {k === "sale" ? "🧾 بيع" : "📥 شراء"}
-            </button>
-          ))}
+    <div className="pos-cart">
+      <button
+        type="button"
+        className="text-action"
+        onClick={() => {
+          setPicked(Object.fromEntries(rows.map((r) => [r.index, r.left])));
+          setUnits(rows.flatMap((r) => r.units.map((u) => u.id)));
+        }}
+      >
+        الكل يرجع
+      </button>
+      <ul className="pos-lines">
+        {rows.filter((r) => r.left > 0).map((r) => (
+          <li key={r.index} className="pos-line">
+            <div className="pos-line-top">
+              <strong>{data.items[r.line.itemId]?.name ?? "مادة"}</strong>
+              <Money amount={r.line.unitPrice} code={code} />
+            </div>
+            {r.units.length > 0 ? (
+              r.units.map((u, k) => (
+                <label key={u.id} className="sale-check">
+                  <input type="checkbox" checked={units.includes(u.id)} onChange={(e) => setUnits((all) => (e.target.checked ? [...all, u.id] : all.filter((x) => x !== u.id)))} />
+                  <span>
+                    📡 {unitIds(u).length > 0 ? <bdi dir="ltr">{unitText(u)}</bdi> : `جهاز ${k + 1}`} {u.name ?? ""}
+                  </span>
+                </label>
+              ))
+            ) : (
+              <Field label={`يرجع (من ${formatAmount(r.left)})`}>
+                <NumberField value={picked[r.index]} onChange={(v) => setPicked((p) => ({ ...p, [r.index]: v ?? 0 }))} />
+              </Field>
+            )}
+          </li>
+        ))}
+      </ul>
+      <dl className="sale-summary">
+        <div className="sale-summary-total">
+          <dt>قيمة المرتجع</dt>
+          <dd>
+            <Money amount={value.total} code={code} />
+          </dd>
         </div>
+      </dl>
+      <div className="pos-pay" role="radiogroup" aria-label="كيف">
+        <button type="button" role="radio" aria-checked={way === "cash"} className={way === "cash" ? "active" : ""} onClick={() => setWay("cash")}>
+          💵 {sale ? "أعدت له النقود" : "أعاد لنا النقود"}
+        </button>
+        <button type="button" role="radio" aria-checked={way === "account"} disabled={!partyName} className={way === "account" ? "active" : ""} onClick={() => setWay("account")}>
+          📒 اخصمها من {sale ? "حسابه" : "حسابنا عنده"}
+        </button>
+      </div>
+      {!partyName && <p className="pos-note">بلا {sale ? "زبون" : "مورد"}: النقود كلها تُعاد.</p>}
+      {way === "cash" && (
+        <>
+          <Field label={`المبلغ (${currencyLabel(code)})`}>
+            <NumberField value={amount ?? suggested} onChange={(v) => setAmount(v ?? 0)} />
+          </Field>
+          {partyName && value.total - refund > 0.005 && (
+            <p className="pos-note">
+              الباقي <Money amount={value.total - refund} code={code} /> يُخصم من حساب {partyName}
+            </p>
+          )}
+          {original.representativeId && (
+            <div className="pos-pay" role="radiogroup" aria-label="من أين">
+              <button type="button" role="radio" aria-checked={!fromRep} className={!fromRep ? "active" : ""} onClick={() => setFromRep(false)}>
+                من الكاش
+              </button>
+              <button type="button" role="radio" aria-checked={fromRep} className={fromRep ? "active" : ""} onClick={() => setFromRep(true)}>
+                أعادها المندوب مما عنده
+              </button>
+            </div>
+          )}
+        </>
+      )}
+      <div className="sale-grid-2">
         <Field label="التاريخ">
           <DateInput className="search-input" value={date} onChange={(e) => setDate(e.target.value)} />
         </Field>
+        <Field label="ملاحظة">
+          <input className="search-input" value={note} onChange={(e) => setNote(e.target.value)} />
+        </Field>
       </div>
-
-      <FormSection step="1" title={isSale ? "👤 بيانات الزبون" : "🏭 المورّد"} hint={isSale ? "ابحث بالاسم أو الهاتف، أو أضف زبونًا جديدًا" : undefined}>
-        {isSale ? (
-          <>
-            <ClientPicker clients={clients} selectedClientId={clientId} onSelect={handleClientSelect} onCreateClient={onCreateClient} />
-            {creditLimitWarning && (
-              <div className="account-card-alert ledger-form-error">
-                ⚠️ سيتجاوز دين هذا الزبون سقفه ({formatAmount(creditLimitWarning.limit)} {cur}) - المتوقع بعد هذه الفاتورة:{" "}
-                {formatAmount(creditLimitWarning.projected)} {cur}
-              </div>
-            )}
-            <label className="sale-check">
-              <input type="checkbox" checked={linkRepresentative} onChange={(e) => setLinkRepresentative(e.target.checked)} />
-              <span>🤝 البيع عبر مندوب</span>
-            </label>
-            {linkRepresentative && (
-              <RepresentativePicker
-                representatives={representatives}
-                selectedRepresentativeId={representativeId}
-                onSelect={handleRepresentativeSelect}
-                onCreateRepresentative={onCreateRepresentative}
-              />
-            )}
-          </>
-        ) : (
-          <SupplierPicker suppliers={suppliers} selectedSupplierId={supplierId} onSelect={setSupplierId} onCreateSupplier={onCreateSupplier} />
-        )}
-      </FormSection>
-
-      <FormSection
-        step="2"
-        title={isSale ? "🛰️ بيانات الجهاز" : "📦 الأصناف"}
-        hint={isSale ? "جهاز Starlink: رقم KIT لكل جهاز، ويُضاف إلى الأجهزة «غير مفعّل»" : "جهاز Starlink: رقم KIT لكل جهاز يدخل المخزون - تختاره عند البيع"}
-      >
-        <div className="sale-grid-2">
-          <Field label="العملة">
-            <select className="search-input" value={currencyCode} onChange={(e) => setCurrencyCode(e.target.value as LedgerCurrency)}>
-              {LEDGER_CURRENCIES.map((c) => (
-                <option key={c} value={c}>
-                  {LEDGER_CURRENCY_LABELS[c]}
-                </option>
-              ))}
-            </select>
-          </Field>
-          {isSale && (
-            <Field label="نوع السعر">
-              <select className="search-input" value={priceTier} onChange={(e) => setPriceTier(e.target.value as "retail" | "wholesale")}>
-                <option value="retail">تجزئة</option>
-                <option value="wholesale">جملة</option>
-              </select>
-            </Field>
-          )}
-        </div>
-
-        {lines.map((line, index) => {
-          const units = unitsFor(line);
-          const repPrice = isSale && line.itemId ? lineRepPrice(line.itemId) : undefined;
-          return (
-            <div key={index} className="sale-line">
-              <div className="sale-line-head">
-                <Field label={lines.length > 1 ? `الصنف ${index + 1}` : "الصنف (النوع)"} wide>
-                  <select className="search-input" value={line.itemId} onChange={(e) => selectItemForLine(index, e.target.value)}>
-                    <option value="">اختر صنفًا</option>
-                    {items.map((item) => (
-                      <option key={item.id} value={item.id}>
-                        {item.name}
-                      </option>
-                    ))}
-                  </select>
-                </Field>
-                {lines.length > 1 && (
-                  <button type="button" className="sale-line-remove" onClick={() => removeLine(index)} aria-label="حذف الصنف">
-                    ×
-                  </button>
-                )}
-              </div>
-              <div className="sale-grid-2">
-                <Field label={isDeviceLine(line) ? "عدد الأجهزة" : "الكمية"}>
-                  <input
-                    className="search-input"
-                    type="text"
-                    inputMode="decimal"
-                    dir="ltr"
-                    placeholder="1"
-                    value={line.quantity}
-                    onChange={(e) => updateLine(index, { quantity: e.target.value })}
-                  />
-                </Field>
-                <Field label={`سعر الواحد (${cur})`}>
-                  <input
-                    className="search-input"
-                    type="text"
-                    inputMode="decimal"
-                    dir="ltr"
-                    placeholder="0"
-                    value={line.unitPrice}
-                    onChange={(e) => updateLine(index, { unitPrice: e.target.value })}
-                  />
-                </Field>
-              </div>
-              {activeRepId && line.itemId && (
-                <div className="sale-rep-price">
-                  <Field label={`🤝 سعر ${representatives.find((r) => r.id === activeRepId)?.name ?? "المندوب"} للواحد (${cur})`}>
-                    <input
-                      className="search-input"
-                      type="text"
-                      inputMode="decimal"
-                      dir="ltr"
-                      placeholder="بلا سعر ثابت = نسبته"
-                      value={line.repPrice ?? (repPrice !== undefined ? String(repPrice) : "")}
-                      onChange={(e) => updateLine(index, { repPrice: e.target.value })}
-                    />
-                  </Field>
-                  {lineRepValue(line) !== undefined && (
-                    <small>
-                      يدفع لك <bdi dir="ltr">{formatAmount(lineRepValue(line)! * (Number(line.quantity) || 0))}</bdi> - ربحه{" "}
-                      <bdi dir="ltr">{formatAmount(((Number(line.unitPrice) || 0) - lineRepValue(line)!) * (Number(line.quantity) || 0))}</bdi> (بلا نسبة) ·
-                      يُحفظ لبيعه القادم
-                    </small>
-                  )}
-                </div>
-              )}
-
-              {units.length > 0 && (
-                <div className="sale-units">
-                  {units.map((unit, k) => {
-                    const clash = clashFor(unit.kit);
-                    return (
-                      <div key={unit.id} className="sale-unit">
-                        <span className="sale-unit-badge" aria-hidden="true">
-                          📡 {units.length > 1 ? k + 1 : ""}
-                        </span>
-                        <div className={isSale ? "sale-grid-2" : "sale-grid-1"}>
-                          <Field label={units.length > 1 ? `رقم KIT للجهاز ${k + 1}` : "رقم KIT للجهاز"}>
-                            <input
-                              className={`search-input${clash ? " is-invalid" : ""}`}
-                              dir="ltr"
-                              autoCapitalize="characters"
-                              placeholder="KIT… (اختياري)"
-                              value={unit.kit ?? ""}
-                              onChange={(e) => updateUnit(index, k, { kit: e.target.value })}
-                            />
-                          </Field>
-                          {isSale && (
-                            <Field label="اسم الجهاز (اختياري)">
-                              <input
-                                className="search-input"
-                                placeholder={[selectedClient?.name, items.find((i) => i.id === line.itemId)?.name].filter(Boolean).join(" - ")}
-                                value={unit.name ?? ""}
-                                onChange={(e) => updateUnit(index, k, { name: e.target.value })}
-                              />
-                            </Field>
-                          )}
-                        </div>
-                        {isSale && !cleanKit(unit.kit) && kitsInStock(line.itemId).length > 0 && (
-                          <div className="sale-kit-picks" aria-label="من المخزون">
-                            <span>📦 من المخزون:</span>
-                            {kitsInStock(line.itemId).slice(0, 8).map((kit) => (
-                              <button key={kit} type="button" onClick={() => updateUnit(index, k, { kit })}>
-                                <bdi dir="ltr">{kit}</bdi>
-                              </button>
-                            ))}
-                          </div>
-                        )}
-                        {clash && <p className="sale-unit-clash">⚠️ {kitClashMessage(clash, clientNameOf)}</p>}
-                      </div>
-                    );
-                  })}
-                </div>
-              )}
-
-              {isSale && (
-                <label className="sale-check">
-                  <input
-                    type="checkbox"
-                    checked={line.shipping ?? false}
-                    onChange={(e) => updateLine(index, e.target.checked ? { shipping: true } : { shipping: false, shippingCost: "", shippingCharge: "" })}
-                  />
-                  <span>🚚 توصيل هذا الصنف (نقل)</span>
-                </label>
-              )}
-              {isSale && line.shipping && (
-                <div className="sale-grid-2">
-                  <Field label="تكلفة التوصيل علينا">
-                    <input
-                      className="search-input"
-                      type="text"
-                      inputMode="decimal"
-                      dir="ltr"
-                      placeholder="0"
-                      value={line.shippingCost ?? ""}
-                      onChange={(e) => updateLine(index, { shippingCost: e.target.value })}
-                    />
-                  </Field>
-                  <Field label="سعره للزبون">
-                    <input
-                      className="search-input"
-                      type="text"
-                      inputMode="decimal"
-                      dir="ltr"
-                      placeholder="0"
-                      value={line.shippingCharge ?? ""}
-                      onChange={(e) => updateLine(index, { shippingCharge: e.target.value })}
-                    />
-                  </Field>
-                </div>
-              )}
-            </div>
-          );
-        })}
-        <button type="button" className="sale-add-line" onClick={addLine}>
-          + إضافة صنف آخر
-        </button>
-      </FormSection>
-
-      <FormSection step="3" title="💰 السعر والدفع">
-        <div className="sale-grid-2">
-          <Field label={`الخصم (${cur})`}>
-            <input className="search-input" type="text" inputMode="decimal" dir="ltr" placeholder="0" value={discount} onChange={(e) => setDiscount(e.target.value)} />
-          </Field>
-          <Field label={`المدفوع الآن (${cur})`}>
-            <input className="search-input" type="text" inputMode="decimal" dir="ltr" placeholder="0" value={paidAmount} onChange={(e) => setPaidAmount(e.target.value)} />
-          </Field>
-        </div>
-        <div className="sale-pay-quick">
-          <button type="button" className={paid === total && total > 0 ? "active" : ""} onClick={() => setPaidAmount(String(total))}>
-            💵 دفع كامل
-          </button>
-          <button type="button" className={paid === 0 ? "active" : ""} onClick={() => setPaidAmount("")}>
-            📒 دين كامل
-          </button>
-        </div>
-        <dl className="sale-summary">
-          <div>
-            <dt>المجموع</dt>
-            <dd>
-              <bdi dir="ltr">{formatAmount(subtotal)}</bdi> {cur}
-            </dd>
-          </div>
-          {parsedDiscount > 0 && (
-            <div>
-              <dt>الخصم</dt>
-              <dd>
-                <bdi dir="ltr">-{formatAmount(parsedDiscount)}</bdi> {cur}
-              </dd>
-            </div>
-          )}
-          <div className="sale-summary-total">
-            <dt>الإجمالي</dt>
-            <dd>
-              <bdi dir="ltr">{formatAmount(total)}</bdi> {cur}
-            </dd>
-          </div>
-          <div className={remaining > 0.0001 ? "is-due" : "is-clear"}>
-            <dt>{remaining >= 0 ? (isSale ? "الباقي عليه" : "الباقي علينا") : isSale ? "الزائد له" : "الزائد لنا"}</dt>
-            <dd>
-              <bdi dir="ltr">{formatAmount(Math.abs(remaining))}</bdi> {cur}
-            </dd>
-          </div>
-        </dl>
-      </FormSection>
-
-      {isSale && allUnits.length > 0 && (
-        <FormSection step="4" title="⚡ الشحن والتفعيل" hint="البيع غير التفعيل: الجهاز يُحفظ «غير مفعّل» حتى تشحن اشتراكه">
-          <div className="sale-choices" role="radiogroup" aria-label="التفعيل">
-            <label className={`sale-choice${!chargeNow ? " active" : ""}`}>
-              <input type="radio" name="activation" checked={!chargeNow} onChange={() => setChargeNow(false)} />
-              <span>
-                <strong>⏳ لم يُفعَّل بعد</strong>
-                <small>يُضاف إلى الأجهزة «غير مفعّل» - تشحنه لاحقًا من بطاقته</small>
-              </span>
-            </label>
-            <label className={`sale-choice${chargeNow ? " active" : ""}${allUnits.length > 1 ? " is-disabled" : ""}`}>
-              <input type="radio" name="activation" checked={chargeNow} disabled={allUnits.length > 1} onChange={() => setChargeNow(true)} />
-              <span>
-                <strong>⚡ شحن الاشتراك الآن</strong>
-                <small>{allUnits.length > 1 ? "عدة أجهزة: اشحن كل جهاز من بطاقته" : "بعد الحفظ يفتح «شحن / تفعيل»: الحساب ثم الشحن"}</small>
-              </span>
-            </label>
-          </div>
-        </FormSection>
+      {error && (
+        <p className="account-card-alert ledger-form-error" role="alert">
+          {error}
+        </p>
       )}
-
-      <Field label="ملاحظة (اختياري)" wide>
-        <input className="search-input" type="text" value={note} onChange={(e) => setNote(e.target.value)} />
-      </Field>
-
-      {formError && <div className="account-card-alert ledger-form-error">{formError}</div>}
-      <div className="sale-actions">
-        <button className="dialog-primary" type="submit">
-          حفظ الفاتورة{isSale && allUnits.length > 0 ? ` و${allUnits.length === 1 ? "الجهاز" : `${allUnits.length} أجهزة`}` : ""}
-        </button>
-        <button type="button" className="dialog-secondary" onClick={onCancel}>
-          إلغاء
-        </button>
-      </div>
-    </form>
+      <button type="button" className="dialog-primary pos-save" onClick={save}>
+        ✅ سجّل المرتجع
+      </button>
+    </div>
   );
-}
-
-interface ReturnFormProps {
-  original: Invoice;
-  items: StoreItemRegistry;
-  invoices: InvoiceList;
-  onCancel: () => void;
-  onSubmit: (input: Parameters<typeof createInvoice>[2]) => ReturnType<typeof createInvoice>;
-}
-
-function ReturnForm({ original, items, invoices, onCancel, onSubmit }: ReturnFormProps) {
-  const initialLines: DraftLine[] = original.lines.map((l) => {
-    const alreadyReturned = returnedQuantityForLine(invoices, original.id, l.itemId);
-    const remaining = Math.max(0, l.quantity - alreadyReturned);
-    return { itemId: l.itemId, quantity: "", unitPrice: String(l.unitPrice), maxReturnable: remaining };
-  });
-  const [lines, setLines] = useState<DraftLine[]>(initialLines);
-  const [date, setDate] = useState(todayDateInputValue());
-  const [note, setNote] = useState("");
-  const [formError, setFormError] = useState<string | null>(null);
-
-  function updateQuantity(index: number, quantity: string) {
-    setLines((current) => current.map((line, i) => (i === index ? { ...line, quantity } : line)));
-  }
-
-  function submit(event: FormEvent) {
-    event.preventDefault();
-    for (const line of lines) {
-      const qty = Number(line.quantity);
-      if (qty > 0 && line.maxReturnable !== undefined && qty > line.maxReturnable) {
-        setFormError(`الكمية المرتجعة لـ "${items[line.itemId]?.name ?? line.itemId}" أكبر مما تبقى قابلاً للإرجاع (${formatAmount(line.maxReturnable)})`);
-        return;
-      }
-    }
-    const validLines = lines.filter((l) => Number(l.quantity) > 0);
-    if (validLines.length === 0) {
-      setFormError("أدخل كمية مرتجعة لمادة واحدة على الأقل");
-      return;
-    }
-    const result = onSubmit({
-      kind: original.kind,
-      date,
-      currencyCode: original.currencyCode,
-      lines: validLines.map((l) => ({ itemId: l.itemId, quantity: Number(l.quantity), unitPrice: Number(l.unitPrice) })),
-      returnOfInvoiceId: original.id,
-      note,
-    });
-    if (!result.ok) {
-      setFormError(result.message);
-      return;
-    }
-    setFormError(null);
-  }
-
-  return (
-    <form className="auth-form store-item-form" onSubmit={submit}>
-      <p className="settings-hint">إرجاع من فاتورة {original.date} - أدخل الكمية المرتجعة لكل مادة (اتركها فارغة لعدم إرجاعها).</p>
-      {lines.map((line, index) => {
-        const item = items[line.itemId];
-        return (
-          <div key={index} className="invoice-line-row">
-            <span className="store-item-name">{item?.name ?? "مادة"}</span>
-            <input
-              className="search-input"
-              type="text" inputMode="decimal"
-              min="0"
-              step="0.01"
-              dir="ltr"
-              placeholder={`المرتجع (${formatAmount(line.maxReturnable ?? 0)} متاح)`}
-              value={line.quantity}
-              onChange={(e) => updateQuantity(index, e.target.value)}
-            />
-            <span className="store-item-price" dir="ltr">
-              {formatAmount(Number(line.unitPrice))} {currencyLabel(original.currencyCode)}
-            </span>
-          </div>
-        );
-      })}
-      <DateInput className="search-input"  value={date} onChange={(e) => setDate(e.target.value)} />
-      <input
-        className="search-input ledger-note-input"
-        type="text"
-        placeholder="ملاحظة (اختياري)"
-        value={note}
-        onChange={(e) => setNote(e.target.value)}
-      />
-      {formError && <div className="account-card-alert ledger-form-error">{formError}</div>}
-      <div className="settings-actions">
-        <button className="dialog-primary" type="submit">
-          حفظ المرتجع
-        </button>
-        <button type="button" className="text-action" onClick={onCancel}>
-          إلغاء
-        </button>
-      </div>
-    </form>
-  );
-}
-
-function buildInvoicePdf(
-  invoice: Invoice,
-  items: StoreItemRegistry,
-  counterpartyName: string | undefined,
-  phone: string | undefined,
-  representativeName: string | undefined,
-): PrintableDocument {
-  const currency = currencyLabel(invoice.currencyCode);
-  const total = invoiceTotal(invoice);
-  const remaining = total - invoice.paidAmount;
-  const rows = invoice.lines.map((line) => {
-    const item = items[line.itemId];
-    return [
-      item?.name ?? "مادة محذوفة",
-      `${formatAmount(line.quantity)} ${item?.unit ?? ""}`,
-      `${formatAmount(line.unitPrice)} ${currency}`,
-      `${formatAmount(line.quantity * line.unitPrice)} ${currency}`,
-    ];
-  });
-  for (const line of invoice.lines) {
-    if (line.shippingCharge !== undefined) {
-      rows.push([`🚚 شحن ${items[line.itemId]?.name ?? ""}`, "", "", `${formatAmount(line.shippingCharge)} ${currency}`]);
-    }
-  }
-  if (invoice.discount > 0) rows.push(["الخصم", "", "", `-${formatAmount(invoice.discount)} ${currency}`]);
-  const kind = invoice.kind === "sale" ? "بيع" : "شراء";
-  return {
-    title: invoice.returnOfInvoiceId ? `مرتجع ${kind}` : `فاتورة ${kind}`,
-    partyName: counterpartyName ?? "بدون اسم",
-    partyPhone: phone,
-    subtitle: [`التاريخ: ${ltr(invoice.date)}`, `رقم: ${ltr(invoice.id.slice(0, 8))}`, representativeName ? `المندوب: ${representativeName}` : ""]
-      .filter(Boolean)
-      .join(" · "),
-    summary: [
-      { label: "الإجمالي", value: `${formatAmount(total)} ${currency}` },
-      { label: "المدفوع", value: `${formatAmount(invoice.paidAmount)} ${currency}`, tone: "clear" },
-      { label: "المتبقي", value: `${formatAmount(remaining)} ${currency}`, tone: remaining > 0.0001 ? "due" : "clear" },
-    ],
-    columns: ["المادة", "الكمية", "السعر", "المجموع"],
-    rows,
-    footerNote: invoice.note,
-  };
 }

@@ -17,6 +17,8 @@ export const FINANCIAL_KEYS: ReadonlySet<string> = new Set([
   "starnet_representatives_v1",
   "starnet_store_invoices_v1",
   "starnet_store_transactions_v1",
+  "starnet_store_transfers_v1",
+  "starnet_store_warehouses_v1",
   "starnet_card_topups_v1",
   "starnet_card_deposits_v1",
   "starnet_exchanges_v1",

@@ -48,7 +48,7 @@ export function customerOpLabel(op: { amount: number; byRep: boolean }): string 
 export function repRowLabel(row: RepStatementRow): string {
   if (row.type === "device") return "📈 حصته من الربح";
   if (row.type === "customer") return customerOpLabel(row.op);
-  if (row.type === "invoice") return "🧾 فاتورة متجر";
+  if (row.type === "invoice") return row.row.invoice.returnOfInvoiceId ? "↩️ مرتجع متجر" : "🧾 فاتورة متجر";
   if (row.type === "deleted") return "🗑️ عملية محذوفة";
   return settlementText(row.settlement);
 }
@@ -72,7 +72,7 @@ export function repRowFacts(row: RepStatementRow): { kind: string; accountId?: s
 export function repRowText(row: RepStatementRow, accountName: (accountId: string) => string): string {
   if (row.type === "device") return `📈 حصته · ${accountName(row.row.accountId)}`;
   if (row.type === "customer") return `${customerOpLabel(row.op)} · ${accountName(row.op.accountId)}`;
-  if (row.type === "invoice") return "🧾 فاتورة متجر";
+  if (row.type === "invoice") return row.row.invoice.returnOfInvoiceId ? "↩️ مرتجع متجر" : "🧾 فاتورة متجر";
   if (row.type === "deleted") return `${deletedText(row.deleted, accountName, settlementText)} · ${formatDeletedAmount(row.amount, row.currency)}`;
   const label = settlementText(row.settlement);
   // the note «🧹 تصفير الربح» is the label itself - never twice

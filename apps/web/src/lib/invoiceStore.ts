@@ -15,9 +15,11 @@
 import {
   computeStock,
   CreateStoreTransactionInput,
+  MAIN_WAREHOUSE,
   recordStoreTransaction,
   StoreTransactionKind,
   StoreTransactionList,
+  type StoreTransferList,
 } from "./storeStore";
 import { adjustmentDelta, PartyAdjustment, PartyKind } from "./partyBalanceStore";
 import { foldOne, type FoldedFrom } from "./sifaFold";
@@ -30,6 +32,8 @@ export type InvoicePaymentStatus = "paid" | "credit" | "partial";
 
 export interface InvoiceLineInput {
   itemId: string;
+  /** What one piece cost us, in the invoice's currency, locked when it was sold (never re-read from later purchases). */
+  unitCost?: number;
   quantity: number;
   unitPrice: number;
   /** Sale only. What shipping this line actually cost us - entered directly per line/invoice
@@ -53,8 +57,15 @@ export interface InvoiceLineInput {
 export interface SaleUnit {
   id: string;
   kit?: string;
+  /** The serial number (SN), when he types it apart from the KIT. */
+  serial?: string;
   name?: string;
 }
+
+/** 🤝 How the rep's commission on this sale is worked out (his Dec 26 2026 choice «نسبته من الربح تلقائيًا»), locked on
+ * the invoice. `profit` = a percent of the sale's profit (a loss gives him nothing), `amount` = a fixed sum he typed,
+ * `return` = on a return: what is taken back from him. Absent = an invoice from before: a percent of the sale. */
+export type RepShareRule = { mode: "profit"; percent: number } | { mode: "amount"; amount: number } | { mode: "return"; amount: number };
 
 export interface InvoiceLine extends InvoiceLineInput {
   /** The storeStore.ts transaction this line created - full traceability from invoice to stock
@@ -87,6 +98,19 @@ export interface Invoice extends Authored {
    * never rewrites already-accrued commission (same reasoning as ledgerStore.ts's own locked
    * currency rates). */
   representativeCommissionPercent?: number;
+  /** 🤝 The commission rule of a sale from the new store screen (invoiceRepCommission). With it,
+   * `representativeCommissionPercent` holds the percent of the SALE that gives the same sum, so a phone with an older
+   * version shows the same commission. */
+  repShare?: RepShareRule;
+  /** Who holds the money paid at the sale: `rep` = the rep, until he hands it over (nothing enters الكاش), `owner` = us.
+   * Absent = an invoice from before (counted as it always was). */
+  paidTo?: "rep" | "owner";
+  /** 🏬 The warehouse its goods left / entered. Absent = the main one. */
+  warehouseId?: string;
+  /** Return only: the part of its value given back in money - the rest went to the party's account. */
+  refund?: number;
+  /** Return only: the money came out of الكاش (absent) or from what the rep holds. */
+  refundFrom?: "rep";
   note?: string;
   /** Set only on a return invoice - the id of the original invoice it reverses. */
   returnOfInvoiceId?: string;
@@ -139,7 +163,11 @@ export function invoiceTotal(invoice: Invoice): number {
  * too (he owes his price), minus the invoice discount; other lines: his locked percent of their value
  * (with their shipping charge), as before. */
 export function invoiceRepCommission(invoice: Invoice): number | undefined {
-  if (invoice.kind !== "sale" || invoice.returnOfInvoiceId || !invoice.representativeId) return undefined;
+  if (invoice.kind !== "sale" || !invoice.representativeId) return undefined;
+  const rule = invoice.repShare;
+  if (invoice.returnOfInvoiceId) return rule?.mode === "return" ? -rule.amount : undefined;
+  if (rule?.mode === "amount") return amountCommission(invoice, rule.amount);
+  if (rule?.mode === "profit") return profitCommission(invoice, rule.percent);
   const fixed = invoice.lines.filter((l) => l.repUnitPrice !== undefined);
   const percent = invoice.representativeCommissionPercent;
   if (fixed.length === 0) return percent === undefined ? undefined : (percent / 100) * invoiceTotal(invoice);
@@ -148,13 +176,54 @@ export function invoiceRepCommission(invoice: Invoice): number | undefined {
   return Math.round((own - invoice.discount + (percent !== undefined ? (percent / 100) * others : 0)) * 100) / 100;
 }
 
+const cents = (n: number) => Math.round(n * 100) / 100;
+
+/** His fixed-price lines as always (sale − his price); the other lines: the percent of their profit (value + delivery
+ * charge − what they and their delivery cost us − the discount), never below zero. */
+function profitCommission(invoice: Invoice, percent: number): number {
+  const fixed = invoice.lines.filter((l) => l.repUnitPrice !== undefined);
+  const others = invoice.lines.filter((l) => l.repUnitPrice === undefined);
+  const own = fixed.reduce((sum, l) => sum + (l.unitPrice - l.repUnitPrice!) * l.quantity, 0) - (fixed.length > 0 ? invoice.discount : 0);
+  const profit = others.reduce((sum, l) => sum + l.quantity * (l.unitPrice - (l.unitCost ?? l.unitPrice)) + (l.shippingCharge ?? 0) - (l.shippingCost ?? 0), 0) - (fixed.length > 0 ? 0 : invoice.discount);
+  return cents(own + Math.max(0, (percent / 100) * profit));
+}
+
+/** A sum per sale. Lines with his fixed price keep it (sale − his price); the sum is for the other lines. */
+function amountCommission(invoice: Invoice, amount: number): number {
+  const fixed = invoice.lines.filter((l) => l.repUnitPrice !== undefined);
+  if (fixed.length === 0) return amount;
+  return cents(fixed.reduce((sum, l) => sum + (l.unitPrice - l.repUnitPrice!) * l.quantity, 0) - invoice.discount + (fixed.length < invoice.lines.length ? amount : 0));
+}
+
+/** The percent of the sale that gives an older version of the app the same commission (see `Invoice.repShare`). */
+function samePercentOfSale(invoice: Invoice, commission: number): number {
+  const fixed = invoice.lines.filter((l) => l.repUnitPrice !== undefined);
+  if (fixed.length === 0) return invoiceTotal(invoice) > 0 ? (commission / invoiceTotal(invoice)) * 100 : 0;
+  const own = fixed.reduce((sum, l) => sum + (l.unitPrice - l.repUnitPrice!) * l.quantity, 0) - invoice.discount;
+  const others = invoice.lines.filter((l) => l.repUnitPrice === undefined).reduce((sum, l) => sum + l.quantity * l.unitPrice + (l.shippingCharge ?? 0), 0);
+  return others > 0 ? ((commission - own) / others) * 100 : 0;
+}
+
+/** 💵 The money this invoice put in the rep's hand (a return he paid back himself: negative) - it is on him until he
+ * hands it over. An invoice from before counts its whole paid amount, as it always did. */
+export function repCollected(invoice: Invoice): number {
+  if (invoice.kind !== "sale" || !invoice.representativeId) return 0;
+  if (invoice.returnOfInvoiceId) return invoice.refundFrom === "rep" ? -(invoice.refund ?? 0) : 0;
+  return invoice.paidTo === "owner" ? 0 : Math.max(0, invoice.paidAmount);
+}
+
+/** ↩️ What a return takes off the party's account: its value without the part given back in money. */
+export function returnCredit(ret: Invoice): number {
+  return cents(invoiceTotal(ret) - (ret.refund ?? 0));
+}
+
 export function invoiceBalanceDue(invoice: Invoice): number {
   return invoiceTotal(invoice) - invoice.paidAmount;
 }
 
 export function invoicePaymentStatus(invoice: Invoice): InvoicePaymentStatus {
   const due = invoiceBalanceDue(invoice);
-  if (due <= 0.0001) return "paid";
+  if (due <= 0.005) return "paid"; // less than a cent is rounding, not a debt
   if (invoice.paidAmount <= 0.0001) return "credit";
   return "partial";
 }
@@ -173,6 +242,11 @@ export interface CreateInvoiceInput {
   /** Sale only, required alongside representativeId - the representative's commission percent to
    * lock onto this invoice (the caller reads it from the current Representative record). */
   representativeCommissionPercent?: number;
+  repShare?: RepShareRule;
+  paidTo?: Invoice["paidTo"];
+  warehouseId?: string;
+  refund?: number;
+  refundFrom?: "rep";
   note?: string;
   /** Only for a return invoice - the original invoice this one reverses. */
   returnOfInvoiceId?: string;
@@ -192,6 +266,8 @@ export function createInvoice(
   input: CreateInvoiceInput,
   /** ✎ An edited invoice keeps its own id and creation time (lib/invoiceEdit.ts). */
   keep?: { id: string; createdAt: string },
+  /** 🏬 What was moved between the warehouses (each sells only what it holds). */
+  transfers: StoreTransferList = [],
 ): CreateInvoiceResult {
   if (input.lines.length === 0) {
     return { ok: false, message: "أضف مادة واحدة على الأقل للفاتورة" };
@@ -224,8 +300,9 @@ export function createInvoice(
       clientId: input.kind === "sale" && !isReturn ? input.clientId : undefined,
       date: input.date,
       invoiceId,
+      warehouseId: input.warehouseId,
     };
-    const result = recordStoreTransaction(workingTransactions, txnInput);
+    const result = recordStoreTransaction(workingTransactions, txnInput, transfers);
     if (!result.ok) return { ok: false, message: result.message };
     workingTransactions = result.transactions;
     lines.push({
@@ -234,10 +311,12 @@ export function createInvoice(
       unitPrice: line.unitPrice,
       shippingCost,
       shippingCharge,
+      ...(input.kind === "sale" && line.unitCost !== undefined && Number.isFinite(line.unitCost) && line.unitCost >= 0 ? { unitCost: line.unitCost } : {}),
       ...(input.kind === "sale" && !isReturn && input.representativeId && line.repUnitPrice !== undefined && line.repUnitPrice >= 0 ? { repUnitPrice: line.repUnitPrice } : {}),
       // 📦 one KIT per device piece - a sale makes a device of each, a purchase puts them in stock.
-      ...(!isReturn && line.units && line.units.length > 0 && line.units.length === line.quantity
-        ? { units: line.units.map((u) => ({ id: u.id, ...(u.kit?.trim() ? { kit: u.kit.trim() } : {}), ...(u.name?.trim() ? { name: u.name.trim() } : {}) })) }
+      // A return names the pieces that came back (all of them, or the ones he knows).
+      ...(line.units && line.units.length > 0 && (isReturn ? line.units.length <= line.quantity : line.units.length === line.quantity)
+        ? { units: line.units.map((u) => ({ id: u.id, ...(u.kit?.trim() ? { kit: u.kit.trim() } : {}), ...(u.serial?.trim() ? { serial: u.serial.trim() } : {}), ...(u.name?.trim() ? { name: u.name.trim() } : {}) })) }
         : {}),
       transactionId: result.transaction.id,
     });
@@ -258,6 +337,16 @@ export function createInvoice(
   // AccountsSection.tsx), exactly like an ordinary underpayment reports as a debt owed by them.
   const paidAmount = Math.max(0, input.paidAmount ?? 0);
 
+  const refund = isReturn ? input.refund ?? 0 : 0;
+  if (!Number.isFinite(refund) || refund < 0) return { ok: false, message: "المبلغ المُعاد يجب أن يكون صفرًا أو أكبر" };
+  if (refund > subtotal - discount + 0.005) return { ok: false, message: "المبلغ المُعاد أكبر من قيمة المرتجع" };
+  const rule = input.kind === "sale" && input.representativeId ? input.repShare : undefined;
+  if (rule && (isReturn ? rule.mode !== "return" : rule.mode === "return")) return { ok: false, message: "عمولة المندوب غير صحيحة" };
+  if (rule?.mode === "profit" && !(rule.percent >= 0 && rule.percent <= 100)) return { ok: false, message: "نسبة المندوب بين 0 و 100" };
+  if (rule && rule.mode !== "profit" && !Number.isFinite(rule.amount)) return { ok: false, message: "أدخل مبلغ العمولة" };
+  if (rule?.mode === "amount" && rule.amount < 0) return { ok: false, message: "العمولة يجب أن تكون صفرًا أو أكبر" };
+  const withRep = input.kind === "sale" && Boolean(input.representativeId) && (!isReturn || rule?.mode === "return");
+
   const invoice: Invoice = {
     id: invoiceId,
     kind: input.kind,
@@ -268,13 +357,19 @@ export function createInvoice(
     paidAmount,
     clientId: input.kind === "sale" && !isReturn ? input.clientId : undefined,
     supplierId: input.kind === "purchase" && !isReturn ? input.supplierId : undefined,
-    representativeId: input.kind === "sale" && !isReturn ? input.representativeId : undefined,
+    representativeId: withRep ? input.representativeId : undefined,
     representativeCommissionPercent:
       input.kind === "sale" && !isReturn && input.representativeId ? input.representativeCommissionPercent : undefined,
+    ...(rule ? { repShare: rule } : {}),
+    ...(withRep && !isReturn && input.paidTo ? { paidTo: input.paidTo } : {}),
+    ...(input.warehouseId && input.warehouseId !== MAIN_WAREHOUSE ? { warehouseId: input.warehouseId } : {}),
+    ...(refund > 0 ? { refund } : {}),
+    ...(refund > 0 && withRep && input.refundFrom === "rep" ? { refundFrom: "rep" as const } : {}),
     note: input.note?.trim() || undefined,
     returnOfInvoiceId: input.returnOfInvoiceId,
     createdAt: keep?.createdAt ?? nowIso(),
   };
+  if (rule && !isReturn) invoice.representativeCommissionPercent = samePercentOfSale(invoice, invoiceRepCommission(invoice) ?? 0);
 
   return { ok: true, invoices: [...invoices, invoice], transactions: workingTransactions, invoice };
 }
@@ -305,8 +400,7 @@ export function listReturnsForInvoice(invoices: InvoiceList, invoiceId: string):
 /** How much a client currently owes from store sales, grouped by currency (positive = they owe
  * us) - every one of their own (non-return) sale invoices' still-unpaid balance, minus the full
  * value of any return filed against one of those invoices (a return forgives that much debt
- * outright; this app doesn't model a separate cash refund for it, so the return's own paidAmount
- * is deliberately never read here). Never mixes currencies - a MRU invoice and a USD invoice for
+ * outright, except the part given back in money: `returnCredit`). Never mixes currencies - a MRU invoice and a USD invoice for
  * the same client are two separate figures, exactly like ledgerStore.ts's own per-currency
  * balances. Entirely separate from ledgerStore.ts's own per-device Starlink balance too - a
  * different business (retail goods, not the subscription service). */
@@ -320,7 +414,7 @@ export function computeClientStoreBalance(
   for (const inv of own) {
     balance[inv.currencyCode] = (balance[inv.currencyCode] ?? 0) + invoiceBalanceDue(inv);
     for (const ret of listReturnsForInvoice(invoices, inv.id)) {
-      balance[ret.currencyCode] = (balance[ret.currencyCode] ?? 0) - invoiceTotal(ret);
+      balance[ret.currencyCode] = (balance[ret.currencyCode] ?? 0) - returnCredit(ret);
     }
   }
   addAdjustments(balance, adjustments, "client", clientId);
@@ -347,7 +441,7 @@ export function computeSupplierStoreBalance(
   for (const inv of own) {
     balance[inv.currencyCode] = (balance[inv.currencyCode] ?? 0) + invoiceBalanceDue(inv);
     for (const ret of listReturnsForInvoice(invoices, inv.id)) {
-      balance[ret.currencyCode] = (balance[ret.currencyCode] ?? 0) - invoiceTotal(ret);
+      balance[ret.currencyCode] = (balance[ret.currencyCode] ?? 0) - returnCredit(ret);
     }
   }
   addAdjustments(balance, adjustments, "supplier", supplierId);
@@ -405,7 +499,7 @@ export function computePartyStoreTotals(
     own.total += invoiceTotal(inv);
     own.paid += inv.paidAmount;
     for (const ret of listReturnsForInvoice(invoices, inv.id)) {
-      bucket(ret.currencyCode).returned += invoiceTotal(ret);
+      bucket(ret.currencyCode).returned += returnCredit(ret);
     }
   }
   const partyKind = partyKindFor(kind);
@@ -496,7 +590,8 @@ export function buildPartyStatementRows(
     ...[...own, ...returns].map((invoice): PartyStatementRowInput => {
       const isReturn = invoice.returnOfInvoiceId !== undefined;
       const amount = invoiceTotal(invoice);
-      const paid = isReturn ? 0 : invoice.paidAmount;
+      // a return given back in money (now or partly) moves the account only by the rest
+      const paid = isReturn ? invoice.refund ?? 0 : invoice.paidAmount;
       return {
         id: invoice.id,
         type: isReturn ? "return" : "invoice",
@@ -507,7 +602,7 @@ export function buildPartyStatementRows(
         note: invoice.note,
         amount,
         paid,
-        delta: isReturn ? -amount : amount - paid,
+        delta: isReturn ? -returnCredit(invoice) : amount - paid,
       };
     }),
     ...adjustments

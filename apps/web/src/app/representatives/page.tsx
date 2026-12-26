@@ -163,6 +163,8 @@ import { RepOpLogSheet } from "@/components/RepOpLogSheet";
 import { balanceParts, balanceText, buildRepStatementPdf, handoverPartOf, last24h, makeFx, nonZero, repRowCells, repStatementTable, rowBalance, type Fx, type RepTableLine } from "@/lib/repStatementDoc";
 import { AuthorMark } from "@/components/AuthorMark";
 import { authorLine, type Authored } from "@/lib/authorMark";
+import { syncInvoiceCash } from "@/lib/invoiceEdit";
+import { loadWarehouses, saveWarehouses } from "@/lib/warehouseStore";
 
 const EPSILON = 0.0001;
 
@@ -546,10 +548,12 @@ function RepresentativesPageInner() {
   // Deleting a rep removes his settlements (and their cash entries) and his share of every
   // shipment/sale; his devices stay, without a representative.
   function handleDeleteRep(repId: string) {
-    const plan = planRepDeletion(repId, { settlements, ledgerStore, invoices, accounts });
+    const plan = planRepDeletion(repId, { settlements, ledgerStore, invoices, accounts, warehouses: loadWarehouses() });
     saveSettlementList(plan.settlements);
     let cash = loadCashEntries();
     for (const id of plan.removedSettlementIds) cash = removeLinkedCashEntries(cash, id);
+    for (const id of plan.cashInvoiceIds) cash = syncInvoiceCash(cash, plan.invoices.find((i) => i.id === id), id);
+    saveWarehouses(plan.warehouses);
     saveCashEntries(cash);
     setLedgerStore(plan.ledgerStore);
     saveLedgerStore(plan.ledgerStore);
@@ -1096,7 +1100,7 @@ function RepCard({
   const reviewCount = doubleShares.length + opGroups.length + auditCount;
   const canWhatsApp = buildWhatsAppLink(rep.phone) !== null;
   const deletion = useMemo(
-    () => (sheet?.kind === "delete" ? planRepDeletion(rep.id, { settlements, ledgerStore, invoices, accounts }).counts : null),
+    () => (sheet?.kind === "delete" ? planRepDeletion(rep.id, { settlements, ledgerStore, invoices, accounts }) : null),
     [sheet, rep.id, settlements, ledgerStore, invoices, accounts],
   );
 
@@ -2250,15 +2254,20 @@ function RepCard({
       {sheet?.kind === "delete" && deletion && (
         <PartySheet title={`حذف المندوب - ${rep.name}`} onClose={() => setSheet(null)}>
           <div className="rep-delete">
-            {deletion.devices > 0 && (
+            {deletion.counts.devices > 0 && (
               <p className="account-card-alert">
-                ⚠️ عليه {deletion.devices} جهاز - ستبقى الأجهزة كما هي لكن بدون مندوب.
+                ⚠️ عليه {deletion.counts.devices} جهاز - ستبقى الأجهزة كما هي لكن بدون مندوب.
               </p>
             )}
             <ul className="rep-delete-list">
-              <li>🗑 تُحذف {deletion.settlements} تسوية (ويُحذف قيدها في الكاش)</li>
-              <li>📡 تُلغى حصته من {deletion.shipments} شحنة - يصبح ربحها كله لك</li>
-              {deletion.invoices > 0 && <li>🧾 تُلغى عمولته من {deletion.invoices} فاتورة متجر</li>}
+              <li>🗑 تُحذف {deletion.counts.settlements} تسوية (ويُحذف قيدها في الكاش)</li>
+              <li>📡 تُلغى حصته من {deletion.counts.shipments} شحنة - يصبح ربحها كله لك</li>
+              {deletion.counts.invoices > 0 && <li>🧾 تُلغى عمولته من {deletion.counts.invoices} فاتورة متجر</li>}
+              {Object.entries(deletion.storeCash).filter(([, n]) => Math.abs(n) > 0.005).map(([code, n]) => (
+                <li key={code}>
+                  🛒 نقود مبيعات المتجر التي كانت عنده (<bdi dir="ltr">{formatAmount(n)}</bdi> {LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code}) تُحسب مستلمة وتُسجَّل في الكاش - إن لم يسلّمها فاستلمها منه أولًا
+                </li>
+              ))}
               <li>💰 رصيده الحالي: {balanceText(netBalance)}</li>
             </ul>
             <p className="settings-hint">لا يمكن التراجع إلا من النسخة الاحتياطية.</p>

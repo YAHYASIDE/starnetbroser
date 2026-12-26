@@ -333,8 +333,10 @@ export function buildInvoiceMessage(invoice: Invoice, items: StoreItemRegistry, 
   const total = invoiceTotal(invoice);
   const due = invoiceBalanceDue(invoice);
   const status = invoicePaymentStatus(invoice);
-  const statusLine =
-    status === "paid"
+  const refund = invoice.refund ?? 0;
+  const statusLine = invoice.returnOfInvoiceId
+    ? [refund > 0 ? `💵 أُعيد نقدًا ${formatAmount(refund)} ${currencyLabel}` : "", total - refund > 0.005 ? `📒 خُصم من الحساب ${formatAmount(total - refund)} ${currencyLabel}` : ""].filter(Boolean).join("\n")
+    : status === "paid"
       ? "✅ مدفوعة بالكامل"
       : status === "partial"
         ? `⚠️ مدفوعة جزئيًا - المتبقي ${formatAmount(due)} ${currencyLabel}`

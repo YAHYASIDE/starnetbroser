@@ -26,6 +26,8 @@ export const PROTECTED = [
   "starnet_cash_entries_v1",
   "starnet_store_invoices_v1",
   "starnet_store_transactions_v1",
+  "starnet_store_warehouses_v1",
+  "starnet_store_transfers_v1",
   "starnet_clients_v1",
   "starnet_demo_accounts_v1",
   "starnet_representatives_v1",

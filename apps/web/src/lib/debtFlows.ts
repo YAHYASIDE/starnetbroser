@@ -10,7 +10,7 @@
 
 import { starlinkCostUsd } from "./accountingStore";
 import { inWindow, type DayWindow } from "./reportRange";
-import { invoiceTotal, type InvoiceList } from "./invoiceStore";
+import { invoiceTotal, returnCredit, type InvoiceList } from "./invoiceStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import type { PartyAdjustmentList } from "./partyBalanceStore";
 import type { RepSettlementList } from "./repStore";
@@ -54,8 +54,7 @@ export function debtFlowsIn(
   }
   for (const inv of input.invoices) {
     if (inv.kind !== "sale" || !inWindow(inv.date, window)) continue;
-    const sign = inv.returnOfInvoiceId ? -1 : 1;
-    add(flows.customers.added, inv.currencyCode, sign * invoiceTotal(inv));
+    add(flows.customers.added, inv.currencyCode, inv.returnOfInvoiceId ? -returnCredit(inv) : invoiceTotal(inv));
     if (!inv.returnOfInvoiceId) add(flows.customers.paid, inv.currencyCode, inv.paidAmount);
   }
   for (const a of input.adjustments) {

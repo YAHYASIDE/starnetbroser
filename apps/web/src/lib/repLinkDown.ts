@@ -129,6 +129,7 @@ const DEVICE_FIELDS: Record<keyof StarlinkAccountSummary, boolean> = {
   paymentCardLast4: false, // his card
   storeInvoiceId: false, // his store
   storeSaleUnitId: false,
+  storeReturnId: false,
   dotTrace: false, // a diagnostic of his phones
 };
 

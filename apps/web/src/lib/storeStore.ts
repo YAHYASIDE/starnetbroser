@@ -7,6 +7,8 @@
  * philosophy as StarlinkAccountSummary.clientId, never inferred from a name.
  */
 
+import type { Authored } from "./authorMark";
+
 export interface StoreItem {
   id: string;
   name: string;
@@ -49,9 +51,15 @@ export type StoreItemRegistry = Record<string, StoreItem>;
 
 export type StoreTransactionKind = "buy" | "sell";
 
+/** 🏬 The main warehouse: everything recorded before the warehouses (Dec 26 2026), and every movement with no
+ * `warehouseId`, is there. */
+export const MAIN_WAREHOUSE = "main";
+
 export interface StoreTransaction {
   id: string;
   itemId: string;
+  /** 🏬 The warehouse the goods came into / left from. Absent = the main one. */
+  warehouseId?: string;
   kind: StoreTransactionKind;
   /** Always positive - direction comes from `kind`, never from the sign of this field. */
   quantity: number;
@@ -72,6 +80,27 @@ export interface StoreTransaction {
 }
 
 export type StoreTransactionList = StoreTransaction[];
+
+/** A device moved by a transfer: the piece's own numbers (lib/saleDevices.ts). */
+export interface TransferUnit {
+  kit?: string;
+  serial?: string;
+}
+
+/** 🔁 Goods moved between two warehouses. It is its own record in its own store, never a buy / sell movement: a
+ * phone of the team with an older version ignores it and still counts the right total (it would have counted a third
+ * movement kind as a sale). No money in it. */
+export interface StoreTransfer extends Authored {
+  id: string;
+  from: string;
+  to: string;
+  date: string;
+  lines: { itemId: string; quantity: number; units?: TransferUnit[] }[];
+  note?: string;
+  createdAt: string;
+}
+
+export type StoreTransferList = StoreTransfer[];
 
 const ITEMS_KEY = "starnet_store_items_v1";
 const TRANSACTIONS_KEY = "starnet_store_transactions_v1";
@@ -231,18 +260,72 @@ export function computeStock(transactions: StoreTransactionList, itemId: string)
   }, 0);
 }
 
-/** computeStock for every known item at once, for a list view. */
+/** computeStock for every known item at once, for a list view (one pass over the movements). */
 export function computeStockByItem(
   items: StoreItemRegistry,
   transactions: StoreTransactionList,
 ): Record<string, number> {
   const result: Record<string, number> = {};
-  for (const item of Object.values(items)) result[item.id] = computeStock(transactions, item.id);
+  for (const item of Object.values(items)) result[item.id] = 0;
+  for (const t of transactions) if (t.itemId in result) result[t.itemId] = tidyQuantity(result[t.itemId]! + (t.kind === "buy" ? t.quantity : -t.quantity));
   return result;
+}
+
+const STOCK_EPSILON = 0.000001;
+
+/** 0.1 + 0.2 pieces are 0.3: a sum of quantities without the floating-point dust. */
+export function tidyQuantity(n: number): number {
+  const rounded = Math.round(n * 1e6) / 1e6;
+  return rounded === 0 ? 0 : rounded;
+}
+
+/** itemId → warehouseId → what is there. */
+export type WarehouseStock = Record<string, Record<string, number>>;
+
+/** 🏬 The stock of every item in every warehouse, in one pass: buys and sells where they happened, transfers out of
+ * one and into the other (the item's total never changes by them). */
+export function warehouseStock(transactions: StoreTransactionList, transfers: StoreTransferList = [], itemIds?: ReadonlySet<string>): WarehouseStock {
+  const out: WarehouseStock = {};
+  const add = (itemId: string, warehouseId: string, quantity: number) => {
+    if (itemIds && !itemIds.has(itemId)) return;
+    const row = (out[itemId] ??= {});
+    row[warehouseId] = tidyQuantity((row[warehouseId] ?? 0) + quantity);
+  };
+  for (const t of transactions) add(t.itemId, t.warehouseId ?? MAIN_WAREHOUSE, t.kind === "buy" ? t.quantity : -t.quantity);
+  for (const move of transfers) {
+    for (const line of move.lines) {
+      add(line.itemId, move.from, -line.quantity);
+      add(line.itemId, move.to, line.quantity);
+    }
+  }
+  return out;
+}
+
+/** 🏬 What the main warehouse holds of every item - the customers' link sells from it alone. */
+export function mainWarehouseStock(items: StoreItemRegistry, transactions: StoreTransactionList, transfers: StoreTransferList): Record<string, number> {
+  const stock = warehouseStock(transactions, transfers);
+  return Object.fromEntries(Object.keys(items).map((id) => [id, stockIn(stock, id)]));
+}
+
+export function stockIn(stock: WarehouseStock, itemId: string, warehouseId: string = MAIN_WAREHOUSE): number {
+  return stock[itemId]?.[warehouseId] ?? 0;
+}
+
+/** 🛡️ The first item a change would leave below zero in some warehouse (an edited / deleted purchase whose goods
+ * were already sold or moved). One that was already below zero blocks nothing unless the change makes it worse. */
+export function stockShortfall(before: WarehouseStock, after: WarehouseStock): { itemId: string; warehouseId: string; quantity: number } | null {
+  for (const [itemId, row] of Object.entries(after)) {
+    for (const [warehouseId, quantity] of Object.entries(row)) {
+      if (quantity < -STOCK_EPSILON && quantity < stockIn(before, itemId, warehouseId) - STOCK_EPSILON) return { itemId, warehouseId, quantity };
+    }
+  }
+  return null;
 }
 
 export interface CreateStoreTransactionInput {
   itemId: string;
+  /** Absent = the main warehouse. */
+  warehouseId?: string;
   kind: StoreTransactionKind;
   quantity: number;
   unitPrice: number;
@@ -263,6 +346,8 @@ export type RecordStoreTransactionResult =
 export function recordStoreTransaction(
   transactions: StoreTransactionList,
   input: CreateStoreTransactionInput,
+  /** What was moved between the warehouses - a sale takes only what is in ITS warehouse. */
+  transfers: StoreTransferList = [],
 ): RecordStoreTransactionResult {
   if (!Number.isFinite(input.quantity) || input.quantity <= 0) {
     return { ok: false, message: "أدخل كمية صحيحة أكبر من صفر" };
@@ -271,8 +356,8 @@ export function recordStoreTransaction(
     return { ok: false, message: "أدخل سعرًا صحيحًا أكبر من صفر" };
   }
   if (input.kind === "sell") {
-    const currentStock = computeStock(transactions, input.itemId);
-    if (input.quantity > currentStock) {
+    const currentStock = stockIn(warehouseStock(transactions, transfers, new Set([input.itemId])), input.itemId, input.warehouseId);
+    if (input.quantity > currentStock + STOCK_EPSILON) {
       return { ok: false, message: `الكمية المطلوبة أكبر من المخزون المتاح (${currentStock})` };
     }
   }
@@ -280,6 +365,7 @@ export function recordStoreTransaction(
   const transaction: StoreTransaction = {
     id: newId("store-txn"),
     itemId: input.itemId,
+    ...(input.warehouseId && input.warehouseId !== MAIN_WAREHOUSE ? { warehouseId: input.warehouseId } : {}),
     kind: input.kind,
     quantity: input.quantity,
     unitPrice: input.unitPrice,

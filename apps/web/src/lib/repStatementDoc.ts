@@ -8,7 +8,7 @@ import { repShareRates } from "./repShareRules";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { ClientStore } from "./clientStore";
 import { formatAmount } from "./formatAmount";
-import type { InvoiceList } from "./invoiceStore";
+import { repCollected, type InvoiceList } from "./invoiceStore";
 import { LEDGER_CURRENCY_LABELS, type LedgerByAccount, type LedgerCurrency, type LedgerEntry } from "./ledgerStore";
 import type { PrintableDocument } from "./pdfDocument";
 import {
@@ -118,8 +118,9 @@ export function repRowCells(
   if (row.type === "invoice") {
     const { invoice, commissionAmount } = row.row;
     const names = invoice.lines.map((l) => getStoreItem(storeItems, l.itemId)?.name).filter(Boolean).join("، ");
-    const paid = invoice.paidAmount > 0 ? ` · قبض ${formatAmount(invoice.paidAmount)}` : "";
-    return [row.date, `🧾 فاتورة متجر${names ? ` · ${names}` : ""}`, `عمولته ${formatAmount(commissionAmount)} ${currencyLabel(invoice.currencyCode)}${paid}`, delta, balance];
+    const held = repCollected(invoice);
+    const paid = held > 0 ? ` · قبض ${formatAmount(held)}` : held < 0 ? ` · أعاد للزبون ${formatAmount(-held)}` : "";
+    return [row.date, `${invoice.returnOfInvoiceId ? "↩️ مرتجع متجر" : "🧾 فاتورة متجر"}${names ? ` · ${names}` : ""}`, `عمولته ${formatAmount(commissionAmount)} ${currencyLabel(invoice.currencyCode)}${paid}`, delta, balance];
   }
   if (row.type === "deleted") return [row.date, repRowText(row, accountName), `🗑️ ${formatAmount(row.amount)} ${currencyLabel(row.currency)} - لا تُحسب`, delta, balance];
   const s = row.settlement;
