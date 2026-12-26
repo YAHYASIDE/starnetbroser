@@ -33,7 +33,7 @@ export type InvoiceEditResult =
 export function invoiceLockReason(invoices: InvoiceList, invoiceId: string): string | null {
   const invoice = invoices.find((i) => i.id === invoiceId);
   if (!invoice) return "الفاتورة غير موجودة";
-  if (invoice.pos) return "عدّل أو ألغِ البيع من سجل STAR NET POS";
+  if (invoice.pos) return "الفاتورة مسجلة عبر STAR NET POS؛ لا تعدّلها من المسار القديم";
   if (invoices.some((i) => i.returnOfInvoiceId === invoiceId)) return "عليها مرتجع - احذف المرتجع أولًا من المتجر";
   return null;
 }

@@ -56,3 +56,37 @@ describe("STAR NET POS warehouses",()=>{
   expect(makeWarehouse({}, {...w,repId:"wrong"},reps)).toBeNull();
  });
 });
+
+describe("purchase and serial POS",()=>{
+ it("buys directly to rep warehouse, records only paid cash and preserves supplier debt and currency",async()=>{
+  const {item,items,w,tx}=fixture();const {preparePosPurchase}=await import("./quickPos");
+  const {computeSupplierStoreBalance}=await import("./invoiceStore");
+  const r=preparePosPurchase({warehouse:w,lines:[{itemId:item.id,quantity:2,unitPrice:300}],currencyCode:"SIFA",commissionPercent:0,date,supplierId:"supplier",paidAmount:100},items,[],tx,[]);
+  expect(r.ok).toBe(true);if(!r.ok)return;
+  expect(computeWarehouseStock(r.transactions,item.id,w.id)).toBe(6);
+  expect(computeWarehouseStock(r.transactions,item.id)).toBe(6);
+  expect(r.invoice.supplierId).toBe("supplier");
+  expect(r.cash[0]).toMatchObject({kind:"out",amount:100,currencyCode:"SIFA"});
+  expect(computeSupplierStoreBalance(r.invoices,"supplier").SIFA).toBe(500);
+  expect(posSummary(r.invoices,w.id)).toEqual({});
+  expect(computeRepCashHeldByCurrency(w.repId,r.invoices,[])).toEqual({});
+  expect(preparePosPurchase({warehouse:w,lines:[{itemId:item.id,quantity:2,unitPrice:300}],currencyCode:"SIFA",commissionPercent:0,date,paidAmount:0},items,[],tx,[]).ok).toBe(false);
+ });
+ it("sells a purchased KIT/SN, preserves client, rejects duplicate identifiers and other warehouse",async()=>{
+  const {preparePosPurchase}=await import("./quickPos");
+  const {syncSaleDevices,unsoldDeviceUnits}=await import("./saleDevices");
+  const {item,items}=createStoreItem({}, {name:"Mini",isStarlinkDevice:true});
+  const line={itemId:item.id,quantity:1,unitPrice:100,units:[{id:"p",kit:"KIT123456",serial:"SN123456"}]};
+  const p=preparePosPurchase({warehouse:mainWarehouse,lines:[line],currencyCode:"USD",commissionPercent:0,date,supplierId:"s"},items,[],[],[]);
+  expect(p.ok).toBe(true);if(!p.ok)return;
+  const duplicate=preparePosPurchase({warehouse:mainWarehouse,lines:[{...line,units:[{id:"p2",serial:"SN123456"}]}],currencyCode:"USD",commissionPercent:0,date},items,p.invoices,p.transactions,p.cash);
+  expect(duplicate.ok).toBe(false);
+  const r=preparePosSale({warehouse:mainWarehouse,lines:[{...line,unitPrice:150,units:[{id:"sale",serial:"SN123456"}]}],currencyCode:"USD",commissionPercent:0,date,clientId:"c"},items,p.invoices,p.transactions,p.cash,{});
+  expect(r.ok).toBe(true);if(!r.ok)return;
+  expect(r.invoice.clientId).toBe("c");expect(unsoldDeviceUnits(r.invoices)).toEqual([]);
+  const saved=syncSaleDevices([],{invoice:r.invoice,itemName:()=>"Mini",isDeviceItem:()=>true,now:date,newId:()=>"d"});
+  expect(saved.created[0]).toMatchObject({serialNumber:"SN123456",clientId:"c"});
+  expect(preparePosSale({warehouse:mainWarehouse,lines:[line],currencyCode:"USD",commissionPercent:0,date},items,p.invoices,p.transactions,p.cash,{},undefined,saved.accounts).ok).toBe(false);
+  expect(preparePosPurchase({warehouse:{...mainWarehouse,id:"other"},lines:[line],currencyCode:"USD",commissionPercent:0,date},items,[],[],[]).ok).toBe(false);
+ });
+});

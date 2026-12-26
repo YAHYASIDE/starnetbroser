@@ -55,6 +55,7 @@ export interface InvoiceLineInput {
 export interface SaleUnit {
   id: string;
   kit?: string;
+  serial?: string;
   name?: string;
 }
 
@@ -210,7 +211,7 @@ export function createInvoice(
 
   const isReturn = input.returnOfInvoiceId !== undefined;
   if (isReturn && invoices.some(i=>i.id===input.returnOfInvoiceId && i.pos)) return {ok:false,message:"ألغِ البيع السريع من سجل STAR NET POS"};
-  if (input.pos && (input.kind !== "sale" || isReturn || input.lines.some(l=>l.posUnitCost === undefined || !Number.isFinite(l.posUnitCost) || l.posUnitCost < 0) || (input.representativeId && (!Number.isFinite(input.representativeCommissionPercent) || input.representativeCommissionPercent! < 0 || input.representativeCommissionPercent! > 100)))) return {ok:false,message:"بيانات تكلفة أو نسبة بيع غير صحيحة"};
+  if (input.pos && (isReturn || (input.kind === "purchase" ? input.pos.paymentLocation !== "cash" || !!input.representativeId : input.lines.some(l=>l.posUnitCost === undefined || !Number.isFinite(l.posUnitCost) || l.posUnitCost < 0) || (input.representativeId && (!Number.isFinite(input.representativeCommissionPercent) || input.representativeCommissionPercent! < 0 || input.representativeCommissionPercent! > 100))))) return {ok:false,message:"بيانات تكلفة أو نسبة بيع غير صحيحة"};
   const normalTxnKind: StoreTransactionKind = input.kind === "sale" ? "sell" : "buy";
   const txnKind: StoreTransactionKind = isReturn ? (normalTxnKind === "sell" ? "buy" : "sell") : normalTxnKind;
 
@@ -252,7 +253,7 @@ export function createInvoice(
       ...(input.kind === "sale" && !isReturn && input.representativeId && line.repUnitPrice !== undefined && line.repUnitPrice >= 0 ? { repUnitPrice: line.repUnitPrice } : {}),
       // 📦 one KIT per device piece - a sale makes a device of each, a purchase puts them in stock.
       ...(!isReturn && line.units && line.units.length > 0 && line.units.length === line.quantity
-        ? { units: line.units.map((u) => ({ id: u.id, ...(u.kit?.trim() ? { kit: u.kit.trim() } : {}), ...(u.name?.trim() ? { name: u.name.trim() } : {}) })) }
+        ? { units: line.units.map((u) => ({ id: u.id, ...(u.kit?.trim() ? { kit: u.kit.trim() } : {}), ...(u.serial?.trim() ? { serial: u.serial.trim() } : {}), ...(u.name?.trim() ? { name: u.name.trim() } : {}) })) }
         : {}),
       transactionId: result.transaction.id,
     });

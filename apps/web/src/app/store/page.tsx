@@ -202,7 +202,7 @@ export default function StorePage() {
         <h1 className="section-title">المتجر</h1>
       </div>
 
-      {ownerPOS && <QuickPos items={items} transactions={transactions} invoices={invoices} reps={representativeStore} onChange={(tx,inv,cash)=>{setTransactions(tx);setInvoices(inv);setCashEntries(cash);}} />}
+      {ownerPOS && <QuickPos items={items} transactions={transactions} invoices={invoices} reps={representativeStore} clients={clientStore} suppliers={supplierStore} onChange={(tx,inv,cash)=>{setTransactions(tx);setInvoices(inv);setCashEntries(cash);if(isDemoMode())setAccounts(loadDemoAccounts([]));}} />}
       <details open={!ownerPOS}><summary className="section-title">إدارة المتجر والفواتير والمخزون</summary>
       <section className="section">
         {itemList.length > 0 && (
