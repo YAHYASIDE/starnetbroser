@@ -224,3 +224,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 - 💱🟠 «سعر سيفا للزبائن» و«الفرنك يظهر فرنكًا» (Dec 18 2026): BUILT, not tried on a real phone. Not covered yet: the lock on payments recorded by the money bot / rep requests / bank suggestions (no rate field there), store invoices in سيفا, and the دفعة's أوقية equivalent only appears when the operation carries a locked rate.
 
+
+## STAR NET POS review branch — purchase, invoice, KIT/SN (Dec 26 2026)
+- Quick POS adds buy/sell modes, existing customer/supplier selection, purchase at saved purchase price (sale at saved sale price), one currency per invoice, PDF receipt and history. Purchase posts into selected accessory warehouse and paid amount leaves owner cash; an unpaid portion requires a supplier. Existing prices are not changed.
+- Serialized devices are currently restricted to the main warehouse in POS: no quantity-only device transfer. Optional KIT/SN are stored separately, checked against existing devices and unsold purchase identifiers, and copied to the new pending device atomically on local-mode sale; no activation performed. Device-specific warehouse transfers require a serialized stock workflow before enabling them. Non-local device sale is blocked rather than silently omitting the device.
+- Fast cancellation currently supports sales only (pending-device invoice cancellation goes through the existing release path; active-device cancellation is blocked). Purchase corrections require a dedicated safe reversal flow; not enabled through legacy invoice edits. Review branch only, no production deployment or real data migration.
