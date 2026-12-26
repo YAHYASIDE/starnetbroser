@@ -90,3 +90,41 @@ describe("purchase and serial POS",()=>{
   expect(preparePosPurchase({warehouse:{...mainWarehouse,id:"other"},lines:[line],currencyCode:"USD",commissionPercent:0,date},items,[],[],[]).ok).toBe(false);
  });
 });
+
+describe("POS cart checkout",()=>{
+ it("records cash sale, credit and partial sales with correct balances and no duplicate cash",async()=>{
+  const {item,items,reps,tx,w}=fixture();const {computeClientStoreBalance}=await import("./invoiceStore");
+  const input={warehouse:mainWarehouse,lines:[{itemId:item.id,quantity:2,unitPrice:1000}],currencyCode:"MRU",commissionPercent:0,date,discount:100};
+  const a=preparePosSale({...input,paidAmount:1000,clientId:"client"},items,[],tx,[],reps);
+  expect(a.ok).toBe(true);if(!a.ok)return;
+  expect(a.invoice.paidAmount).toBe(1000);expect(a.invoice.discount).toBe(100);
+  expect(a.cash[0]?.amount).toBe(1000);
+  expect(computeClientStoreBalance(a.invoices,"client").MRU).toBe(900);
+  expect(preparePosSale({...input,paidAmount:0},items,[],tx,[],reps).ok).toBe(false);
+  expect(preparePosSale({...input,paidAmount:2000,clientId:"client"},items,[],tx,[],reps).ok).toBe(false);
+  const b=preparePosSale({...input,warehouse:w,paidAmount:0,clientId:"client",commissionPercent:20},items,[],tx,[],reps);
+  expect(b.ok).toBe(true);if(!b.ok)return;
+  expect(b.cash).toEqual([]);expect(computeRepCashHeldByCurrency(w.repId,b.invoices,[])).toEqual({});
+  expect(invoiceRepCommission(b.invoice)).toBe(60);
+  expect(computeClientStoreBalance(b.invoices,"client").MRU).toBe(1900);
+ });
+ it("cancels unused purchases and sales atomically but blocks settled or subsequently used purchases",async()=>{
+  const {item,items,w,tx,reps}=fixture();const {preparePosPurchase,preparePosCancellation}=await import("./quickPos");
+  const input={warehouse:w,lines:[{itemId:item.id,quantity:2,unitPrice:800}],currencyCode:"MRU",commissionPercent:20,date};
+  const p=preparePosPurchase(input,items,[],tx,[]);
+  expect(p.ok).toBe(true);if(!p.ok)return;
+  const reversal=preparePosCancellation(p.invoices,p.transactions,p.cash,p.invoice.id,false);
+  expect(reversal.ok).toBe(true);if(reversal.ok){expect(reversal.transactions).toEqual(tx);expect(reversal.invoices).toEqual([]);expect(reversal.cash).toEqual([]);}
+  expect(preparePosCancellation(p.invoices,p.transactions,p.cash,p.invoice.id,true).ok).toBe(false);
+  const sale=preparePosSale({...input,lines:[{itemId:item.id,quantity:1,unitPrice:1000}]},items,p.invoices,p.transactions,p.cash,reps);
+  expect(sale.ok).toBe(true);if(!sale.ok)return;
+  expect(preparePosCancellation(sale.invoices,sale.transactions,sale.cash,p.invoice.id,false).ok).toBe(false);
+  const canceled=preparePosCancellation(sale.invoices,sale.transactions,sale.cash,sale.invoice.id,false);
+  expect(canceled.ok).toBe(true);if(canceled.ok)expect(canceled.transactions).toEqual(p.transactions);
+ });
+ it("prefills saved prices first, uses real purchase history if a price is not set",async()=>{
+  const {item,tx}=fixture();const {posItemPrice}=await import("./quickPos");
+  expect(posItemPrice(item,tx,"sale")).toEqual({price:1000,currency:"MRU",source:"saved"});
+  expect(posItemPrice(item,tx,"purchase")).toEqual({price:800,currency:"MRU",source:"history"});
+ });
+});

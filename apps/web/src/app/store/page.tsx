@@ -1,6 +1,6 @@
 "use client";
 
-import { FormEvent, useEffect, useMemo, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import {
   Client,
@@ -88,6 +88,8 @@ function currencyLabel(code: string): string {
 
 export default function StorePage() {
   const [ownerPOS, setOwnerPOS] = useState(false);
+  const advancedRef=useRef<HTMLDetailsElement>(null);
+  const [advancedOpen,setAdvancedOpen]=useState(false);
   const [items, setItems] = useState<StoreItemRegistry>({});
   const [transactions, setTransactions] = useState<StoreTransactionList>([]);
   const [clientStore, setClientStore] = useState<ClientStore>({});
@@ -193,6 +195,25 @@ export default function StorePage() {
     setSaleRequest({ itemId, nonce: Date.now(), kind: "purchase" });
   }
 
+  const cashControl=( <CashRegisterSection
+        entries={cashEntries}
+        onChange={(next) => {
+          setCashEntries(next);
+          saveCashEntries(next);
+        }}
+        closings={cashClosings}
+        onChangeClosings={(nextCash, nextClosings) => {
+          setCashEntries(nextCash);
+          saveCashEntries(nextCash);
+          setCashClosings(nextClosings);
+          saveCashClosings(nextClosings);
+        }}
+      /> );
+  const reportsControl=( <StoreReportsSection transactions={transactions} invoices={invoices} cashEntries={cashEntries} /> );
+  function openManagement(){
+    setAdvancedOpen(true);
+    if(advancedRef.current){advancedRef.current.open=true;advancedRef.current.scrollIntoView({behavior:"smooth",block:"start"});}
+  }
   return (
     <main className="home store-page">
       <div className="session-header">
@@ -202,8 +223,8 @@ export default function StorePage() {
         <h1 className="section-title">المتجر</h1>
       </div>
 
-      {ownerPOS && <QuickPos items={items} transactions={transactions} invoices={invoices} reps={representativeStore} clients={clientStore} suppliers={supplierStore} onChange={(tx,inv,cash)=>{setTransactions(tx);setInvoices(inv);setCashEntries(cash);if(isDemoMode())setAccounts(loadDemoAccounts([]));}} />}
-      <details open={!ownerPOS}><summary className="section-title">إدارة المتجر والفواتير والمخزون</summary>
+      {ownerPOS && <QuickPos items={items} transactions={transactions} invoices={invoices} reps={representativeStore} clients={clientStore} suppliers={supplierStore} cashEntries={cashEntries} cashControl={cashControl} reportsControl={reportsControl} onManage={openManagement} onCreateClient={handleCreateClient} onCreateSupplier={handleCreateSupplier} onChange={(tx,inv,cash)=>{setTransactions(tx);setInvoices(inv);setCashEntries(cash);if(isDemoMode())setAccounts(loadDemoAccounts([]));}} />}
+      <details ref={advancedRef} open={!ownerPOS||advancedOpen} onToggle={e=>{if(ownerPOS)setAdvancedOpen(e.currentTarget.open);}}><summary className="section-title">إدارة المتجر والفواتير والمخزون</summary>
       <section className="section">
         {itemList.length > 0 && (
           <div className="store-summary-row">
@@ -452,22 +473,7 @@ export default function StorePage() {
         </div>
       )}
 
-      <CashRegisterSection
-        entries={cashEntries}
-        onChange={(next) => {
-          setCashEntries(next);
-          saveCashEntries(next);
-        }}
-        closings={cashClosings}
-        onChangeClosings={(nextCash, nextClosings) => {
-          setCashEntries(nextCash);
-          saveCashEntries(nextCash);
-          setCashClosings(nextClosings);
-          saveCashClosings(nextClosings);
-        }}
-      />
-
-      <StoreReportsSection transactions={transactions} invoices={invoices} cashEntries={cashEntries} />
+      {!ownerPOS&&<>{cashControl}{reportsControl}</>}
       </details>
     </main>
   );

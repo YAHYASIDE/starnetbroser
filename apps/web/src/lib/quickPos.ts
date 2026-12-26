@@ -2,7 +2,7 @@ import type {StarlinkAccountSummary} from "@starnet/shared";
 import {createInvoice, invoiceRepCommission, invoiceTotal, type InvoiceList, type SaleUnit} from "./invoiceStore";
 import {syncInvoiceCash} from "./invoiceEdit";
 import type {CashEntryList} from "./cashStore";
-import {MAIN_WAREHOUSE, computeWarehouseStock, type StoreTransactionList, type StoreItemRegistry} from "./storeStore";
+import {MAIN_WAREHOUSE, computeWarehouseStock, type StoreTransactionList, type StoreItemRegistry, type StoreItem} from "./storeStore";
 import {computeAveragePurchaseCost} from "./storeReports";
 import type {RepresentativeStore} from "./repStore";
 import {LEDGER_CURRENCIES} from "./ledgerStore";
@@ -26,11 +26,11 @@ export function makeWarehouse(book:WarehouseBook, input:{id:string;name:string;r
 }
 export function warehouseCommission(w:Warehouse,reps:RepresentativeStore):number {return w.repId&&w.commissionMode==="auto" ? (reps[w.repId]?.commissionPercent??w.commissionPercent) : w.commissionPercent;}
 export interface PosLine {itemId:string;quantity:number;unitPrice:number;units?:SaleUnit[]}
-export interface PosInput {warehouse:Warehouse;lines:PosLine[];currencyCode:string;commissionPercent:number;date:string;clientId?:string; supplierId?:string; paidAmount?:number}
+export interface PosInput {warehouse:Warehouse;lines:PosLine[];currencyCode:string;commissionPercent:number;date:string;clientId?:string; supplierId?:string; paidAmount?:number; discount?:number}
 export function preparePosSale(input:PosInput,items:StoreItemRegistry,invoices:InvoiceList,transactions:StoreTransactionList,cash:CashEntryList,reps:RepresentativeStore,rates?:Record<string,number>,accounts:StarlinkAccountSummary[]=[]){
   const fail=(message:string)=>({ok:false as const,message});
   const {warehouse,lines,currencyCode,date,commissionPercent}=input;
-  if(!lines.length||!currencyCode||!date||!Number.isFinite(commissionPercent)||commissionPercent<0||commissionPercent>100)return fail("راجع بيانات البيع");
+  if(!lines.length||!(LEDGER_CURRENCIES as string[]).includes(currencyCode)||!date||!Number.isFinite(commissionPercent)||commissionPercent<0||commissionPercent>100)return fail("راجع بيانات البيع");
   if(warehouse.repId&&!reps[warehouse.repId])return fail("المندوب غير موجود");
   const seen=new Set<string>();const invoiceLines=[];
   for(const l of lines){
@@ -50,9 +50,11 @@ export function preparePosSale(input:PosInput,items:StoreItemRegistry,invoices:I
     return {...u,kit:cleanKit(u.kit)||cleanKit(match?.unit.kit)||undefined,serial:cleanKit(u.serial)||cleanKit(match?.unit.serial)||undefined};
   });
   const deviceError=validatePosDevices(invoiceLines,invoices,accounts,false);if(deviceError)return fail(deviceError);
-  const paid=invoiceLines.reduce((sum,l)=>sum+l.quantity*l.unitPrice,0);
-  if(!Number.isFinite(paid)||paid<=0)return fail("المبلغ غير صحيح");
-  const created=createInvoice(invoices,transactions,{kind:"sale",date,currencyCode,lines:invoiceLines,paidAmount:paid,clientId:input.clientId,representativeId:warehouse.repId,representativeCommissionPercent:warehouse.repId?commissionPercent:undefined,pos:{warehouseId:warehouse.id,warehouseName:warehouse.name,paymentLocation:warehouse.repId?"rep":"cash"}});
+  const subtotal=invoiceLines.reduce((sum,l)=>sum+l.quantity*l.unitPrice,0);
+  const discount=input.discount??0,total=subtotal-discount,paid=input.paidAmount??total;
+  if(!Number.isFinite(total)||!Number.isFinite(discount)||discount<0||total<=0||!Number.isFinite(paid)||paid<0||paid>total)return fail("راجع الخصم والمبلغ المدفوع");
+  if(paid<total&&!input.clientId)return fail("اختر زبونًا لتسجيل البيع بالدين");
+  const created=createInvoice(invoices,transactions,{kind:"sale",date,currencyCode,lines:invoiceLines,discount,paidAmount:paid,clientId:input.clientId,representativeId:warehouse.repId,representativeCommissionPercent:warehouse.repId?commissionPercent:undefined,pos:{warehouseId:warehouse.id,warehouseName:warehouse.name,paymentLocation:warehouse.repId?"rep":"cash"}});
   if(!created.ok)return created;
   return {...created,cash:syncInvoiceCash(cash,created.invoice,created.invoice.id)};
 }
@@ -83,6 +85,32 @@ function validatePosDevices(lines:PosLine[],invoices:InvoiceList,accounts:Starli
     }
   }
   return null;
+}
+/** Use the saved price; a prior real movement of the same type is a fallback only if unset. */
+export function posItemPrice(item:StoreItem,transactions:StoreTransactionList,kind:"sale"|"purchase"){
+  const price=kind==="sale"?item.defaultSalePrice:item.defaultPurchasePrice;
+  const currency=kind==="sale"?item.defaultSaleCurrencyCode:item.defaultPurchaseCurrencyCode;
+  if(price!==undefined&&Number.isFinite(price)&&price>0&&currency)return {price,currency,source:"saved" as const};
+  const prior=transactions.filter(t=>t.itemId===item.id&&t.kind===(kind==="sale"?"sell":"buy")&&t.currencyCode&&Number.isFinite(t.unitPrice)&&t.unitPrice>0&&(!currency||t.currencyCode===currency)).sort((a,b)=>(b.date+b.createdAt).localeCompare(a.date+a.createdAt))[0];
+  if(prior)return {price:price&&price>0&&currency?price:prior.unitPrice,currency:currency||prior.currencyCode,source:"history" as const};
+  return {price:currency?price??0:0,currency:currency??"",source:"missing" as const};
+}
+/** Purchases may only be canceled if no later stock use/transfer or supplier settlement
+ * could depend on them. Sale reversal is also refused once a related settlement exists. */
+export function preparePosCancellation(invoices:InvoiceList,transactions:StoreTransactionList,cash:CashEntryList,id:string,hasSettlement:boolean){
+  const fail=(message:string)=>({ok:false as const,message});
+  const current=invoices.find(i=>i.id===id&&i.pos);
+  if(!current)return fail("الفاتورة غير موجودة");
+  if(hasSettlement||invoices.some(i=>i.returnOfInvoiceId===id))return fail("توجد تسوية أو مرتجع مرتبط؛ راجع الحساب أولاً");
+  const next=transactions.filter(t=>t.invoiceId!==id);
+  if(current.kind==="purchase"){
+    const ids=new Set(current.lines.map(l=>l.itemId));
+    const own=transactions.filter(t=>t.invoiceId===id);
+    const last=transactions.reduce((n,t,i)=>t.invoiceId===id?i:n,-1);
+    if(own.length!==current.lines.length||transactions.some((t,i)=>(i>last||t.createdAt>current.createdAt)&&t.invoiceId!==id&&ids.has(t.itemId)&&t.kind!=="buy"))return fail("استُخدم مخزون هذه الفاتورة بعد الشراء؛ لا يمكن إلغاؤها بأمان");
+    if(current.lines.some(l=>computeWarehouseStock(next,l.itemId,current.pos!.warehouseId)<0))return fail("إلغاء الشراء سيجعل المخزون سالبًا");
+  }
+  return {ok:true as const,invoices:invoices.filter(i=>i.id!==id),transactions:next,cash:syncInvoiceCash(cash,undefined,id),invoice:current};
 }
 export function preparePosPurchase(input:PosInput,items:StoreItemRegistry,invoices:InvoiceList,transactions:StoreTransactionList,cash:CashEntryList,accounts:StarlinkAccountSummary[]=[]){
   const fail=(message:string)=>({ok:false as const,message});
