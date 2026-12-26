@@ -8,6 +8,7 @@ into the working session) and whenever a task closes - short, the open lines onl
 ## 👤 عليك أنت
 
 - 🛒 Dec 26 2026 STAR NET POS: update ALL team phones first (an old version that edits a new invoice drops its commission / rep-cash fields),
+  (he sells from the main phone only, so the main one matters most)
   then try on the real phone: one cash sale, one debt sale of a device, one rep-warehouse sale + «استلمت منه», one return, a PDF.
   PR #5 stays open until he says to close it.
 
