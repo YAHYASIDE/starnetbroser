@@ -67,7 +67,7 @@ describe("computeClientCardTotals (سيفا بسعرها المحفوظ)", () =>
     };
     const totals = computeClientCardTotals([], [], "c1", devices, ledgerStore);
     // 10,000 أوقية + 10,000 سيفا × 3.6 = 46,000 أوقية (charge); a 2,000 سيفا payment = 7,200 أوقية
-    expect(totals.MRU).toEqual({ total: 46000, paid: 7200, returned: 0, adjusted: 0, remaining: 38800 });
+    expect(totals.MRU).toEqual({ total: 46000, paid: 7200, returned: 0, adjusted: 0, remaining: 38800, foldedSifa: { sifa: 12000, rates: [3600, 3600] } });
     expect(totals.SIFA).toEqual({ total: 500, paid: 0, returned: 0, adjusted: 0, remaining: 500 });
   });
 

@@ -3928,6 +3928,7 @@ button.overview-card:active {
   padding-top: 16px;
 }
 
+.party-stats-folded { display: block; padding: 2px 4px 6px; color: var(--text-muted); font-size: 0.78rem; font-weight: 600; }
 .party-stats-currency {
   position: absolute;
   top: 0;

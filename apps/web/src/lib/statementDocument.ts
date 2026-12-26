@@ -4,6 +4,7 @@
  * only, which imageExport.ts / pdfExport.ts rasterise with the WebView's own text engine.
  */
 
+import { foldedNote, foldedRowNote } from "./sifaFold";
 import { dealsInFranc, francBeside, opMoney } from "./opMoney";
 import { francPayLine } from "./payCurrency";
 import qrcode from "qrcode-generator";
@@ -61,6 +62,8 @@ export interface StatementTotalsView {
   returned: number;
   adjusted: number;
   remaining: number;
+  /** 💱 «منه 38,000 سيفا خُصمت بسعر …» under an أوقية balance (sifaFold.ts). */
+  foldedNote?: string;
 }
 
 /** Everything the statement shows, already in display form (plain data - safe to keep on a
@@ -147,13 +150,14 @@ export function buildStatementData(
       returned: t.returned,
       adjusted: t.adjusted,
       remaining: t.remaining,
+      ...(t.foldedSifa ? { foldedNote: foldedNote(t.foldedSifa.sifa, t.foldedSifa.rates) } : {}),
     })),
     rows: statement.map((row, index) => {
       const look = statementRowLook(row, isClient);
       // 🟠 a فرانك operation shows «15,000F» (+ its أوقية at its own locked rate in the note) - display only
       const op = { currency: row.currencyCode, amount: row.amount, paymentMethod: row.paymentMethod ?? row.adjustment?.paymentMethod, sifaMruPer1000: row.sifaMruPer1000 ?? row.adjustment?.sifaMruPer1000 };
       const shown = row.type === "deleted" ? undefined : opMoney(op);
-      const note = [shown?.franc ? shown.mru : undefined, row.note?.trim()].filter(Boolean).join(" · ");
+      const note = [row.foldedFrom ? foldedRowNote(row.foldedFrom) : shown?.franc ? shown.mru : undefined, row.note?.trim()].filter(Boolean).join(" · ");
       return {
         seq: statement.length - index,
         date: row.date,
@@ -405,7 +409,7 @@ export function buildStatementHtml(
           ? card("رصيد له", e(money(t.remaining)), e(t.currency), S.paid)
           : card("المتبقي", e(money(t.remaining)), e(t.currency), t.remaining > EPSILON ? S.debt : S.paid),
       ];
-      return `<div style="display:flex;gap:8px;margin-bottom:8px">${cards.join("")}</div>`;
+      return `<div style="display:flex;gap:8px;margin-bottom:8px">${cards.join("")}</div>` + (t.foldedNote ? `<div style="margin:-2px 0 8px;font-size:11.5px;color:${S.muted}">${e(t.foldedNote)}</div>` : "");
     })
     .join("");
 

@@ -3,6 +3,7 @@
 import { opMoney, opMoneyLine } from "@/lib/opMoney";
 import { customerSifaRateForForm } from "@/lib/customerSifaRate";
 import { isUsableSifaRate, sifaToMru } from "@/lib/sifaMru";
+import { foldedAmountText, foldedNote, foldedRowNote } from "@/lib/sifaFold";
 import { CustomerSifaRateLine } from "./CustomerSifaRateLine";
 import { FrancHint } from "./FrancHint";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
@@ -11,7 +12,7 @@ import { DuplicateWarning } from "./DuplicateWarning";
 import { duplicateQuestion, findClientDuplicates } from "@/lib/duplicates";
 import { ClientNotesPanel, clientNoteCount } from "./ClientNotesSheet";
 import { DateInput } from "./DateInput";
-import { ChangeEvent, CSSProperties, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, CSSProperties, Fragment, FormEvent, useEffect, useMemo, useState } from "react";
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { Client, clientDeleteQuestion, CreateClientInput } from "@/lib/clientStore";
 import { clientRepIds, clientRepOrigins, matchesClientOwner, type ClientOwnerFilter } from "@/lib/repDebts";
@@ -1038,7 +1039,8 @@ function PartyCard({
         currencies.map((c) => {
           const t = totals[c];
           return (
-            <div key={c} className="party-stats">
+            <Fragment key={c}>
+            <div className="party-stats">
               <span className={c === "MRU" ? "party-stats-currency" : "party-stats-currency party-stats-currency-native"}>{currencyLabel(c)}</span>
               <div className="party-stat">
                 <span>{isClient ? "المبيعات" : "المشتريات"}</span>
@@ -1076,6 +1078,9 @@ function PartyCard({
                 <strong dir="ltr">{formatAmount(Math.abs(t.remaining))}</strong>
               </div>
             </div>
+            {t.noRate && <small className="party-stats-folded">⚠️ بلا سعر - أضف سعرًا</small>}
+            {t.foldedSifa && <small className="party-stats-folded">{foldedNote(t.foldedSifa.sifa, t.foldedSifa.rates)}</small>}
+            </Fragment>
           );
         })
       )}
@@ -1201,6 +1206,7 @@ function PartyCard({
                         </div>
                       )}
                       {m.note && <div className="party-move-note">{m.note}</div>}
+                      {row.foldedFrom && <div className="party-move-note">💱 {foldedRowNote(row.foldedFrom)}</div>}
                       {opMoney(opOfRow(row)).franc && (
                         <div className="party-move-note" dir="ltr" data-tour="franc-amount">
                           🟠 {opMoneyLine(opOfRow(row))}
@@ -2257,6 +2263,8 @@ function StatementRowDetail({
     ["التاريخ", row.date],
     ["المبلغ", opMoney(opOfRow(row)).franc ? opMoneyLine(opOfRow(row)) : `${formatAmount(row.amount)} ${cur}`],
   ];
+  // 💱 سيفا / فرنك with a locked rate on an أوقية customer: «المخصوم 38,000 سيفا (190,000F) = 136,797.62 أوقية»
+  if (row.foldedFrom) details[2] = ["المخصوم", `${foldedAmountText(row.foldedFrom)} = ${formatAmount(row.amount)} ${cur}`];
   const lockedRate = row.sifaMruPer1000 ?? adj?.sifaMruPer1000;
   if (lockedRate) details.push(["سعر سيفا للعملية", `1,000 سيفا = ${formatAmount(lockedRate)} أوقية`]);
   if (row.deviceName) details.push(["الجهاز", row.deviceName]);

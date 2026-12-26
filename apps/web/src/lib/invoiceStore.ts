@@ -20,6 +20,7 @@ import {
   StoreTransactionList,
 } from "./storeStore";
 import { adjustmentDelta, PartyAdjustment, PartyKind } from "./partyBalanceStore";
+import { foldOne, type FoldedFrom } from "./sifaFold";
 import { stampList, type Authored } from "./authorMark";
 import { currentAuthor } from "./authorName";
 import { storedBefore } from "./changeLogStore";
@@ -363,6 +364,11 @@ export interface PartyStoreTotals {
   /** Net signed effect of manual balance entries (partyBalanceStore.ts), same sign convention as
    * remaining. */
   adjusted: number;
+  /** 💱 Only in أوقية, when سيفا / فرنك operations with a locked rate were taken off it (lib/sifaFold.ts): the سيفا
+   * that folded in (absolute) and the rates used - for «منه 38,000 سيفا خُصمت بسعر …». */
+  foldedSifa?: { sifa: number; rates: number[] };
+  /** 💱 A سيفا balance of an أوقية customer holding an operation with no locked rate: it stays apart, and says so. */
+  noRate?: boolean;
   /** total - paid - returned + adjusted: same figure computeClientStoreBalance /
    * computeSupplierStoreBalance report (positive = still unpaid, negative = overpaid). */
   remaining: number;
@@ -388,6 +394,8 @@ export function computePartyStoreTotals(
   kind: InvoiceKind,
   partyId: string,
   adjustments: PartyAdjustment[] = [],
+  /** 💱 A customer in أوقية: his سيفا entries with a locked rate count in أوقية at it (sifaFold.ts). */
+  foldSifa = false,
 ): Record<string, PartyStoreTotals> {
   const result: Record<string, PartyStoreTotals> = {};
   const bucket = (currency: string) =>
@@ -403,7 +411,18 @@ export function computePartyStoreTotals(
   const partyKind = partyKindFor(kind);
   for (const a of adjustments) {
     if (a.partyKind !== partyKind || a.partyId !== partyId) continue;
-    bucket(a.currencyCode).adjusted += adjustmentDelta(a);
+    const fold = foldSifa ? foldOne(a.currencyCode, a.amount, a.sifaMruPer1000) : null;
+    if (fold) {
+      const mru = bucket("MRU");
+      mru.adjusted += Math.sign(adjustmentDelta(a)) * fold.amount;
+      const note = (mru.foldedSifa ??= { sifa: 0, rates: [] });
+      note.sifa += a.amount;
+      note.rates.push(fold.rate);
+      continue;
+    }
+    const own = bucket(a.currencyCode);
+    own.adjusted += adjustmentDelta(a);
+    if (foldSifa && a.currencyCode === "SIFA") own.noRate = true;
   }
   for (const totals of Object.values(result)) {
     totals.remaining = totals.total - totals.paid - totals.returned + totals.adjusted;
@@ -432,6 +451,8 @@ export interface PartyStatementRow {
   /** A "device-payment" row: how it was paid / the customers' سيفا rate locked on it - for «15,000F» (opMoney.ts). */
   paymentMethod?: string;
   sifaMruPer1000?: number;
+  /** 💱 The row was folded into أوقية (sifaFold.ts): currencyCode/amount/paid/delta are أوقية; this is what it was. */
+  foldedFrom?: FoldedFrom;
   note?: string;
   amount: number;
   paid: number;
@@ -465,6 +486,7 @@ export function buildPartyStatementRows(
   kind: InvoiceKind,
   partyId: string,
   adjustments: PartyAdjustment[] = [],
+  foldSifa = false,
 ): PartyStatementRowInput[] {
   const own = ownPartyInvoices(invoices, kind, partyId);
   const ownIds = new Set(own.map((inv) => inv.id));
@@ -490,8 +512,25 @@ export function buildPartyStatementRows(
     }),
     ...adjustments
       .filter((a) => a.partyKind === partyKind && a.partyId === partyId)
-      .map(
-        (adjustment): PartyStatementRowInput => ({
+      .map((adjustment): PartyStatementRowInput => {
+        const fold = foldSifa ? foldOne(adjustment.currencyCode, adjustment.amount, adjustment.sifaMruPer1000) : null;
+        if (fold) {
+          return {
+            id: adjustment.id,
+            type: "adjustment",
+            date: adjustment.date,
+            createdAt: adjustment.createdAt,
+            currencyCode: "MRU",
+            adjustment,
+            note: adjustment.note,
+            amount: fold.amount,
+            paid: 0,
+            delta: Math.sign(adjustmentDelta(adjustment)) * fold.amount,
+            sifaMruPer1000: fold.rate,
+            foldedFrom: { currency: "SIFA", amount: adjustment.amount, rate: fold.rate, ...(adjustment.paymentMethod ? { paymentMethod: adjustment.paymentMethod } : {}) },
+          };
+        }
+        return {
           id: adjustment.id,
           type: "adjustment",
           date: adjustment.date,
@@ -502,8 +541,8 @@ export function buildPartyStatementRows(
           amount: adjustment.amount,
           paid: 0,
           delta: adjustmentDelta(adjustment),
-        }),
-      ),
+        };
+      }),
   ];
 }
 
