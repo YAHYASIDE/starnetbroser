@@ -20418,6 +20418,26 @@ html.has-rep-flags body { padding-top: calc(var(--safe-top) + 46px); }
 .device-link-pending-yes { color: #ef4444; }
 .device-link-missing li { overflow-wrap: anywhere; }
 
+/* 🔑 «أعد تسجيل الدخول تلقائيًا» (Dec 26 2026) */
+.sign-in-run { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.sign-in-run ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 0.86rem; }
+.sign-in-run .settings-hint { margin: 0; }
+.sign-in-card { display: flex; flex-direction: column; gap: 8px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-alt); min-width: 0; }
+.sign-in-line { overflow-wrap: anywhere; line-height: 1.6; }
+.sign-in-result { display: flex; flex-wrap: wrap; gap: 6px 14px; font-weight: 700; font-size: 0.88rem; }
+.sign-in-good { color: var(--green); }
+.sign-in-bad { color: var(--red); }
+.sign-in-run summary { cursor: pointer; }
+.sign-in-run details p { margin: 6px 0 0; line-height: 1.7; overflow-wrap: anywhere; }
+.sign-in-run details ul { margin-top: 6px; }
+.sign-in-ready { display: flex; align-items: baseline; gap: 8px; }
+.sign-in-ready b { font-size: 1.7rem; line-height: 1.2; font-variant-numeric: tabular-nums; }
+.sign-in-buttons { display: flex; flex-direction: column; gap: 8px; }
+.sign-in-reps { display: flex; flex-direction: column; gap: 8px; padding-top: 12px; border-top: 1px solid var(--border); }
+.sign-in-reps h3 { margin: 0; font-size: 0.95rem; }
+.sign-in-reps li { display: flex; justify-content: space-between; gap: 8px; }
+.sign-in-told li { overflow-wrap: anywhere; line-height: 1.6; }
+
 /* 🧾 the rep's receipt on his request: small, what was read beside it, the whole screen on tap (Nov 7 2026) */
 .rep-receipt { display: flex; gap: 10px; align-items: flex-start; margin: 6px 0; min-width: 0; }
 .rep-receipt-thumb { flex: 0 0 auto; width: 92px; height: 120px; padding: 0; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-alt); overflow: hidden; display: flex; align-items: center; justify-content: center; font-size: 1.6rem; cursor: zoom-in; }

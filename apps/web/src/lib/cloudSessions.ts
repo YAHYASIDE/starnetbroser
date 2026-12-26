@@ -30,6 +30,16 @@ const NOTES = { sent: "starnet.cfSessionsSent", taken: "starnet.cfSessionsTaken"
 /** Sessions asked for in one request. */
 const ASK = 100;
 
+/** Device → when this phone last gave its session to the team here. */
+export function sentToTeam(): Record<string, { at: number } | undefined> {
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(NOTES.sent) ?? "null");
+    return v && typeof v === "object" ? (v as Record<string, { at: number }>) : {};
+  } catch {
+    return {};
+  }
+}
+
 /** Member → device (its keyed hash) → when it was written, and its ticket's mark. */
 export type Offers = Record<string, Record<string, [at: number, t: string]>>;
 

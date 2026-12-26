@@ -81,3 +81,7 @@ export const REP_BG_AUTO_KEY = "starnet.repBgAuto";
 export function repBackgroundAutoDue(linked: boolean, done: string | null): boolean {
   return linked && done !== "1";
 }
+
+/** 👥 A phone of the team turns it on by itself once too (his Dec 26 2026 «أخذ جلسات الفريق يعمل وحده دائمًا… حتى والتطبيق مغلق»). Turned off after,
+ * it stays off. */
+export const TEAM_BG_AUTO_KEY = "starnet.teamBgAuto";

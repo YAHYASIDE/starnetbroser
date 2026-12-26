@@ -103,7 +103,8 @@ final class StarlinkLoginWatch {
         + "function wrong(){return /كلمة المرور غير صحيحة|كلمة السر غير صحيحة|incorrect password|wrong password|password is incorrect|invalid email or password|password isn't right/i.test((document.body&&document.body.innerText)||'');}"
         + "function press(re,f){var l=document.querySelectorAll('button,input[type=submit],input[type=button],a,[role=button],[role=link],[tabindex]'),best=null,bs=-1e9;"
         + "for(var i=0;i<l.length;i++){var b=l[i];if(!vis(b)||b.disabled||b.getAttribute('aria-disabled')==='true')continue;"
-        + "var t=txt(b);if(!t||t.length>40||!re.test(t))continue;var s=(b.tagName==='BUTTON'||b.tagName==='INPUT'?1000:0)-t.length;if(s>=bs){best=b;bs=s;}}"
+        // «Continue with Google», «Sign in with a passkey»… are other ways in: never pressed.
+        + "var t=txt(b);if(!t||t.length>40||!re.test(t)||/google|apple|facebook|microsoft|passkey|مفتاح/i.test(t))continue;var s=(b.tagName==='BUTTON'||b.tagName==='INPUT'?1000:0)-t.length;if(s>=bs){best=b;bs=s;}}"
         + "if(best){best.click();return 'ok';}"
         + "var form=f.form||f.closest('form');"
         + "if(form){var sb=form.querySelector('button[type=submit],input[type=submit],button:not([type])');if(sb&&vis(sb)&&!sb.disabled){sb.click();return 'form';}"

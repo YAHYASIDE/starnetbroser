@@ -6,7 +6,8 @@
  * collection has its own number («up to here is taken»), noted only after what came is on the phone's disk - a message is never lost, and
  * one that comes twice is one message (its id).
  *
- * Only the app in front looks here (DocsRunner.tsx); while it is closed the phone's own watch announces (AlertWatch.java).
+ * Only the app in front looks here (DocsRunner.tsx); while it is closed the phone's own watch announces (AlertWatch.java), and the background
+ * page looks at the sessions alone (lookAtSessions).
  */
 
 import { savedToDisk } from "./bigStorage";
@@ -137,6 +138,40 @@ export function lookAtDocs(o: LookOptions = {}): Promise<DocsLook> {
   const mine = last.then(() => look(o));
   last = mine.catch(() => undefined);
   return mine;
+}
+
+/**
+ * 🔔 The team's sessions alone, for the background page (the app closed): what is offered since the last look, one small request. The chat
+ * and the rest stay for the app (AlertWatch.java announces them): their numbers are not touched here. False = nothing could be read.
+ */
+export function lookAtSessions(o: LookOptions = {}): Promise<boolean> {
+  const mine = last.then(() => sessionsLook(o));
+  last = mine.catch(() => undefined);
+  return mine;
+}
+
+async function sessionsLook({ fetchFn = timedFetch }: LookOptions): Promise<boolean> {
+  const link = await docsLink(fetchFn);
+  if (!link || link.kind !== "team") return false;
+  for (let page = 0; page < MAX_PAGES; page++) {
+    const seen = loadDocsSeen();
+    const from = seen.cur[SESSIONS_COL];
+    // never read by the app on this link: the app's own first look begins it
+    if (seen.mark !== link.mark || from === undefined) return false;
+    const got = await link.read({ heads: [{ col: SESSIONS_COL, seq: from }], ...(from > 0 ? { not: link.by } : {}) });
+    if (!got.ok) return false;
+    const { seq, heads: offers = [], headSeq = seq, headMore = false } = got.value;
+    // the server's database is new: the app starts over with everything
+    if (seq < seen.top) return false;
+    if (!takeSessionHeads(offers, from) || !(await savedToDisk())) return false;
+    const now = loadDocsSeen();
+    // the app looked meanwhile: what it noted stays
+    if (now.mark !== link.mark) return false;
+    now.cur[SESSIONS_COL] = Math.max(now.cur[SESSIONS_COL] ?? 0, headSeq);
+    if (!saveDocsSeen(now)) return false;
+    if (!headMore) return true;
+  }
+  return true;
 }
 
 async function look({ fetchFn = timedFetch, now = Date.now, allSessions = false }: LookOptions): Promise<DocsLook> {

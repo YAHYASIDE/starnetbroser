@@ -29,6 +29,12 @@ plus the rules learned from real misreads; keep it updated when you learn a new 
      then each page is **read until it settles** (`SettleTracker`), Subscriptions → subscription →
      «الأجهزة» (waits for a colored dot) → Billing → Settings → Home (banners: never final before
      3.5 s). After a tap a read only counts once the page changed.
+   - `SignInRunService.java` + `SignInRunner.java` - 🔑 «أعد تسجيل الدخول تلقائيًا» (Dec 26 2026): signs signed-out devices in one by one with the
+     visible browser's own scripts (`LoginAutofill`, `StarlinkLoginWatch.AUTO_SCRIPT`, `StarlinkTwoStep`, `SessionProbe`). Every decision is in
+     `SignInStep.java` (one device) and `SignInRunPlan.java` (batches, rests, stops), both JUnit-tested: a new Starlink sign-in screen is taught
+     there or in those scripts. It waits while a background sync runs. A human check is never answered: the run stops.
+   - `SessionCookies.java` / `SessionCheck.java` - a device's sign-in read, written and checked: the plugin and the closed-app service
+     (`LinkBackgroundService` → `lib/bgSessions.ts`) use the same code.
    - `BackgroundSyncService.java` + `SyncRunner.java` - 🌙 «المزامنة في الخلفية» (settings toggle,
      `starnet.backgroundSync`): one device after another, each WebView in an **invisible, untouchable
      overlay window** («الظهور فوق التطبيقات» permission) so Starlink's page really draws. SyncRunner is

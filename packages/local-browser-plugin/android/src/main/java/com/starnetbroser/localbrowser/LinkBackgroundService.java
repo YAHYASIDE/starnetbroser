@@ -22,10 +22,15 @@ import android.webkit.WebViewClient;
 import androidx.core.app.NotificationCompat;
 import androidx.core.content.ContextCompat;
 import androidx.webkit.WebViewAssetLoader;
+import androidx.webkit.WebViewFeature;
 
 import java.io.IOException;
 import java.io.InputStream;
+import java.util.Iterator;
 import java.util.Locale;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
 
 /**
  * 🔔 «الفريق يعمل في الخلفية» (his Dec 9 2026 choice «خدمة تعمل دائمًا»): while he has it on, this small foreground service
@@ -136,7 +141,57 @@ public class LinkBackgroundService extends Service {
         return "application/octet-stream";
     }
 
-    /** What the background page can call: its notifications, and whether the app is in front. */
+    /**
+     * 🔐 The devices' Starlink sessions, for the team's round with the app closed (his Dec 26 2026 «حتى والتطبيق مغلق»): the same reads
+     * and writes as the plugin's (SessionCookies, SessionCheck). A few devices per call; the answer comes back to the page as
+     * window.__starnetSessions(ticket, answer). Main thread.
+     */
+    private void sessions(String op, String arg, int ticket) {
+        JSONObject answer = new JSONObject();
+        try {
+            if (!WebViewFeature.isFeatureSupported(WebViewFeature.MULTI_PROFILE)) throw new IllegalStateException("multi-profile");
+            if ("export".equals(op)) {
+                JSONObject out = new JSONObject();
+                JSONArray ids = new JSONArray(arg);
+                for (int i = 0; i < ids.length(); i++) {
+                    JSONObject one = SessionCookies.read(ids.getString(i));
+                    if (one != null) out.put(ids.getString(i), one);
+                }
+                answer.put("sessions", out);
+            } else if ("import".equals(op)) {
+                JSONObject in = new JSONObject(arg);
+                int count = 0;
+                for (Iterator<String> it = in.keys(); it.hasNext(); ) {
+                    String id = it.next();
+                    if (SessionCookies.put(id, in.optJSONObject(id))) count++;
+                }
+                answer.put("importedCount", count);
+            } else if ("check".equals(op)) {
+                SessionCheck.run(getApplicationContext(), main, arg, ProfileNaming.profileNameFor(arg), LocalBrowserPlugin.DEFAULT_URL, status -> {
+                    try {
+                        tell(ticket, new JSONObject().put("status", status));
+                    } catch (JSONException impossible) {
+                        // a plain word
+                    }
+                });
+                return;
+            }
+        } catch (JSONException | RuntimeException refused) {
+            try {
+                answer.put("error", "رفض الهاتف قراءة الجلسات");
+            } catch (JSONException impossible) {
+                // a plain word
+            }
+        }
+        tell(ticket, answer);
+    }
+
+    private void tell(int ticket, JSONObject answer) {
+        if (webView == null) return;
+        webView.evaluateJavascript("window.__starnetSessions&&window.__starnetSessions(" + ticket + "," + LoginAutofill.literal(answer.toString()) + ")", null);
+    }
+
+    /** What the background page can call: its notifications, whether the app is in front, and the devices' sessions. */
     final class Bridge {
         @JavascriptInterface
         public boolean postAppEvent(String text, String route) {
@@ -145,6 +200,18 @@ public class LinkBackgroundService extends Service {
             } catch (RuntimeException refused) {
                 return false;
             }
+        }
+
+        /** op = export (ids) | import (sessions) | check (one id); the answer comes later, with the same ticket. */
+        @JavascriptInterface
+        public void sessions(String op, String arg, int ticket) {
+            main.post(() -> LinkBackgroundService.this.sessions(op, arg, ticket));
+        }
+
+        /** 🔑 The sign-in run and the devices it just signed in (SignInRunStore). */
+        @JavascriptInterface
+        public String signInRun() {
+            return SignInRunStore.json(LinkBackgroundService.this);
         }
 
         @JavascriptInterface

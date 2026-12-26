@@ -211,7 +211,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
 
     // ---- «التحقق بخطوتين»: the code is read from the device's own mailbox and typed in ----
     /** Codes already typed per device (StarlinkTwoStep.remember) - an old code is never retried. */
-    private static final String TRIED_CODES_PREFS = "starnet_mail_codes";
+    static final String TRIED_CODES_PREFS = "starnet_mail_codes";
     private static final long TWO_STEP_POLL_MS = 2500;
     /** After typing a code, wait this long before deciding it was refused and fetching again. */
     private static final long REFILL_AFTER_MS = 12000;

@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { TEAM_SESSIONS_EVENT, TEAM_SESSIONS_NOW_EVENT, TEAM_SESSIONS_PROGRESS_EVENT } from "@/components/DeviceLinkRunner";
 import { LinkProgress } from "@/components/LinkProgress";
+import { SignInRunSheet } from "@/components/SignInRunSheet";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { demoAccounts } from "@/lib/demoData";
 import { MISSING_REASON_TEXT, sessionsNoteText, type MissingReason, type SessionRoundResult } from "@/lib/teamSessions";
@@ -11,6 +12,7 @@ import { MISSING_REASON_TEXT, sessionsNoteText, type MissingReason, type Session
 export function TeamSessionsTake({ idle }: { idle: string }) {
   const [note, setNote] = useState<string | null>(null);
   const [progress, setProgress] = useState<{ done: number; total: number } | null>(null);
+  const [signIn, setSignIn] = useState(false);
   const [missing, setMissing] = useState<{ id: string; reason: MissingReason }[]>([]);
 
   useEffect(() => {
@@ -45,6 +47,10 @@ export function TeamSessionsTake({ idle }: { idle: string }) {
       </div>
       {progress && progress.total > 0 && <LinkProgress label="🔐 نقل الجلسات" done={progress.done} total={progress.total} />}
       {missing.length > 0 && !progress && <MissingSessions missing={missing} />}
+      <button type="button" className="dialog-secondary" data-tour="sign-in-run" onClick={() => setSignIn(true)}>
+        🔑 أعد تسجيل الدخول تلقائيًا
+      </button>
+      {signIn && <SignInRunSheet onClose={() => setSignIn(false)} />}
     </>
   );
 }

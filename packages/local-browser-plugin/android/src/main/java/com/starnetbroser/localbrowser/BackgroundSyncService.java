@@ -78,6 +78,13 @@ public class BackgroundSyncService extends Service {
     private final List<String> billDues = new ArrayList<>();
     private int index;
     private boolean running;
+    /** A run is on: the sign-in run (SignInRunService) waits for its end. */
+    private static volatile boolean busy;
+
+    static boolean isRunning() {
+        return busy;
+    }
+
     private WebView webView;
     private SyncRunner runner;
     private PowerManager.WakeLock wakeLock;
@@ -193,6 +200,7 @@ public class BackgroundSyncService extends Service {
         }
         if (!running) {
             running = true;
+            busy = true;
             acquireWakeLock();
             handler.post(this::runNext);
         }
@@ -383,6 +391,7 @@ public class BackgroundSyncService extends Service {
     private void finishRun(boolean stopped) {
         boolean wasRunning = running;
         running = false;
+        busy = false;
         handler.removeCallbacksAndMessages(null);
         removeWebView();
         if (wasRunning) {
@@ -487,6 +496,7 @@ public class BackgroundSyncService extends Service {
     public void onDestroy() {
         super.onDestroy();
         running = false;
+        busy = false;
         handler.removeCallbacksAndMessages(null);
         removeWebView();
         if (wakeLock != null && wakeLock.isHeld()) wakeLock.release();

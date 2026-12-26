@@ -1,6 +1,8 @@
 "use client";
 
 import { isOnMailDomain, loadMailDomain } from "./mailDomain";
+import { bgCheckSession, bgExportSessions, bgImportSessions, hasBgSessions } from "./bgSessions";
+import { inLinkBg } from "./linkBackground";
 import { exportInChunks } from "./sessionChunks";
 import { withBridgeLabel } from "./slowParse";
 import { customerMessages, loadMessageEdits, messagesForBrowser } from "./customerMessages";
@@ -995,6 +997,20 @@ export async function exportAccountSessions(
       return {};
     }
   }
+  // 🔔 the background page (the app closed): its own bridge to the same browsers (lib/bgSessions.ts)
+  if (inLinkBg() && hasBgSessions()) {
+    return exportInChunks(
+      accountIds,
+      async (chunk) => {
+        const { sessions, error } = await bgExportSessions(chunk);
+        if (error) opts.onError?.(error);
+        return sessions;
+      },
+      opts.pause ?? (() => new Promise<void>((resolve) => void setTimeout(resolve, 0))),
+      undefined,
+      opts.onProgress,
+    );
+  }
   if (!isRunningInAndroidApp()) return {};
   try {
     // 🍰 ~40 devices per native answer (lib/sessionChunks.ts), not all of them in one 100 MB text; a chunk that fails
@@ -1038,6 +1054,7 @@ export async function importAccountSessions(sessions: SessionsByAccount): Promis
       return { ok: false, importedCount: 0 };
     }
   }
+  if (inLinkBg() && hasBgSessions()) return bgImportSessions(sessions);
   if (!isRunningInAndroidApp()) return { ok: false, importedCount: 0 };
   try {
     const { importedCount } = await LocalBrowser.importSessionCookies({ sessions });
@@ -1062,6 +1079,7 @@ export async function takeSharedFile(): Promise<string | null> {
 }
 
 export async function checkAccountSession(accountId: string): Promise<SessionStatus> {
+  if (inLinkBg() && hasBgSessions()) return (await bgCheckSession(accountId)) as SessionStatus;
   if (!isRunningInAndroidApp()) return "unknown";
   try {
     const { status } = await LocalBrowser.checkSession({ accountId });

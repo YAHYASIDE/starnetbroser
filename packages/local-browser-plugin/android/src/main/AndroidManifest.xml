@@ -186,6 +186,16 @@
                 android:value="Keeps reading the operator's own bank and wallet app notifications for his bookkeeping while the app is closed" />
         </service>
 
+        <!-- 🔑 «أعد تسجيل الدخول تلقائيًا»: the operator's signed-out devices, one after another. -->
+        <service
+            android:name="com.starnetbroser.localbrowser.SignInRunService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Signs the operator back into his own Starlink accounts when he starts it" />
+        </service>
+
         <!-- 🔄 «مزامنة الآن» fully in the background, one device after another. -->
         <service
             android:name="com.starnetbroser.localbrowser.BackgroundSyncService"

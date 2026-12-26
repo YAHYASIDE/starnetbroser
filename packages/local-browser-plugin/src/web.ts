@@ -156,6 +156,18 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return;
   }
 
+  async startSignInRun(_options: { accounts: { accountId: string; accountName: string; email: string; password: string }[]; trial: boolean; extra?: string }): Promise<{ started: boolean; reason?: string }> {
+    return { started: false, reason: "unsupported" };
+  }
+
+  async stopSignInRun(): Promise<void> {
+    return;
+  }
+
+  async signInRun(): Promise<{ json: string }> {
+    return { json: "{}" };
+  }
+
   async setMailDomain(options: { domain: string }): Promise<{ domain: string }> {
     return { domain: options.domain };
   }

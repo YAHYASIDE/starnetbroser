@@ -575,6 +575,8 @@ export interface LocalBrowserPlugin {
   downloadAppUpdate(options: { url: string; /** a file already downloaded for this build installs at once */ commit?: string }): Promise<{ status: "installing" | "needsPermission" }>;
   /** 📲 Downloads an update in the background (Wi-Fi only by default) - `ready` = one tap installs it. */
   prefetchAppUpdate(options: { url: string; commit: string; wifiOnly?: boolean }): Promise<{ ready: boolean }>;
+  /** 🔑 The sign-in run moved: read signInRun() again. */
+  addListener(eventName: "signInRun", listenerFunc: () => void): Promise<PluginListenerHandle>;
   addListener(eventName: "appUpdateProgress", listenerFunc: (event: { percent: number }) => void): Promise<PluginListenerHandle>;
   /** 📊 While uploadDriveFile runs: the bytes sent so far (about every 512 KB). */
   addListener(
@@ -658,6 +660,15 @@ export interface LocalBrowserPlugin {
     travelCheck?: boolean;
   }): Promise<{ started: boolean }>;
   stopBackgroundSync(): Promise<void>;
+  /**
+   * 🔑 «أعد تسجيل الدخول تلقائيًا»: signs these devices in, one after another in the background (SignInRunService) - the saved email and
+   * password, and Starlink's code from «بريد الرموز». The passwords stay in the phone's memory for the run only. `started` false with why:
+   * overlay | gmail | domain | unsupported | busy | refused. `extra` = lines added to the bot's report.
+   */
+  startSignInRun(options: { accounts: { accountId: string; accountName: string; email: string; password: string }[]; trial: boolean; extra?: string }): Promise<{ started: boolean; reason?: string }>;
+  stopSignInRun(): Promise<void>;
+  /** 🔑 Where that run is, how each device ended, and the devices it signed in during the last day (JSON text). */
+  signInRun(): Promise<{ json: string }>;
   /** 📮 «بريد على نطاقي»: the domain whose addresses are forwarded to «بريد الرموز» ("" = none) - a
    * device on it gets its Starlink codes from that Gmail, by its own address. */
   setMailDomain(options: { domain: string }): Promise<{ domain: string }>;

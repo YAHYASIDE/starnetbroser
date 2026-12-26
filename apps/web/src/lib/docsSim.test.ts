@@ -408,6 +408,27 @@ describe("🔐 the team's Starlink sessions", () => {
     expect(offeredOn(w)).toBe(1);
   });
 
+  it("the app closed: the sessions alone are looked at, the chat waits for the app and is told once", async () => {
+    const w = await openWorld();
+    const { main, second } = await team(w);
+    await lookAll(w, [main, second], 2);
+    const alone = () => w.on(second, async (lib) => (await lib<typeof Round>("docsRound")).lookAtSessions());
+    second.calls = [];
+    expect(await alone()).toBe(true);
+    expect(second.calls.filter((c) => c.path.startsWith("/v1/docs"))).toHaveLength(1);
+    signIn(w, main, "d1", "ticket-night");
+    await sessions(w, main, { touched: ["d1"] });
+    const cur = () => read<{ cur: Record<string, number>; top: number }>(second, "starnet.docsSeen", { cur: {}, top: 0 });
+    const before = cur();
+    expect(await alone()).toBe(true);
+    expect(await sessions(w, second, { touched: [] })).toMatchObject({ ok: true, taken: 1 });
+    expect(ticket(second, "d1")).toBe("ticket-night");
+    // only the sessions' number moved: what else came is still the app's to read
+    expect({ ...cur().cur, "t/sessions": 0 }).toEqual({ ...before.cur, "t/sessions": 0 });
+    expect(cur().top).toBe(before.top);
+    expect((await look(w, second)).ok).toBe(true);
+  });
+
   it("a working session is never written over; one that Starlink ended is replaced by the newer sign-in", async () => {
     const w = await openWorld();
     const { main, second } = await team(w);

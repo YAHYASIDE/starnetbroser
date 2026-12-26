@@ -6,26 +6,30 @@ import { LOW_NET_LINK_EVERY_MS, lowNetOn, timedFetch } from "@/lib/lowNet";
 import { bigStore } from "@/lib/bigStorage";
 import { requestDataReload } from "@/lib/dataReload";
 import { shareOldCurrencyCode } from "@/lib/currencyPin";
-import { CF_HINTS_EVENT } from "@/lib/cfHints";
+import { CF_HINTS_EVENT, cfHints } from "@/lib/cfHints";
 import { auditWanted, cfOn, runCfRound } from "@/lib/cfSync";
 import { forgetDirty, markAllDirty, markDirty, putBack, takeDirty, type DirtyScan } from "@/lib/linkDirty";
 
 import { useEffect } from "react";
-import { SESSION_OFFERS_EVENT } from "@/lib/cloudSessions";
+import { SESSION_OFFERS_EVENT, sentToTeam } from "@/lib/cloudSessions";
 import { browserLinkStorage, dropFirebaseBase, LINK_EXCLUDED_KEYS, LINK_SHARED_SETTINGS, loadLinkConfig, runLinkRound, trimLinkNotes } from "@/lib/deviceLink";
-import { lookAtDocs } from "@/lib/docsRound";
+import { lookAtDocs, lookAtSessions } from "@/lib/docsRound";
+import { hasBgSessions } from "@/lib/bgSessions";
+import { signedToSend } from "@/lib/signInRun";
+import { onSignInRun, readSignInRun } from "@/lib/signInRunNative";
+import { loadRepMode } from "@/lib/repDeviceTransfer";
 import { DOCS_WHO_EVENT } from "@/lib/docsState";
 import { isLinkedWrite, startLinkPulse, startSessionPulse } from "@/lib/linkPulse";
 import { demoAccounts } from "@/lib/demoData";
 import { loadAccountScanTimes, loadLiveAccountIds } from "@/lib/demoAccountStore";
-import { checkAccountSession, exportAccountSessions, importAccountSessions } from "@/lib/localBrowser";
+import { checkAccountSession, exportAccountSessions, importAccountSessions, isRunningInAndroidApp } from "@/lib/localBrowser";
 import { sessionPlaces, watchesOldSessions } from "@/lib/sessionPlaces";
 import { TEAM_FIREBASE_EVENT } from "@/lib/teamFirebase";
 import { FAST_RECENT_MS, noteSessionsSkipped, runSessionPlaces, sentOverFirebase, SESSION_ROUND_MS } from "@/lib/teamSessions";
 import { loadRecentLog } from "@/lib/recentDevices";
 import { notifyPhone } from "@/lib/appEvents";
 import { claimLinkOwner } from "@/lib/linkOwner";
-import { APP_LOADED_AT, appIsFrontNative, bgWroteAfterLoad, inLinkBg, LINK_BG_WROTE_KEY } from "@/lib/linkBackground";
+import { APP_LOADED_AT, appIsFrontNative, bgWroteAfterLoad, inLinkBg, LINK_BG_WROTE_KEY, loadLinkBackgroundWanted, repBackgroundAutoDue, saveLinkBackgroundWanted, TEAM_BG_AUTO_KEY } from "@/lib/linkBackground";
 import { applyLinkBackground } from "@/lib/linkBackgroundNative";
 import { dayLimitHit, LINK_BUSY_MS, linkPaceMs, noteMoved, quietMs } from "@/lib/repSyncPace";
 import { activityNotification } from "@/lib/teamActivity";
@@ -50,6 +54,12 @@ const SESSION_ROUND_LIMIT_MS = 4 * 60_000;
 const sessionPace = { pause: () => new Promise<void>((resolve) => void window.setTimeout(resolve, 0)), clock: () => performance.now() };
 /** Back in the app: the sessions go again, at most this often. */
 const SESSIONS_AGAIN_MS = 20_000;
+/** 🔔 The background page (the app closed): a sessions round at least this often - it costs nothing when nothing moved. */
+const BG_SESSIONS_MS = 2 * 60_000;
+/** … and it asks the server what is offered at most this often. */
+const BG_LOOK_MS = 45_000;
+/** Offers left for the next short round (each asks a device's own browser first): it comes this soon. */
+const SESSIONS_REST_MS = 60_000;
 
 /** A round this often while the app is in use (his Nov 5 2026 choice: a change reaches the others in about 10 s); on Cloudflare rarer while
  * nothing moves (lib/repSyncPace.ts). On the older Firebase link, while its live listener works (lib/linkPulse.ts, his Nov 7 2026 «سريعة جدًا»),
@@ -109,6 +119,18 @@ export async function readOtherPage(bg: boolean): Promise<void> {
     if (!bg && changed.some((k) => k.startsWith("starnet_") || (RELOAD_ALSO as readonly string[]).includes(k))) requestDataReload();
   } catch {
     // the next round tries again
+  }
+}
+
+/** 👥 A phone of the team on Cloudflare: the background service on once (lib/linkBackground.ts TEAM_BG_AUTO_KEY). */
+function teamBackgroundOnce(): void {
+  try {
+    if (inLinkBg() || !isRunningInAndroidApp() || loadRepMode() || !repBackgroundAutoDue(cfOn(browserLinkStorage()), window.localStorage.getItem(TEAM_BG_AUTO_KEY))) return;
+    window.localStorage.setItem(TEAM_BG_AUTO_KEY, "1");
+    if (!loadLinkBackgroundWanted()) saveLinkBackgroundWanted(true);
+    void applyLinkBackground();
+  } catch {
+    // storage unavailable - tried again on the next start
   }
 }
 
@@ -245,12 +267,17 @@ export function DeviceLinkRunner() {
     // restored session still carries a ticket by name); a device that looks signed in here is checked in its own browser before
     // an incoming session is put over it (lib/teamSessions.ts planTakes)
     const FRESH_MS = 24 * 60 * 60_000;
+    let signedByRun: Record<string, number> = {};
+    /** Told to the team already, as this page knows (a session that did not change is not written again). */
+    const runTold: Record<string, number> = {};
     const sessionFreshness = () => {
       const log = loadRecentLog();
       const scans = loadAccountScanTimes(demoAccounts);
       // … or one this phone had already offered over Firebase, before the sessions moved to Cloudflare
       const offered = sentOverFirebase((k) => browserLinkStorage().getSetting(k));
       return (id: string) => {
+        // 🔑 signed in by the run a moment ago (lib/signInRun.ts)
+        if (Date.now() - (signedByRun[id] ?? 0) < FRESH_MS) return true;
         const opened = log[id] ? new Date(log[id]!).getTime() : NaN;
         return Boolean(offered[id]) || (Number.isFinite(opened) && Date.now() - opened < FRESH_MS) || Date.now() - (scans[id] ?? 0) < FRESH_MS;
       };
@@ -271,8 +298,7 @@ export function DeviceLinkRunner() {
     let sessionsBusy = false;
     let lastSessions = 0;
     const sessions = async (force = false) => {
-      // ⚡ the background page has no bridge to the devices' browsers: a sessions round there exported nothing and re-took
-      // every offered session each time (his Dec 21 2026 audit)
+      // ⚡ never every device's cookies with the app closed: the background page runs the short round alone (fastSessions)
       if (inLinkBg()) return;
       lastSessions = Date.now();
       const storage = browserLinkStorage();
@@ -317,6 +343,7 @@ export function DeviceLinkRunner() {
         running = round;
         const result = await Promise.race([round, limit]);
         window.clearTimeout(timer);
+        restSoon(result);
         window.dispatchEvent(new CustomEvent(TEAM_SESSIONS_EVENT, { detail: result }));
       } finally {
         if (running) {
@@ -332,20 +359,36 @@ export function DeviceLinkRunner() {
     // above stays as the 30-minute safety net and for «📥 خذ جلسات الفريق».
     let fastBusy = false;
     let fastAgain = false;
+    /** 🔔 The app closed: the background page does it, when its bridge reaches the browsers and the app does not hold the link. */
+    const bgMay = () => hasBgSessions() && cfOn(browserLinkStorage()) && !appIsFrontNative() && !lowNetOn() && claimLinkOwner("bg", Date.now());
+    let restTimer = 0;
+    // «دون زر» (his Dec 26 2026): offers whose device was not asked in this round (5 a round) go on by themselves, not in half an hour
+    const restSoon = (r: { ok: boolean; waiting?: number }) => {
+      if (!r.waiting) return;
+      window.clearTimeout(restTimer);
+      restTimer = window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), SESSIONS_REST_MS);
+    };
     const fastSessions = async () => {
-      if (inLinkBg()) return;
+      const bg = inLinkBg();
+      if (bg && !bgMay()) return;
       if (fastBusy || sessionsBusy) {
         fastAgain = true;
         return;
       }
       fastBusy = true;
       try {
+        if (bg) await readOtherPage(true);
+        signedByRun = (await readSignInRun())?.signed ?? {};
         const accountIds = loadLiveAccountIds(demoAccounts);
         const { places } = await sessionPlaces(accountIds);
         if (places.length === 0) return;
         const log = loadRecentLog();
+        const run = signedToSend(signedByRun, sentToTeam(), Date.now()).filter((id) => (runTold[id] ?? 0) < signedByRun[id]!);
         const touched = accountIds.filter((id) => log[id] && Date.now() - new Date(log[id]!).getTime() < FAST_RECENT_MS);
-        const result = await runSessionPlaces(sessionDeps(accountIds), places, { touched });
+        const result = await runSessionPlaces(sessionDeps(accountIds), places, { touched: [...new Set([...touched, ...run])] });
+        if (result.ok) for (const id of run) runTold[id] = signedByRun[id]!;
+        restSoon(result);
+        if (bg && result.taken > 0) window.localStorage.setItem(LINK_BG_WROTE_KEY, String(Date.now()));
         if (result.taken > 0) window.dispatchEvent(new Event(DEVICE_LINK_EVENT));
       } finally {
         fastBusy = false;
@@ -381,6 +424,27 @@ export function DeviceLinkRunner() {
       stopSessionPulse = startSessionPulse(config, onOffers);
     };
     startSessionsLive();
+    // 🔑 the sign-in run finished a device: its session goes to the team at once
+    let runTimer = 0;
+    const stopRunListener = onSignInRun(() => {
+      window.clearTimeout(runTimer);
+      runTimer = window.setTimeout(() => void tracked("جلسات الفريق (سريعة)", fastSessions), 3000);
+    });
+    // 🔔 the app closed: what the others offer is asked for when the server's number moved (it comes with the team's round, lib/cfHints.ts)
+    let bgLooked = -1;
+    let bgLookedAt = 0;
+    const bgLook = async () => {
+      const d = cfHints(BG_SESSIONS_MS)?.d;
+      if (d === undefined || d === bgLooked || Date.now() - bgLookedAt < BG_LOOK_MS || !bgMay()) return;
+      bgLookedAt = Date.now();
+      await readOtherPage(true);
+      // (new offers start the short round by themselves: SESSION_OFFERS_EVENT)
+      if (await lookAtSessions().catch(() => false)) bgLooked = d;
+    };
+    const bgSessionTimers = inLinkBg()
+      ? [window.setInterval(() => void bgLook(), 15_000), window.setInterval(() => void tracked("جلسات الفريق (سريعة)", fastSessions), BG_SESSIONS_MS)]
+      : [];
+    const bgOnce = window.setTimeout(teamBackgroundOnce, 12_000);
     window.addEventListener(SESSION_OFFERS_EVENT, onOffers);
     const onSessionsVisible = () => document.visibilityState === "visible" && sessionsSoon();
     document.addEventListener("visibilitychange", onSessionsVisible);
@@ -485,6 +549,11 @@ export function DeviceLinkRunner() {
       window.removeEventListener(TEAM_SESSIONS_NOW_EVENT, onSessionsNow);
       document.removeEventListener("visibilitychange", onSessionsVisible);
       window.clearTimeout(sessionPulseTimer);
+      window.clearTimeout(restTimer);
+      window.clearTimeout(runTimer);
+      window.clearTimeout(bgOnce);
+      for (const t of bgSessionTimers) window.clearInterval(t);
+      stopRunListener();
       stopSessionPulse?.();
     };
   }, []);

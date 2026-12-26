@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { DEVICE_LINK_EVENT } from "@/components/DeviceLinkRunner";
+import { LinkBackgroundToggle } from "@/components/LinkBackgroundToggle";
 import { LinkLines } from "@/components/LinkLines";
 import { SessionsStatusList } from "@/components/SessionsStatusList";
 import { TeamSessionsTake } from "@/components/TeamSessionsTake";
@@ -46,6 +47,7 @@ export function TeamPhonesCard() {
       <LinkLines lines={lines} />
       <SessionsStatusList />
       <TeamSessionsTake idle="🔐 جلسة الجهاز تنتقل وحدها بعد تسجيل الدخول فيه، ومعها فحص كامل كل 30 دقيقة" />
+      <LinkBackgroundToggle />
       {reads !== null && (
         <p className="settings-hint" data-tour="fb-reads">
           📊 Firebase اليوم من هذا الهاتف: <bdi dir="ltr">{reads.toLocaleString("en-US")}</bdi> من <bdi dir="ltr">{FREE_READS_PER_DAY.toLocaleString("en-US")}</bdi> قراءة (

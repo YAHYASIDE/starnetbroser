@@ -327,6 +327,8 @@ export interface SessionRoundResult {
   empty?: number;
   /** Devices still signed out here, and why. */
   missing?: { id: string; reason: MissingReason }[];
+  /** Devices whose own browser was not asked yet (MAX_SESSION_CHECKS a round): another short round goes on with them. */
+  waiting?: number;
 }
 
 /** The line under «📥 خذ جلسات الفريق» - enough to tell where a session stops. */
@@ -412,6 +414,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
     const mine = Object.fromEntries(Object.entries(candidates).filter(([id]) => wanted.has(id)));
     const plan = planTakes(mine, taken, local, force);
     const failures: TakeFailure[] = [];
+    let waiting = 0;
     const take: { id: string; list: SessionOffer[] }[] = Object.entries(plan.take).map(([id, list]) => ({ id, list }));
 
     // 2. A device that looks signed in here and is offered a newer session: ask its own browser (never write over a live one)
@@ -447,6 +450,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
         } else if (status === "loginRequired") {
           take.push({ id, list });
         } else {
+          if (!status && d.checkSession) waiting += 1;
           // not asked (the round's few checks are used) or no answer: my copy stays, as it did before this check existed - it is
           // asked in a later round (an answer is kept 15 minutes, «no answer» never is)
           failures.push({ id, reason: "unverified" });
@@ -555,6 +559,7 @@ export async function runSessionRound(d: SessionDeps, force = false): Promise<Se
       offered: Object.keys(candidates).filter((id) => wanted.has(id)).length,
       empty: Object.values(why).filter((reason) => reason === "empty").length,
       missing,
+      ...(waiting > 0 ? { waiting } : {}),
     };
   } catch (e) {
     const message = e instanceof Error ? e.message : "تعذّر نقل الجلسات";

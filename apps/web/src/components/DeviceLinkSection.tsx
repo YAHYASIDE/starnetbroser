@@ -10,9 +10,7 @@ import { LinkProgress } from "@/components/LinkProgress";
 import { TeamSessionsTake } from "@/components/TeamSessionsTake";
 import { COUNTED_STORES, type TeamActivity } from "@/lib/teamActivity";
 import { isDesktopApp } from "@/lib/desktop";
-import { isRunningInAndroidApp } from "@/lib/localBrowser";
-import { applyLinkBackground } from "@/lib/linkBackgroundNative";
-import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBackground";
+import { LinkBackgroundToggle } from "@/components/LinkBackgroundToggle";
 import {
   approvePendingDeletion,
   browserLinkStorage,
@@ -307,7 +305,7 @@ export function DeviceLinkSection() {
               <span className="toggle-switch-thumb" />
             </span>
           </label>
-          <LinkBackgroundToggle />
+          {!onCloud && <LinkBackgroundToggle />}
           <div className="live-sync-status">
             <span>{status}</span>
             <button type="button" className="text-action" onClick={() => window.dispatchEvent(new Event(DEVICE_LINK_NOW_EVENT))}>
@@ -401,36 +399,6 @@ export function DeviceLinkSection() {
 
       {message && <p className={message.ok ? "settings-hint live-sync-ok" : "account-card-alert"}>{message.text}</p>}
     </section>
-  );
-}
-
-/** 🔔 The team keeps running with the app closed (a small persistent notification) - lib/linkBackground.ts. */
-function LinkBackgroundToggle() {
-  const [on, setOn] = useState(false);
-  const [native, setNative] = useState(false);
-  useEffect(() => {
-    setOn(loadLinkBackgroundWanted());
-    setNative(isRunningInAndroidApp());
-  }, []);
-  if (!native) return null;
-  const change = (next: boolean) => {
-    saveLinkBackgroundWanted(next);
-    setOn(next);
-    void applyLinkBackground();
-  };
-  return (
-    <>
-      <label className="toggle-switch-row" data-tour="link-background">
-        <span>🔔 الفريق يعمل والتطبيق مغلق</span>
-        <span className={`toggle-switch${on ? " toggle-switch-on" : ""}`}>
-          <input type="checkbox" checked={on} onChange={(e) => change(e.target.checked)} />
-          <span className="toggle-switch-thumb" />
-        </span>
-      </label>
-      <p className="settings-hint">
-        عند التشغيل يظهر إشعار ثابت «🔗 الفريق يُزامَن في الخلفية»، وتصل التغييرات من الأجهزة الأخرى وتظهر إشعاراتها وأنت لا تفتح التطبيق - ومعها مزامنة المندوبين (أجهزتهم وزبائنهم وطلبات التجديد؛ جلساتهم حين تفتح التطبيق). بعد إعادة تشغيل الهاتف يعمل حين تفتح التطبيق مرة.
-      </p>
-    </>
   );
 }
 

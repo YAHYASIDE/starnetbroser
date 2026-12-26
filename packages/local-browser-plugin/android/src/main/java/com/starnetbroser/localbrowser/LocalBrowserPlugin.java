@@ -19,14 +19,9 @@ import android.provider.Settings;
 import android.content.ComponentName;
 import android.content.pm.ResolveInfo;
 import android.webkit.CookieManager;
-import android.webkit.WebResourceError;
-import android.webkit.WebResourceRequest;
-import android.webkit.WebSettings;
 import android.webkit.WebView;
-import android.webkit.WebViewClient;
 import androidx.webkit.Profile;
 import androidx.webkit.ProfileStore;
-import androidx.webkit.WebViewCompat;
 import androidx.webkit.WebViewFeature;
 import com.getcapacitor.JSArray;
 import com.getcapacitor.JSObject;
@@ -42,7 +37,6 @@ import java.util.List;
 import java.util.Map;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.io.File;
 import java.io.IOException;
 import org.json.JSONArray;
@@ -67,38 +61,6 @@ public class LocalBrowserPlugin extends Plugin {
     public static final String ERROR_CODE_INVALID_URL = "INVALID_URL";
     public static final String ERROR_CODE_NO_ACCOUNTS = "NO_ACCOUNTS_TO_SYNC";
     public static final String EVENT_ACCOUNT_DATA_SYNCED = "accountDataSynced";
-
-    // The only hosts a session cookie is ever read from - matches AllowedUrl's own allow-listed
-    // domain. android.webkit.CookieManager has no "list every cookie in this profile" API;
-    // querying by URL is the only bulk-read it offers, so this fixed, small list is what makes
-    // exportSessionCookies possible at all without guessing at arbitrary subdomains. The apex
-    // comes first: what it sees is restored domain-wide (see CookieStringUtil#buildRestoreCookies).
-    private static final String SESSION_COOKIE_APEX_HOST = "starlink.com";
-    private static final String[] SESSION_COOKIE_URLS = {
-        "https://starlink.com",
-        "https://www.starlink.com",
-        "https://api.starlink.com",
-        "https://auth.starlink.com",
-        // 🔑 His Nov 15 2026 report («كل المسؤولين والمندوبين… تأتي الجلسة غير مسجّلة»): a cookie kept under a deeper
-        // path or on another sign-in host was never read, so never sent. getCookie(url) only returns the cookies whose
-        // path covers the url - these add Starlink's api / auth paths and its other sign-in hosts (restored host-only,
-        // keeping their path - CookieStringUtil).
-        "https://starlink.com/api",
-        "https://www.starlink.com/api",
-        "https://starlink.com/auth",
-        "https://www.starlink.com/auth",
-        "https://api.starlink.com/auth",
-        "https://account.starlink.com",
-        "https://accounts.starlink.com",
-        "https://login.starlink.com",
-        "https://sso.starlink.com",
-        "https://id.starlink.com",
-    };
-
-    /** checkSession: extra wait between reports once the page has loaded, and the hard limit for
-     * one account - same reasoning as AutoSyncWorker's SETTLE_DELAY_MS/PER_ACCOUNT_TIMEOUT_MS. */
-    private static final long SESSION_CHECK_SETTLE_MS = 3000;
-    private static final long SESSION_CHECK_TIMEOUT_MS = 25000;
 
     // androidx.webkit's Profile/ProfileStore and every WebView are @UiThread, while plugin methods
     // run on Capacitor's own background thread - anything touching them is posted here.
@@ -1570,6 +1532,77 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /**
+     * 🔑 «أعد تسجيل الدخول تلقائيًا» (SignInRunService). `accounts`: [{accountId, accountName, email, password}] - kept in memory for the run,
+     * never written or logged. `started` false with `reason`: overlay (the «الظهور فوق التطبيقات» permission), gmail («بريد الرموز» not linked),
+     * domain (an address is not on his domain), unsupported, busy (a run is on).
+     */
+    @PluginMethod
+    public void startSignInRun(PluginCall call) {
+        JSArray accounts = call.getArray("accounts");
+        List<SignInRunService.Job> jobs = new ArrayList<>();
+        String reason = null;
+        for (int i = 0; accounts != null && i < accounts.length(); i++) {
+            JSONObject one = accounts.optJSONObject(i);
+            if (one == null) continue;
+            String id = one.optString("accountId", "");
+            String email = one.optString("email", "");
+            String password = one.optString("password", "");
+            if (id.isEmpty() || email.isEmpty() || password.isEmpty()) continue;
+            if (!ForwardedMail.isForwarded(getContext(), email)) reason = "domain";
+            jobs.add(new SignInRunService.Job(id, one.optString("accountName", ""), email, password));
+        }
+        if (jobs.isEmpty()) {
+            call.reject("لا أجهزة");
+            return;
+        }
+        if (!isMultiProfileSupported()) reason = "unsupported";
+        else if (!BackgroundSyncService.canRun(getContext())) reason = "overlay";
+        else if (GmailCodeFetcher.linkedEmail(getContext()) == null) reason = "gmail";
+        else if (SignInRunService.isRunning()) reason = "busy";
+        JSObject ret = new JSObject();
+        if (reason != null) {
+            ret.put("started", false);
+            ret.put("reason", reason);
+            call.resolve(ret);
+            return;
+        }
+        boolean trial = Boolean.TRUE.equals(call.getBoolean("trial", false));
+        String extra = call.getString("extra", "");
+        mainHandler.post(() -> {
+            try {
+                SignInRunService.start(getContext(), jobs, trial, extra);
+                ret.put("started", true);
+            } catch (RuntimeException refused) {
+                ret.put("started", false);
+                ret.put("reason", "refused");
+            }
+            call.resolve(ret);
+        });
+    }
+
+    @PluginMethod
+    public void stopSignInRun(PluginCall call) {
+        SignInRunService.stopRun(getContext());
+        call.resolve();
+    }
+
+    /** Where the run is, each device's end, and the devices signed in lately - as one JSON text (SignInRunStore.json). */
+    @PluginMethod
+    public void signInRun(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("json", SignInRunStore.json(getContext()));
+        call.resolve(ret);
+    }
+
+    static final String EVENT_SIGN_IN_RUN = "signInRun";
+
+    /** The run moved (a device ended, a rest, the end): the open app reads signInRun() again. */
+    static void emitSignInRun() {
+        LocalBrowserPlugin instance = activeInstance != null ? activeInstance.get() : null;
+        if (instance != null) instance.notifyListeners(EVENT_SIGN_IN_RUN, new JSObject());
+    }
+
     /** 📮 «بريد على نطاقي»: the domain whose addresses are forwarded to «بريد الرموز» ("" = none). */
     @PluginMethod
     public void setMailDomain(PluginCall call) {
@@ -2432,7 +2465,7 @@ public class LocalBrowserPlugin extends Plugin {
 
     /**
      * Reads the raw session cookies for each given accountId's isolated profile, for a small
-     * fixed set of known Starlink hosts (SESSION_COOKIE_URLS) - used only as an in-memory
+     * fixed set of known Starlink hosts (SessionCookies.URLS) - used only as an in-memory
      * pass-through to the web layer, which is responsible for encrypting it with a user-chosen
      * password before it ever touches disk (see apps/web/src/lib/backupCrypto.ts). This method
      * itself never writes anything to a file and never logs the values it reads or returns.
@@ -2484,18 +2517,11 @@ public class LocalBrowserPlugin extends Plugin {
             try {
                 int to = Math.min(accountIds.size(), from + EXPORT_CHUNK);
                 for (String accountId : accountIds.subList(from, to)) {
-                    CookieManager cookieManager = existingCookieManager(accountId);
-                    if (cookieManager == null) {
+                    if (SessionCookies.existing(accountId) == null) {
                         continue;
                     }
-                    JSObject cookiesByUrl = new JSObject();
-                    for (String url : SESSION_COOKIE_URLS) {
-                        String cookie = cookieManager.getCookie(url);
-                        if (cookie != null && !cookie.isEmpty()) {
-                            cookiesByUrl.put(url, cookie);
-                        }
-                    }
-                    if (cookiesByUrl.length() > 0) {
+                    JSONObject cookiesByUrl = SessionCookies.read(accountId);
+                    if (cookiesByUrl != null) {
                         sessions.put(accountId, cookiesByUrl);
                     }
                     // The device's Outlook mailbox, when asked for (a rep sending a device that
@@ -2523,7 +2549,7 @@ public class LocalBrowserPlugin extends Plugin {
                 JSObject ret = new JSObject();
                 ret.put("sessions", sessions);
                 call.resolve(ret);
-            } catch (RuntimeException ex) {
+            } catch (JSONException | RuntimeException ex) {
                 call.reject("تعذر قراءة جلسات الدخول");
             }
         });
@@ -2581,39 +2607,23 @@ public class LocalBrowserPlugin extends Plugin {
                     if (deviceId.trim().isEmpty()) {
                         continue;
                     }
+                    if (!isMail) {
+                        if (SessionCookies.put(deviceId, cookiesByUrlJson)) importedCount++;
+                        continue;
+                    }
                     Map<String, String> cookiesByUrl = new LinkedHashMap<>();
                     Iterator<String> urls = cookiesByUrlJson.keys();
                     while (urls.hasNext()) {
                         String url = urls.next();
-                        if (isMail ? MailUrl.isAllowed(url) : AllowedUrl.isAllowed(url)) {
+                        if (MailUrl.isAllowed(url)) {
                             cookiesByUrl.put(url, cookiesByUrlJson.optString(url, null));
                         }
                     }
-                    List<CookieStringUtil.RestoreCookie> cookies =
-                        CookieStringUtil.buildRestoreCookies(cookiesByUrl, isMail ? MailUrl.MAIL_COOKIE_APEX_HOST : SESSION_COOKIE_APEX_HOST);
-                    if (cookies.isEmpty()) {
-                        continue;
-                    }
-                    String profileName;
-                    try {
-                        profileName = isMail ? ProfileNaming.mailProfileNameFor(deviceId) : ProfileNaming.profileNameFor(deviceId);
-                    } catch (RuntimeException ex) {
-                        continue;
-                    }
-                    CookieManager cookieManager = ProfileStore.getInstance().getOrCreateProfile(profileName).getCookieManager();
-                    boolean restoredAny = false;
-                    for (CookieStringUtil.RestoreCookie cookie : cookies) {
-                        cookieManager.setCookie(cookie.url, cookie.cookie);
-                        restoredAny = true;
-                    }
-                    if (restoredAny) {
-                        cookieManager.flush();
+                    if (SessionCookies.restore(ProfileNaming::mailProfileNameFor, deviceId, cookiesByUrl, MailUrl.MAIL_COOKIE_APEX_HOST)) {
                         importedCount++;
                         // The restored mailbox is signed in - the green «📧 البريد» and the
                         // «البريد المسجّل» page reflect it (the email comes from the account).
-                        if (isMail) {
-                            MailSessionStore.markSignedIn(getContext(), deviceId, "");
-                        }
+                        MailSessionStore.markSignedIn(getContext(), deviceId, "");
                     }
                 }
                 if (to < keys.size()) {
@@ -2659,116 +2669,17 @@ public class LocalBrowserPlugin extends Plugin {
         Context context = getContext().getApplicationContext();
         mainHandler.post(() -> {
             try {
-                runSessionCheckOnMainThread(context, accountId, profileName, call);
+                SessionCheck.run(context, mainHandler, accountId, profileName, DEFAULT_URL, status -> resolveSessionStatus(call, status));
             } catch (RuntimeException ex) {
                 resolveSessionStatus(call, SessionProbe.STATUS_UNKNOWN);
             }
         });
     }
 
-    @SuppressLint("SetJavaScriptEnabled")
-    private void runSessionCheckOnMainThread(Context context, String accountId, String profileName, PluginCall call) {
-        CookieManager cookieManager = existingCookieManager(accountId);
-        if (cookieManager == null || !hasAnySessionCookie(cookieManager)) {
-            resolveSessionStatus(call, SessionProbe.STATUS_NONE);
-            return;
-        }
-
-        WebView webView = new WebView(context);
-        WebViewCompat.setProfile(webView, profileName);
-        WebSettings settings = webView.getSettings();
-        settings.setJavaScriptEnabled(true);
-        settings.setDomStorageEnabled(true);
-
-        AtomicBoolean finished = new AtomicBoolean(false);
-        AtomicBoolean probing = new AtomicBoolean(false);
-        int[] consecutiveAccount = { 0 };
-        String[] lastProbe = { null };
-
-        // Resolves exactly once and always tears the hidden WebView down.
-        StatusSink finish = status -> {
-            if (!finished.compareAndSet(false, true)) {
-                return;
-            }
-            mainHandler.removeCallbacksAndMessages(webView);
-            webView.stopLoading();
-            webView.setWebViewClient(new WebViewClient());
-            webView.destroy();
-            resolveSessionStatus(call, status);
-        };
-
-        Runnable[] probe = new Runnable[1];
-        probe[0] = () -> {
-            if (finished.get()) {
-                return;
-            }
-            if (!AllowedUrl.isAllowed(webView.getUrl())) {
-                // Left the allow-listed portal - never run script there; keep waiting (it may
-                // come back) and let the timeout answer.
-                lastProbe[0] = SessionProbe.PROBE_OTHER;
-                consecutiveAccount[0] = 0;
-                mainHandler.postAtTime(probe[0], webView, SystemClock.uptimeMillis() + SESSION_CHECK_SETTLE_MS);
-                return;
-            }
-            webView.evaluateJavascript(SessionProbe.SCRIPT, value -> {
-                if (finished.get()) {
-                    return;
-                }
-                String report = SessionProbe.parse(value);
-                lastProbe[0] = report;
-                String status = SessionProbe.decide(report, consecutiveAccount);
-                if (status != null) {
-                    finish.done(status);
-                } else {
-                    mainHandler.postAtTime(probe[0], webView, SystemClock.uptimeMillis() + SESSION_CHECK_SETTLE_MS);
-                }
-            });
-        };
-
-        webView.setWebViewClient(
-            new WebViewClient() {
-                @Override
-                public void onPageFinished(WebView view, String url) {
-                    if (probing.compareAndSet(false, true)) {
-                        mainHandler.postAtTime(probe[0], webView, SystemClock.uptimeMillis() + SESSION_CHECK_SETTLE_MS);
-                    }
-                }
-
-                @Override
-                public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                    if (request.isForMainFrame()) {
-                        finish.done(SessionProbe.STATUS_UNKNOWN);
-                    }
-                }
-            }
-        );
-
-        mainHandler.postAtTime(() -> finish.done(SessionProbe.onTimeout(lastProbe[0])), webView, SystemClock.uptimeMillis() + SESSION_CHECK_TIMEOUT_MS);
-        webView.loadUrl(DEFAULT_URL);
-    }
-
-    /** java.util.function.Consumer needs API 24; minSdk is lower. */
-    private interface StatusSink {
-        void done(String status);
-    }
-
     private static void resolveSessionStatus(PluginCall call, String status) {
         JSObject ret = new JSObject();
         ret.put("status", status);
         call.resolve(ret);
-    }
-
-    /** The account's isolated profile's CookieManager, or null when the profile was never created
-     * (never opened) - never creates one. Main thread only. */
-    private static CookieManager existingCookieManager(String accountId) {
-        String profileName;
-        try {
-            profileName = ProfileNaming.profileNameFor(accountId);
-        } catch (RuntimeException ex) {
-            return null;
-        }
-        Profile profile = ProfileStore.getInstance().getProfile(profileName);
-        return profile == null ? null : profile.getCookieManager();
     }
 
     /** The cookie manager of a device's Outlook mailbox profile, or null if it was never opened. */
@@ -2781,16 +2692,6 @@ public class LocalBrowserPlugin extends Plugin {
         }
         Profile profile = ProfileStore.getInstance().getProfile(profileName);
         return profile == null ? null : profile.getCookieManager();
-    }
-
-    private static boolean hasAnySessionCookie(CookieManager cookieManager) {
-        for (String url : SESSION_COOKIE_URLS) {
-            String cookie = cookieManager.getCookie(url);
-            if (cookie != null && !cookie.isEmpty()) {
-                return true;
-            }
-        }
-        return false;
     }
 
     /**
