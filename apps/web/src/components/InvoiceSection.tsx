@@ -29,7 +29,7 @@ import { PdfButton } from "./PdfButton";
 import { PartySheet } from "./AccountsSection";
 import { InvoiceEditSheet } from "./InvoiceEditSheet";
 import { invoiceLockReason, type InvoiceEditInput } from "@/lib/invoiceEdit";
-import { ltr, PrintableDocument } from "@/lib/pdfDocument";
+import { buildInvoicePdf } from "@/lib/storeInvoicePdf";
 import { formatAmount } from "@/lib/formatAmount";
 import { getDefaultInvoiceCurrency } from "@/lib/settingsStore";
 import { ClientPicker } from "./ClientPicker";
@@ -272,10 +272,10 @@ export function InvoiceSection({
                     >
                       {status === "paid" ? "مدفوعة" : status === "partial" ? "جزئيًا" : "دين"}
                     </span>
-                    <button type="button" className="text-action" onClick={() => setEditingId(invoice.id)}>
+                    {!invoice.pos && <button type="button" className="text-action" onClick={() => setEditingId(invoice.id)}>
                       ✎ تعديل
-                    </button>
-                    {!invoice.returnOfInvoiceId && (
+                    </button>}
+                    {!invoice.returnOfInvoiceId && !invoice.pos && (
                       <button type="button" className="text-action" onClick={() => openReturnForm(invoice)}>
                         إرجاع
                       </button>
@@ -790,6 +790,7 @@ function InvoiceForm({
                               onChange={(e) => updateUnit(index, k, { kit: e.target.value })}
                             />
                           </Field>
+                          <Field label="رقم SN (اختياري)"><input className="search-input" dir="ltr" value={unit.serial??""} onChange={e=>updateUnit(index,k,{serial:e.target.value})}/></Field>
                           {isSale && (
                             <Field label="اسم الجهاز (اختياري)">
                               <input
@@ -1042,48 +1043,4 @@ function ReturnForm({ original, items, invoices, onCancel, onSubmit }: ReturnFor
       </div>
     </form>
   );
-}
-
-function buildInvoicePdf(
-  invoice: Invoice,
-  items: StoreItemRegistry,
-  counterpartyName: string | undefined,
-  phone: string | undefined,
-  representativeName: string | undefined,
-): PrintableDocument {
-  const currency = currencyLabel(invoice.currencyCode);
-  const total = invoiceTotal(invoice);
-  const remaining = total - invoice.paidAmount;
-  const rows = invoice.lines.map((line) => {
-    const item = items[line.itemId];
-    return [
-      item?.name ?? "مادة محذوفة",
-      `${formatAmount(line.quantity)} ${item?.unit ?? ""}`,
-      `${formatAmount(line.unitPrice)} ${currency}`,
-      `${formatAmount(line.quantity * line.unitPrice)} ${currency}`,
-    ];
-  });
-  for (const line of invoice.lines) {
-    if (line.shippingCharge !== undefined) {
-      rows.push([`🚚 شحن ${items[line.itemId]?.name ?? ""}`, "", "", `${formatAmount(line.shippingCharge)} ${currency}`]);
-    }
-  }
-  if (invoice.discount > 0) rows.push(["الخصم", "", "", `-${formatAmount(invoice.discount)} ${currency}`]);
-  const kind = invoice.kind === "sale" ? "بيع" : "شراء";
-  return {
-    title: invoice.returnOfInvoiceId ? `مرتجع ${kind}` : `فاتورة ${kind}`,
-    partyName: counterpartyName ?? "بدون اسم",
-    partyPhone: phone,
-    subtitle: [`التاريخ: ${ltr(invoice.date)}`, `رقم: ${ltr(invoice.id.slice(0, 8))}`, representativeName ? `المندوب: ${representativeName}` : ""]
-      .filter(Boolean)
-      .join(" · "),
-    summary: [
-      { label: "الإجمالي", value: `${formatAmount(total)} ${currency}` },
-      { label: "المدفوع", value: `${formatAmount(invoice.paidAmount)} ${currency}`, tone: "clear" },
-      { label: "المتبقي", value: `${formatAmount(remaining)} ${currency}`, tone: remaining > 0.0001 ? "due" : "clear" },
-    ],
-    columns: ["المادة", "الكمية", "السعر", "المجموع"],
-    rows,
-    footerNote: invoice.note,
-  };
 }

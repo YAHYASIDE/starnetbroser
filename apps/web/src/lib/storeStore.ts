@@ -47,11 +47,15 @@ export interface StoreItem {
 /** itemId -> StoreItem. */
 export type StoreItemRegistry = Record<string, StoreItem>;
 
-export type StoreTransactionKind = "buy" | "sell";
+export type StoreTransactionKind = "buy" | "sell" | "transfer";
+export const MAIN_WAREHOUSE = "main";
 
 export interface StoreTransaction {
   id: string;
   itemId: string;
+  warehouseId?: string;
+  /** A transfer only moves stock, never records money. */
+  toWarehouseId?: string;
   kind: StoreTransactionKind;
   /** Always positive - direction comes from `kind`, never from the sign of this field. */
   quantity: number;
@@ -226,9 +230,39 @@ export function isLowStock(item: StoreItem, stock: number): boolean {
  * recorded against it. Never stored directly, always derived so it can't drift from the log. */
 export function computeStock(transactions: StoreTransactionList, itemId: string): number {
   return transactions.reduce((total, t) => {
-    if (t.itemId !== itemId) return total;
+    if (t.itemId !== itemId || t.kind === "transfer") return total;
     return total + (t.kind === "buy" ? t.quantity : -t.quantity);
   }, 0);
+}
+
+/** Legacy movements belong to the main warehouse. Transfers conserve the global stock. */
+export function computeWarehouseStock(transactions: StoreTransactionList, itemId: string, warehouseId = MAIN_WAREHOUSE): number {
+  return transactions.reduce((sum, t) => {
+    if (t.itemId !== itemId) return sum;
+    const from = t.warehouseId ?? MAIN_WAREHOUSE;
+    if (t.kind === "transfer") return sum + (t.toWarehouseId === warehouseId ? t.quantity : 0) - (from === warehouseId ? t.quantity : 0);
+    return from === warehouseId ? sum + (t.kind === "buy" ? t.quantity : -t.quantity) : sum;
+  }, 0);
+}
+
+/** Reject edits to historic purchases that would leave a warehouse with negative stock. */
+export function warehouseStockValid(transactions: StoreTransactionList, itemIds: string[]): boolean {
+  for (const itemId of itemIds) {
+    const warehouses = new Set([MAIN_WAREHOUSE]);
+    for (const t of transactions) if (t.itemId === itemId) {
+      if (t.warehouseId) warehouses.add(t.warehouseId);
+      if (t.toWarehouseId) warehouses.add(t.toWarehouseId);
+    }
+    if (warehouses.size > 1 && [...warehouses].some(id => computeWarehouseStock(transactions, itemId, id) < -0.000001)) return false;
+  }
+  return true;
+}
+
+export function recordWarehouseTransfer(transactions: StoreTransactionList, input: {itemId: string; from: string; to: string; quantity: number; date: string}): RecordStoreTransactionResult {
+  if (!input.from || !input.to || input.from === input.to || !Number.isFinite(input.quantity) || input.quantity <= 0) return {ok:false, message:"حدد مخزنين مختلفين وكمية صحيحة"};
+  if (input.quantity > computeWarehouseStock(transactions, input.itemId, input.from)) return {ok:false,message:"كمية النقل أكبر من المخزون المتاح"};
+  const transaction: StoreTransaction = {id:newId("warehouse-transfer"),itemId:input.itemId,kind:"transfer",quantity:input.quantity,unitPrice:0,currencyCode:"",warehouseId:input.from,toWarehouseId:input.to,date:input.date,createdAt:nowIso()};
+  return {ok:true, transactions:[...transactions,transaction],transaction};
 }
 
 /** computeStock for every known item at once, for a list view. */
@@ -243,7 +277,8 @@ export function computeStockByItem(
 
 export interface CreateStoreTransactionInput {
   itemId: string;
-  kind: StoreTransactionKind;
+  kind: Exclude<StoreTransactionKind, "transfer">;
+  warehouseId?: string;
   quantity: number;
   unitPrice: number;
   currencyCode: string;
@@ -271,7 +306,7 @@ export function recordStoreTransaction(
     return { ok: false, message: "أدخل سعرًا صحيحًا أكبر من صفر" };
   }
   if (input.kind === "sell") {
-    const currentStock = computeStock(transactions, input.itemId);
+    const currentStock = computeWarehouseStock(transactions, input.itemId, input.warehouseId);
     if (input.quantity > currentStock) {
       return { ok: false, message: `الكمية المطلوبة أكبر من المخزون المتاح (${currentStock})` };
     }
@@ -281,6 +316,7 @@ export function recordStoreTransaction(
     id: newId("store-txn"),
     itemId: input.itemId,
     kind: input.kind,
+    ...(input.warehouseId ? {warehouseId: input.warehouseId} : {}),
     quantity: input.quantity,
     unitPrice: input.unitPrice,
     currencyCode: input.currencyCode,
@@ -294,7 +330,10 @@ export function recordStoreTransaction(
 }
 
 export function deleteStoreTransaction(transactions: StoreTransactionList, transactionId: string): StoreTransactionList {
-  return transactions.filter((t) => t.id !== transactionId);
+  const target = transactions.find(t=>t.id===transactionId);
+  if (!target || target.kind === "transfer" || target.warehouseId) return transactions;
+  const next = transactions.filter(t=>t.id!==transactionId);
+  return warehouseStockValid(next,[target.itemId]) ? next : transactions;
 }
 
 /** Every transaction for one item, newest first - the item's own كشف حركة. */
@@ -305,7 +344,7 @@ export function listTransactionsForItem(transactions: StoreTransactionList, item
 /** The most recent transaction recorded for one item (buy or sell), or undefined if it has none
  * yet - used to show a "last price" on the item row without opening its panel. */
 export function lastTransactionForItem(transactions: StoreTransactionList, itemId: string): StoreTransaction | undefined {
-  return listTransactionsForItem(transactions, itemId)[0];
+  return listTransactionsForItem(transactions, itemId).find(t => t.kind !== "transfer");
 }
 
 /** Rough current worth of the stock on hand, grouped by currency: for each item still in stock,

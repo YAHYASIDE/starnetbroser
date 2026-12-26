@@ -30,6 +30,8 @@ export type InvoicePaymentStatus = "paid" | "credit" | "partial";
 
 export interface InvoiceLineInput {
   itemId: string;
+  /** POS locks the actual same-currency estimated cost at sale time. */
+  posUnitCost?: number;
   quantity: number;
   unitPrice: number;
   /** Sale only. What shipping this line actually cost us - entered directly per line/invoice
@@ -53,6 +55,7 @@ export interface InvoiceLineInput {
 export interface SaleUnit {
   id: string;
   kit?: string;
+  serial?: string;
   name?: string;
 }
 
@@ -87,6 +90,8 @@ export interface Invoice extends Authored {
    * never rewrites already-accrued commission (same reasoning as ledgerStore.ts's own locked
    * currency rates). */
   representativeCommissionPercent?: number;
+  /** Only quick POS invoices carry this metadata; legacy invoices are unchanged. */
+  pos?: { warehouseId: string; warehouseName: string; paymentLocation: "cash" | "rep" };
   note?: string;
   /** Set only on a return invoice - the id of the original invoice it reverses. */
   returnOfInvoiceId?: string;
@@ -140,6 +145,12 @@ export function invoiceTotal(invoice: Invoice): number {
  * (with their shipping charge), as before. */
 export function invoiceRepCommission(invoice: Invoice): number | undefined {
   if (invoice.kind !== "sale" || invoice.returnOfInvoiceId || !invoice.representativeId) return undefined;
+  if (invoice.pos) {
+    const percent = invoice.representativeCommissionPercent;
+    if (percent === undefined || invoice.lines.some(l=>l.posUnitCost === undefined)) return undefined;
+    const cost = invoice.lines.reduce((sum,l)=>sum+l.quantity*l.posUnitCost!,0);
+    return Math.round(Math.max(0,invoiceTotal(invoice)-cost)*percent)/100;
+  }
   const fixed = invoice.lines.filter((l) => l.repUnitPrice !== undefined);
   const percent = invoice.representativeCommissionPercent;
   if (fixed.length === 0) return percent === undefined ? undefined : (percent / 100) * invoiceTotal(invoice);
@@ -173,6 +184,7 @@ export interface CreateInvoiceInput {
   /** Sale only, required alongside representativeId - the representative's commission percent to
    * lock onto this invoice (the caller reads it from the current Representative record). */
   representativeCommissionPercent?: number;
+  pos?: Invoice["pos"];
   note?: string;
   /** Only for a return invoice - the original invoice this one reverses. */
   returnOfInvoiceId?: string;
@@ -198,6 +210,8 @@ export function createInvoice(
   }
 
   const isReturn = input.returnOfInvoiceId !== undefined;
+  if (isReturn && invoices.some(i=>i.id===input.returnOfInvoiceId && i.pos)) return {ok:false,message:"ألغِ البيع السريع من سجل STAR NET POS"};
+  if (input.pos && (isReturn || (input.kind === "purchase" ? input.pos.paymentLocation !== "cash" || !!input.representativeId : input.lines.some(l=>l.posUnitCost === undefined || !Number.isFinite(l.posUnitCost) || l.posUnitCost < 0) || (input.representativeId && (!Number.isFinite(input.representativeCommissionPercent) || input.representativeCommissionPercent! < 0 || input.representativeCommissionPercent! > 100))))) return {ok:false,message:"بيانات تكلفة أو نسبة بيع غير صحيحة"};
   const normalTxnKind: StoreTransactionKind = input.kind === "sale" ? "sell" : "buy";
   const txnKind: StoreTransactionKind = isReturn ? (normalTxnKind === "sell" ? "buy" : "sell") : normalTxnKind;
 
@@ -224,6 +238,7 @@ export function createInvoice(
       clientId: input.kind === "sale" && !isReturn ? input.clientId : undefined,
       date: input.date,
       invoiceId,
+      warehouseId: input.pos?.warehouseId,
     };
     const result = recordStoreTransaction(workingTransactions, txnInput);
     if (!result.ok) return { ok: false, message: result.message };
@@ -232,12 +247,13 @@ export function createInvoice(
       itemId: line.itemId,
       quantity: line.quantity,
       unitPrice: line.unitPrice,
+      ...(input.pos ? {posUnitCost:line.posUnitCost} : {}),
       shippingCost,
       shippingCharge,
       ...(input.kind === "sale" && !isReturn && input.representativeId && line.repUnitPrice !== undefined && line.repUnitPrice >= 0 ? { repUnitPrice: line.repUnitPrice } : {}),
       // 📦 one KIT per device piece - a sale makes a device of each, a purchase puts them in stock.
       ...(!isReturn && line.units && line.units.length > 0 && line.units.length === line.quantity
-        ? { units: line.units.map((u) => ({ id: u.id, ...(u.kit?.trim() ? { kit: u.kit.trim() } : {}), ...(u.name?.trim() ? { name: u.name.trim() } : {}) })) }
+        ? { units: line.units.map((u) => ({ id: u.id, ...(u.kit?.trim() ? { kit: u.kit.trim() } : {}), ...(u.serial?.trim() ? { serial: u.serial.trim() } : {}), ...(u.name?.trim() ? { name: u.name.trim() } : {}) })) }
         : {}),
       transactionId: result.transaction.id,
     });
@@ -271,6 +287,7 @@ export function createInvoice(
     representativeId: input.kind === "sale" && !isReturn ? input.representativeId : undefined,
     representativeCommissionPercent:
       input.kind === "sale" && !isReturn && input.representativeId ? input.representativeCommissionPercent : undefined,
+    ...(input.pos ? {pos:input.pos} : {}),
     note: input.note?.trim() || undefined,
     returnOfInvoiceId: input.returnOfInvoiceId,
     createdAt: keep?.createdAt ?? nowIso(),

@@ -103,7 +103,7 @@ export function computeStoreSalesSummary(
     salesByCurrency[inv.currencyCode] = (salesByCurrency[inv.currencyCode] ?? 0) + sign * invoiceTotal(inv);
 
     for (const line of inv.lines) {
-      const avgCost = costOf(line.itemId, inv.currencyCode);
+      const avgCost = line.posUnitCost ?? costOf(line.itemId, inv.currencyCode);
       if (avgCost !== undefined) {
         cogsByCurrency[inv.currencyCode] = (cogsByCurrency[inv.currencyCode] ?? 0) + sign * line.quantity * avgCost;
       } else if (!inv.returnOfInvoiceId) unknownCostLines += 1;

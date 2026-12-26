@@ -9,7 +9,7 @@
 import { recordCashEntry, type CashEntryList } from "./cashStore";
 import { createInvoice, type Invoice, type InvoiceList, type SaleUnit } from "./invoiceStore";
 import { resizeUnits } from "./saleDevices";
-import type { StoreTransactionList } from "./storeStore";
+import { warehouseStockValid, type StoreTransactionList } from "./storeStore";
 
 export interface InvoiceEditInput {
   date: string;
@@ -33,6 +33,7 @@ export type InvoiceEditResult =
 export function invoiceLockReason(invoices: InvoiceList, invoiceId: string): string | null {
   const invoice = invoices.find((i) => i.id === invoiceId);
   if (!invoice) return "الفاتورة غير موجودة";
+  if (invoice.pos) return "الفاتورة مسجلة عبر STAR NET POS؛ لا تعدّلها من المسار القديم";
   if (invoices.some((i) => i.returnOfInvoiceId === invoiceId)) return "عليها مرتجع - احذف المرتجع أولًا من المتجر";
   return null;
 }
@@ -41,7 +42,7 @@ export function invoiceLockReason(invoices: InvoiceList, invoiceId: string): str
 export function syncInvoiceCash(cash: CashEntryList, invoice: Invoice | undefined, invoiceId: string): CashEntryList {
   const old = cash.find((e) => e.invoiceId === invoiceId);
   const rest = cash.filter((e) => e.invoiceId !== invoiceId);
-  if (!invoice || invoice.returnOfInvoiceId !== undefined || !(invoice.paidAmount > 0)) return rest;
+  if (!invoice || invoice.pos?.paymentLocation === "rep" || invoice.returnOfInvoiceId !== undefined || !(invoice.paidAmount > 0)) return rest;
   const result = recordCashEntry(rest, {
     kind: invoice.kind === "sale" ? "in" : "out",
     amount: invoice.paidAmount,
@@ -102,6 +103,7 @@ export function updateInvoice(
     { id: original.id, createdAt: original.createdAt },
   );
   if (!created.ok) return created;
+  if (!warehouseStockValid(created.transactions,original.lines.map(l=>l.itemId))) return {ok:false,message:"تعديل الفاتورة يجعل مخزونًا سالبًا"};
   // Same place in the list as before.
   const ordered = invoices.map((i) => (i.id === invoiceId ? created.invoice : i));
   return { ok: true, invoices: ordered, transactions: created.transactions, cash: syncInvoiceCash(cash, created.invoice, invoiceId), invoice: created.invoice };
@@ -111,6 +113,8 @@ export function updateInvoice(
 export function deleteInvoice(invoices: InvoiceList, transactions: StoreTransactionList, cash: CashEntryList, invoiceId: string): InvoiceEditResult {
   const lock = invoiceLockReason(invoices, invoiceId);
   if (lock) return { ok: false, message: lock };
+  const original = invoices.find(i=>i.id===invoiceId)!;
+  if (!warehouseStockValid(transactions.filter(t=>t.invoiceId!==invoiceId),original.lines.map(l=>l.itemId))) return {ok:false,message:"لا يمكن حذف شراء موزع على المخازن"};
   return {
     ok: true,
     invoices: invoices.filter((i) => i.id !== invoiceId),
