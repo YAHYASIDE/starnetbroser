@@ -4,6 +4,7 @@
  * directly testable.
  */
 
+import { foldedNote } from "./sifaFold";
 import { opMoney, opMoneyLine } from "./opMoney";
 import { francPayLine, methodLabel, sifaToFranc } from "./payCurrency";
 import { paymentInstructions } from "./pdfDocument";
@@ -160,7 +161,7 @@ export function buildStoreDebtReminderMessage(clientName: string, balanceByCurre
  * per currency with invoiced/paid/remaining, never converted or summed across currencies. */
 export function buildStoreStatementMessage(
   partyName: string,
-  totalsByCurrency: Record<string, { total: number; paid: number; returned: number; adjusted: number; remaining: number }>,
+  totalsByCurrency: Record<string, { total: number; paid: number; returned: number; adjusted: number; remaining: number; foldedSifa?: { sifa: number; rates: number[] } }>,
   partyKind: "client" | "supplier",
   /** ⚖️ 2+ currencies: the net in his currency, said once at the end (statementDocument.ts view). */
   net?: { currency: string; amount: number; lines: string[] },
@@ -185,6 +186,7 @@ export function buildStoreStatementMessage(
             : "رصيدنا لديكم"
           : "المتبقي";
     lines.push(`• ${remainingLabel}: ${formatAmount(Math.abs(t.remaining))}`);
+    if (t.foldedSifa) lines.push(`  (${foldedNote(t.foldedSifa.sifa, t.foldedSifa.rates)})`);
     return lines.join("\n");
   });
 

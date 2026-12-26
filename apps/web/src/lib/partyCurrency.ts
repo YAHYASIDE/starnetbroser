@@ -87,7 +87,7 @@ function liveDevices(accounts: StarlinkAccountSummary[]): StarlinkAccountSummary
 }
 
 /** Each party's votes: one per shipment (عليه) on his devices, plus each device's monthly price. */
-function partyVotes(ctx: PartyCurrencyContext): Map<string, LedgerCurrency[]> {
+export function partyVotes(ctx: PartyCurrencyContext): Map<string, LedgerCurrency[]> {
   const votes = new Map<string, LedgerCurrency[]>();
   for (const account of liveDevices(ctx.accounts)) {
     const party = partyOf(account, ctx.clients, ctx.reps, ctx.repWorkspace);

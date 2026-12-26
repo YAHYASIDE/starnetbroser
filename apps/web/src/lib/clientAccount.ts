@@ -20,6 +20,7 @@ import { PartyAdjustment } from "./partyBalanceStore";
 import { entriesOfClient, type ClientMove } from "./clientMoves";
 import { deletedAmount, deletedDay, deletedText, type DeletedOp } from "./deletedOps";
 import { isUsableSifaRate, sifaToMru } from "./sifaMru";
+import { clientFoldsSifa, foldOne } from "./sifaFold";
 
 type DeviceRef = Pick<StarlinkAccountSummary, "id" | "name"> & { deletedAt?: string | null; clientId?: string | null };
 
@@ -43,8 +44,10 @@ export function computeClientCombinedTotals(
   ledgerStore: LedgerByAccount,
   /** 🔀 The devices' moves between customers - pass clientDevicesWithHistory's devices with them. */
   moves: ClientMove[] = [],
+  /** 💱 A customer in أوقية: سيفا / فرنك with a locked rate count in أوقية at it (sifaFold.ts). Default: asked from his currency. */
+  foldSifa: boolean = clientFoldsSifa(clientId),
 ): Record<string, PartyStoreTotals> {
-  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, false);
+  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, foldSifa, foldSifa);
 }
 
 /** The customer's card totals (his Dec 2026 request): the same as computeClientCombinedTotals, except that
@@ -58,8 +61,10 @@ export function computeClientCardTotals(
   devices: DeviceRef[],
   ledgerStore: LedgerByAccount,
   moves: ClientMove[] = [],
+  foldSifa: boolean = clientFoldsSifa(clientId),
 ): Record<string, PartyStoreTotals> {
-  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, true);
+  // the card always counted a rated device سيفا entry in أوقية (Dec 10 2026); a balance entry only for an أوقية customer
+  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, true, foldSifa);
 }
 
 function sumClientTotals(
@@ -70,14 +75,21 @@ function sumClientTotals(
   ledgerStore: LedgerByAccount,
   moves: ClientMove[],
   sifaInMru: boolean,
+  foldAdjustments: boolean,
 ): Record<string, PartyStoreTotals> {
-  const result = computePartyStoreTotals(invoices, "sale", clientId, adjustments);
+  const result = computePartyStoreTotals(invoices, "sale", clientId, adjustments, foldAdjustments);
   for (const device of live(devices)) {
     for (const entry of clientEntries(ledgerStore, device, clientId, moves)) {
       const rated = sifaInMru && entry.currency === "SIFA" && isUsableSifaRate(entry.sifaMruPer1000);
       const currency = rated ? "MRU" : entry.currency;
       const amount = rated ? sifaToMru(entry.amount, entry.sifaMruPer1000!) : entry.amount;
       const totals = (result[currency] ??= { total: 0, paid: 0, returned: 0, adjusted: 0, remaining: 0 });
+      if (foldAdjustments && entry.currency === "SIFA" && !rated && !isUsableSifaRate(entry.sifaMruPer1000)) totals.noRate = true;
+      if (rated) {
+        const note = (totals.foldedSifa ??= { sifa: 0, rates: [] });
+        note.sifa += entry.amount;
+        note.rates.push(entry.sifaMruPer1000!);
+      }
       if (entry.kind === "debit") {
         totals.total += amount;
         totals.remaining += amount;
@@ -101,27 +113,31 @@ export function buildClientCombinedStatement(
   moves: ClientMove[] = [],
   /** 🗑️ Still-deleted operations (lib/deletedOps.ts stillDeleted) - his own show at the moment they were deleted. */
   deleted: DeletedOp[] = [],
+  foldSifa: boolean = clientFoldsSifa(clientId),
 ): PartyStatementRow[] {
   const deviceRows: PartyStatementRowInput[] = live(devices).flatMap((device) =>
-    clientEntries(ledgerStore, device, clientId, moves).map(
-      (entry): PartyStatementRowInput => ({
+    clientEntries(ledgerStore, device, clientId, moves).map((entry): PartyStatementRowInput => {
+      const fold = foldSifa ? foldOne(entry.currency, entry.amount, entry.sifaMruPer1000) : null;
+      const amount = fold ? fold.amount : entry.amount;
+      return {
         id: entry.id,
         type: entry.kind === "debit" ? "device-charge" : "device-payment",
         date: entry.date,
         createdAt: entry.createdAt,
-        currencyCode: entry.currency,
+        currencyCode: fold ? "MRU" : entry.currency,
         deviceName: device.name,
         accountId: device.id,
         note: entry.note || undefined,
         ...(entry.kind === "credit" && entry.paymentMethod ? { paymentMethod: entry.paymentMethod } : {}),
         ...(entry.sifaMruPer1000 ? { sifaMruPer1000: entry.sifaMruPer1000 } : {}),
-        amount: entry.amount,
-        paid: entry.kind === "credit" ? entry.amount : 0,
-        delta: entry.kind === "debit" ? entry.amount : -entry.amount,
-      }),
-    ),
+        ...(fold ? { foldedFrom: { currency: "SIFA" as const, amount: entry.amount, rate: fold.rate, ...(entry.paymentMethod ? { paymentMethod: entry.paymentMethod } : {}) } } : {}),
+        amount,
+        paid: entry.kind === "credit" ? amount : 0,
+        delta: entry.kind === "debit" ? amount : -amount,
+      };
+    }),
   );
-  return withRunningBalance([...buildPartyStatementRows(invoices, "sale", clientId, adjustments), ...deviceRows, ...clientDeletedRows(deleted, clientId, devices, moves)]);
+  return withRunningBalance([...buildPartyStatementRows(invoices, "sale", clientId, adjustments, foldSifa), ...deviceRows, ...clientDeletedRows(deleted, clientId, devices, moves)]);
 }
 
 /** 🗑️ The deleted operations that were this customer's: a device operation he had (the device his then), or one of

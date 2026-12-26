@@ -3,6 +3,7 @@
  * (AccountsSection) and the Telegram bot's «كشف ...» command.
  */
 
+import { foldedRowNote } from "./sifaFold";
 import { formatAmount } from "./formatAmount";
 import type { PartyStatementRow, PartyStoreTotals } from "./invoiceStore";
 import { LEDGER_CURRENCY_LABELS, LedgerCurrency } from "./ledgerStore";
@@ -45,7 +46,7 @@ export function buildPartyStatementPdf(
     rows: statement.map((row) => [
       row.date,
       statementKindLabel(row, isClient),
-      row.note ?? "",
+      [row.foldedFrom ? foldedRowNote(row.foldedFrom) : undefined, row.note].filter(Boolean).join(" · "),
       `${row.delta < 0 ? "-" : "+"}${formatAmount(row.amount)} ${currencyLabel(row.currencyCode)}`,
       `${formatAmount(row.balanceAfter)} ${currencyLabel(row.currencyCode)}`,
     ]),
