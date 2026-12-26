@@ -4864,3 +4864,9 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - الكود: `lib/sifaFold.ts` (+`sifaFold.test.ts`)، وسيط `foldSifa` في `computePartyStoreTotals` / `buildPartyStatementRows` / `computeClientCombinedTotals` / `computeClientCardTotals` / `buildClientCombinedStatement`؛ السطر المطوي يحمل `foldedFrom`، والمجموع `foldedSifa`. اختبار: الرصيد النهائي = «الصافي بعملته» حين يساوي سعر العملات سعر العملية.
 - ملاحظة حساب: 38,000 × 3,599.94 = 136,797.72، أما 136,797.62 في مثاله فيطابق السعر المخزّن بكسوره (3,599.9374)؛ الكود يحسب بالسعر المخزّن كما هو.
 - لم يُغطَّ بعد: عمليات سيفا من البوت/المندوبين بلا قفل تبقى سطرًا منفصلًا (كما في قرار 18 ديسمبر).
+
+## Dec 26 2026 — STAR NET POS
+- Private internal sale screen, not a public storefront; tile + sale confirmation for ordinary sales. Existing products are reused by ID and existing customer/device data and device-sale workflow are not altered.
+- Existing stock stays in the main warehouse. New warehouses may be linked to an existing rep; explicit transfers conserve total quantity and do not create revenue or cash. No duplicated catalog.
+- A warehouse can inherit the rep’s current percentage automatically or use a fixed warehouse percentage, with an override for each new sale. POS invoices lock the applied percentage and estimated unit cost; commission is on positive gross margin (not revenue), the rep's collected sales are credited to the existing rep account rather than the operator's cash. Historical invoice rates are unaffected.
+- The quick flow is for non-serialized goods; Starlink device/KIT sales remain in the existing invoice flow to avoid affecting device/customer records. POS cash receipts are operator cash or rep-held cash; bank routing and concurrent multi-phone stock enforcement are not part of this change.
