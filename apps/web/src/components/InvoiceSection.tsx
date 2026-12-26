@@ -272,10 +272,10 @@ export function InvoiceSection({
                     >
                       {status === "paid" ? "مدفوعة" : status === "partial" ? "جزئيًا" : "دين"}
                     </span>
-                    <button type="button" className="text-action" onClick={() => setEditingId(invoice.id)}>
+                    {!invoice.pos && <button type="button" className="text-action" onClick={() => setEditingId(invoice.id)}>
                       ✎ تعديل
-                    </button>
-                    {!invoice.returnOfInvoiceId && (
+                    </button>}
+                    {!invoice.returnOfInvoiceId && !invoice.pos && (
                       <button type="button" className="text-action" onClick={() => openReturnForm(invoice)}>
                         إرجاع
                       </button>

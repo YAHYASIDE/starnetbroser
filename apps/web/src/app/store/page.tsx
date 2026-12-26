@@ -35,6 +35,8 @@ import {
 } from "@/lib/storeStore";
 import { resizeImageToDataUrl } from "@/lib/imageUtils";
 import { formatAmount } from "@/lib/formatAmount";
+import { loadRepMode } from "@/lib/repDeviceTransfer";
+import { QuickPos } from "@/components/QuickPos";
 import { InvoiceSection } from "@/components/InvoiceSection";
 import { CashRegisterSection } from "@/components/CashRegisterSection";
 import { StoreReportsSection } from "@/components/StoreReportsSection";
@@ -85,6 +87,7 @@ function currencyLabel(code: string): string {
 }
 
 export default function StorePage() {
+  const [ownerPOS, setOwnerPOS] = useState(false);
   const [items, setItems] = useState<StoreItemRegistry>({});
   const [transactions, setTransactions] = useState<StoreTransactionList>([]);
   const [clientStore, setClientStore] = useState<ClientStore>({});
@@ -103,6 +106,7 @@ export default function StorePage() {
   const [saleRequest, setSaleRequest] = useState<{ itemId: string; nonce: number; kind?: "sale" | "purchase" } | null>(null);
 
   useEffect(() => {
+    setOwnerPOS(!loadRepMode());
     setItems(loadStoreItems());
     setTransactions(loadStoreTransactions());
     setClientStore(loadClientStore());
@@ -198,6 +202,8 @@ export default function StorePage() {
         <h1 className="section-title">المتجر</h1>
       </div>
 
+      {ownerPOS && <QuickPos items={items} transactions={transactions} invoices={invoices} reps={representativeStore} onChange={(tx,inv,cash)=>{setTransactions(tx);setInvoices(inv);setCashEntries(cash);}} />}
+      <details open={!ownerPOS}><summary className="section-title">إدارة المتجر والفواتير والمخزون</summary>
       <section className="section">
         {itemList.length > 0 && (
           <div className="store-summary-row">
@@ -462,6 +468,7 @@ export default function StorePage() {
       />
 
       <StoreReportsSection transactions={transactions} invoices={invoices} cashEntries={cashEntries} />
+      </details>
     </main>
   );
 
@@ -740,15 +747,15 @@ function StoreItemPanel({ item, stock, transactions, invoices, clientStore, repr
             <li key={t.id} className="ledger-entry-row">
               <div className="ledger-entry-row-top">
                 <span className={`badge ${t.kind === "buy" ? "badge-yellow" : "badge-green"}`}>
-                  {t.kind === "buy" ? "شراء" : "بيع"}
+                  {t.kind === "transfer" ? "نقل مخزون" : t.kind === "buy" ? "شراء" : "بيع"}
                 </span>
                 <span className="ledger-entry-amount" dir="ltr">
-                  {formatAmount(t.quantity)} {item.unit} × {formatAmount(t.unitPrice)} {currencyLabel(t.currencyCode)}
+                  {formatAmount(t.quantity)} {item.unit}{t.kind !== "transfer" && <> × {formatAmount(t.unitPrice)} {currencyLabel(t.currencyCode)}</>}
                 </span>
                 <span className="ledger-entry-date" dir="ltr">
                   {t.date}
                 </span>
-                <button
+                {!t.warehouseId && t.kind !== "transfer" && <button
                   className="ledger-entry-delete"
                   type="button"
                   onClick={() => deleteTransaction(t.id)}
@@ -756,7 +763,7 @@ function StoreItemPanel({ item, stock, transactions, invoices, clientStore, repr
                   title="حذف الحركة"
                 >
                   ×
-                </button>
+                </button>}
               </div>
               {(t.note || client) && (
                 <div className="ledger-entry-row-bottom">
