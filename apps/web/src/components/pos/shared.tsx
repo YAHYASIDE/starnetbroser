@@ -1,7 +1,7 @@
 "use client";
 
 import { latinNumberText } from "@/lib/latinDigits";
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { getClient, type ClientStore } from "@/lib/clientStore";
 import { formatAmount } from "@/lib/formatAmount";
 import type { Invoice } from "@/lib/invoiceStore";
@@ -9,6 +9,7 @@ import { LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "
 import type { RepresentativeStore } from "@/lib/repStore";
 import { isRepWorkspace } from "@/lib/repMode";
 import { resolveClientTarget, routeLink, targetLabel, type MessageTarget } from "@/lib/repMessageTarget";
+import { getDefaultInvoiceCurrency } from "@/lib/settingsStore";
 import type { StoreItemRegistry } from "@/lib/storeStore";
 import { buildInvoiceMessage } from "@/lib/whatsapp";
 
@@ -16,11 +17,32 @@ export function currencyLabel(code: string): string {
   return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
 }
 
+/** The currency of a cart whose items name none: his default one for invoices. */
+export function fallbackCurrency(): string {
+  const saved = getDefaultInvoiceCurrency();
+  return (LEDGER_CURRENCIES as readonly string[]).includes(saved) ? saved : "MRU";
+}
+
 /** An amount with its currency, the sign kept on its side in RTL text. */
 export function Money({ amount, code }: { amount: number; code: string }) {
   return (
     <span className="pos-money">
       <bdi dir="ltr">{formatAmount(amount)}</bdi> {currencyLabel(code)}
+    </span>
+  );
+}
+
+/** Several currencies, one under the other (never added). `signed`: a minus is red. */
+export function Amounts({ values, signed, inline }: { values: Record<string, number>; signed?: boolean; inline?: boolean }) {
+  const rows = Object.entries(values);
+  if (rows.length === 0) return <span className="pos-money">0</span>;
+  return (
+    <span className={`pos-amounts${inline ? " is-inline" : ""}`}>
+      {rows.map(([code, amount]) => (
+        <span key={code} className={signed && amount < 0 ? "is-due" : undefined}>
+          <Money amount={amount} code={code} />
+        </span>
+      ))}
     </span>
   );
 }
@@ -41,13 +63,19 @@ function typedNumber(text: string): number | undefined {
 }
 
 /** A number typed freely («12.» while typing) that hands out a number - or undefined when emptied. */
-export function NumberField({ value, onChange, placeholder = "0", label, className = "search-input" }: { value: number | undefined; onChange: (value: number | undefined) => void; placeholder?: string; label?: string; className?: string }) {
+export function NumberField({ value, onChange, placeholder = "0", label, className = "search-input", focus }: { value: number | undefined; onChange: (value: number | undefined) => void; placeholder?: string; label?: string; className?: string; /** A new number here puts the cursor in it. */ focus?: number }) {
   const [text, setText] = useState(value === undefined ? "" : String(value));
+  const input = useRef<HTMLInputElement>(null);
   useEffect(() => {
-    setText((t) => (typedNumber(t) === value ? t : value === undefined ? "" : String(value)));
+    // emptied to type another number: the recorded one comes back only when he leaves the field
+    setText((t) => (typedNumber(t) === value || (t === "" && document.activeElement === input.current) ? t : value === undefined ? "" : String(value)));
   }, [value]);
+  useEffect(() => {
+    if (focus) input.current?.focus();
+  }, [focus]);
   return (
     <input
+      ref={input}
       className={className}
       type="text"
       inputMode="decimal"

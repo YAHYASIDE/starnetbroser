@@ -12,6 +12,7 @@ import { stampList, stampMap, type Authored } from "./authorMark";
 import { storedBefore } from "./changeLogStore";
 import type { Invoice } from "./invoiceStore";
 import type { RepresentativeStore } from "./repStore";
+import { costBook } from "./storeCost";
 import { cleanKit, deviceStock, isStarlinkItem, unitText } from "./saleDevices";
 import {
   MAIN_WAREHOUSE,
@@ -43,6 +44,9 @@ export interface Warehouse extends Authored {
   commissionValue?: number;
   /** "amount" only: the currency of the sum - never applied to a sale in another one. */
   commissionCurrency?: string;
+  /** 💰 Where the money of its sales goes (a rep's warehouse only): absent = the rep's account, until he hands it over;
+   * `owner` = straight into الكاش. A sale can still say otherwise. */
+  money?: "owner";
   archivedAt?: string;
   createdAt: string;
   updatedAt: string;
@@ -116,6 +120,7 @@ export interface WarehouseInput {
   commissionMode?: CommissionMode;
   commissionValue?: number;
   commissionCurrency?: string;
+  money?: "rep" | "owner";
 }
 
 export type WarehouseResult = { ok: true; book: WarehouseBook; warehouse: Warehouse } | { ok: false; message: string };
@@ -141,6 +146,7 @@ export function saveWarehouse(book: WarehouseBook, input: WarehouseInput, reps: 
     ...(input.repId ? { repId: input.repId } : {}),
     ...(mode && mode !== "auto" ? { commissionMode: mode, commissionValue: value } : {}),
     ...(mode === "amount" ? { commissionCurrency: input.commissionCurrency } : {}),
+    ...(input.repId && input.money === "owner" ? { money: "owner" as const } : {}),
     ...(existing?.archivedAt ? { archivedAt: existing.archivedAt } : {}),
     createdAt: existing?.createdAt ?? now(),
     updatedAt: now(),
@@ -203,6 +209,7 @@ export function addTransfer(ctx: TransferContext, input: TransferInput): Transfe
   if (new Set(lines.map((l) => l.itemId)).size !== lines.length) return fail("المادة مكررة في النقل");
   const stock = warehouseStock(ctx.transactions, ctx.transfers);
   const devices = deviceStock(ctx.invoices, ctx.transfers);
+  const costs = costBook(ctx);
   const out: StoreTransfer["lines"] = [];
   for (const line of lines) {
     const item = ctx.items[line.itemId];
@@ -224,7 +231,8 @@ export function addTransfer(ctx: TransferContext, input: TransferInput): Transfe
       const unnamed = Math.max(0, tidyQuantity(available - here.length));
       if (line.quantity - units.length > unnamed) return fail(`اختر أجهزة «${item.name}» التي تنقلها بأرقامها`);
     }
-    out.push({ itemId: line.itemId, quantity: line.quantity, ...(units.length ? { units } : {}) });
+    const cost = costs.own(line.itemId, input.from);
+    out.push({ itemId: line.itemId, quantity: line.quantity, ...(units.length ? { units } : {}), ...(cost ? { unitCost: Math.round(cost.amount * 1e6) / 1e6, costCurrency: cost.currencyCode } : {}) });
   }
   const transfer: StoreTransfer = {
     id: newId("transfer"),

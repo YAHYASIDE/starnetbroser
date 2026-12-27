@@ -4,14 +4,13 @@ import { FormEvent, useMemo, useState } from "react";
 import { getClient, type ClientStore } from "@/lib/clientStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { resizeImageToDataUrl } from "@/lib/imageUtils";
-import type { InvoiceList } from "@/lib/invoiceStore";
 import { LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "@/lib/ledgerStore";
-import type { PosData } from "@/lib/posCart";
+import { lastPrices, posPrice, type PosData } from "@/lib/posCart";
 import { listRepresentatives, type Representative } from "@/lib/repStore";
-import { isStarlinkItem, stockKits } from "@/lib/saleDevices";
+import { deviceStock, isStarlinkItem, unitText } from "@/lib/saleDevices";
+import type { CostBook } from "@/lib/storeCost";
 import { deleteLooseMovement } from "@/lib/storeSave";
 import {
-  computeInventoryValueByCurrency,
   computeStockByItem,
   type CreateStoreItemInput,
   createStoreItem,
@@ -21,15 +20,18 @@ import {
   loadStoreItems,
   saveStoreItems,
   type StoreItem,
-  type StoreTransaction,
   type StoreTransactionList,
   updateStoreItem,
   type WarehouseStock,
 } from "@/lib/storeStore";
+import { warehouseView } from "@/lib/warehouseReports";
 import { warehouseName } from "@/lib/warehouseStore";
-import { currencyLabel } from "./shared";
+import { currencyLabel, Money } from "./shared";
 
 interface Props {
+  /** One warehouse's page: only its items, its quantities, its movements. Absent = every item of the store. */
+  warehouseId?: string;
+  costs: CostBook;
   data: PosData;
   stock: WarehouseStock;
   clientStore: ClientStore;
@@ -42,28 +44,36 @@ interface Props {
 }
 
 /** 📦 The items: stock and value, add / edit, and each item's movements. */
-export function StockSection({ data, stock: byWarehouse, clientStore, adding = false, onSaved, onTrade, onRepPrice }: Props) {
-  const { items, transactions, invoices } = data;
+export function StockSection({ warehouseId, costs, data, stock: byWarehouse, clientStore, adding = false, onSaved, onTrade, onRepPrice }: Props) {
+  const { items } = data;
+  const { transactions } = useMemo(() => (warehouseId ? warehouseView(data, warehouseId) : data), [data, warehouseId]);
   const [showAddItem, setShowAddItem] = useState(adding);
   const [editingItemId, setEditingItemId] = useState<string | null>(null);
-  const itemList = useMemo(() => listStoreItems(items), [items]);
-  const stockByItem = useMemo(() => computeStockByItem(items, transactions), [items, transactions]);
-  const inventoryValue = useMemo(() => computeInventoryValueByCurrency(items, transactions), [items, transactions]);
+  const itemList = useMemo(() => listStoreItems(items).filter((i) => !warehouseId || byWarehouse[i.id]?.[warehouseId] !== undefined), [items, warehouseId, byWarehouse]);
+  const stockByItem = useMemo(() => (warehouseId ? Object.fromEntries(Object.entries(byWarehouse).map(([id, row]) => [id, row[warehouseId] ?? 0])) : computeStockByItem(items, transactions)), [items, transactions, warehouseId, byWarehouse]);
+  /** What the goods here cost us - each warehouse at its own cost, each currency alone. */
+  const worth = useMemo(() => {
+    const out: Record<string, { currency: string; value: number }[]> = {};
+    for (const [itemId, row] of Object.entries(byWarehouse)) {
+      for (const [w, q] of Object.entries(row)) {
+        const cost = q > 0 && items[itemId] && (!warehouseId || w === warehouseId) ? costs.own(itemId, w) : undefined;
+        if (cost) (out[itemId] ??= []).push({ currency: cost.currencyCode, value: q * cost.amount });
+      }
+    }
+    return out;
+  }, [byWarehouse, items, warehouseId, costs]);
+  const inventoryValue = useMemo(() => {
+    const sum: Record<string, number> = {};
+    for (const v of Object.values(worth).flat()) sum[v.currency] = (sum[v.currency] ?? 0) + v.value;
+    return sum;
+  }, [worth]);
+  const prices = useMemo(() => lastPrices(data.transactions, data.invoices), [data.transactions, data.invoices]);
   const inventoryValueCurrencies = Object.keys(inventoryValue);
   const lowStockCount = useMemo(() => itemList.filter((item) => isLowStock(item, stockByItem[item.id] ?? 0)).length, [itemList, stockByItem]);
   const representatives = useMemo(() => listRepresentatives(data.reps), [data.reps]);
-  /** The latest movement of each item, in one pass (as lastTransactionForItem). */
-  const last = useMemo(() => {
-    const out = new Map<string, StoreTransaction>();
-    for (const t of transactions) {
-      const old = out.get(t.itemId);
-      if (!old || t.date + t.createdAt > old.date + old.createdAt) out.set(t.itemId, t);
-    }
-    return out;
-  }, [transactions]);
   const several = Object.values(data.warehouses).some((w) => !w.archivedAt);
   const where = (itemId: string) =>
-    several
+    several && !warehouseId
       ? Object.entries(byWarehouse[itemId] ?? {})
           .filter(([, q]) => q !== 0)
           .map(([id, q]) => `${warehouseName(data.warehouses, id)} ${formatAmount(q)}`)
@@ -75,7 +85,7 @@ export function StockSection({ data, stock: byWarehouse, clientStore, adding = f
     saveStoreItems(result.items);
     setShowAddItem(false);
     onSaved();
-    // a new item: straight to its purchase (stock in, with its KITs)
+    // a new item: straight to its purchase (stock in - of this warehouse - with its KITs)
     onTrade(result.item.id, "purchase");
   }
 
@@ -94,7 +104,7 @@ export function StockSection({ data, stock: byWarehouse, clientStore, adding = f
             <strong className="store-summary-value">{itemList.length}</strong>
           </div>
           <div className="store-summary-tile">
-            <span className="store-summary-label"><span className="store-summary-icon" aria-hidden="true">💰</span>قيمة المخزون</span>
+            <span className="store-summary-label"><span className="store-summary-icon" aria-hidden="true">💰</span>بكلفتها</span>
             {inventoryValueCurrencies.length === 0 ? (
               <strong className="store-summary-value">—</strong>
             ) : (
@@ -117,7 +127,7 @@ export function StockSection({ data, stock: byWarehouse, clientStore, adding = f
       )}
 
       <div className="store-items-header">
-        <h2 className="section-title">🗃️ المواد</h2>
+        <h2 className="section-title">🗃️ {warehouseId ? "مواد هذا المخزن" : "كل المواد"}</h2>
         <button
           type="button"
           className="btn-icon"
@@ -135,15 +145,14 @@ export function StockSection({ data, stock: byWarehouse, clientStore, adding = f
       )}
 
       {itemList.length === 0 && !showAddItem && (
-        <p className="empty-state">لا توجد مواد بعد - أضف أول مادة لبدء تتبع المخزون.</p>
+        <p className="empty-state">{warehouseId && Object.keys(items).length > 0 ? "هذا المخزن فارغ - اشترِ له من «البيع والشراء»، أو انقل إليه بـ«🔁 نقل»." : "لا توجد مواد بعد - أضف أول مادة لبدء تتبع المخزون."}</p>
       )}
 
       <ul className="store-item-list">
         {itemList.map((item) => {
           const stock = stockByItem[item.id] ?? 0;
           const isEditing = editingItemId === item.id;
-          const lastTxn = last.get(item.id);
-          const value = lastTxn ? stock * lastTxn.unitPrice : undefined;
+          const sale = posPrice(item, prices, "sale", false, warehouseId);
           const lowStock = isLowStock(item, stock);
           return (
             <li key={item.id}>
@@ -172,28 +181,18 @@ export function StockSection({ data, stock: byWarehouse, clientStore, adding = f
                       )}
                     </span>
                     {where(item.id) && <span className="store-item-price">{where(item.id)}</span>}
-                    {lastTxn ? (
-                      <span className="store-item-price" dir="ltr">
-                        آخر سعر: {formatAmount(lastTxn.unitPrice)} {currencyLabel(lastTxn.currencyCode)}
-                      </span>
-                    ) : item.defaultSalePrice !== undefined ? (
-                      <span className="store-item-price" dir="ltr">
-                        سعر مقترح: {formatAmount(item.defaultSalePrice)} {currencyLabel(item.defaultSaleCurrencyCode ?? "MRU")}
-                      </span>
-                    ) : (
-                      <span className="store-item-price">لا توجد حركات بعد</span>
-                    )}
+                    <span className="store-item-price">{sale.price > 0 ? <>البيع: <Money amount={sale.price} code={sale.currency} /></> : "بلا سعر بيع"}</span>
                   </span>
                   <span className="store-item-end">
                     <span className={`store-item-stock${stock <= 0 ? " store-item-stock-empty" : ""}`} dir="ltr">
                       {formatAmount(stock)} {item.unit}
                     </span>
                     {lowStock && <span className="store-item-low-badge">⚠️ قارب على النفاد</span>}
-                    {value !== undefined && value > 0 && (
-                      <span className="store-item-value" dir="ltr">
-                        {formatAmount(value)} {currencyLabel(lastTxn!.currencyCode)}
+                    {(worth[item.id] ?? []).map((v, i) => (
+                      <span key={i} className="store-item-value">
+                        <Money amount={Math.round(v.value * 100) / 100} code={v.currency} />
                       </span>
-                    )}
+                    ))}
                   </span>
                 </button>
                 <div className="store-item-quick-actions">
@@ -233,8 +232,8 @@ export function StockSection({ data, stock: byWarehouse, clientStore, adding = f
                       key={item.id}
                       item={item}
                       stock={stock}
+                      kits={isStarlinkItem(item) ? deviceStock(data.invoices, data.transfers).filter((d) => d.itemId === item.id && (!warehouseId || d.warehouseId === warehouseId)).map((d) => unitText(d.unit)) : []}
                       transactions={transactions}
-                      invoices={invoices}
                       clientStore={clientStore}
                       representatives={representatives}
                       onSaved={onSaved}
@@ -453,7 +452,8 @@ interface PanelProps {
   transactions: StoreTransactionList;
   clientStore: ClientStore;
   representatives: Representative[];
-  invoices: InvoiceList;
+  /** 📦 Its devices still here. */
+  kits: string[];
   onSaved: () => void;
   /** 🤝 Sets / removes (null) a rep's fixed price for this item. */
   onRepPrice: (repId: string, value: { price: number; currencyCode: string } | null) => void;
@@ -462,10 +462,8 @@ interface PanelProps {
 /** One item's own buy/sell form plus its transaction history - shown inline under the item row
  * once expanded, never as a separate navigation (a real inventory's whole point is seeing the
  * item, its current stock, and what to do next all in one place). */
-function StoreItemPanel({ item, stock, transactions, invoices, clientStore, representatives, onSaved, onRepPrice }: PanelProps) {
+function StoreItemPanel({ item, stock, kits, transactions, clientStore, representatives, onSaved, onRepPrice }: PanelProps) {
   const repPrices = Object.entries(item.repPrices ?? {}).filter(([id]) => representatives.some((r) => r.id === id));
-  // 📦 the KITs bought and not sold yet (lib/saleDevices.ts) - picked in the sale invoice.
-  const kits = isStarlinkItem(item) ? stockKits(invoices, item.id) : [];
   const itemTransactions = listTransactionsForItem(transactions, item.id);
 
   function deleteTransaction(transactionId: string) {
@@ -498,7 +496,7 @@ function StoreItemPanel({ item, stock, transactions, invoices, clientStore, repr
 
       {kits.length > 0 && (
         <div className="store-stock-kits">
-          <p className="store-panel-kind">📦 أرقام KIT في المخزون ({kits.length})</p>
+          <p className="store-panel-kind">📦 الأجهزة هنا ({kits.length})</p>
           <div className="sale-kit-picks">
             {kits.map((kit) => (
               <span key={kit} className="store-stock-kit">

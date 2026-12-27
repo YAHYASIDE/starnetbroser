@@ -155,7 +155,7 @@ describe("🤝 the rep: commission of the profit, money with them", () => {
     const d = moveCables(shop());
     d.rates = {};
     const cart = sale([{ itemId: "cable", quantity: 1, unitPrice: 25 }], { currencyCode: "USD", warehouseId: d.wh });
-    expect(msg(checkoutCart(cart, d, DAY))).toContain("لا نعرف تكلفة");
+    expect(msg(checkoutCart(cart, d, DAY))).toContain("اكتب «سعر الشراء»");
     expect(checkoutCart({ ...cart, commission: { mode: "amount", value: 2 } }, d, DAY).ok).toBe(true);
   });
   it("editing the sale works the commission out again from its locked cost", () => {

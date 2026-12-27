@@ -4,22 +4,22 @@
  * invoice, its stock, its cash and its devices are written as one or not at all (saleDevicesStore.ts).
  */
 
-import { loadCashEntries } from "./cashStore";
+import { deleteCashEntry, loadCashEntries, recordCashEntry, saveCashEntries } from "./cashStore";
 import { getClient, loadClientStore } from "./clientStore";
 import { loadCurrencyStore } from "./currencyStore";
 import { loadDemoAccounts } from "./demoAccountStore";
 import { deleteInvoice, updateInvoice, type InvoiceEditInput, type InvoiceEditResult } from "./invoiceEdit";
 import { loadInvoices, type Invoice } from "./invoiceStore";
 import { confirmClosedMonthChange } from "./monthClosing";
-import { checkoutCart, checkoutReturn, checkUnits, type Cart, type PosData, type PosResult, type ReturnInput } from "./posCart";
+import { checkoutCart, checkoutReturn, checkUnits, keepCartPrices, lastPrices, type Cart, type PosData, type PosResult, type ReturnInput } from "./posCart";
 import { loadRepresentativeStore } from "./repStore";
 import { unitIds, type SaleDevicesResult } from "./saleDevices";
 import { commitInvoiceWithDevices } from "./saleDevicesStore";
 import { isDemoMode } from "./settingsStore";
-import { deleteStoreTransaction, loadStoreItems, loadStoreTransactions, MAIN_WAREHOUSE, saveStoreTransactions, stockShortfall, warehouseStock } from "./storeStore";
-import { addTransfer, loadTransfers, loadWarehouses, removeTransfer, saveTransfers, type TransferInput } from "./warehouseStore";
+import { deleteStoreTransaction, loadStoreItems, loadStoreTransactions, MAIN_WAREHOUSE, saveStoreItems, saveStoreTransactions, stockShortfall, warehouseStock } from "./storeStore";
+import { addTransfer, loadTransfers, loadWarehouses, removeTransfer, saveTransfers, warehouseName, type TransferInput } from "./warehouseStore";
 
-export type StoreSaveResult = { ok: true; invoice?: Invoice; devices: SaleDevicesResult | null } | { ok: false; message: string; duplicate?: Invoice };
+export type StoreSaveResult = { ok: true; invoice?: Invoice; devices: SaleDevicesResult | null; /** Said to him after a save that went through. */ note?: string } | { ok: false; message: string; duplicate?: Invoice };
 
 const CLOSED = "لم يُحفظ (الشهر مُقفل)";
 
@@ -51,9 +51,32 @@ function commit(result: PosResult | InvoiceEditResult, invoiceId: string): Store
 }
 
 export function saveCart(cart: Cart): StoreSaveResult {
-  const result = checkoutCart(cart, loadPosData(), todayKey(), clientName);
+  const data = loadPosData();
+  const result = checkoutCart(cart, data, todayKey(), clientName);
   if (result.ok && !confirmClosedMonthChange([result.invoice.date])) return { ok: false, message: CLOSED };
-  return commit(result, cart.id);
+  const saved = commit(result, cart.id);
+  if (!saved.ok) return saved;
+  // 💾 the prices he chose to keep - judged against what was recorded BEFORE this operation
+  const before = loadStoreItems();
+  const items = keepCartPrices(cart, before, lastPrices(data.transactions, data.invoices));
+  if (items !== before && write(() => saveStoreItems(items))) return { ...saved, note: "سُجّلت العملية، ولم يُحفظ السعر الجديد (الذاكرة ممتلئة)" };
+  return saved;
+}
+
+/** 🏬 An expense of one warehouse: an ordinary entry of الكاش that says its warehouse. */
+export function saveWarehouseExpense(input: { warehouseId: string; amount: number; currencyCode: string; date: string; note?: string }): string | null {
+  const result = recordCashEntry(loadCashEntries(), { kind: "out", category: `مصروف ${warehouseName(loadWarehouses(), input.warehouseId)}`, ...input });
+  if (!result.ok) return result.message;
+  if (!confirmClosedMonthChange([input.date])) return CLOSED;
+  return write(() => saveCashEntries(result.entries));
+}
+
+export function deleteWarehouseExpense(id: string): string | null {
+  const entries = loadCashEntries();
+  const entry = entries.find((e) => e.id === id);
+  if (!entry?.warehouseId || entry.invoiceId) return "المصروف غير موجود";
+  if (!confirmClosedMonthChange([entry.date])) return CLOSED;
+  return write(() => saveCashEntries(deleteCashEntry(entries, id)));
 }
 
 /** `id` is made when the return sheet opens: a second tap finds the first. */

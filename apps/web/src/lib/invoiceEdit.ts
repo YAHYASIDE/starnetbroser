@@ -102,6 +102,7 @@ export function updateInvoice(
           ...(shipping.cost !== undefined ? { shippingCost: shipping.cost } : {}),
           ...(shipping.charge !== undefined ? { shippingCharge: shipping.charge } : {}),
           ...(l.repUnitPrice !== undefined && !bySum ? { repUnitPrice: l.repUnitPrice } : {}),
+          ...(l.priceOnce ? { priceOnce: true } : {}),
           // 📦 its devices (KIT / name per piece): as edited, else kept and fitted to the new quantity.
           ...(edit.units || l.units ? { units: edit.units ?? resizeUnits(l.units, edit.quantity, () => `${invoiceId}-u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`) } : {}),
         };

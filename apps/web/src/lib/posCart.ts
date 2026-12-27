@@ -15,8 +15,8 @@ import { createInvoice, invoiceRepCommission, invoiceTotal, listReturnsForInvoic
 import { LEDGER_CURRENCIES } from "./ledgerStore";
 import type { RepresentativeStore } from "./repStore";
 import { deviceStock, findKitClashes, findPurchaseKitClashes, isStarlinkItem, kitClashMessage, resizeUnits, unitIds, unitText } from "./saleDevices";
-import { computeAveragePurchaseCost } from "./storeReports";
-import { itemRepPrice, MAIN_WAREHOUSE, type StoreItem, type StoreItemRegistry, type StoreTransactionList, type StoreTransferList } from "./storeStore";
+import { costBook } from "./storeCost";
+import { canKeepPrice, itemRepPrice, MAIN_WAREHOUSE, setItemPrice, type PriceKind, type StoreItem, type StoreItemRegistry, type StoreTransactionList, type StoreTransferList } from "./storeStore";
 import { getWarehouse, warehouseName, type Warehouse, type WarehouseBook } from "./warehouseStore";
 
 export type CartKind = "sale" | "purchase";
@@ -29,6 +29,14 @@ export interface CartLine {
   /** 🚚 delivery of this line: what it costs us / what the customer pays. */
   shippingCost?: number;
   shippingCharge?: number;
+  /** 💾 What to do with a price that is not the recorded one: true = keep it for the coming operations of this warehouse,
+   * false = this operation only. Undefined = keep it only when the item had none (`keepsPrice`). */
+  keepPrice?: boolean;
+  /** A sale: what one piece cost us, corrected in the cart. Undefined = the warehouse's own cost (lib/storeCost.ts). */
+  cost?: number;
+  keepCost?: boolean;
+  /** A purchase: the sale price typed next to it - kept for the coming sales of this warehouse. */
+  salePrice?: { price: number; currencyCode: string };
   /** 🤝 The rep's fixed price as typed; null = taken off for this sale; undefined = the item's saved one. */
   repPrice?: number | null;
 }
@@ -79,28 +87,67 @@ export function newCart(kind: CartKind, warehouseId: string = MAIN_WAREHOUSE): C
 
 const round = (n: number) => Math.round(n * 100) / 100;
 
-/** The price a tile shows and puts in the cart: the item's own, else the last real movement of that kind. */
-export function posPrice(item: StoreItem, lastPrices: Map<string, { price: number; currency: string }>, kind: CartKind, wholesale = false): { price: number; currency: string; from: "item" | "last" | "none" } {
+export interface RecordedPrice {
+  price: number;
+  currency: string;
+  /** `none` = nothing recorded: the cart asks for it at once. */
+  from: "item" | "last" | "none";
+}
+
+/** The price a tile shows and puts in the cart: this warehouse's own, else the item's, else the last real movement of
+ * that kind in this warehouse (in any, when it has none). */
+export function posPrice(item: StoreItem, lastPrices: Map<string, { price: number; currency: string }>, kind: CartKind, wholesale = false, warehouseId: string = MAIN_WAREHOUSE): RecordedPrice {
+  const here = item.warehousePrices?.[warehouseId]?.[kind];
+  if (here && !wholesale) return { price: here.price, currency: here.currencyCode, from: "item" };
   const own = kind === "sale" ? (wholesale ? item.defaultWholesalePrice : undefined) ?? item.defaultSalePrice : item.defaultPurchasePrice;
   const currency = kind === "sale" ? item.defaultSaleCurrencyCode : item.defaultPurchaseCurrencyCode;
   if (own !== undefined && own > 0 && currency) return { price: own, currency, from: "item" };
-  const last = lastPrices.get(`${item.id}|${kind}`);
+  const last = lastPrices.get(`${item.id}|${kind}|${warehouseId}`) ?? lastPrices.get(`${item.id}|${kind}`);
   if (last && (!currency || currency === last.currency)) return { price: last.price, currency: last.currency, from: "last" };
   return { price: 0, currency: currency ?? "", from: "none" };
 }
 
-/** The last real sale / purchase price of every item, in one pass (returns are not prices he chose). */
+/** The last real sale / purchase price of every item, in one pass - overall and per warehouse (returns are not prices he
+ * chose, and one typed «لهذه العملية فقط» is not offered again). */
 export function lastPrices(transactions: StoreTransactionList, invoices: InvoiceList): Map<string, { price: number; currency: string }> {
   const returns = new Set(invoices.filter((i) => i.returnOfInvoiceId).map((i) => i.id));
+  const once = new Set(invoices.flatMap((i) => i.lines.filter((l) => l.priceOnce).map((l) => l.transactionId)));
   const best = new Map<string, { price: number; currency: string; at: string }>();
   for (const t of transactions) {
-    if (t.invoiceId && returns.has(t.invoiceId)) continue;
-    const key = `${t.itemId}|${t.kind === "sell" ? "sale" : "purchase"}`;
+    if ((t.invoiceId && returns.has(t.invoiceId)) || once.has(t.id)) continue;
+    const item = `${t.itemId}|${t.kind === "sell" ? "sale" : "purchase"}`;
     const at = t.date + t.createdAt;
-    const old = best.get(key);
-    if (!old || at >= old.at) best.set(key, { price: t.unitPrice, currency: t.currencyCode, at });
+    for (const key of [item, `${item}|${t.warehouseId ?? MAIN_WAREHOUSE}`]) {
+      const old = best.get(key);
+      if (!old || at >= old.at) best.set(key, { price: t.unitPrice, currency: t.currencyCode, at });
+    }
   }
   return new Map([...best].map(([k, v]) => [k, { price: v.price, currency: v.currency }]));
+}
+
+/** Is the price of this line another one than the recorded price? */
+export function priceChanged(line: Pick<CartLine, "unitPrice">, recorded: RecordedPrice, currencyCode: string): boolean {
+  return line.unitPrice > 0 && (recorded.from === "none" || recorded.currency !== currencyCode || Math.abs(recorded.price - line.unitPrice) > 0.004);
+}
+
+/** 💾 Will this new price be kept for the coming operations? His choice on the line; an item with no price at all keeps
+ * its first one unless he says otherwise. */
+export function keepsPrice(line: CartLine, item: StoreItem, recorded: RecordedPrice, cart: Pick<Cart, "kind" | "warehouseId" | "currencyCode">): boolean {
+  return priceChanged(line, recorded, cart.currencyCode) && canKeepPrice(item, cart.warehouseId, cart.kind, cart.currencyCode) && (line.keepPrice ?? recorded.from === "none");
+}
+
+/** 💾 Every price of the cart to keep once it is saved, applied on the items. The same object when there is none. */
+export function keepCartPrices(cart: Cart, items: StoreItemRegistry, prices: Map<string, { price: number; currency: string }>): StoreItemRegistry {
+  let next = items;
+  const keep = (itemId: string, kind: PriceKind, price: number, currencyCode: string) => (next = setItemPrice(next, itemId, cart.warehouseId, kind, { price, currencyCode }));
+  for (const l of cart.lines) {
+    const item = items[l.itemId];
+    if (!item) continue;
+    if (keepsPrice(l, item, posPrice(item, prices, cart.kind, false, cart.warehouseId), cart)) keep(l.itemId, cart.kind, l.unitPrice, cart.currencyCode);
+    if (cart.kind === "sale" && l.cost !== undefined && l.keepCost) keep(l.itemId, "cost", l.cost, cart.currencyCode);
+    if (cart.kind === "purchase" && l.salePrice && l.salePrice.price > 0) keep(l.itemId, "sale", l.salePrice.price, l.salePrice.currencyCode);
+  }
+  return next;
 }
 
 export type CartChange = { ok: true; cart: Cart } | { ok: false; message: string };
@@ -164,11 +211,12 @@ export function cartRepId(cart: Cart, warehouse: Warehouse | undefined): string 
   return (cart.repId !== undefined ? cart.repId : warehouse?.repId) || undefined;
 }
 
-/** Who holds its money unless he says otherwise (his choice): the rep when the goods are from HIS warehouse. */
+/** Who holds its money unless he says otherwise: the account his warehouse is linked to (the rep's own, unless he chose
+ * «الكاش» for it); from another warehouse, us. */
 export function cartPaidTo(cart: Cart, warehouse: Warehouse | undefined): "rep" | "owner" | undefined {
   const repId = cartRepId(cart, warehouse);
   if (!repId) return undefined;
-  return cart.paidTo ?? (warehouse?.repId === repId ? "rep" : "owner");
+  return cart.paidTo ?? (warehouse?.repId === repId ? warehouse.money ?? "rep" : "owner");
 }
 
 /** The commission rule in force: typed on the sale, else the warehouse's, else the rep's own percent of the profit. */
@@ -190,7 +238,7 @@ export function lineRepPrice(line: CartLine, item: StoreItem | undefined, repId:
 }
 
 /** The invoice the cart would make, before the stock is touched - for the preview of the commission and the profit. */
-export function cartPreview(cart: Cart, data: Pick<PosData, "items" | "invoices" | "transactions" | "warehouses" | "reps" | "rates">): { commission?: number; profit?: number; unknownCost: string[] } {
+export function cartPreview(cart: Cart, data: Pick<PosData, "items" | "invoices" | "transactions" | "transfers" | "warehouses" | "reps" | "rates">): { commission?: number; profit?: number; unknownCost: string[] } {
   if (cart.kind !== "sale" || cart.lines.length === 0) return { unknownCost: [] };
   const built = saleLines(cart, data);
   const rule = cartCommission(cart, getWarehouse(data.warehouses, cart.warehouseId), data.reps);
@@ -202,13 +250,15 @@ export function cartPreview(cart: Cart, data: Pick<PosData, "items" | "invoices"
   return { commission, profit: round(cartTotals(cart).total - cost - (commission ?? 0)), unknownCost: [] };
 }
 
-function saleLines(cart: Cart, data: Pick<PosData, "items" | "invoices" | "transactions" | "warehouses" | "rates">) {
+function saleLines(cart: Cart, data: Pick<PosData, "items" | "invoices" | "transactions" | "transfers" | "warehouses" | "rates">) {
   const repId = cartRepId(cart, getWarehouse(data.warehouses, cart.warehouseId));
   const unknownCost: string[] = [];
   const amountRule = cart.commission?.mode === "amount";
+  const costs = costBook(data);
+  const prices = lastPrices(data.transactions, data.invoices);
   const lines = cart.lines.map((l) => {
     const item = data.items[l.itemId];
-    const unitCost = computeAveragePurchaseCost(data.transactions, data.invoices, l.itemId, cart.currencyCode, data.rates);
+    const unitCost = l.cost ?? costs.cost(l.itemId, cart.warehouseId, cart.currencyCode);
     const repUnitPrice = amountRule ? undefined : lineRepPrice(l, item, repId, cart.currencyCode);
     if (unitCost === undefined && repUnitPrice === undefined) unknownCost.push(item?.name ?? "مادة");
     return {
@@ -217,12 +267,20 @@ function saleLines(cart: Cart, data: Pick<PosData, "items" | "invoices" | "trans
       unitPrice: l.unitPrice,
       ...(unitCost !== undefined ? { unitCost: Math.round(unitCost * 1e6) / 1e6 } : {}),
       ...(repUnitPrice !== undefined ? { repUnitPrice } : {}),
+      ...priceOnce(l, item, cart, prices),
       ...(l.shippingCost !== undefined ? { shippingCost: l.shippingCost } : {}),
       ...(l.shippingCharge !== undefined ? { shippingCharge: l.shippingCharge } : {}),
       ...(l.units?.length ? { units: l.units } : {}),
     };
   });
   return { lines, unknownCost };
+}
+
+/** The line's mark when its price is for this operation only. */
+function priceOnce(l: CartLine, item: StoreItem | undefined, cart: Cart, prices: Map<string, { price: number; currency: string }>): { priceOnce?: true } {
+  if (!item) return {};
+  const recorded = posPrice(item, prices, cart.kind, false, cart.warehouseId);
+  return priceChanged(l, recorded, cart.currencyCode) && !keepsPrice(l, item, recorded, cart) ? { priceOnce: true } : {};
 }
 
 /** Everything that must be true before a cart is saved, then the invoice with its stock and its money. Nothing written. */
@@ -241,6 +299,8 @@ export function checkoutCart(cart: Cart, data: PosData, today: string, clientNam
     if (!item) return fail("مادة في السلة حُذفت - أزلها");
     if (!Number.isFinite(l.quantity) || l.quantity <= 0) return fail(`أدخل كمية «${item.name}»`);
     if (!Number.isFinite(l.unitPrice) || l.unitPrice <= 0) return fail(`أدخل سعر «${item.name}»`);
+    if (l.cost !== undefined && (!Number.isFinite(l.cost) || l.cost < 0)) return fail(`سعر شراء «${item.name}» غير صحيح`);
+    if (l.salePrice && (!Number.isFinite(l.salePrice.price) || l.salePrice.price < 0)) return fail(`سعر بيع «${item.name}» غير صحيح`);
     if (isStarlinkItem(item) && (!Number.isInteger(l.quantity) || l.units?.length !== l.quantity)) return fail(`عدد أجهزة «${item.name}» يجب أن يكون رقمًا صحيحًا`);
   }
   const totals = cartTotals(cart);
@@ -259,8 +319,9 @@ export function checkoutCart(cart: Cart, data: PosData, today: string, clientNam
   const rule = cartCommission(cart, warehouse, data.reps);
   const built = sale ? saleLines(ready, data) : null;
   if (rule?.mode === "profit" && rule.percent > 0 && built!.unknownCost.length > 0) {
-    return fail(`لا نعرف تكلفة «${built!.unknownCost[0]}» بهذه العملة، فلا تُحسب نسبة المندوب من الربح - سجّل سعر الصرف أو اكتب عمولته مبلغًا`);
+    return fail(`اكتب «سعر الشراء» لـ«${built!.unknownCost[0]}» في السلة - بدونه لا تُحسب نسبة المندوب من الربح`);
   }
+  const bought = lastPrices(data.transactions, data.invoices);
   const created = createInvoice(
     data.invoices,
     data.transactions,
@@ -268,7 +329,7 @@ export function checkoutCart(cart: Cart, data: PosData, today: string, clientNam
       kind: cart.kind,
       date: cart.date || today,
       currencyCode: cart.currencyCode,
-      lines: built?.lines ?? ready.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitPrice: l.unitPrice, ...(l.units?.length ? { units: l.units } : {}) })),
+      lines: built?.lines ?? ready.lines.map((l) => ({ itemId: l.itemId, quantity: l.quantity, unitPrice: l.unitPrice, ...priceOnce(l, data.items[l.itemId], cart, bought), ...(l.units?.length ? { units: l.units } : {}) })),
       discount: totals.discount,
       paidAmount: totals.paid,
       clientId: sale ? cart.clientId : undefined,

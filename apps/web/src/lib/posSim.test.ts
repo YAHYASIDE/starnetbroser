@@ -116,6 +116,48 @@ describe("🛒 the store on two phones of the team", () => {
     expect((await cart(w, main, "sale", [{ itemId: "cable", quantity: 1, unitPrice: 1000 }])).ok).toBe(false);
   });
 
+  it("prices, costs, the warehouse's own account and its expenses are the same on the other phone (Order 002)", async () => {
+    const w = await openWorld();
+    const { main, second, wh } = await shop(w);
+    // «هذه العملية فقط» in the main one; «للمبيعات القادمة» with a corrected cost in the rep's
+    expect((await cart(w, main, "sale", [{ itemId: "cable", quantity: 1, unitPrice: 1500, keepPrice: false }])).ok).toBe(true);
+    expect((await cart(w, main, "sale", [{ itemId: "cable", quantity: 1, unitPrice: 1200, keepPrice: true, cost: 900, keepCost: true }], { warehouseId: wh })).ok).toBe(true);
+    await w.on(main, async (lib) => {
+      const { loadWarehouses, saveWarehouse, saveWarehouses } = await lib<typeof Warehouses>("warehouseStore");
+      const { loadRepresentativeStore } = await lib<typeof import("./repStore")>("repStore");
+      const book = loadWarehouses();
+      const made = saveWarehouse(book, { name: "مخزن أ", repId: "A", money: "owner" }, loadRepresentativeStore(), wh);
+      if (!made.ok) throw new Error(made.message);
+      saveWarehouses(made.book);
+      const { saveWarehouseExpense } = await lib<typeof Save>("storeSave");
+      expect(saveWarehouseExpense({ warehouseId: wh, amount: 50, currencyCode: "MRU", date: "2026-12-24", note: "نقل" })).toBeNull();
+    });
+    expect((await cart(w, main, "sale", [{ itemId: "cable", quantity: 1, unitPrice: 1200 }], { warehouseId: wh })).ok).toBe(true);
+    await both(w, main, second);
+    const read = (p: FakePhone) =>
+      w.on(p, async (lib) => {
+        const { loadPosData } = await lib<typeof Save>("storeSave");
+        const { lastPrices, posPrice } = await lib<typeof Pos>("posCart");
+        const { warehouseResult, managementPanel } = await lib<typeof import("./warehouseReports")>("warehouseReports");
+        const data = loadPosData();
+        const prices = lastPrices(data.transactions, data.invoices);
+        const price = (id: string) => posPrice(data.items.cable!, prices, "sale", false, id).price;
+        return {
+          price: price(wh),
+          mainPrice: price("main"),
+          here: warehouseResult(data, wh, "all", "2026-12-24").byCurrency.MRU,
+          main: warehouseResult(data, "main", "all", "2026-12-24").byCurrency.MRU,
+          total: managementPanel(data, "all", "2026-12-24").currencies[0]!.total,
+          paid: data.invoices.filter((i) => i.warehouseId === wh).map((i) => i.paidTo ?? "owner").sort(),
+        };
+      });
+    const a = await read(main);
+    expect(await read(second)).toEqual(a);
+    // 2 × 1,200 − 2 × 900 − 20% of 600 − 50 = 430; and 1,500 − 800 = 700
+    expect(a).toMatchObject({ price: 1200, here: { sales: 2400, cost: 1800, commission: 120, expenses: 50, profit: 430 }, main: { sales: 1500, cost: 800, expenses: 0, profit: 700 }, total: { sales: 3900, profit: 1130 }, paid: ["owner", "rep"] });
+    expect(a.mainPrice).not.toBe(1500);
+  });
+
   it("a sale cancelled on the other phone takes its stock, its cash and its device with it everywhere", async () => {
     const w = await openWorld();
     const { main, second } = await shop(w);

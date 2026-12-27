@@ -21980,11 +21980,9 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .pos-ask span { flex: 1; }
 .pos-money { white-space: nowrap; font-variant-numeric: tabular-nums; }
 
-.pos-page.is-selling { padding-bottom: 150px; }
 .pos-shelf { display: flex; flex-direction: column; gap: 10px; }
 .pos-head { display: flex; gap: 8px; }
 .pos-head .sale-kind-tabs { flex: 1; }
-.pos-head .pos-warehouse { flex: 1; min-width: 0; min-height: 50px; }
 .pos-search.search-input { flex: none; width: 100%; height: 46px; }
 .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 8px; }
 .pos-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 128px; padding: 10px 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; touch-action: manipulation; }
@@ -22000,12 +21998,20 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .pos-stock.is-out { color: var(--red); font-weight: 700; }
 .pos-count { position: absolute; inset-block-start: -6px; inset-inline-start: -4px; min-width: 26px; padding: 2px 6px; border-radius: 999px; background: var(--brand); color: var(--brand-contrast); font-size: 0.82rem; }
 
-.pos-bar { position: fixed; z-index: 40; inset-inline: 0; bottom: calc(var(--bottom-nav-height) + var(--safe-bottom)); display: flex; gap: 8px; max-width: 960px; margin: 0 auto; padding: 8px 12px; border-top: 1px solid var(--border); background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / 0.12); }
+.pos-dock { position: fixed; z-index: 40; inset-inline: 0; bottom: calc(var(--bottom-nav-height) + var(--safe-bottom)); display: flex; flex-direction: column; gap: 8px; max-width: 960px; margin: 0 auto; padding: 0 12px 8px; border-top: 1px solid var(--border); border-radius: 16px 16px 0 0; background: var(--surface); box-shadow: 0 -8px 24px rgb(0 0 0 / 0.16); }
+.pos-dock-head { display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 4px 2px 0; border: 0; background: transparent; color: var(--text); font: inherit; font-size: 0.88rem; font-weight: 700; text-align: start; cursor: pointer; }
+.pos-dock-head span { flex: 1; }
+.pos-dock-head strong { color: var(--brand); font-size: 1.05rem; }
+.pos-dock-head i { color: var(--text-muted); font-size: 0.7rem; }
+.pos-dock .pos-lines { max-height: min(42vh, 330px); overflow-y: auto; overscroll-behavior: contain; }
+.pos-dock .pos-line { flex: none; }
+.pos.has-dock .pos-shelf { padding-bottom: min(48vh, 380px); }
+.pos-bar { display: flex; gap: 8px; }
 .pos-bar-cart { flex: 1; display: flex; flex-direction: column; align-items: flex-start; justify-content: center; min-width: 0; min-height: 52px; padding: 4px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface-alt); color: var(--text); font: inherit; cursor: pointer; }
-.pos-bar-cart span { color: var(--text-muted); font-size: 0.76rem; }
+.pos-bar-cart strong { font-size: 0.84rem; }
+.pos-bar-cart span { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--text-muted); font-size: 0.76rem; }
 .pos-bar .pos-cash { flex: 1; min-height: 52px; font-size: 1.05rem; }
 .pos-done, .pos-toast { position: fixed; z-index: 41; inset-inline: 12px; bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 8px); max-width: 560px; margin: 0 auto; }
-.pos-toast { bottom: calc(var(--bottom-nav-height) + var(--safe-bottom) + 78px); }
 .pos-done { display: flex; flex-direction: column; gap: 4px; padding: 10px 14px; border: 1px solid var(--green); border-radius: var(--radius-md); background: var(--surface); box-shadow: 0 8px 28px rgb(0 0 0 / 0.18); }
 .pos-done strong { color: var(--green); }
 .pos-done small { color: var(--text-muted); }
@@ -22015,16 +22021,22 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .pos-x { flex: none; width: 36px; height: 36px; border: 0; border-radius: 50%; background: transparent; color: var(--text-muted); font-size: 1.3rem; cursor: pointer; }
 
 .pos-cart { display: flex; flex-direction: column; gap: 10px; }
-.pos-lines, .pos-invoices, .pos-warehouses, .pos-transfers { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.pos-lines, .pos-invoices, .pos-transfers { display: flex; flex-direction: column; gap: 8px; margin: 0; padding: 0; list-style: none; }
 .pos-line { display: flex; flex-direction: column; gap: 8px; padding: 10px; border: 1px solid var(--border); border-radius: 12px; }
 .pos-line-top { display: flex; align-items: center; gap: 8px; }
 .pos-line-top strong { flex: 1; min-width: 0; overflow-wrap: anywhere; }
-.pos-line-edit { display: flex; align-items: center; gap: 8px; }
-.pos-line-edit > .search-input { flex: 1; min-width: 0; min-height: 44px; }
+.pos-line-edit { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: end; gap: 8px; }
+.pos-line-edit .search-input { padding-inline: 6px; font-weight: 800; text-align: center; }
+.pos-line-edit .sale-field > span { overflow: hidden; font-size: 0.74rem; text-overflow: ellipsis; white-space: nowrap; }
+.pos-line-edit .is-missing { border-color: var(--red); box-shadow: 0 0 0 1px var(--red); }
+.pos-line-edit .is-asked { border-color: var(--yellow); }
+.pos-keep { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+.pos-keep small { grid-column: 1 / -1; order: -1; color: var(--text-muted); font-size: 0.74rem; font-weight: 700; }
+.pos-keep button { min-height: 40px; padding: 4px 6px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); color: var(--text); font: inherit; font-size: 0.78rem; font-weight: 700; cursor: pointer; }
+.pos-keep button.active { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); }
 .pos-stepper { display: flex; align-items: center; flex: none; overflow: hidden; border: 1px solid var(--border); border-radius: 12px; }
-.pos-stepper button { width: 42px; height: 44px; border: 0; background: var(--surface-alt); color: var(--text); font-size: 1.2rem; font-weight: 700; cursor: pointer; }
-.pos-stepper input { width: 46px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 800; text-align: center; }
-.pos-more { flex: none; width: 44px; height: 44px; border: 1px solid var(--border); border-radius: 12px; background: transparent; font-size: 1.05rem; cursor: pointer; }
+.pos-stepper button { width: 36px; height: 44px; border: 0; background: var(--surface-alt); color: var(--text); font-size: 1.2rem; font-weight: 700; cursor: pointer; }
+.pos-stepper input { width: 44px; height: 44px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; font-weight: 800; text-align: center; }
 .pos-unit { display: grid; grid-template-columns: auto minmax(0, 1fr) minmax(0, 1fr); align-items: center; gap: 6px; padding-top: 8px; border-top: 1px dashed var(--border); }
 .pos-unit .search-input { width: 100%; min-width: 0; min-height: 42px; }
 .pos-unit-name, .pos-unit .sale-kit-picks { grid-column: 1 / -1; }
@@ -22064,26 +22076,66 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .pos-details dt { color: var(--text-muted); }
 .pos-details dd { margin: 0; font-weight: 700; text-align: end; overflow-wrap: anywhere; }
 .pos-actions { display: flex; flex-wrap: wrap; gap: 4px 16px; }
-.pos-warehouses > li, .pos-transfers > li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
-.pos-warehouses > li > div, .pos-transfers > li > div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
-.pos-warehouses small, .pos-transfers small { color: var(--text-muted); overflow-wrap: anywhere; }
-.pos-warehouses .text-action, .pos-transfers .text-action { min-height: 40px; }
-.pos-warehouses + .pos-row-btn { margin-top: 8px; }
+.pos-transfers > li { display: flex; align-items: center; gap: 12px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.pos-transfers > li > div { flex: 1; display: flex; flex-direction: column; min-width: 0; }
+.pos-transfers small { color: var(--text-muted); overflow-wrap: anywhere; }
+.pos-transfers .text-action { min-height: 40px; }
 .pos-debts { margin-bottom: 8px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
 .pos-debts summary { min-height: 44px; padding: 10px 12px; font-weight: 700; cursor: pointer; }
 .pos-debts ul { margin: 0; padding: 0 12px 8px; list-style: none; }
 .pos-debts li { display: flex; justify-content: space-between; gap: 10px; padding-block: 8px; border-top: 1px dashed var(--border); font-size: 0.9rem; }
 .pos-debts li > span { display: flex; flex-direction: column; text-align: end; }
-.pos-debts .is-due { color: var(--red); }
-.pos-debts .is-clear { color: var(--green); }
+.pos-page .is-due { color: var(--red); }
+.pos-page .is-clear { color: var(--green); }
+.pos-amounts { display: inline-flex; flex-direction: column; }
+.pos-amounts.is-inline { flex-direction: row; flex-wrap: wrap; gap: 0 10px; }
+
+/* 🏬 the warehouses: the store's first page, each one's account, the management panel */
+.wh-cards { display: grid; gap: 12px; margin: 0 0 12px; padding: 0; list-style: none; }
+.wh-card { display: flex; flex-direction: column; gap: 10px; min-width: 0; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--card-shadow); }
+.wh-card-open { display: flex; flex-direction: column; gap: 4px; padding: 0; border: 0; background: transparent; color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.wh-card strong { font-size: 1.08rem; overflow-wrap: anywhere; }
+.wh-card small { color: var(--text-muted); font-size: 0.8rem; overflow-wrap: anywhere; }
+.wh-card dl { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 6px 0 0; }
+.wh-card dt { color: var(--text-muted); font-size: 0.74rem; }
+.wh-card dd { margin: 2px 0 0; font-size: 0.86rem; font-weight: 800; }
+.wh-card .pos-money { white-space: normal; }
+.wh-card-actions { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
+.wh-card-actions button { min-height: 46px; }
+.wh-card.is-closed { border-style: dashed; }
+.wh-links { display: grid; gap: 8px; }
+.wh-links .pos-row-btn { min-height: 54px; font-weight: 700; }
+.wh-links .is-admin { border-color: var(--brand); }
+.wh-head-actions { display: flex; gap: 6px; margin-inline-start: auto; }
+.pos-page .session-header { gap: 8px; }
+.pos-page .session-header h1 { min-width: 0; overflow-wrap: anywhere; }
+.pos-page .session-header .btn-link, .wh-head-actions .btn-icon { flex: none; white-space: nowrap; }
+.pos-page h2.section-title { margin-top: 14px; }
+.pos-page .store-items-header h2.section-title { margin-top: 0; }
+.pos-page .store-items-header { margin-top: 14px; }
+.pos-page .pos-transfers + .pos-debts { margin-top: 10px; }
+.wh-result { margin-bottom: 10px; }
+.wh-result h3, .wh-table h3 { margin: 0; font-size: 0.95rem; }
+.wh-now { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-bottom: 12px; }
+.wh-now > div { display: flex; flex-direction: column; gap: 3px; min-width: 0; padding: 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.wh-now > div > span:first-child, .wh-now small { color: var(--text-muted); font-size: 0.76rem; }
+.wh-now .pos-money { font-weight: 800; }
+.wh-table { margin-bottom: 12px; padding: 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.wh-table table { width: 100%; border-collapse: collapse; table-layout: fixed; font-size: 0.82rem; font-variant-numeric: tabular-nums; }
+.wh-table thead th { padding: 6px 2px; color: var(--text-muted); font-size: 0.72rem; font-weight: 700; text-align: start; }
+.wh-table tbody th, .wh-table tfoot th { padding-top: 8px; border-top: 1px solid var(--border); text-align: start; }
+.wh-table tbody th button { min-height: 36px; padding: 0; border: 0; background: transparent; color: var(--brand); font: inherit; font-weight: 700; text-align: start; cursor: pointer; }
+.wh-table td { padding: 2px 2px 8px; overflow-wrap: anywhere; }
+.wh-table tfoot { background: var(--surface-alt); font-weight: 800; }
 
 @media (min-width: 900px) {
   .pos-page { max-width: 1240px; }
-  .pos-page.is-selling { padding-bottom: 32px; }
   .pos-tabs button { flex-direction: row; gap: 8px; min-height: 44px; font-size: 0.9rem; }
   .pos { display: flex; align-items: flex-start; gap: 16px; }
   .pos-shelf { flex: 1; min-width: 0; }
   .pos-grid { grid-template-columns: repeat(auto-fill, minmax(138px, 1fr)); gap: 10px; }
-  .pos-side { position: sticky; top: 12px; flex: none; width: 390px; max-height: calc(100vh - var(--bottom-nav-height) - 28px); overflow-y: auto; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--card-shadow); }
+  .wh-cards { grid-template-columns: repeat(auto-fill, minmax(340px, 1fr)); }
+  .wh-links { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .pos-side { position: sticky; top: 12px; flex: none; width: 390px; max-height: max(400px, calc(100vh - var(--bottom-nav-height) - 254px)); overflow-y: auto; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--card-shadow); }
   .pos-done, .pos-toast { inset-inline: auto 24px; bottom: 24px; width: 420px; }
 }

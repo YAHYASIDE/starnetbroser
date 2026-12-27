@@ -5,49 +5,52 @@ import { type Client, type ClientStore, type CreateClientInput } from "@/lib/cli
 import { activateDeviceHref, PENDING_DEVICES_HREF } from "@/lib/homeActions";
 import { normalizeSearchText } from "@/lib/homeInsights";
 import { invoiceTotal, type Invoice } from "@/lib/invoiceStore";
-import { LEDGER_CURRENCIES } from "@/lib/ledgerStore";
 import type { PartyAdjustment } from "@/lib/partyBalanceStore";
 import { addToCart, cartRepId, cartTotals, justRecorded, lastPrices, lineRepPrice, newCart, posPrice, type Cart, type CartKind, type PosData } from "@/lib/posCart";
 import { cleanKit, deviceStock, isStarlinkItem, unitIds, unitText, type StockDevice } from "@/lib/saleDevices";
-import { getDefaultInvoiceCurrency } from "@/lib/settingsStore";
+import type { CostBook } from "@/lib/storeCost";
 import { buildInvoicePdf } from "@/lib/storeInvoicePdf";
 import { saveCart, saveInvoiceDelete, todayKey } from "@/lib/storeSave";
-import { MAIN_WAREHOUSE, isLowStock, itemRepPrice, listStoreItems, stockIn, type StoreItem, type WarehouseStock } from "@/lib/storeStore";
+import { isLowStock, itemRepPrice, listStoreItems, stockIn, type StoreItem, type WarehouseStock } from "@/lib/storeStore";
 import type { CreateSupplierInput, Supplier, SupplierStore } from "@/lib/supplierStore";
-import { getWarehouse, listWarehouses } from "@/lib/warehouseStore";
+import { getWarehouse } from "@/lib/warehouseStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { PartySheet } from "../AccountsSection";
 import { PdfButton } from "../PdfButton";
+import { CartLineRow } from "./CartLine";
 import { PosCart } from "./PosCart";
-import { InvoiceWhatsApp, Money } from "./shared";
+import { fallbackCurrency, InvoiceWhatsApp, Money } from "./shared";
 
-/** The cart survives leaving the page, the phone locking or news from another phone (a phone setting - never shared). */
-export const CART_KEY = "starnet.posCart";
+/** The cart survives leaving the page, the phone locking or news from another phone (a phone setting - never shared).
+ * Each warehouse has its own; the key alone is the one cart of the version before. */
+const CART_KEY = "starnet.posCart";
+const cartKey = (warehouseId: string) => `${CART_KEY}.${warehouseId}`;
 
-function loadCart(): Cart | null {
-  try {
-    const cart = JSON.parse(window.localStorage.getItem(CART_KEY) ?? "null") as Cart | null;
-    return cart && typeof cart.id === "string" && Array.isArray(cart.lines) ? cart : null;
-  } catch {
-    return null;
+function loadCart(warehouseId: string): Cart | null {
+  for (const key of [cartKey(warehouseId), CART_KEY]) {
+    try {
+      const cart = JSON.parse(window.localStorage.getItem(key) ?? "null") as Cart | null;
+      if (cart && typeof cart.id === "string" && Array.isArray(cart.lines) && cart.warehouseId === warehouseId) return cart;
+    } catch {
+      // unreadable: as if there were none
+    }
   }
+  return null;
 }
 
 function keepCart(cart: Cart): void {
   try {
-    window.localStorage.setItem(CART_KEY, JSON.stringify(cart));
+    window.localStorage.setItem(cartKey(cart.warehouseId), JSON.stringify(cart));
   } catch {
     // a full phone: the cart lives on in the open page
   }
 }
 
-function fallbackCurrency(): string {
-  const saved = getDefaultInvoiceCurrency();
-  return (LEDGER_CURRENCIES as readonly string[]).includes(saved) ? saved : "MRU";
-}
-
 interface Props {
+  /** The warehouse whose page this is: it sells and buys for that one alone. */
+  warehouseId: string;
   data: PosData;
+  costs: CostBook;
   stock: WarehouseStock;
   clients: Client[];
   clientStore: ClientStore;
@@ -62,16 +65,23 @@ interface Props {
   onCreateClient: (input: CreateClientInput) => Client;
   onCreateSupplier: (input: CreateSupplierInput) => Supplier;
   onAddItem: () => void;
+  /** «🔁 انقل إليه» of an empty warehouse. */
+  onTransfer: () => void;
 }
 
-/** 🛒 The register: tap goods, tap «💵 نقدًا» - done. Anything else (customer, debt, KIT, delivery) is in the cart. */
-export function PosRegister({ data, stock, clients, clientStore, suppliers, supplierStore, adjustments, request, onRequestDone, onSaved, onRepPrice, onCreateClient, onCreateSupplier, onAddItem }: Props) {
-  const [cart, setCartState] = useState<Cart>(() => (typeof window === "undefined" ? null : loadCart()) ?? newCart("sale"));
+/** 🛒 The register of one warehouse: tap goods, tap «💵 نقدًا» - done. On a phone the cart is docked under the goods, its
+ * quantities and prices changed right there; the customer, a debt, the rep and the options are one tap further. */
+export function PosRegister({ warehouseId, data, costs, stock, clients, clientStore, suppliers, supplierStore, adjustments, request, onRequestDone, onSaved, onRepPrice, onCreateClient, onCreateSupplier, onAddItem, onTransfer }: Props) {
+  const [cart, setCartState] = useState<Cart>(() => (typeof window === "undefined" ? null : loadCart(warehouseId)) ?? newCart("sale", warehouseId));
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [query, setQuery] = useState("");
   const [last, setLast] = useState<{ invoice: Invoice; deviceIds: string[] } | null>(null);
   const [wide, setWide] = useState(false);
+  const [folded, setFolded] = useState(false);
+  /** The line just tapped: shown in the dock, with the cursor in its price when it has none. */
+  const [focus, setFocus] = useState<{ itemId: string; nonce: number } | null>(null);
+  const [touched, setTouched] = useState<{ itemId: string; nonce: number } | null>(null);
   const saving = useRef(false);
   const today = todayKey();
 
@@ -94,14 +104,9 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [data.invoices]);
 
-  const warehouses = useMemo(() => listWarehouses(data.warehouses), [data.warehouses]);
-  // the warehouse of the cart was closed (here or on another phone): it goes on from the main one
   useEffect(() => {
-    if (warehouses.some((w) => w.id === cart.warehouseId)) return;
-    setCart(cart.lines.length > 0 ? { ...cart, warehouseId: MAIN_WAREHOUSE } : newCart(cart.kind));
-    if (cart.lines.length > 0) setError("أُغلق مخزن هذه السلة - صارت من المخزن الرئيسي");
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [warehouses, cart.warehouseId]);
+    if (touched) document.querySelector(`.pos-dock [data-item="${CSS.escape(touched.itemId)}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [touched]);
   const items = useMemo(() => listStoreItems(data.items), [data.items]);
   const prices = useMemo(() => lastPrices(data.transactions, data.invoices), [data.transactions, data.invoices]);
   // the goods sold most in the last 90 days first
@@ -114,12 +119,12 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
   const devices = useMemo(() => deviceStock(data.invoices, data.transfers), [data.invoices, data.transfers]);
   const shown = useMemo(() => {
     const q = normalizeSearchText(query);
-    if (!q && cart.kind === "sale") {
-      // what can be sold now comes first (the order of each half is kept)
-      const has = (i: StoreItem) => (stockIn(stock, i.id, cart.warehouseId) > 0 ? 0 : 1);
-      return [...ranked].sort((a, b) => has(a) - has(b));
-    }
-    return q ? ranked.filter((i) => normalizeSearchText(`${i.name} ${i.code ?? ""}`).includes(q)) : ranked;
+    // 🏬 selling: only what this warehouse has or had; buying: any item can come in
+    const mine = cart.kind === "sale" ? ranked.filter((i) => stock[i.id]?.[cart.warehouseId] !== undefined) : ranked;
+    if (q) return mine.filter((i) => normalizeSearchText(`${i.name} ${i.code ?? ""}`).includes(q));
+    // what can be sold now comes first (the order of each half is kept)
+    const has = (i: StoreItem) => (stockIn(stock, i.id, cart.warehouseId) > 0 ? 0 : 1);
+    return cart.kind === "sale" ? [...mine].sort((a, b) => has(a) - has(b)) : mine;
   }, [ranked, query, cart.kind, cart.warehouseId, stock]);
   // 📡 a KIT / SN typed (or scanned) in the search finds the very device
   const found = useMemo(() => {
@@ -131,7 +136,7 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
   const totals = cartTotals(cart);
 
   function tap(item: StoreItem, device?: StockDevice) {
-    const result = addToCart(cart, item, posPrice(item, prices, cart.kind), stockIn(stock, item.id, cart.warehouseId), fallbackCurrency());
+    const result = addToCart(cart, item, posPrice(item, prices, cart.kind, false, cart.warehouseId), stockIn(stock, item.id, cart.warehouseId), fallbackCurrency());
     if (!result.ok) return setError(result.message);
     setError(null);
     setLast(null);
@@ -141,8 +146,14 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
       setQuery("");
     }
     setCart(next);
-    // a device needs its KIT, an item with no price its price: straight to the cart
-    if (isStarlinkItem(item) || !(next.lines.find((l) => l.itemId === item.id)!.unitPrice > 0)) setOpen(true);
+    show(next, item.id);
+  }
+
+  /** The line in sight - and asked for its price at once when it has none. */
+  function show(next: Cart, itemId: string) {
+    setFolded(false);
+    setTouched({ itemId, nonce: Date.now() });
+    if (!(next.lines.find((l) => l.itemId === itemId)!.unitPrice > 0)) setFocus({ itemId, nonce: Date.now() });
   }
 
   useEffect(() => {
@@ -152,20 +163,20 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
     if (!item) return;
     if (cart.kind !== request.kind && cart.lines.length > 0 && !window.confirm("السلة فيها مواد - تُفرَّغ. متابعة؟")) return;
     const base = cart.kind === request.kind ? cart : { ...newCart(request.kind, cart.warehouseId) };
-    const result = base.lines.some((l) => l.itemId === item.id) ? { ok: true as const, cart: base } : addToCart(base, item, posPrice(item, prices, request.kind), stockIn(stock, item.id, base.warehouseId), fallbackCurrency());
+    const result = base.lines.some((l) => l.itemId === item.id) ? { ok: true as const, cart: base } : addToCart(base, item, posPrice(item, prices, request.kind, false, base.warehouseId), stockIn(stock, item.id, base.warehouseId), fallbackCurrency());
     if (!result.ok) {
       setError(result.message);
       return;
     }
     setLast(null);
     setCart(result.cart);
-    setOpen(true);
+    show(result.cart, item.id);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [request?.nonce]);
 
-  function switchTo(change: { kind?: CartKind; warehouseId?: string }) {
+  function switchTo(kind: CartKind) {
     if (cart.lines.length > 0 && !window.confirm("السلة فيها مواد - تُفرَّغ. متابعة؟")) return;
-    setCart(newCart(change.kind ?? cart.kind, change.warehouseId ?? cart.warehouseId));
+    setCart(newCart(kind, cart.warehouseId));
     setError(null);
     setLast(null);
   }
@@ -174,13 +185,20 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
     if (saving.current) return;
     saving.current = true;
     try {
+      const bare = target.lines.find((l) => data.items[l.itemId] && !(l.unitPrice > 0));
+      if (bare) {
+        setError(`اكتب سعر «${data.items[bare.itemId]!.name}»`);
+        show(target, bare.itemId);
+        return;
+      }
       const units = target.lines.flatMap((l) => l.units ?? []);
       if (target.kind === "sale" && units.length > 0 && !target.clientId && !window.confirm("لم تختر الزبون - تُحفظ الأجهزة بلا زبون. متابعة؟")) return;
       if (justRecorded(target, data.invoices) && !window.confirm("سجّلت العملية نفسها قبل لحظات. تسجيلها مرة ثانية؟")) return;
       const result = saveCart(target);
       if (!result.ok && !result.duplicate) {
         setError(result.message);
-        setOpen(true);
+        // who owes the rest is chosen in the full cart; everything else is fixed where it is
+        if (result.message.startsWith("اختر ال")) setOpen(true);
         return;
       }
       const invoice = result.ok ? result.invoice! : result.duplicate!;
@@ -195,7 +213,8 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
       const deviceIds = result.ok ? [...(result.devices?.created ?? []), ...(result.devices?.updated ?? [])].map((d) => d.id) : [];
       setCart(newCart(target.kind, target.warehouseId));
       setOpen(false);
-      setError(null);
+      setFocus(null);
+      setError(result.ok ? result.note ?? null : null);
       setLast({ invoice, deviceIds });
       onSaved();
       if (chargeNow && deviceIds.length === 1) window.location.assign(activateDeviceHref(deviceIds[0]!));
@@ -219,6 +238,8 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
       data={data}
       stock={stock}
       prices={prices}
+      costs={costs}
+      focus={focus}
       today={today}
       clients={clients}
       clientStore={clientStore}
@@ -243,25 +264,16 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
   );
 
   return (
-    <div className="pos">
+    <div className={`pos${!wide && cart.lines.length > 0 ? " has-dock" : ""}`}>
       <div className="pos-shelf">
         <div className="pos-head">
           <div className="sale-kind-tabs" role="tablist" aria-label="نوع العملية">
             {(["sale", "purchase"] as const).map((kind) => (
-              <button key={kind} type="button" role="tab" aria-selected={cart.kind === kind} className={cart.kind === kind ? "active" : ""} onClick={() => cart.kind !== kind && switchTo({ kind })}>
+              <button key={kind} type="button" role="tab" aria-selected={cart.kind === kind} className={cart.kind === kind ? "active" : ""} onClick={() => cart.kind !== kind && switchTo(kind)}>
                 {kind === "sale" ? "🧾 بيع" : "📥 شراء"}
               </button>
             ))}
           </div>
-          {warehouses.length > 1 && (
-            <select className="search-input pos-warehouse" aria-label="المخزن" value={cart.warehouseId} onChange={(e) => switchTo({ warehouseId: e.target.value })}>
-              {warehouses.map((w) => (
-                <option key={w.id} value={w.id}>
-                  🏬 {w.name}
-                </option>
-              ))}
-            </select>
-          )}
         </div>
         <input className="search-input pos-search" type="search" placeholder="🔎 مادة، كود، KIT أو SN" value={query} onChange={(e) => setQuery(e.target.value)} />
 
@@ -281,11 +293,26 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
             </button>
           </div>
         )}
-        {items.length > 0 && shown.length === 0 && found.length === 0 && <p className="empty-state">لا نتيجة.</p>}
+        {items.length > 0 && shown.length === 0 && found.length === 0 &&
+          (query ? (
+            <p className="empty-state">{sale ? "ليست في هذا المخزن." : "لا نتيجة."}</p>
+          ) : (
+            <div className="empty-state">
+              <p>هذا المخزن فارغ.</p>
+              <button type="button" className="dialog-primary" onClick={() => switchTo("purchase")}>
+                📥 اشترِ له
+              </button>
+              {Object.values(stock).some((row) => Object.values(row).some((q) => q > 0)) && (
+                <button type="button" className="dialog-secondary" onClick={onTransfer}>
+                  🔁 انقل إليه من مخزن آخر
+                </button>
+              )}
+            </div>
+          ))}
 
         <div className="pos-grid" data-tour="pos-grid">
           {shown.map((item) => {
-            const price = posPrice(item, prices, cart.kind);
+            const price = posPrice(item, prices, cart.kind, false, cart.warehouseId);
             const available = stockIn(stock, item.id, cart.warehouseId);
             const inCart = cart.lines.find((l) => l.itemId === item.id)?.quantity ?? 0;
             const none = sale && available <= 0;
@@ -348,23 +375,63 @@ export function PosRegister({ data, stock, clients, clientStore, suppliers, supp
           </div>
         </div>
       )}
-      {error && !open && !(wide && cart.lines.length > 0) && (
+      {error && cart.lines.length === 0 && (
         <p className="account-card-alert ledger-form-error pos-toast" role="alert">
           {error}
         </p>
       )}
 
-      {!wide && cart.lines.length > 0 && (
-        <div className="pos-bar">
-          <button type="button" className="pos-bar-cart" onClick={() => setOpen(true)}>
-            <span>🛒 السلة ({formatAmount(totals.pieces)})</span>
+      {!wide && !open && cart.lines.length > 0 && (
+        <div className="pos-dock" data-tour="pos-dock">
+          <button type="button" className="pos-dock-head" aria-expanded={!folded} onClick={() => setFolded((v) => !v)}>
+            <span>
+              🛒 {sale ? "سلة البيع" : "سلة الشراء"} ({formatAmount(totals.pieces)})
+            </span>
             <strong>
               <Money amount={totals.total} code={cart.currencyCode} />
             </strong>
+            <i aria-hidden="true">{folded ? "▲" : "▼"}</i>
           </button>
-          <button type="button" className="dialog-primary pos-cash" data-tour="pos-cash" onClick={() => save(cart)}>
-            {cart.paidAmount === undefined ? "💵 نقدًا" : "✅ سجّل"}
-          </button>
+          {!folded && (
+            <ul className="pos-lines">
+              {[...cart.lines].reverse().map((line) => (
+                <CartLineRow
+                  key={line.itemId}
+                  line={line}
+                  cart={cart}
+                  data={data}
+                  stock={stock}
+                  prices={prices}
+                  costs={costs}
+                  repId={cartRepId(cart, getWarehouse(data.warehouses, cart.warehouseId))}
+                  partyName={(cart.clientId ? clientStore[cart.clientId] : cart.supplierId ? supplierStore[cart.supplierId] : undefined)?.name}
+                  focus={focus?.itemId === line.itemId ? focus.nonce : undefined}
+                  onChange={(next) => {
+                    setCart(next);
+                    setError(null);
+                  }}
+                  onError={setError}
+                />
+              ))}
+            </ul>
+          )}
+          {error && (
+            <p className="account-card-alert ledger-form-error" role="alert">
+              {error}
+            </p>
+          )}
+          <div className="pos-bar">
+            <button type="button" className="pos-bar-cart" data-tour="pos-more" onClick={() => {
+              setFocus(null);
+              setOpen(true);
+            }}>
+              <span>{(sale ? cart.clientId && clientStore[cart.clientId]?.name : cart.supplierId && supplierStore[cart.supplierId]?.name) || (sale ? "زبون نقدي" : "بلا مورد")}</span>
+              <strong>{sale ? "👤 زبون · دين · خصم" : "🏭 مورد · دين · خصم"}</strong>
+            </button>
+            <button type="button" className="dialog-primary pos-cash" data-tour="pos-cash" onClick={() => save(cart)}>
+              {cart.paidAmount === undefined ? "💵 نقدًا" : "✅ سجّل"}
+            </button>
+          </div>
         </div>
       )}
       {!wide && open && cart.lines.length > 0 && (

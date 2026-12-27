@@ -17,7 +17,7 @@ import { AuthorMark } from "./AuthorMark";
 import { DateInput } from "./DateInput";
 import { InvoiceEditSheet } from "./InvoiceEditSheet";
 import { PdfButton } from "./PdfButton";
-import { currencyLabel, Field, InvoiceWhatsApp, Money, NumberField } from "./pos/shared";
+import { Amounts, currencyLabel, Field, InvoiceWhatsApp, Money, NumberField } from "./pos/shared";
 
 const PAGE = 30;
 type Filter = "all" | "sale" | "purchase" | "return" | "debt";
@@ -30,7 +30,10 @@ const FILTERS: [Filter, string][] = [
 ];
 
 interface Props {
+  /** The invoices to show: a warehouse's page gives only its own. */
   data: PosData;
+  /** 🏬 The warehouse on each invoice (the list of all of them). */
+  showWarehouse?: boolean;
   clients: Client[];
   clientStore: ClientStore;
   suppliers: Supplier[];
@@ -40,7 +43,7 @@ interface Props {
 }
 
 /** 🧾 Every invoice: search, open, ✎ edit, ↩ return, 🗑 cancel, 🖨️ PDF, 💬 WhatsApp. New ones are made in the register. */
-export function InvoiceSection({ data, clients, clientStore, suppliers, supplierStore, onSaved }: Props) {
+export function InvoiceSection({ data, showWarehouse, clients, clientStore, suppliers, supplierStore, onSaved }: Props) {
   const [query, setQuery] = useState("");
   const [filter, setFilter] = useState<Filter>("all");
   const [limit, setLimit] = useState(PAGE);
@@ -68,6 +71,13 @@ export function InvoiceSection({ data, clients, clientStore, suppliers, supplier
     });
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [sorted, query, filter, clientStore, supplierStore, items, reps]);
+
+  // «بيع» / «شراء»: what the shown ones add up to, each currency alone (a sale's returns are their own list)
+  const sum = useMemo(() => {
+    const out: Record<string, number> = {};
+    if (filter === "sale" || filter === "purchase") for (const i of shown) out[i.currencyCode] = Math.round(((out[i.currencyCode] ?? 0) + invoiceTotal(i)) * 100) / 100;
+    return out;
+  }, [shown, filter]);
 
   return (
     <section className="section" data-tour="store-invoices">
@@ -97,6 +107,11 @@ export function InvoiceSection({ data, clients, clientStore, suppliers, supplier
           </button>
         ))}
       </div>
+      {Object.keys(sum).length > 0 && (
+        <p className="pos-note">
+          {shown.length} فاتورة: <Amounts values={sum} inline />
+        </p>
+      )}
       {shown.length === 0 && <p className="empty-state">{invoices.length === 0 ? "لا توجد فواتير بعد." : "لا نتيجة."}</p>}
       <ul className="pos-invoices">
         {shown.slice(0, limit).map((invoice) => {
@@ -117,6 +132,7 @@ export function InvoiceSection({ data, clients, clientStore, suppliers, supplier
                   <bdi dir="ltr">{invoice.date}</bdi>
                   {party && ` · ${invoice.lines.map((l) => items[l.itemId]?.name ?? "مادة محذوفة").join("، ")}`}
                   {rep && ` · 🤝 ${rep.name}`}
+                  {showWarehouse && ` · 🏬 ${warehouseName(data.warehouses, invoice.warehouseId)}`}
                 </small>
                 <span className={`pos-status is-${isReturn || returned.has(invoice.id) ? "return" : status}`}>
                   {isReturn ? ((invoice.refund ?? 0) > 0 ? "أُعيدت نقود" : "من الحساب") : returned.has(invoice.id) ? "↩ عليها مرتجع" : status === "paid" ? "مدفوعة" : status === "partial" ? "جزئيًا" : "دين"}

@@ -38,6 +38,9 @@ export interface CashEntry extends Authored {
    * (see listStandaloneCashEntries): their business effect is already accounted for elsewhere. */
   sourceId?: string;
   sourceKind?: CashSourceKind;
+  /** 🏬 An expense of one store warehouse (Order 002, Dec 27 2026) - still an ordinary entry of الكاش, also shown in that
+   * warehouse's own account. An invoice's entry needs none: the invoice says its warehouse. */
+  warehouseId?: string;
   createdAt: string;
 }
 
@@ -86,6 +89,7 @@ export interface CreateCashEntryInput {
   invoiceId?: string;
   sourceId?: string;
   sourceKind?: CashSourceKind;
+  warehouseId?: string;
 }
 
 export type RecordCashEntryResult = { ok: true; entries: CashEntryList; entry: CashEntry } | { ok: false; message: string };
@@ -105,6 +109,7 @@ export function recordCashEntry(entries: CashEntryList, input: CreateCashEntryIn
     invoiceId: input.invoiceId,
     sourceId: input.sourceId,
     sourceKind: input.sourceKind,
+    ...(input.warehouseId ? { warehouseId: input.warehouseId } : {}),
     createdAt: nowIso(),
   };
   return { ok: true, entries: [...entries, entry], entry };

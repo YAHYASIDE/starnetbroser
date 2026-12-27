@@ -1,19 +1,20 @@
 "use client";
 
-import { useMemo, useRef, useState } from "react";
+import { useMemo, useState } from "react";
 import type { Client, ClientStore, CreateClientInput } from "@/lib/clientStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { computeClientStoreBalance } from "@/lib/invoiceStore";
 import type { PartyAdjustment } from "@/lib/partyBalanceStore";
-import { cartCommission, cartPaidTo, cartPreview, cartRepId, cartTotals, lineRepPrice, posPrice, removeLine, setLineQuantity, updateLine, type Cart, type CartLine, type PosData } from "@/lib/posCart";
+import { cartCommission, cartPaidTo, cartPreview, cartRepId, cartTotals, lineRepPrice, posPrice, type Cart, type PosData } from "@/lib/posCart";
 import { listRepresentatives, repFromClientDevice } from "@/lib/repStore";
-import { cleanKit, deviceStock, unitIds, unitText } from "@/lib/saleDevices";
-import { stockIn, type WarehouseStock } from "@/lib/storeStore";
+import type { CostBook } from "@/lib/storeCost";
+import type { WarehouseStock } from "@/lib/storeStore";
 import type { CreateSupplierInput, Supplier } from "@/lib/supplierStore";
 import { getWarehouse } from "@/lib/warehouseStore";
 import { ClientPicker } from "../ClientPicker";
 import { DateInput } from "../DateInput";
 import { SupplierPicker } from "../SupplierPicker";
+import { CartLineRow } from "./CartLine";
 import { CurrencySelect, currencyLabel, Field, Money, NumberField } from "./shared";
 
 interface Props {
@@ -21,6 +22,8 @@ interface Props {
   data: PosData;
   stock: WarehouseStock;
   prices: Map<string, { price: number; currency: string }>;
+  costs: CostBook;
+  focus?: { itemId: string; nonce: number } | null;
   today: string;
   clients: Client[];
   clientStore: ClientStore;
@@ -38,8 +41,8 @@ interface Props {
 
 type PayMode = "full" | "part" | "debt";
 
-/** 🛒 What is in the cart: the goods, who, how much is paid - then one button. Everything rare is under «خيارات». */
-export function PosCart({ cart, data, stock, prices, today, clients, clientStore, suppliers, adjustments, error, onChange, onError, onCreateClient, onCreateSupplier, onSave, onClear }: Props) {
+/** 🛒 The whole cart: the goods, who, how much is paid - then one button. Everything rare is under «خيارات». */
+export function PosCart({ cart, data, stock, prices, costs, focus, today, clients, clientStore, suppliers, adjustments, error, onChange, onError, onCreateClient, onCreateSupplier, onSave, onClear }: Props) {
   const sale = cart.kind === "sale";
   const totals = cartTotals(cart);
   const warehouse = getWarehouse(data.warehouses, cart.warehouseId);
@@ -80,7 +83,7 @@ export function PosCart({ cart, data, stock, prices, today, clients, clientStore
     <div className="pos-cart">
       <ul className="pos-lines">
         {cart.lines.map((line) => (
-          <PosLine key={line.itemId} line={line} cart={cart} data={data} stock={stock} repId={repId} partyName={partyName} onChange={onChange} onError={onError} />
+          <CartLineRow key={line.itemId} line={line} cart={cart} data={data} stock={stock} prices={prices} costs={costs} repId={repId} partyName={partyName} focus={focus?.itemId === line.itemId ? focus.nonce : undefined} onChange={onChange} onError={onError} />
         ))}
       </ul>
 
@@ -166,7 +169,7 @@ export function PosCart({ cart, data, stock, prices, today, clients, clientStore
                   onClick={() =>
                     patch({
                       lines: cart.lines.map((l) => {
-                        const price = posPrice(data.items[l.itemId]!, prices, "sale", wholesale);
+                        const price = posPrice(data.items[l.itemId]!, prices, "sale", wholesale, cart.warehouseId);
                         return price.price > 0 && price.currency === cart.currencyCode ? { ...l, unitPrice: price.price } : l;
                       }),
                     })
@@ -271,7 +274,7 @@ function RepBox({ cart, data, repId, commission, unknownCost, onChange }: { cart
           {editing ? "تم" : "✎ غيّر"}
         </button>
       </header>
-      {unknownCost.length > 0 && rule?.mode === "profit" && rule.percent > 0 && <p className="pos-note">⚠️ تكلفة «{unknownCost[0]}» غير معروفة بهذه العملة - اكتب عمولته مبلغًا</p>}
+      {unknownCost.length > 0 && rule?.mode === "profit" && rule.percent > 0 && <p className="pos-note">⚠️ اكتب «سعر الشراء» لـ«{unknownCost[0]}» لتُحسب نسبته</p>}
       {editing && (
         <div className="sale-grid-2">
           <Field label="نسبة من الربح %">
@@ -293,101 +296,5 @@ function RepBox({ cart, data, repId, commission, unknownCost, onChange }: { cart
         </div>
       )}
     </section>
-  );
-}
-
-function PosLine({ line, cart, data, stock, repId, partyName, onChange, onError }: { line: CartLine; cart: Cart; data: PosData; stock: WarehouseStock; repId?: string; partyName?: string; onChange: (cart: Cart) => void; onError: (message: string | null) => void }) {
-  const item = data.items[line.itemId];
-  const sale = cart.kind === "sale";
-  const [more, setMore] = useState(false);
-  const kept = useRef(line.units ?? []);
-  const available = stockIn(stock, line.itemId, cart.warehouseId);
-  // 📦 the devices of this item in this warehouse, not typed in the cart yet
-  const picks = useMemo(() => (sale && line.units ? deviceStock(data.invoices, data.transfers).filter((d) => d.itemId === line.itemId && d.warehouseId === cart.warehouseId) : []), [sale, line.units, line.itemId, data.invoices, data.transfers, cart.warehouseId]);
-  const typed = new Set((line.units ?? []).flatMap(unitIds));
-  const free = picks.filter((d) => !unitIds(d.unit).some((id) => typed.has(id)));
-  if (!item) {
-    return (
-      <li className="pos-line">
-        <p>مادة محذوفة</p>
-        <button type="button" className="text-action" onClick={() => onChange(removeLine(cart, line.itemId))}>
-          إزالة
-        </button>
-      </li>
-    );
-  }
-  function quantity(next: number) {
-    // typing 12 over 3 passes by 1: the numbers already typed come back with the pieces
-    const typedUnits = [...(line.units ?? []), ...kept.current.slice(line.units?.length ?? 0)];
-    kept.current = typedUnits;
-    const from = line.units ? updateLine(cart, line.itemId, (l) => ({ ...l, units: typedUnits })).cart : cart;
-    const result = setLineQuantity(from, item!, next, available);
-    onError(result.ok ? null : result.message);
-    if (result.ok) onChange(result.cart);
-  }
-  const set = (change: Partial<CartLine>) => onChange(updateLine(cart, line.itemId, (l) => ({ ...l, ...change })).cart);
-  const setUnit = (k: number, change: object) => set({ units: line.units!.map((u, i) => (i === k ? { ...u, ...change } : u)) });
-  const repPrice = lineRepPrice(line, item, repId, cart.currencyCode);
-  return (
-    <li className="pos-line">
-      <div className="pos-line-top">
-        <strong>{item.name}</strong>
-        <Money amount={line.quantity * line.unitPrice} code={cart.currencyCode} />
-        <button type="button" className="pos-x" aria-label={`إزالة ${item.name}`} onClick={() => onChange(removeLine(cart, line.itemId))}>
-          ×
-        </button>
-      </div>
-      <div className="pos-line-edit">
-        <div className="pos-stepper">
-          <button type="button" aria-label="زيادة" onClick={() => quantity(line.quantity + 1)}>
-            +
-          </button>
-          <NumberField label="الكمية" className="" value={line.quantity} onChange={(v) => v !== undefined && v > 0 && quantity(v)} />
-          <button type="button" aria-label="إنقاص" onClick={() => quantity(Math.max(0, line.quantity - 1))}>
-            −
-          </button>
-        </div>
-        <span aria-hidden="true">×</span>
-        <NumberField label="السعر" value={line.unitPrice || undefined} placeholder="السعر" onChange={(v) => set({ unitPrice: v ?? 0 })} />
-        {sale && (
-          <button type="button" className="pos-more" aria-expanded={more} aria-label="توصيل وسعر المندوب" onClick={() => setMore((v) => !v)}>
-            🚚
-          </button>
-        )}
-      </div>
-      {(more || line.shippingCharge !== undefined || line.shippingCost !== undefined) && (
-        <div className="sale-grid-2">
-          <Field label="توصيل: على الزبون">
-            <NumberField value={line.shippingCharge} onChange={(v) => set({ shippingCharge: v })} />
-          </Field>
-          <Field label="توصيل: يكلّفنا">
-            <NumberField value={line.shippingCost} onChange={(v) => set({ shippingCost: v })} />
-          </Field>
-        </div>
-      )}
-      {repId && (more || repPrice !== undefined) && (
-        <Field label="🤝 سعر ثابت للمندوب (للقطعة)">
-          <NumberField value={repPrice} placeholder="بلا سعر ثابت = نسبته من الربح" onChange={(v) => set({ repPrice: v === undefined || v <= 0 ? null : v })} />
-        </Field>
-      )}
-      {line.units?.map((unit, k) => (
-        <div key={unit.id} className="pos-unit">
-          <span>📡 {line.units!.length > 1 ? k + 1 : ""}</span>
-          <input className="search-input" dir="ltr" autoCapitalize="characters" placeholder="KIT" aria-label={`KIT ${k + 1}`} value={unit.kit ?? ""} onChange={(e) => setUnit(k, { kit: e.target.value })} />
-          <input className="search-input" dir="ltr" autoCapitalize="characters" placeholder="SN" aria-label={`SN ${k + 1}`} value={unit.serial ?? ""} onChange={(e) => setUnit(k, { serial: e.target.value })} />
-          {sale && <input className="search-input pos-unit-name" placeholder={`اسم الجهاز: ${[partyName, item.name].filter(Boolean).join(" - ")}`} aria-label={`اسم الجهاز ${k + 1}`} value={unit.name ?? ""} onChange={(e) => setUnit(k, { name: e.target.value })} />}
-          {free.length > 0 && !cleanKit(unit.kit) && !cleanKit(unit.serial) && (
-            <div className="sale-kit-picks">
-              {free.slice(0, 8).map((d) => (
-                <button key={unitIds(d.unit)[0]} type="button" onClick={() => setUnit(k, { kit: d.unit.kit, serial: d.unit.serial })}>
-                  <bdi dir="ltr">{unitText(d.unit)}</bdi>
-                </button>
-              ))}
-              {free.length > 8 && <span>+{free.length - 8} (اكتب الرقم)</span>}
-            </div>
-          )}
-        </div>
-      ))}
-    </li>
   );
 }

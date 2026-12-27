@@ -39,12 +39,24 @@ export interface StoreItem {
    * through that rep locks it on the invoice line (`repUnitPrice`) - he owes that price, what he sells
    * above it is his, and he takes no percent of our profit or loss on it. */
   repPrices?: Record<string, { price: number; currencyCode: string; updatedAt: string }>;
+  /** 🏬 The prices of ONE warehouse (Order 002, Dec 27 2026): warehouseId → its own sale / purchase price and the cost he
+   * corrected there. The main warehouse uses the default prices above and has only `cost` here. */
+  warehousePrices?: Record<string, WarehousePrices>;
   /** 🛰️ «هذا جهاز Starlink» (his Oct 22 2026 choice): a sale asks a KIT per piece and makes a «غير مفعّل»
    * device for each. Unset = guessed from the name (lib/saleDevices.ts `isStarlinkItem`). */
   isStarlinkDevice?: boolean;
   createdAt: string;
   updatedAt: string;
 }
+
+export interface KeptPrice {
+  price: number;
+  currencyCode: string;
+  updatedAt: string;
+}
+
+export type PriceKind = "sale" | "purchase" | "cost";
+export type WarehousePrices = Partial<Record<PriceKind, KeptPrice>>;
 
 /** itemId -> StoreItem. */
 export type StoreItemRegistry = Record<string, StoreItem>;
@@ -95,7 +107,8 @@ export interface StoreTransfer extends Authored {
   from: string;
   to: string;
   date: string;
-  lines: { itemId: string; quantity: number; units?: TransferUnit[] }[];
+  /** `unitCost`: what one piece cost where it came from, locked - the cost goes with the goods (lib/storeCost.ts). */
+  lines: { itemId: string; quantity: number; units?: TransferUnit[]; unitCost?: number; costCurrency?: string }[];
   note?: string;
   createdAt: string;
 }
@@ -232,6 +245,24 @@ export function setItemRepPrice(
   if (Object.keys(repPrices).length) next.repPrices = repPrices;
   else delete next.repPrices;
   return { ...items, [itemId]: next };
+}
+
+/** 💾 The price he chose to keep «للمبيعات القادمة» - of this warehouse alone. In the main one it is the item's own
+ * default price; a price in another currency than the item's is not kept there (its wholesale price is in it). */
+export function setItemPrice(items: StoreItemRegistry, itemId: string, warehouseId: string, kind: PriceKind, value: { price: number; currencyCode: string }, now: Date = new Date()): StoreItemRegistry {
+  const item = items[itemId];
+  if (!item || !Number.isFinite(value.price) || value.price < 0 || (value.price === 0 && kind !== "cost") || !canKeepPrice(item, warehouseId, kind, value.currencyCode)) return items;
+  const updatedAt = now.toISOString();
+  if (warehouseId === MAIN_WAREHOUSE && kind === "sale") return { ...items, [itemId]: { ...item, defaultSalePrice: value.price, defaultSaleCurrencyCode: value.currencyCode, updatedAt } };
+  if (warehouseId === MAIN_WAREHOUSE && kind === "purchase") return { ...items, [itemId]: { ...item, defaultPurchasePrice: value.price, defaultPurchaseCurrencyCode: value.currencyCode, updatedAt } };
+  const prices = { ...item.warehousePrices?.[warehouseId], [kind]: { price: value.price, currencyCode: value.currencyCode, updatedAt } };
+  return { ...items, [itemId]: { ...item, warehousePrices: { ...item.warehousePrices, [warehouseId]: prices }, updatedAt } };
+}
+
+export function canKeepPrice(item: StoreItem, warehouseId: string, kind: PriceKind, currencyCode: string): boolean {
+  if (warehouseId !== MAIN_WAREHOUSE || kind === "cost") return true;
+  const [price, currency] = kind === "sale" ? [item.defaultSalePrice ?? item.defaultWholesalePrice, item.defaultSaleCurrencyCode] : [item.defaultPurchasePrice, item.defaultPurchaseCurrencyCode];
+  return price === undefined || !currency || currency === currencyCode;
 }
 
 /** The rep's fixed price for an item in that currency (never converted), or undefined. */

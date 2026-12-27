@@ -47,6 +47,8 @@ export interface InvoiceLineInput {
   /** Sale through a rep only: his fixed price for this item (StoreItem.repPrices), LOCKED here when
    * the invoice is made - he owes it, the rest of the line is his, no percent (invoiceRepCommission). */
   repUnitPrice?: number;
+  /** 💾 A price he typed «لهذه العملية فقط»: never offered again as the item's last price (lib/posCart.ts `lastPrices`). */
+  priceOnce?: boolean;
   /** 📦 A Starlink device item only: one entry per device on this line (KIT, optional name). Sold → each
    * becomes its own «غير مفعّل» device; bought → its KIT is in stock to pick when selling (lib/saleDevices.ts).
    * Kept only when it matches the quantity. */
@@ -313,6 +315,7 @@ export function createInvoice(
       shippingCharge,
       ...(input.kind === "sale" && line.unitCost !== undefined && Number.isFinite(line.unitCost) && line.unitCost >= 0 ? { unitCost: line.unitCost } : {}),
       ...(input.kind === "sale" && !isReturn && input.representativeId && line.repUnitPrice !== undefined && line.repUnitPrice >= 0 ? { repUnitPrice: line.repUnitPrice } : {}),
+      ...(line.priceOnce && !isReturn ? { priceOnce: true } : {}),
       // 📦 one KIT per device piece - a sale makes a device of each, a purchase puts them in stock.
       // A return names the pieces that came back (all of them, or the ones he knows).
       ...(line.units && line.units.length > 0 && (isReturn ? line.units.length <= line.quantity : line.units.length === line.quantity)
