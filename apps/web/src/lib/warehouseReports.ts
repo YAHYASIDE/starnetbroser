@@ -11,6 +11,7 @@ import { invoiceRepCommission, invoiceTotal, repCollected, returnCredit, type In
 import { listStandaloneCashEntries } from "./cashStore";
 import { adjustmentDelta, type PartyAdjustment } from "./partyBalanceStore";
 import type { PosData } from "./posCart";
+import { goodsBook, type GoodsBook } from "./repGoods";
 import { costBook, type CostBook } from "./storeCost";
 import { MAIN_WAREHOUSE, tidyQuantity, type WarehouseStock } from "./storeStore";
 import { listWarehouses, type Warehouse } from "./warehouseStore";
@@ -108,7 +109,7 @@ const tidy = (m: Money): Money => Object.fromEntries(Object.entries(m).filter(([
 
 export interface WarehouseHoldings {
   pieces: number;
-  /** The goods at their cost, each in the currency it was bought in. */
+  /** The goods at their cost, each in the currency it was bought in. In a rep's warehouse: exactly what is on him for them. */
   goods: Money;
   /** 💵 Its part of الكاش: what its invoices brought and paid, less its expenses. */
   cash: Money;
@@ -119,7 +120,7 @@ export interface WarehouseHoldings {
   weOwe: Money;
 }
 
-export function warehouseHoldings(data: PosData, warehouseId: string, stock: WarehouseStock, dues: InvoiceDues, costs: CostBook = costBook(data)): WarehouseHoldings {
+export function warehouseHoldings(data: PosData, warehouseId: string, stock: WarehouseStock, dues: InvoiceDues, costs: CostBook = costBook(data), goods: GoodsBook = goodsBook(data)): WarehouseHoldings {
   const view = warehouseView(data, warehouseId);
   const out: WarehouseHoldings = { pieces: 0, goods: {}, cash: {}, withRep: {}, owedToUs: {}, weOwe: {} };
   for (const [itemId, row] of Object.entries(stock)) {
@@ -129,6 +130,7 @@ export function warehouseHoldings(data: PosData, warehouseId: string, stock: War
     const cost = costs.own(itemId, warehouseId);
     if (cost) add(out.goods, cost.currencyCode, quantity * cost.amount);
   }
+  if (data.warehouses[warehouseId]?.repId) out.goods = goods.held(warehouseId).value;
   for (const e of view.cash) add(out.cash, e.currencyCode, e.kind === "in" ? e.amount : -e.amount);
   for (const i of view.invoices) {
     // (an invoice from before the warehouses says nothing of who held its money: it went to الكاش)

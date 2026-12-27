@@ -9,6 +9,7 @@
  *   store invoice    + his commission, − the cash he collected on it
  *   commissionPayout − (we paid him)          cashHandover + (he handed us the cash)
  *   manualCredit     + (bonus)                manualDebit  − (advance/سلفة)
+ *   goods            − what enters his warehouse, + what leaves it (repGoods.ts; the operator's screens only)
  */
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
@@ -136,6 +137,11 @@ export function repRowDelta(row: RepStatementRow, convert: RepConvert = keepCurr
     // A renewal on his customer's device is his debt (−); a payment brings it back (+).
     return Math.abs(row.op.amount) > EPSILON ? convert(-row.op.amount, row.op.currency) : {};
   }
+  if (row.type === "goods") {
+    const out: Record<string, number> = {};
+    for (const [code, v] of Object.entries(row.amounts)) add(out, convert(v, code));
+    return out;
+  }
   if (row.type === "invoice") {
     const net = row.row.commissionAmount - repCollected(row.row.invoice);
     return Math.abs(net) > EPSILON ? convert(net, row.row.invoice.currencyCode) : {};
@@ -148,13 +154,13 @@ export function repRowDelta(row: RepStatementRow, convert: RepConvert = keepCurr
 
 /** 📒 His two accounts, kept apart (his Oct 11 2026 rule: «ربحه وحده لا يُخصم مما عليه»):
  * - debt «ما عليه»: renewals on his devices (−), what was paid on them / he handed over (+), the
- *   له / عليه amounts you add by hand, and the cash he collected on store sales;
+ *   له / عليه amounts you add by hand, the cash he collected on store sales, and the goods in his warehouse;
  * - profit «ربحه»: his share of each shipment, his store commissions, minus what you paid him in cash.
  * debt + profit = the old single balance (`repRowDelta`), shown only as «الصافي». Positive = له. */
 export function repRowSplit(row: RepStatementRow, convert: RepConvert = keepCurrency): { debt: Record<string, number>; profit: Record<string, number> } {
   if (row.type === "deleted") return { debt: {}, profit: {} };
   if (row.type === "device") return { debt: {}, profit: repRowDelta(row, convert) };
-  if (row.type === "customer") return { debt: repRowDelta(row, convert), profit: {} };
+  if (row.type === "customer" || row.type === "goods") return { debt: repRowDelta(row, convert), profit: {} };
   if (row.type === "invoice") {
     const code = row.row.invoice.currencyCode;
     const commission = row.row.commissionAmount;
@@ -545,7 +551,7 @@ export function planRepDeletion(
     warehouses: Object.fromEntries(
       Object.entries(data.warehouses ?? {}).map(([id, w]) => {
         if (w.repId !== repId) return [id, w];
-        const { repId: _rep, commissionMode: _mode, commissionValue: _value, commissionCurrency: _currency, ...rest } = w;
+        const { repId: _rep, commissionMode: _mode, commissionValue: _value, commissionCurrency: _currency, repSince: _since, ...rest } = w;
         return [id, { ...rest, updatedAt: new Date().toISOString() }];
       }),
     ),

@@ -122,6 +122,7 @@ export function repRowCells(
     const paid = held > 0 ? ` · قبض ${formatAmount(held)}` : held < 0 ? ` · أعاد للزبون ${formatAmount(-held)}` : "";
     return [row.date, `${invoice.returnOfInvoiceId ? "↩️ مرتجع متجر" : "🧾 فاتورة متجر"}${names ? ` · ${names}` : ""}`, `عمولته ${formatAmount(commissionAmount)} ${currencyLabel(invoice.currencyCode)}${paid}`, delta, balance];
   }
+  if (row.type === "goods") return [row.date, repRowText(row, accountName), "", delta, balance];
   if (row.type === "deleted") return [row.date, repRowText(row, accountName), `🗑️ ${formatAmount(row.amount)} ${currencyLabel(row.currency)} - لا تُحسب`, delta, balance];
   const s = row.settlement;
   return [row.date, s.expenseId ? "📉 نصيبه من مصروف" : SETTLEMENT_LABELS[s.kind], s.note ?? "", delta, balance];

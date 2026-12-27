@@ -41,6 +41,7 @@ import {
 import { repWallets, type RepWallet } from "./repWallets";
 import type { DeletedOp } from "./deletedOps";
 import { deletedNow } from "./deletedOpsStore";
+import { repGoodsRows, type GoodsBook } from "./repGoods";
 
 export interface RepPositionInput {
   rep: Representative;
@@ -54,6 +55,9 @@ export interface RepPositionInput {
   convert: RepConvert;
   /** 🗑️ Still-deleted operations (default: this phone's). */
   deleted?: DeletedOp[];
+  /** 🏬 The store's goods, for the operator's own screens: what is in his warehouse is on him (repGoods.ts). Never given for
+   * anything the rep reads - it says what the goods cost. */
+  goods?: GoodsBook;
 }
 
 export interface RepPosition {
@@ -96,11 +100,12 @@ export function repPosition(input: RepPositionInput): RepPosition {
   const owed = hidden ? operationsBalance(operations) : sumBalances(rows.map((r) => r.owedToUs));
 
   const active = splitRepRecords(rep, { deviceRows: listRepDeviceCommissions(rep.id, input.ledgerStore), invoices: input.invoices, settlements: input.settlements }, "active");
-  const account = buildRepPeriodStatement(buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements), {}, convert);
+  const goods = input.goods ? repGoodsRows(rep, input.goods) : [];
+  const account = buildRepPeriodStatement(buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, [], [], goods), {}, convert);
   const totals = totalRepDeviceCommissions(active.deviceRows);
   // 🗑️ his deleted operations show in his accounts' pages (the money bot's «كشفي», the chat statement)
   const deleted = repDeletedRows(rep.id, input.deleted ?? deletedNow(), new Set(operations.map((o) => o.accountId)), rep.resetFrom?.at);
-  const wallets = repWallets(buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, operations, deleted), convert);
+  const wallets = repWallets(buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, operations, deleted, goods), convert);
   return {
     ...(rep.resetFrom ? { since: rep.resetFrom.date } : {}),
     customers: rows.filter((r) => r.current),

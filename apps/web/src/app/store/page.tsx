@@ -21,6 +21,7 @@ import { type Client, type ClientStore, createClient, type CreateClientInput, li
 import { loadPartyAdjustments, type PartyAdjustmentList } from "@/lib/partyBalanceStore";
 import type { CartKind, PosData } from "@/lib/posCart";
 import { isDemoMode, isLoggedIn } from "@/lib/settingsStore";
+import { goodsBook } from "@/lib/repGoods";
 import { costBook } from "@/lib/storeCost";
 import { loadPosData } from "@/lib/storeSave";
 import { loadStoreItems, MAIN_WAREHOUSE, saveStoreItems, setItemRepPrice, warehouseStock, type WarehouseStock } from "@/lib/storeStore";
@@ -109,6 +110,7 @@ export default function StorePage() {
   const suppliers = useMemo(() => listSuppliers(supplierStore), [supplierStore]);
 
   const costs = useMemo(() => costBook(shown), [shown]);
+  const goods = useMemo(() => goodsBook(shown), [shown]);
   const dues = useMemo(() => invoiceDues(shown.invoices, adjustments), [shown.invoices, adjustments]);
   // a warehouse closed meanwhile (here or on another phone) has no page: the first page instead
   const found = view.at === "warehouse" ? getWarehouse(shown.warehouses, view.id) : undefined;
@@ -199,6 +201,7 @@ export default function StorePage() {
           stock={stock}
           costs={costs}
           dues={dues}
+          goods={goods}
           onOpen={(id, to = "sell") => open({ at: "warehouse", id, tab: to })}
           onTransfers={() => open({ at: "transfers" })}
           onAdmin={() => open({ at: "admin", tab: "results" })}
@@ -232,11 +235,12 @@ export default function StorePage() {
                 setAdding(true);
               }}
               onTransfer={() => setSheet("transfer")}
+              onWarehouse={(id) => open({ at: "warehouse", id, tab: "sell" }, "swap")}
             />
           )}
           {tab === "stock" && <StockSection key={warehouse.id} warehouseId={warehouse.id} costs={costs} data={shown} stock={stock} clientStore={clientStore} adding={adding} onSaved={reload} onTrade={(itemId, kind) => trade(warehouse.id, itemId, kind)} onRepPrice={handleRepPrice} />}
           {tab === "invoices" && <InvoiceSection key={warehouse.id} data={mine} clients={clients} clientStore={clientStore} suppliers={suppliers} supplierStore={supplierStore} onSaved={reload} />}
-          {tab === "account" && <WarehouseAccount key={warehouse.id} warehouse={warehouse} data={shown} stock={stock} costs={costs} dues={dues} clientStore={clientStore} supplierStore={supplierStore} onSaved={reload} />}
+          {tab === "account" && <WarehouseAccount key={warehouse.id} warehouse={warehouse} data={shown} stock={stock} costs={costs} dues={dues} goods={goods} clientStore={clientStore} supplierStore={supplierStore} onSaved={reload} />}
         </>
       )}
 

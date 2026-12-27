@@ -7,6 +7,7 @@ import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "./ledgerStore";
 import type { RepSettlement, RepSettlementKind, RepStatementRow } from "./repStore";
 import { deletedText } from "./deletedOps";
 import { formatAmount } from "./formatAmount";
+import { goodsRowItems, goodsRowLabel } from "./repGoods";
 
 function currencyLabel(code: string): string {
   return LEDGER_CURRENCY_LABELS[code as LedgerCurrency] ?? code;
@@ -49,6 +50,7 @@ export function repRowLabel(row: RepStatementRow): string {
   if (row.type === "device") return "📈 حصته من الربح";
   if (row.type === "customer") return customerOpLabel(row.op);
   if (row.type === "invoice") return row.row.invoice.returnOfInvoiceId ? "↩️ مرتجع متجر" : "🧾 فاتورة متجر";
+  if (row.type === "goods") return goodsRowLabel(row);
   if (row.type === "deleted") return "🗑️ عملية محذوفة";
   return settlementText(row.settlement);
 }
@@ -73,6 +75,7 @@ export function repRowText(row: RepStatementRow, accountName: (accountId: string
   if (row.type === "device") return `📈 حصته · ${accountName(row.row.accountId)}`;
   if (row.type === "customer") return `${customerOpLabel(row.op)} · ${accountName(row.op.accountId)}`;
   if (row.type === "invoice") return row.row.invoice.returnOfInvoiceId ? "↩️ مرتجع متجر" : "🧾 فاتورة متجر";
+  if (row.type === "goods") return `${goodsRowLabel(row)} · ${goodsRowItems(row)}`;
   if (row.type === "deleted") return `${deletedText(row.deleted, accountName, settlementText)} · ${formatDeletedAmount(row.amount, row.currency)}`;
   const label = settlementText(row.settlement);
   // the note «🧹 تصفير الربح» is the label itself - never twice

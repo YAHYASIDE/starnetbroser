@@ -9,6 +9,7 @@ import { computeShipmentProfit, shipmentProfitDate } from "./accountingStore";
 import type { Invoice } from "./invoiceStore";
 import type { LedgerByAccount, LedgerEntry } from "./ledgerStore";
 import { buildRepPeriodStatement, makeRepConverter, splitRepRecords } from "./repAccount";
+import { NO_GOODS, repGoodsRows, type GoodsBook } from "./repGoods";
 import { buildRepDailyStatement, listRepDeviceCommissions, type Representative, type RepSettlementList } from "./repStore";
 import { periodStartDate, type ReportPeriod } from "./reportPeriod";
 
@@ -156,12 +157,13 @@ export function repBalancesMru(
   invoices: Invoice[],
   settlements: RepSettlementList,
   rates: RatesFromUsd,
+  goods: GoodsBook = NO_GOODS,
 ): RepBalance[] {
   const convert = makeRepConverter(["MRU"], rates);
   return reps
     .map((rep) => {
       const active = splitRepRecords(rep, { deviceRows: listRepDeviceCommissions(rep.id, ledgerStore), invoices, settlements }, "active");
-      const days = buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements);
+      const days = buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, [], [], repGoodsRows(rep, goods));
       return { rep, balanceMru: buildRepPeriodStatement(days, {}, convert).closing.MRU ?? 0 };
     })
     .filter((row) => Math.abs(row.balanceMru) > 0.5)

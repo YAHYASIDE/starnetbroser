@@ -7,6 +7,7 @@ import { listCashEntries } from "@/lib/cashStore";
 import { formatAmount } from "@/lib/formatAmount";
 import type { PosData } from "@/lib/posCart";
 import { repPageHref } from "@/lib/repCards";
+import type { GoodsBook } from "@/lib/repGoods";
 import type { CostBook } from "@/lib/storeCost";
 import { deleteWarehouseExpense, saveWarehouseExpense, todayKey } from "@/lib/storeSave";
 import type { WarehouseStock } from "@/lib/storeStore";
@@ -25,6 +26,7 @@ interface Props {
   stock: WarehouseStock;
   costs: CostBook;
   dues: InvoiceDues;
+  goods: GoodsBook;
   clientStore: ClientStore;
   supplierStore: SupplierStore;
   onSaved: () => void;
@@ -32,7 +34,7 @@ interface Props {
 
 /** 📊 The account of ONE warehouse: what it earned in a period, what it holds now, its cash, its debts and its transfers.
  * Every figure is read from its own records (lib/warehouseReports.ts) - no other warehouse is in it. */
-export function WarehouseAccount({ warehouse, data, stock, costs, dues, clientStore, supplierStore, onSaved }: Props) {
+export function WarehouseAccount({ warehouse, data, stock, costs, dues, goods, clientStore, supplierStore, onSaved }: Props) {
   const [period, setPeriod] = useState<StorePeriod>("month");
   const [spending, setSpending] = useState(false);
   const [allCash, setAllCash] = useState(false);
@@ -40,7 +42,7 @@ export function WarehouseAccount({ warehouse, data, stock, costs, dues, clientSt
   const id = warehouse.id;
   const today = todayKey();
   const result = useMemo(() => warehouseResult(data, id, period, today, costs), [data, id, period, today, costs]);
-  const holds = useMemo(() => warehouseHoldings(data, id, stock, dues, costs), [data, id, stock, dues, costs]);
+  const holds = useMemo(() => warehouseHoldings(data, id, stock, dues, costs, goods), [data, id, stock, dues, costs, goods]);
   const cash = useMemo(() => listCashEntries(warehouseView(data, id).cash), [data, id]);
   const debts = useMemo(
     () => ({ sale: [...warehouseDebts(data, id, "sale", dues)].map(([k, m]) => ({ id: k, name: clientStore[k]?.name ?? "زبون محذوف", m })), purchase: [...warehouseDebts(data, id, "purchase", dues)].map(([k, m]) => ({ id: k, name: supplierStore[k]?.name ?? "مورد محذوف", m })) }),
@@ -48,6 +50,7 @@ export function WarehouseAccount({ warehouse, data, stock, costs, dues, clientSt
   );
   const invoiceOf = useMemo(() => new Map(data.invoices.map((i) => [i.id, i])), [data.invoices]);
   const rep = warehouse.repId ? data.reps[warehouse.repId] : undefined;
+  const unpriced = rep ? goods.held(id).unpriced : 0;
   const currencies = Object.entries(result.byCurrency);
 
   return (
@@ -117,11 +120,23 @@ export function WarehouseAccount({ warehouse, data, stock, costs, dues, clientSt
       {rep && (
         <div className="pos-rep">
           <header>
-            <strong>🤝 {rep.name}</strong>
-            <span>
-              قبض من مبيعات هذا المخزن: <Amounts values={holds.withRep} inline />
-            </span>
+            <strong>🤝 على {rep.name}</strong>
           </header>
+          <dl className="wh-rep-owes" data-tour="warehouse-rep-owes">
+            <div>
+              <dt>ثمن البضاعة التي عنده (بسعر الشراء)</dt>
+              <dd>
+                <Amounts values={holds.goods} />
+              </dd>
+            </div>
+            <div>
+              <dt>ما قبضه من مبيعات هذا المخزن</dt>
+              <dd>
+                <Amounts values={holds.withRep} />
+              </dd>
+            </div>
+          </dl>
+          {unpriced > 0 && <p className="account-card-alert">⚠️ <bdi dir="ltr">{formatAmount(unpriced)}</bdi> قطعة بلا سعر شراء - لا تُحسب عليه.</p>}
           <p className="pos-note">ما سلّمه لك وما بقي عليه وعمولته كلها في حسابه.</p>
           <Link href={`/representatives${repPageHref(rep.id)}`} className="text-action">
             افتح حساب {rep.name} ←

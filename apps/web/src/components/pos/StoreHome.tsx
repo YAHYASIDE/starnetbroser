@@ -3,6 +3,7 @@
 import { useMemo, useState } from "react";
 import { formatAmount } from "@/lib/formatAmount";
 import type { PosData } from "@/lib/posCart";
+import type { GoodsBook } from "@/lib/repGoods";
 import type { CostBook } from "@/lib/storeCost";
 import { todayKey } from "@/lib/storeSave";
 import type { WarehouseStock } from "@/lib/storeStore";
@@ -17,6 +18,7 @@ interface Props {
   stock: WarehouseStock;
   costs: CostBook;
   dues: InvoiceDues;
+  goods: GoodsBook;
   onOpen: (warehouseId: string, tab?: "sell" | "account") => void;
   onTransfers: () => void;
   onAdmin: () => void;
@@ -34,12 +36,12 @@ export function warehouseTies(w: Warehouse, data: PosData): string {
 
 /** 🏬 The store's first page (Order 002, Dec 27 2026): every warehouse a card of its own; the transfers and the management
  * panel apart from them. */
-export function StoreHome({ data, stock, costs, dues, onOpen, onTransfers, onAdmin, onSaved }: Props) {
+export function StoreHome({ data, stock, costs, dues, goods, onOpen, onTransfers, onAdmin, onSaved }: Props) {
   const [adding, setAdding] = useState(false);
   const today = todayKey();
   const cards = useMemo(
-    () => listWarehouses(data.warehouses).map((w) => ({ w, holds: warehouseHoldings(data, w.id, stock, dues, costs), month: warehouseResult(data, w.id, "month", today, costs) })),
-    [data, stock, dues, costs, today],
+    () => listWarehouses(data.warehouses).map((w) => ({ w, holds: warehouseHoldings(data, w.id, stock, dues, costs, goods), month: warehouseResult(data, w.id, "month", today, costs) })),
+    [data, stock, dues, costs, goods, today],
   );
   // ⚠️ two phones sold the same goods while one was offline: nothing can refuse it, so it is said plainly
   const below = useMemo(
@@ -77,6 +79,11 @@ export function StoreHome({ data, stock, costs, dues, onOpen, onTransfers, onAdm
                   </dd>
                 </div>
               </dl>
+              {w.repId && holds.pieces > 0 && (
+                <p className="wh-on-rep">
+                  🤝 على {data.reps[w.repId]?.name ?? "المندوب"} ثمن البضاعة: <Amounts values={holds.goods} inline />
+                </p>
+              )}
             </button>
             <div className="wh-card-actions">
               <button type="button" className="dialog-primary" onClick={() => onOpen(w.id, "sell")}>

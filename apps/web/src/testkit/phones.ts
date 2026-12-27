@@ -269,7 +269,7 @@ const GRAPH = [
   "demoAccountStore", "clientStore", "deviceLink", "repSync", "repLinkCrypto", "recentDevices", "currencyStore", "repCopyApply", "repPair", "repCopySend",
   "cloudDocs", "docsState", "docsRound", "chat", "chatIncoming", "chatOutbox", "chatTransport", "teamSelf", "repFlags", "flagSend", "flagsIncoming", "repFlagLink", "teamSessions", "cloudSessions", "sessionPlaces",
   "callLink", "alertWatchRun", "teamFirebase", "firestoreRest", "localBrowser",
-  "cashStore", "invoiceStore", "storeStore", "warehouseStore", "posCart", "storeSave", "warehouseReports",
+  "cashStore", "invoiceStore", "storeStore", "warehouseStore", "posCart", "storeSave", "warehouseReports", "repGoods",
 ] as const;
 
 function load(phone: FakePhone, starlink: Set<string>): Promise<Record<string, unknown>> {

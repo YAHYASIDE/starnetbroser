@@ -97,6 +97,14 @@ export function TransferForm({ from: initial, to: into, data, stock, onDone }: {
     else onDone();
   }
 
+  // 🏬 whose account the goods go to, and whose they leave (lib/repGoods.ts)
+  const repOf = (id: string) => {
+    const repId = data.warehouses[id]?.repId;
+    return repId ? data.reps[repId]?.name : undefined;
+  };
+  const giver = repOf(from);
+  const taker = repOf(to);
+
   return (
     <div className="pos-cart">
       <div className="sale-grid-2">
@@ -128,6 +136,11 @@ export function TransferForm({ from: initial, to: into, data, stock, onDone }: {
           </select>
         </Field>
       </div>
+      {giver !== taker && (
+        <p className="pos-note pos-on-rep">
+          🤝 ثمن البضاعة بسعر الشراء {[taker && `يُكتب على ${taker}`, giver && `ينزل عن ${giver}`].filter(Boolean).join(" و")} فور النقل.
+        </p>
+      )}
       {items.length === 0 && <p className="empty-state">هذا المخزن فارغ.</p>}
       <ul className="pos-lines">
         {items.map((item) => {

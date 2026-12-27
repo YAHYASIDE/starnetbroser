@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import type { PosData } from "@/lib/posCart";
+import { goodsBook } from "@/lib/repGoods";
 import type { CostBook } from "@/lib/storeCost";
 import { todayKey } from "@/lib/storeSave";
 import type { WarehouseStock } from "@/lib/storeStore";
@@ -18,7 +19,10 @@ export function StoreAdmin({ data, stock, costs, dues, onOpen }: { data: PosData
   const [period, setPeriod] = useState<StorePeriod>("month");
   const today = todayKey();
   const panel = useMemo(() => managementPanel(data, period, today, costs), [data, period, today, costs]);
-  const holdings = useMemo(() => reportedWarehouses(data).map((w) => ({ w, h: warehouseHoldings(data, w.id, stock, dues, costs) })), [data, stock, dues, costs]);
+  const holdings = useMemo(() => {
+    const goods = goodsBook(data);
+    return reportedWarehouses(data).map((w) => ({ w, h: warehouseHoldings(data, w.id, stock, dues, costs, goods) }));
+  }, [data, stock, dues, costs]);
   const columns: [string, keyof WarehouseHoldings & ("goods" | "cash" | "owedToUs" | "weOwe")][] = [
     ["البضاعة", "goods"],
     ["كاشه", "cash"],

@@ -65,6 +65,7 @@ import {
   SeriesPoint,
   sumToMru,
 } from "@/lib/reportsView";
+import { loadGoodsBook } from "@/lib/repGoods";
 
 type ReportTab = "net" | "starlink" | "store" | "expenses" | "debts";
 
@@ -356,7 +357,7 @@ export default function ReportsPage() {
   const previousUsd = totalPreviousDebtUsd(openPrevious);
   const cardUsd = useMemo(() => buildCardStatement(topUps, listCardPayments(ledgerStore)).balanceUsd, [topUps, ledgerStore]);
   const repBalances = useMemo(
-    () => repBalancesMru(listRepresentatives(repStore), ledgerStore, invoices, settlements, rates),
+    () => repBalancesMru(listRepresentatives(repStore), ledgerStore, invoices, settlements, rates, loadGoodsBook()),
     [repStore, ledgerStore, invoices, settlements, rates],
   );
   const repsNet = repBalances.reduce((sum, r) => sum + r.balanceMru, 0);

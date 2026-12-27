@@ -300,7 +300,7 @@ export function RepAccountsPage({ repId, repName, days, profitConvert, describe,
             {shown.lines.map((line) => {
               const text = describe(line.row);
               const note = rowNote(line.row, text);
-              const open = !readOnly && onOpenRow && line.row.type !== "invoice"
+              const open = !readOnly && onOpenRow && line.row.type !== "invoice" && line.row.type !== "goods"
                 ? () => {
                     const before: Record<string, number> = { ...line.after };
                     for (const [c, v] of Object.entries(line.amount)) before[c] = Math.round(((before[c] ?? 0) - v) * 100) / 100;

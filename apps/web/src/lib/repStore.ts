@@ -13,6 +13,7 @@ import { rememberBase, writeMerged } from "./storeMerge";
 import { stampList, type Authored } from "./authorMark";
 import { currentAuthor } from "./authorName";
 import { Invoice, invoiceRepCommission, repCollected } from "./invoiceStore";
+import type { RepGoodsRow } from "./repGoods";
 import { deletedDay, noteDeletions, settlementDeletions, type DeletedOp } from "./deletedOps";
 import { LedgerByAccount, LedgerCurrency, LedgerEntry } from "./ledgerStore";
 import { computeExpectedShipmentProfit, computeShipmentProfit, shipmentProfitDate, shipmentProfitMoment, ShipmentProfit } from "./accountingStore";
@@ -716,6 +717,8 @@ export type RepStatementRow =
   | { type: "customer"; id: string; date: string; createdAt: string; op: RepCustomerOp }
   | { type: "invoice"; id: string; date: string; createdAt: string; row: RepInvoiceCommissionRow }
   | { type: "settlement"; id: string; date: string; createdAt: string; settlement: RepSettlement }
+  /** 🏬 Goods that entered / left his warehouse (lib/repGoods.ts) - on the operator's screens only. */
+  | RepGoodsRow
   /** 🗑️ An operation of his deleted at that moment (lib/deletedOps.ts) - shown in its account, never counted. */
   | { type: "deleted"; id: string; date: string; createdAt: string; deleted: DeletedOp; account: "debt" | "profit"; amount: number; currency: string };
 
@@ -765,9 +768,11 @@ export function buildRepDailyStatement(
   settlements: RepSettlementList,
   customerOps: RepCustomerOp[] = [],
   deleted: RepDeletedRow[] = [],
+  goods: RepGoodsRow[] = [],
 ): RepStatementDay[] {
   const rows: RepStatementRow[] = [
     ...deleted,
+    ...goods,
     ...customerOps.map((op) => ({ type: "customer" as const, id: op.entryId, date: op.date, createdAt: op.at, op })),
     // A shipment's share lands on the day Starlink was paid (its profit became real), not the
     // day it was sold; a still-D shipment sits on its own date as "expected".

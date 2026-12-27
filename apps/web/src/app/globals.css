@@ -21983,6 +21983,10 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .pos-shelf { display: flex; flex-direction: column; gap: 10px; }
 .pos-head { display: flex; gap: 8px; }
 .pos-head .sale-kind-tabs { flex: 1; }
+.pos-for { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: center; gap: 10px; }
+.pos-for > span { font-size: 0.88rem; font-weight: 700; white-space: nowrap; }
+.pos-for .search-input { width: 100%; min-width: 0; height: 46px; font-weight: 700; text-overflow: ellipsis; }
+.pos-on-rep { padding: 8px 10px; border: 1px solid var(--violet); border-radius: 10px; }
 .pos-search.search-input { flex: none; width: 100%; height: 46px; }
 .pos-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(102px, 1fr)); gap: 8px; }
 .pos-tile { position: relative; display: flex; flex-direction: column; align-items: center; gap: 3px; min-width: 0; min-height: 128px; padding: 10px 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; text-align: center; cursor: pointer; touch-action: manipulation; }
@@ -22100,6 +22104,14 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .wh-card dt { color: var(--text-muted); font-size: 0.74rem; }
 .wh-card dd { margin: 2px 0 0; font-size: 0.86rem; font-weight: 800; }
 .wh-card .pos-money { white-space: normal; }
+.wh-on-rep { margin: 8px 0 0; padding-top: 8px; border-top: 1px solid var(--border); font-size: 0.84rem; font-weight: 700; }
+.wh-rep-owes { display: flex; flex-direction: column; gap: 6px; margin: 0; }
+.wh-rep-owes > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.wh-rep-owes dt { color: var(--text-muted); font-size: 0.84rem; }
+.wh-rep-owes dd { margin: 0; font-weight: 800; }
+.rep-goods { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--violet); border-radius: 12px; color: var(--text); font-size: 0.88rem; text-decoration: none; }
+.rep-goods small { display: block; color: var(--text-muted); }
+.rep-goods strong { font-variant-numeric: tabular-nums; }
 .wh-card-actions { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .wh-card-actions button { min-height: 46px; }
 .wh-card.is-closed { border-style: dashed; }

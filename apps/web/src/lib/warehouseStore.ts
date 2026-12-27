@@ -39,6 +39,9 @@ export interface Warehouse extends Authored {
   id: string;
   name: string;
   repId?: string;
+  /** When a warehouse that already existed was given to this rep: what was in it goes on his account from then
+   * (lib/repGoods.ts). Absent = his since it was made. */
+  repSince?: string;
   commissionMode?: CommissionMode;
   /** The percent (0-100) or the sum of `commissionMode` "percent" / "amount". */
   commissionValue?: number;
@@ -139,11 +142,13 @@ export function saveWarehouse(book: WarehouseBook, input: WarehouseInput, reps: 
   if (mode === "amount" && (value === undefined || !Number.isFinite(value) || value < 0)) return { ok: false, message: "اكتب مبلغ العمولة" };
   if (mode === "amount" && !input.commissionCurrency) return { ok: false, message: "اختر عملة العمولة" };
   const existing = id ? book[id] : undefined;
+  const since = existing && existing.repId !== input.repId ? now() : existing?.repSince;
   const warehouse: Warehouse = {
     ...(existing?.by ? { by: existing.by } : {}),
     id: existing?.id ?? newId("warehouse"),
     name,
     ...(input.repId ? { repId: input.repId } : {}),
+    ...(input.repId && since ? { repSince: since } : {}),
     ...(mode && mode !== "auto" ? { commissionMode: mode, commissionValue: value } : {}),
     ...(mode === "amount" ? { commissionCurrency: input.commissionCurrency } : {}),
     ...(input.repId && input.money === "owner" ? { money: "owner" as const } : {}),

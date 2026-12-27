@@ -77,6 +77,7 @@ export function WarehouseForm({ warehouse, data, onDone }: { warehouse?: Warehou
               <option value="owner">الكاش - تستلمها أنت مع كل بيعة</option>
             </select>
           </Field>
+          <p className="pos-note">🏬 كل بضاعة في هذا المخزن تُحسب عليه بسعر الشراء من لحظة دخولها، وتنزل عنه حين تخرج أو تُباع.</p>
           <p className="pos-note">عمولته تُسجَّل «له» في حسابه الموجود في «المندوبون». وتغيير الحساب أو النسبة لا يغيّر أي بيعة سابقة.</p>
         </>
       )}

@@ -13,7 +13,7 @@ import { buildInvoicePdf } from "@/lib/storeInvoicePdf";
 import { saveCart, saveInvoiceDelete, todayKey } from "@/lib/storeSave";
 import { isLowStock, itemRepPrice, listStoreItems, stockIn, type StoreItem, type WarehouseStock } from "@/lib/storeStore";
 import type { CreateSupplierInput, Supplier, SupplierStore } from "@/lib/supplierStore";
-import { getWarehouse } from "@/lib/warehouseStore";
+import { getWarehouse, listWarehouses } from "@/lib/warehouseStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { PartySheet } from "../AccountsSection";
 import { PdfButton } from "../PdfButton";
@@ -67,11 +67,13 @@ interface Props {
   onAddItem: () => void;
   /** «🔁 انقل إليه» of an empty warehouse. */
   onTransfer: () => void;
+  /** Another warehouse chosen over the goods: its own register. */
+  onWarehouse: (warehouseId: string) => void;
 }
 
 /** 🛒 The register of one warehouse: tap goods, tap «💵 نقدًا» - done. On a phone the cart is docked under the goods, its
  * quantities and prices changed right there; the customer, a debt, the rep and the options are one tap further. */
-export function PosRegister({ warehouseId, data, costs, stock, clients, clientStore, suppliers, supplierStore, adjustments, request, onRequestDone, onSaved, onRepPrice, onCreateClient, onCreateSupplier, onAddItem, onTransfer }: Props) {
+export function PosRegister({ warehouseId, data, costs, stock, clients, clientStore, suppliers, supplierStore, adjustments, request, onRequestDone, onSaved, onRepPrice, onCreateClient, onCreateSupplier, onAddItem, onTransfer, onWarehouse }: Props) {
   const [cart, setCartState] = useState<Cart>(() => (typeof window === "undefined" ? null : loadCart(warehouseId)) ?? newCart("sale", warehouseId));
   const [open, setOpen] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -134,6 +136,10 @@ export function PosRegister({ warehouseId, data, costs, stock, clients, clientSt
 
   const sale = cart.kind === "sale";
   const totals = cartTotals(cart);
+  const warehouses = listWarehouses(data.warehouses);
+  const repId = getWarehouse(data.warehouses, warehouseId)?.repId;
+  const rep = repId ? data.reps[repId] : undefined;
+  const bought = sale ? 0 : cart.lines.reduce((sum, l) => sum + l.quantity * (l.unitPrice || 0), 0);
 
   function tap(item: StoreItem, device?: StockDevice) {
     const result = addToCart(cart, item, posPrice(item, prices, cart.kind, false, cart.warehouseId), stockIn(stock, item.id, cart.warehouseId), fallbackCurrency());
@@ -179,6 +185,18 @@ export function PosRegister({ warehouseId, data, costs, stock, clients, clientSt
     setCart(newCart(kind, cart.warehouseId));
     setError(null);
     setLast(null);
+  }
+
+  /** 🏬 The warehouse we buy for / sell from. What is being bought follows him to the one he chose; a sale stays with the
+   * goods of its own warehouse (its cart waits there). */
+  function moveTo(id: string) {
+    const there = loadCart(id);
+    if (!there || there.lines.length === 0) {
+      const carried = !sale && cart.lines.length > 0;
+      keepCart(carried ? { ...cart, warehouseId: id } : newCart(cart.kind, id));
+      if (carried) keepCart(newCart(cart.kind, cart.warehouseId));
+    }
+    onWarehouse(id);
   }
 
   function save(target: Cart, chargeNow = false) {
@@ -275,6 +293,29 @@ export function PosRegister({ warehouseId, data, costs, stock, clients, clientSt
             ))}
           </div>
         </div>
+        {warehouses.length > 1 && (
+          <label className="pos-for" data-tour="pos-warehouse">
+            <span>{sale ? "🏬 نبيع من مخزن" : "🏬 نشتري لمخزن"}</span>
+            <select className="search-input" value={cart.warehouseId} onChange={(e) => moveTo(e.target.value)}>
+              {warehouses.map((w) => (
+                <option key={w.id} value={w.id}>
+                  {w.name}
+                  {w.repId && data.reps[w.repId] ? ` · 🤝 ${data.reps[w.repId]!.name}` : ""}
+                </option>
+              ))}
+            </select>
+          </label>
+        )}
+        {!sale && rep && (
+          <p className="pos-note pos-on-rep">
+            🤝 ما تشتريه هنا يُكتب على {rep.name} بسعر الشراء فور الحفظ
+            {bought > 0 && (
+              <>
+                : <Money amount={bought} code={cart.currencyCode} />
+              </>
+            )}
+          </p>
+        )}
         <input className="search-input pos-search" type="search" placeholder="🔎 مادة، كود، KIT أو SN" value={query} onChange={(e) => setQuery(e.target.value)} />
 
         {found.map((d) => (

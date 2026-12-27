@@ -4,6 +4,7 @@ import { joinOffice, officeData, openOffice, repRecord, teamSync } from "../test
 import type * as Cash from "./cashStore";
 import type * as Invoices from "./invoiceStore";
 import type * as Pos from "./posCart";
+import type * as Goods from "./repGoods";
 import type * as Save from "./storeSave";
 import type * as Stock from "./storeStore";
 import type * as Warehouses from "./warehouseStore";
@@ -64,8 +65,10 @@ const books = (w: World, p: FakePhone) =>
     const { warehouseStock } = await lib<typeof Stock>("storeStore");
     const { computeCashBalanceByCurrency } = await lib<typeof Cash>("cashStore");
     const { invoiceRepCommission, repCollected } = await lib<typeof Invoices>("invoiceStore");
+    const { goodsBook, repGoodsHeld } = await lib<typeof Goods>("repGoods");
     const data = loadPosData();
     return {
+      onRep: repGoodsHeld("A", goodsBook(data)).value,
       stock: warehouseStock(data.transactions, data.transfers),
       cash: computeCashBalanceByCurrency(data.cash),
       invoices: data.invoices.map((i) => i.id).sort(),
@@ -81,14 +84,14 @@ describe("🛒 the store on two phones of the team", () => {
   it("bought and moved here, sold there from the rep's warehouse, returned here - the same books on both", async () => {
     const w = await openWorld();
     const { main, second, wh } = await shop(w);
-    expect((await books(w, second)).stock).toEqual({ cable: { main: 6, [wh]: 4 }, v4: { main: 1, [wh]: 1 } });
+    expect(await books(w, second)).toMatchObject({ stock: { cable: { main: 6, [wh]: 4 }, v4: { main: 1, [wh]: 1 } }, onRep: { MRU: 4 * 800 + 15000 } });
 
     const sold = await cart(w, second, "sale", [{ itemId: "cable", quantity: 2, unitPrice: 1000 }, { itemId: "v4", quantity: 1, unitPrice: 20000, units: [{ id: "s1", serial: "SN0001" }] }], { warehouseId: wh, clientId: "SECRET-client" });
     expect(sold.ok).toBe(true);
     await both(w, main, second);
     const a = await books(w, main);
     expect(a).toEqual(await books(w, second));
-    expect(a).toMatchObject({ stock: { cable: { main: 6, [wh]: 2 }, v4: { main: 1, [wh]: 0 } }, cash: { MRU: -38000 }, held: 22000, commission: 1080, devices: ["KITT0001:live"] });
+    expect(a).toMatchObject({ stock: { cable: { main: 6, [wh]: 2 }, v4: { main: 1, [wh]: 0 } }, cash: { MRU: -38000 }, held: 22000, onRep: { MRU: 2 * 800 }, commission: 1080, devices: ["KITT0001:live"] });
 
     const back = await w.on(main, async (lib) => {
       const { saveReturn } = await lib<typeof Save>("storeSave");
@@ -99,7 +102,7 @@ describe("🛒 the store on two phones of the team", () => {
     await both(w, main, second);
     const b = await books(w, second);
     expect(b).toEqual(await books(w, main));
-    expect(b).toMatchObject({ stock: { v4: { main: 1, [wh]: 1 } }, cash: { MRU: -38000 }, held: 2000, commission: 80, devices: ["KITT0001:trash"] });
+    expect(b).toMatchObject({ stock: { v4: { main: 1, [wh]: 1 } }, cash: { MRU: -38000 }, held: 2000, onRep: { MRU: 2 * 800 + 15000 }, commission: 80, devices: ["KITT0001:trash"] });
   });
 
   it("both sell at the same moment, before the sync: both sales are kept, and an oversell is seen as below zero - not hidden", async () => {
