@@ -3,13 +3,15 @@
  * androidx.webkit's document-start script), talking to the app through the `starnetCardFill`
  * bridge (a web-message listener - present only in this app's own browser):
  *  - a frame that has card fields says so once ("ready") - only those frames ever receive a card;
- *  - tapping a card field asks the app to show the operator's cards ("focus");
+ *  - a real tap on the empty card-number / name-on-card box asks the app to show the operator's cards
+ *    ("focus" - cardFieldTap.ts; never a button, another box, or the focus coming back by itself);
  *  - what the frame shows on the way to a saved card ("sight": Save, Verify transaction, the
  *    code field, Billing's card on file, an error - cardFlow.ts), each time it changes;
  *  - the app's command comes back to the frame that showed it: fill the card, tap Save, pick
  *    Email, type the code + Submit, open «Payment Method» → Edit.
  * Nothing is read from the page except these.
  */
+import { watchCardTaps } from "./cardFieldTap";
 import { cardFieldKind, cardFields, fillCardFields, type FillCard } from "./cardFill";
 import { cardSight, findContinueButton, findEmailChoice, findOtpField, findPaymentEdit, findSaveButton, isEnabled, typeCode } from "./cardFlow";
 
@@ -68,13 +70,11 @@ interface Command {
   document.addEventListener(
     "focusin",
     (event) => {
-      const kind = cardFieldKind(event.target);
-      if (!kind) return;
-      announce();
-      post({ type: "focus", kind });
+      if (cardFieldKind(event.target)) announce();
     },
     true,
   );
+  watchCardTaps(document, (kind) => post({ type: "focus", kind }));
 
   /** Tries `step` every 400 ms (a button is often disabled for a moment) up to ~10 s. */
   const retry = (step: () => boolean, what: string) => {

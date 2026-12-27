@@ -1014,6 +1014,12 @@ export interface FillCardItem {
   label: string;
   /** The card for the page, JSON: {number, name, expMonth, expYear, cvc, postal, address}. */
   payload: string;
+  /** Remembers when this card was last used on this phone. */
+  id?: string;
+  /** The card's name alone («KAST»). */
+  name?: string;
+  /** How many devices are on this card - orders the cards not used from this phone yet. */
+  devices?: number;
 }
 
 export interface BankNoticeRaw {

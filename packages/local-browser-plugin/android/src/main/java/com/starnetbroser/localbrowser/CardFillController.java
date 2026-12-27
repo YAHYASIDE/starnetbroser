@@ -1,7 +1,6 @@
 package com.starnetbroser.localbrowser;
 
 import android.app.Activity;
-import android.app.AlertDialog;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
@@ -24,7 +23,8 @@ import java.util.Set;
 
 /**
  * 💳 «أضف البطاقة» in a device's browser, by itself (his choice - the KAST card is kept unfrozen):
- * he picks one of his saved cards (CardFillStore) from «💳» or by tapping a card field, and the
+ * he picks one of his saved cards (CardFillStore, CardFillSheet) from «💳» or by tapping the empty
+ * card-number / name-on-card box (nothing else shows the list - cardFieldTap.ts), and the
  * app opens Billing → Payment Method → Edit, fills the card, taps Save, picks Email on the card
  * company's «Verify transaction», types the code from no-reply's mail (read from the phone's mail
  * notification - PaymentCodeInbox - or from what he copied) and taps Submit, then tells him when
@@ -46,6 +46,10 @@ final class CardFillController {
     private static final String BRIDGE = "starnetCardFill";
     /** After a fill the fields get focus again - don't pop the list right back up. */
     private static final long QUIET_AFTER_FILL_MS = 6000;
+    /** He closed the list without a card: he wants to type - the next taps don't bring it back at once. */
+    private static final long QUIET_AFTER_CLOSE_MS = 15_000;
+    /** He copied a part of a card: he is about to tap the box to paste it. */
+    private static final long QUIET_AFTER_COPY_MS = 2 * 60_000L;
     private static final long FILL_DEBOUNCE_MS = 800;
     private static final long SAVE_DELAY_MS = 1500;
     private static final long TICK_MS = 5000;
@@ -60,6 +64,9 @@ final class CardFillController {
     private boolean on;
     private boolean showing;
     private long filledAt;
+    private long quietUntil;
+    /** What he copied from a card here - never taken for the payment's code (a security or postal code looks like one). */
+    private String copiedFromCard;
     private boolean toldFilled;
 
     private CardAddFlow flow;
@@ -128,13 +135,13 @@ final class CardFillController {
         if (hasFocus && !flowRunning() && looseSince > 0) {
             String clip = readClipboard();
             String code = PaymentCode.fromClipboard(clip);
-            if (code != null && !clip.equals(clipAtOtp)) sendLooseCode(code);
+            if (code != null && !clip.equals(clipAtOtp) && !clip.equals(copiedFromCard)) sendLooseCode(code);
             return;
         }
         if (!hasFocus || !flowRunning() || !flow.awaitingCode()) return;
         String clip = readClipboard();
         String code = PaymentCode.fromClipboard(clip);
-        if (code != null && !clip.equals(clipAtOtp)) sendCode(code);
+        if (code != null && !clip.equals(clipAtOtp) && !clip.equals(copiedFromCard)) sendCode(code);
     }
 
     private boolean flowRunning() {
@@ -157,7 +164,7 @@ final class CardFillController {
                 break;
             case "focus":
                 if (!cardFrames.contains(frame)) cardFrames.add(frame);
-                if (!flowRunning() && now - filledAt > QUIET_AFTER_FILL_MS && !CardFillStore.cards(activity).isEmpty()) showPicker();
+                if (!flowRunning() && now > quietUntil && now - filledAt > QUIET_AFTER_FILL_MS && !CardFillStore.cards(activity).isEmpty()) showPicker();
                 break;
             case "filled":
                 onFilled(CardFillMessage.count(data));
@@ -261,15 +268,27 @@ final class CardFillController {
             Toast.makeText(activity, "لا بطاقات للتعبئة - أكمل بيانات بطاقاتك في «ستارلينك والبطاقة»", Toast.LENGTH_LONG).show();
             return;
         }
-        String[] labels = new String[cards.size()];
-        for (int i = 0; i < cards.size(); i++) labels[i] = cards.get(i).label;
         showing = true;
-        new AlertDialog.Builder(activity)
-            .setTitle("💳 أضف البطاقة لهذا الجهاز")
-            .setItems(labels, (dialog, which) -> startFlow(cards.get(which).payload))
-            .setNegativeButton("إلغاء", null)
-            .setOnDismissListener(dialog -> showing = false)
-            .show();
+        new CardFillSheet(activity, cards, new CardFillSheet.Listener() {
+            @Override
+            public void onPick(CardFillStore.Card card) {
+                CardFillStore.markUsed(activity, card.id, System.currentTimeMillis());
+                startFlow(card.payload);
+            }
+
+            @Override
+            public void onCopy(CardFillStore.Card card, String value, boolean isNumber) {
+                copiedFromCard = value;
+                quietUntil = System.currentTimeMillis() + QUIET_AFTER_COPY_MS;
+                if (isNumber) CardFillStore.markUsed(activity, card.id, System.currentTimeMillis());
+            }
+
+            @Override
+            public void onClosed() {
+                showing = false;
+                quietUntil = Math.max(quietUntil, System.currentTimeMillis() + QUIET_AFTER_CLOSE_MS);
+            }
+        }).show();
     }
 
     private void startFlow(String payload) {

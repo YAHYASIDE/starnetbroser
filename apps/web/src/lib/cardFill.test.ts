@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { fillItems, luhnValid, maskedNumber, normalizeExpiry, removeCardFill, setCardFill, validateCardFill } from "./cardFill";
+import { devicesPerCard, fillItems, luhnValid, maskedNumber, normalizeExpiry, removeCardFill, setCardFill, validateCardFill } from "./cardFill";
 
 // Standard test card numbers and fake names only.
 const VISA = "4111 1111 1111 1111";
@@ -41,5 +41,14 @@ describe("card details for filling Starlink's card form", () => {
     const own = setCardFill({}, "c1", { ...made.data, taxId: "DEMOTAX123" });
     expect(JSON.parse(fillItems([card], own)[0]!.payload).taxId).toBe("DEMOTAX123");
     expect(JSON.parse(fillItems([card], own)[0]!.payload).dni).toBe("madrid02"); // the DNI box never gets the passport
+  });
+
+  it("each card says its name and how many devices are on it (archived ones don't count)", () => {
+    const made = validateCardFill({ number: VISA, holderName: "DEMO NAME", expiry: "03/30", cvc: "123" }, card, now);
+    if (!made.ok) throw new Error(made.message);
+    const devices = devicesPerCard([{ paymentCardLast4: "1111" }, { paymentCardLast4: "1111", archivedAt: null }, { paymentCardLast4: "1111", archivedAt: "2026-01-01" }, {}, { paymentCardLast4: "4444" }]);
+    expect(devices).toEqual({ "1111": 2, "4444": 1 });
+    expect(fillItems([card], { c1: made.data }, devices)[0]).toMatchObject({ id: "c1", name: "KAST", devices: 2 });
+    expect(fillItems([card], { c1: made.data })[0]!.devices).toBe(0);
   });
 });

@@ -114,14 +114,25 @@ export function maskedNumber(number: string): string {
   return `•••• ${number.slice(-4)}`;
 }
 
-/** What the device browser's card list shows, and the card each item fills the form with. */
-export function fillItems(cards: PaymentCard[], book: CardFillBook): { label: string; payload: string }[] {
+/** How many (not archived) devices are on each card, by its last 4. */
+export function devicesPerCard(accounts: { paymentCardLast4?: string; archivedAt?: string | null }[]): Record<string, number> {
+  const out: Record<string, number> = {};
+  for (const a of accounts) if (a.paymentCardLast4 && !a.archivedAt) out[a.paymentCardLast4] = (out[a.paymentCardLast4] ?? 0) + 1;
+  return out;
+}
+
+/** What the device browser's card list shows, and the card each item fills the form with. The list itself puts the
+ * last used first and folds the rest (CardPickList on the phone); `devices` orders those never used from it. */
+export function fillItems(cards: PaymentCard[], book: CardFillBook, devices: Record<string, number> = {}): { id: string; name: string; devices: number; label: string; payload: string }[] {
   return cards
     .filter((c) => book[c.id])
     .map((c) => {
       const d = book[c.id]!;
       const [expMonth, expYear] = d.expiry.split("/");
       return {
+        id: c.id,
+        name: c.name,
+        devices: devices[c.last4] ?? 0,
         label: `${c.name} ${maskedNumber(d.number)} · ${d.expiry}`,
         payload: JSON.stringify({ number: d.number, name: d.holderName, expMonth, expYear, cvc: d.cvc, postal: d.postalCode ?? "", address: d.address ?? "", taxId: d.taxId || DEFAULT_TAX_ID, dni: DEFAULT_TAX_ID }),
       };

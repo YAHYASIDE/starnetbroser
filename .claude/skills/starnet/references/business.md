@@ -433,8 +433,8 @@ mind). Exact texts and numbers live in the code - this file says where.
   goes only to a Passport / RTN / tax-id box.** He insisted after being told DNI is a national id, not a city. **His choices:** kept on the phone **and in the encrypted backup** (`starnet_card_fill_v1`),
   the code is filled too, **no fingerprint**; never in the rep's copy (`pushFillCards` sends [] in
   rep mode), never to the assistant. Logic `lib/cardFill.ts`.
-- In a device's browser: tapping a card field of the payment form (or the top-bar «💳») lists the
-  completed cards; the one picked fills every field. The fields are usually inside the payment
+- In a device's browser: tapping the **empty card-number or name-on-card box** (or the top-bar «💳») lists the
+  completed cards (Dec 27 2026: only those two boxes - see «💳 قائمة البطاقات في متصفح الجهاز» at the end); the one picked fills every field. The fields are usually inside the payment
   company's own frames, so `starnetCardFill.js` (`src/webExtraction/cardFill.ts`,
   `cardFillScript.ts`, bundled in CI like the extractor) runs at the start of **every** frame
   (androidx.webkit document-start script + web-message listener, `CardFillController.java`); only
@@ -4905,3 +4905,13 @@ is never pressed while a field is empty - it refills and saves on the next try (
 **من مراجعة Dec 26:** حذف مندوب لا يُخرج نقود المتجر من الكاش: ما كان عنده من مبيعات المتجر يصير نقدًا على الفاتورة نفسها (نافذة الحذف تقول المبلغ)، ومخزنه يصير لنا.
 مخزن مغلق عادت إليه بضاعة يظهر بزر «افتحه». رابط الزبائن يعرض ما في المخزن الرئيسي وحده. «مصادر المال» في التقارير كانت تعدّ كل بيعة متجر نقدية مرتين (خطأ قديم) - صُحّح.
 **قراره بعد النشر (Dec 26 2026):** «البيع دائمًا من الهاتف الرئيسي فقط» - فبيع القطعة نفسها من هاتفين بلا إنترنت لا يقلقه، ولا يحتاج منعًا أو قفلًا إضافيًا. لم يطلب إخفاء البيع في الهواتف الأخرى.
+
+## 💳 قائمة البطاقات في متصفح الجهاز (Dec 27 2026)
+
+طلبه: «كل زر أضغطه تظهر لي خانة البطاقات، لا تجعلها تظهر دائمًا إلا في خانة البطاقة: الاسم أو رقم البطاقة، وطوّرها… آخر بطاقات مستخدمة فوق، والتي لا تُستخدم كثيرًا مطوية، وأضف زر إظهار معلومات البطاقة مع إمكانية نسخ كل جزء منها».
+
+- **السبب:** كانت القائمة تتبع «التركيز» (focus) على أي خانة في النموذج (العنوان، الرمز البريدي، الهوية أيضًا)، والتركيز يعود وحده عند إغلاق أي نافذة أو الرجوع إلى التطبيق أو الضغط على زر.
+- **الآن** (`webExtraction/cardFieldTap.ts`): لمسة إصبع حقيقية على خانة رقم البطاقة أو الاسم عليها، وهي **فارغة**. الخانة المملوءة يصححها بيده فلا تظهر. بعد إغلاق القائمة بلا اختيار تسكت 15 ثانية، وبعد نسخ جزء من بطاقة دقيقتين (ليلصقه). زر «💳 تعبئة» يفتحها دائمًا.
+- **الترتيب** (`CardPickList.java`): آخر استخدام من هذا الهاتف أولًا، ثم الأكثر أجهزة. فوق: ما استُخدم خلال 30 يومًا (5 كحد أقصى، 3 على الأقل)، والباقي تحت «▾ بطاقات أخرى». 4 بطاقات أو أقل لا تُطوى. المنتهية دائمًا آخرًا ومكتوب عليها «منتهية». وقت الاستخدام على الهاتف نفسه فقط (`CardFillStore` → `used`: المعرّف والوقت، بلا أي رقم).
+- **«👁 المعلومات»** (`CardFillSheet.java`): الرقم، الاسم، التاريخ، رمز الأمان، الرمز البريدي، العنوان، الجواز/الضريبي، خانة DNI - لكل جزء «نسخ». المنسوخ يُعلَّم «حسّاس» فلا يعرضه الهاتف في معاينة النسخ، ولا يُظن أبدًا أنه رمز الدفع (`copiedFromCard`).
+- الضغط على البطاقة نفسها يضيفها للجهاز وحده كما كان. لا تصل البطاقات إلى المندوب ولا إلى المساعد كما كان.

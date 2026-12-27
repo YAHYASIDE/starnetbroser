@@ -233,3 +233,4 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 - 💱🟠 «سعر سيفا للزبائن» و«الفرنك يظهر فرنكًا» (Dec 18 2026): BUILT, not tried on a real phone. Not covered yet: the lock on payments recorded by the money bot / rep requests / bank suggestions (no rate field there), store invoices in سيفا, and the دفعة's أوقية equivalent only appears when the operation carries a locked rate.
 
+- 💳 «قائمة البطاقات في متصفح الجهاز» (Dec 27 2026): BUILT, not tried on a real phone. Ask him to try on one device's Billing form: other buttons and boxes show nothing, a tap on the empty card number (and the name) shows the list, a card filled from it is on top next time, «👁 المعلومات» → «نسخ» then paste in the page. If a tap on the number shows nothing, ask for a «🧪 لقطة تشخيص» of that form.

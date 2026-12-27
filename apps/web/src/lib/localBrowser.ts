@@ -23,8 +23,9 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import { SIGNUP_RECOVERY_EMAIL, outlookSignupFor, starlinkActivationFor } from "./accountCreation";
 import { passwordSuggestionsFor } from "./usedPasswords";
 import { CANCEL_SUBSCRIPTION_REASON } from "./subscriptionCancel";
+import { loadDemoAccounts } from "./demoAccountStore";
 import { type CardDeposit, loadCardDeposits, loadPaymentCards, mergeCardDeposits, saveCardDeposits } from "./kastCards";
-import { fillItems, loadCardFillBook } from "./cardFill";
+import { devicesPerCard, fillItems, loadCardFillBook } from "./cardFill";
 import { isRepWorkspace } from "./repMode";
 import { tracked } from "./workSpans";
 import { forgetUnreadSeen, ingestBankNotices, loadBankInbox, saveBankInbox, type BankInbox } from "./bankNotices";
@@ -1111,7 +1112,7 @@ export async function openNotificationSettings(): Promise<void> {
 export async function pushFillCards(): Promise<void> {
   if (!isRunningInAndroidApp()) return;
   try {
-    const cards = isRepWorkspace() ? [] : fillItems(loadPaymentCards(), loadCardFillBook());
+    const cards = isRepWorkspace() ? [] : fillItems(loadPaymentCards(), loadCardFillBook(), devicesPerCard(loadDemoAccounts([])));
     await LocalBrowser.setFillCards({ cards });
   } catch {
     // the next change pushes again
