@@ -237,4 +237,4 @@ into the working session) and whenever a task closes - short, the open lines onl
 - 💳 «قائمة البطاقات في متصفح الجهاز» (Dec 27 2026): BUILT, not tried on a real phone. Ask him to try on one device's Billing form: other buttons and boxes show nothing, a tap on the empty card number (and the name) shows the list, a card filled from it is on top next time, «👁 المعلومات» → «نسخ» then paste in the page. If a tap on the number shows nothing, ask for a «🧪 لقطة تشخيص» of that form.
 
 - 🪪 «التوثيق في كل جهاز» (Dec 27 2026): BUILT, not tried on the real page. He saves the data once (Settings ← البوتات ← «🪪 بيانات التوثيق»), then opens «Your Information» on a device that needs it. A box that stays empty → «🧪 لقطة تشخيص» of that page.
-- 🔒 Dec 27 2026: a privacy question about the repo is waiting for his answer (told him in chat; making the repo private breaks the APK link and the app's update check unless they move first).
+- 🔒 Dec 27 2026: أُجيب سؤال الخصوصية ونُفّذ قراره؛ بقي عليه إرسال رسالة أعطيته نصها في المحادثة. اسأله هل أرسلها.
