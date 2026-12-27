@@ -12,7 +12,7 @@ import { loadInvoices } from "./invoiceStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import { getCurrency, loadCurrencyStore } from "./currencyStore";
 import { keepCurrency, makeRepConverter } from "./repAccount";
-import { loadGoodsBook } from "./repGoods";
+import { deviceSettlements } from "./repStoreAccount";
 import { loadRepBook } from "./repClients";
 import { loadRepDisplayCodes, repPosition } from "./repPosition";
 import { loadRepSettlements, type Representative } from "./repStore";
@@ -80,7 +80,7 @@ export function repBalancesNow(input: { rep?: Representative; accounts: Starlink
   named: Record<string, number>;
 } {
   if (!input.rep) return { wallets: {}, named: {} };
-  const position = repPosition({ rep: input.rep, clients: input.clientStore, accounts: input.accounts, ledgerStore: input.ledgerStore, book: loadRepBook(), invoices: loadInvoices(), settlements: loadRepSettlements(), convert: keepCurrency, goods: loadGoodsBook() });
+  const position = repPosition({ rep: input.rep, clients: input.clientStore, accounts: input.accounts, ledgerStore: input.ledgerStore, book: loadRepBook(), invoices: [], settlements: deviceSettlements(loadRepSettlements()), convert: keepCurrency });
   const wallets: Record<string, number> = {};
   for (const w of position.wallets) if (w.id !== "profit") wallets[w.id] = w.balance[w.id] ?? 0;
   const named: Record<string, number> = {};

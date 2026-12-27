@@ -1,12 +1,10 @@
 "use client";
 
-import Link from "next/link";
 import { useMemo, useState } from "react";
 import type { ClientStore } from "@/lib/clientStore";
 import { listCashEntries } from "@/lib/cashStore";
 import { formatAmount } from "@/lib/formatAmount";
 import type { PosData } from "@/lib/posCart";
-import { repPageHref } from "@/lib/repCards";
 import type { GoodsBook } from "@/lib/repGoods";
 import type { CostBook } from "@/lib/storeCost";
 import { deleteWarehouseExpense, saveWarehouseExpense, todayKey } from "@/lib/storeSave";
@@ -27,6 +25,7 @@ interface Props {
   costs: CostBook;
   dues: InvoiceDues;
   goods: GoodsBook;
+  onRep: (repId: string) => void;
   clientStore: ClientStore;
   supplierStore: SupplierStore;
   onSaved: () => void;
@@ -34,7 +33,7 @@ interface Props {
 
 /** 📊 The account of ONE warehouse: what it earned in a period, what it holds now, its cash, its debts and its transfers.
  * Every figure is read from its own records (lib/warehouseReports.ts) - no other warehouse is in it. */
-export function WarehouseAccount({ warehouse, data, stock, costs, dues, goods, clientStore, supplierStore, onSaved }: Props) {
+export function WarehouseAccount({ warehouse, data, stock, costs, dues, goods, clientStore, supplierStore, onRep, onSaved }: Props) {
   const [period, setPeriod] = useState<StorePeriod>("month");
   const [spending, setSpending] = useState(false);
   const [allCash, setAllCash] = useState(false);
@@ -137,10 +136,10 @@ export function WarehouseAccount({ warehouse, data, stock, costs, dues, goods, c
             </div>
           </dl>
           {unpriced > 0 && <p className="account-card-alert">⚠️ <bdi dir="ltr">{formatAmount(unpriced)}</bdi> قطعة بلا سعر شراء - لا تُحسب عليه.</p>}
-          <p className="pos-note">ما سلّمه لك وما بقي عليه وعمولته كلها في حسابه.</p>
-          <Link href={`/representatives${repPageHref(rep.id)}`} className="text-action">
-            افتح حساب {rep.name} ←
-          </Link>
+          <p className="pos-note">ما سلّمه لك وعمولته وما بقي عليه في كل مخازنه: في حسابه في المتجر.</p>
+          <button type="button" className="dialog-secondary" data-tour="warehouse-rep-account" onClick={() => onRep(rep.id)}>
+            🏬 حساب {rep.name} في المتجر
+          </button>
         </div>
       )}
 

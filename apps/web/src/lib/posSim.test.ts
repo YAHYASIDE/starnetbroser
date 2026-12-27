@@ -5,6 +5,8 @@ import type * as Cash from "./cashStore";
 import type * as Invoices from "./invoiceStore";
 import type * as Pos from "./posCart";
 import type * as Goods from "./repGoods";
+import type * as RepStore from "./repStoreAccount";
+import type * as Reps from "./repStore";
 import type * as Save from "./storeSave";
 import type * as Stock from "./storeStore";
 import type * as Warehouses from "./warehouseStore";
@@ -66,9 +68,12 @@ const books = (w: World, p: FakePhone) =>
     const { computeCashBalanceByCurrency } = await lib<typeof Cash>("cashStore");
     const { invoiceRepCommission, repCollected } = await lib<typeof Invoices>("invoiceStore");
     const { goodsBook, repGoodsHeld } = await lib<typeof Goods>("repGoods");
+    const { repStoreAccount } = await lib<typeof RepStore>("repStoreAccount");
+    const { loadRepSettlements } = await lib<typeof Reps>("repStore");
     const data = loadPosData();
     return {
       onRep: repGoodsHeld("A", goodsBook(data)).value,
+      store: repStoreAccount(data.reps.A!, { invoices: data.invoices, settlements: loadRepSettlements(), goods: goodsBook(data) }).balance,
       stock: warehouseStock(data.transactions, data.transfers),
       cash: computeCashBalanceByCurrency(data.cash),
       invoices: data.invoices.map((i) => i.id).sort(),

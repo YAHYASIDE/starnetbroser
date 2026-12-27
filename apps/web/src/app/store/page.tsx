@@ -6,6 +6,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import { PartySheet } from "@/components/AccountsSection";
 import { CashRegisterSection } from "@/components/CashRegisterSection";
 import { InvoiceSection } from "@/components/InvoiceSection";
+import { RepStoreSheet } from "@/components/RepStoreSheet";
 import { PosBackup } from "@/components/pos/PosBackup";
 import { PosRegister } from "@/components/pos/PosRegister";
 import { StockSection } from "@/components/pos/StockSection";
@@ -21,7 +22,11 @@ import { type Client, type ClientStore, createClient, type CreateClientInput, li
 import { loadPartyAdjustments, type PartyAdjustmentList } from "@/lib/partyBalanceStore";
 import type { CartKind, PosData } from "@/lib/posCart";
 import { isDemoMode, isLoggedIn } from "@/lib/settingsStore";
+import { deletedNow } from "@/lib/deletedOpsStore";
+import type { DeletedOp } from "@/lib/deletedOps";
 import { goodsBook } from "@/lib/repGoods";
+import { inTheStore, repStoreAccount } from "@/lib/repStoreAccount";
+import { listRepresentatives, loadRepSettlements, type RepSettlementList } from "@/lib/repStore";
 import { costBook } from "@/lib/storeCost";
 import { loadPosData } from "@/lib/storeSave";
 import { loadStoreItems, MAIN_WAREHOUSE, saveStoreItems, setItemRepPrice, warehouseStock, type WarehouseStock } from "@/lib/storeStore";
@@ -84,8 +89,13 @@ export default function StorePage() {
   const [request, setRequest] = useState<{ itemId: string; kind: CartKind; nonce: number } | null>(null);
   const [remote, setRemote] = useState<StarlinkAccountSummary[]>([]);
 
+  // 🤝 each rep's account in the store (lib/repStoreAccount.ts)
+  const [repMoney, setRepMoney] = useState<{ settlements: RepSettlementList; deleted: DeletedOp[] }>({ settlements: [], deleted: [] });
+  const [repOpen, setRepOpen] = useState<string | null>(null);
+
   function reload() {
     setData(loadPosData());
+    setRepMoney({ settlements: loadRepSettlements(), deleted: deletedNow() });
   }
 
   useEffect(() => {
@@ -97,6 +107,7 @@ export default function StorePage() {
     const follow = () => {
       setView(viewOfHash());
       setSheet(null);
+      setRepOpen(null);
     };
     follow();
     window.addEventListener("hashchange", follow);
@@ -111,6 +122,14 @@ export default function StorePage() {
 
   const costs = useMemo(() => costBook(shown), [shown]);
   const goods = useMemo(() => goodsBook(shown), [shown]);
+  const repAccounts = useMemo(
+    () =>
+      listRepresentatives(shown.reps)
+        .map((rep) => ({ rep, account: repStoreAccount(rep, { invoices: shown.invoices, settlements: repMoney.settlements, goods, deleted: repMoney.deleted }) }))
+        .filter(({ rep, account }) => inTheStore(rep, account, goods)),
+    [shown.reps, shown.invoices, repMoney, goods],
+  );
+  const repSheet = repAccounts.find(({ rep }) => rep.id === repOpen);
   const dues = useMemo(() => invoiceDues(shown.invoices, adjustments), [shown.invoices, adjustments]);
   // a warehouse closed meanwhile (here or on another phone) has no page: the first page instead
   const found = view.at === "warehouse" ? getWarehouse(shown.warehouses, view.id) : undefined;
@@ -122,6 +141,7 @@ export default function StorePage() {
     setView(next);
     setAdding(false);
     setSheet(null);
+    setRepOpen(null);
     // between the tabs of one page «back» does not go through each of them
     if (how === "swap") window.history.replaceState(window.history.state, "", hashOf(next));
     else window.location.hash = hashOf(next);
@@ -193,6 +213,7 @@ export default function StorePage() {
           </div>
         )}
       </div>
+      {repSheet && <RepStoreSheet rep={repSheet.rep} account={repSheet.account} items={shown.items} onChanged={reload} onClose={() => setRepOpen(null)} />}
       <PosBackup accounts={data && isDemoMode() ? data.accounts : null} />
 
       {data && atHome && (
@@ -202,6 +223,8 @@ export default function StorePage() {
           costs={costs}
           dues={dues}
           goods={goods}
+          repAccounts={repAccounts}
+          onRep={setRepOpen}
           onOpen={(id, to = "sell") => open({ at: "warehouse", id, tab: to })}
           onTransfers={() => open({ at: "transfers" })}
           onAdmin={() => open({ at: "admin", tab: "results" })}
@@ -240,7 +263,7 @@ export default function StorePage() {
           )}
           {tab === "stock" && <StockSection key={warehouse.id} warehouseId={warehouse.id} costs={costs} data={shown} stock={stock} clientStore={clientStore} adding={adding} onSaved={reload} onTrade={(itemId, kind) => trade(warehouse.id, itemId, kind)} onRepPrice={handleRepPrice} />}
           {tab === "invoices" && <InvoiceSection key={warehouse.id} data={mine} clients={clients} clientStore={clientStore} suppliers={suppliers} supplierStore={supplierStore} onSaved={reload} />}
-          {tab === "account" && <WarehouseAccount key={warehouse.id} warehouse={warehouse} data={shown} stock={stock} costs={costs} dues={dues} goods={goods} clientStore={clientStore} supplierStore={supplierStore} onSaved={reload} />}
+          {tab === "account" && <WarehouseAccount key={warehouse.id} warehouse={warehouse} data={shown} stock={stock} costs={costs} dues={dues} goods={goods} clientStore={clientStore} supplierStore={supplierStore} onRep={setRepOpen} onSaved={reload} />}
         </>
       )}
 

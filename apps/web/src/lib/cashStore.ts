@@ -8,7 +8,7 @@
  *    does this posting, this module only defines the shape and the pure balance math.
  */
 
-import { rememberBase, writeMerged } from "./storeMerge";
+import { carryBase, rememberBase, writeMerged } from "./storeMerge";
 import { stampList, type Authored } from "./authorMark";
 import { currentAuthor } from "./authorName";
 import type { LedgerEntry } from "./ledgerStore";
@@ -112,11 +112,11 @@ export function recordCashEntry(entries: CashEntryList, input: CreateCashEntryIn
     ...(input.warehouseId ? { warehouseId: input.warehouseId } : {}),
     createdAt: nowIso(),
   };
-  return { ok: true, entries: [...entries, entry], entry };
+  return { ok: true, entries: carryBase(entries, [...entries, entry]), entry };
 }
 
 export function deleteCashEntry(entries: CashEntryList, entryId: string): CashEntryList {
-  return entries.filter((e) => e.id !== entryId);
+  return carryBase(entries, entries.filter((e) => e.id !== entryId));
 }
 
 /** Running balance per currency - every "in" minus every "out", never a separately stored
@@ -144,7 +144,7 @@ export function listStandaloneCashEntries(entries: CashEntryList): CashEntryList
 
 /** Removes every cash entry auto-posted from `sourceId` (see CashEntry.sourceId). */
 export function removeLinkedCashEntries(entries: CashEntryList, sourceId: string): CashEntryList {
-  return entries.filter((e) => e.sourceId !== sourceId);
+  return carryBase(entries, entries.filter((e) => e.sourceId !== sourceId));
 }
 
 export const CASH_RESET_NOTE = "تصفير الكاش";

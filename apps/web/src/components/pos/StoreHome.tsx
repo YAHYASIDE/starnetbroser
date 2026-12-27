@@ -4,12 +4,15 @@ import { useMemo, useState } from "react";
 import { formatAmount } from "@/lib/formatAmount";
 import type { PosData } from "@/lib/posCart";
 import type { GoodsBook } from "@/lib/repGoods";
+import type { RepStoreAccount } from "@/lib/repStoreAccount";
+import type { Representative } from "@/lib/repStore";
 import type { CostBook } from "@/lib/storeCost";
 import { todayKey } from "@/lib/storeSave";
 import type { WarehouseStock } from "@/lib/storeStore";
 import { warehouseHoldings, warehouseResult, type InvoiceDues } from "@/lib/warehouseReports";
 import { closedWithGoods, listWarehouses, loadWarehouses, reopenWarehouse, saveWarehouses, warehouseName, type Warehouse } from "@/lib/warehouseStore";
 import { PartySheet } from "../AccountsSection";
+import { StoreBalance } from "../RepStoreSheet";
 import { Amounts } from "./shared";
 import { WarehouseForm } from "./WarehouseForm";
 
@@ -19,6 +22,9 @@ interface Props {
   costs: CostBook;
   dues: InvoiceDues;
   goods: GoodsBook;
+  /** 🤝 The reps who have anything in the store, each with their account in it. */
+  repAccounts: { rep: Representative; account: RepStoreAccount }[];
+  onRep: (repId: string) => void;
   onOpen: (warehouseId: string, tab?: "sell" | "account") => void;
   onTransfers: () => void;
   onAdmin: () => void;
@@ -36,7 +42,7 @@ export function warehouseTies(w: Warehouse, data: PosData): string {
 
 /** 🏬 The store's first page (Order 002, Dec 27 2026): every warehouse a card of its own; the transfers and the management
  * panel apart from them. */
-export function StoreHome({ data, stock, costs, dues, goods, onOpen, onTransfers, onAdmin, onSaved }: Props) {
+export function StoreHome({ data, stock, costs, dues, goods, repAccounts, onRep, onOpen, onTransfers, onAdmin, onSaved }: Props) {
   const [adding, setAdding] = useState(false);
   const today = todayKey();
   const cards = useMemo(
@@ -112,6 +118,32 @@ export function StoreHome({ data, stock, costs, dues, goods, onOpen, onTransfers
           </li>
         ))}
       </ul>
+      {repAccounts.length > 0 && (
+        <section className="wh-reps" data-tour="store-reps">
+          <h2 className="section-title">🤝 حسابات المندوبين في المتجر</h2>
+          <ul>
+            {repAccounts.map(({ rep, account }) => (
+              <li key={rep.id}>
+                <button type="button" onClick={() => onRep(rep.id)}>
+                  <span>
+                    <strong>{rep.name}</strong>
+                    <small>
+                      بضاعة عنده <bdi dir="ltr">{formatAmount(account.goods.pieces)}</bdi> قطعة
+                      {Object.keys(account.toHand).length > 0 && (
+                        <>
+                          {" · نقود عنده "}
+                          <Amounts values={account.toHand} inline />
+                        </>
+                      )}
+                    </small>
+                  </span>
+                  <StoreBalance values={account.balance} />
+                </button>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
       <div className="wh-links">
         <button type="button" className="pos-row-btn" onClick={() => setAdding(true)}>
           <span>＋ مخزن جديد</span>

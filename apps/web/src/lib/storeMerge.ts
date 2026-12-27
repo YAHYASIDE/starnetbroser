@@ -126,6 +126,16 @@ export function baseRawOf(value: object): string | undefined {
   return best;
 }
 
+/** A list made from a loaded one, when none of the records it was loaded with may be left in it: it is still known where it
+ * came from. (Without this, removing or replacing the ONLY record of a list looked like an unknown list, and the stored
+ * record stayed - Dec 27 2026.) */
+export function carryBase<T extends object>(from: object, to: T): T {
+  if (bases.has(to)) return to;
+  const raw = baseRawOf(from);
+  if (raw !== undefined) bases.set(to, raw);
+  return to;
+}
+
 /** No known base: the screen's value wins, and whatever is stored that it does not have stays (nothing is removed). */
 function union<T extends { id: string }>(fresh: T[], next: T[]): T[] {
   const ids = new Set(next.map((r) => r.id));

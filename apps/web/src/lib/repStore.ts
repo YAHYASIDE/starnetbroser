@@ -9,7 +9,7 @@
  * mutating a running total directly, so every settlement stays a reviewable, deletable record.
  */
 
-import { rememberBase, writeMerged } from "./storeMerge";
+import { carryBase, rememberBase, writeMerged } from "./storeMerge";
 import { stampList, type Authored } from "./authorMark";
 import { currentAuthor } from "./authorName";
 import { Invoice, invoiceRepCommission, repCollected } from "./invoiceStore";
@@ -306,6 +306,8 @@ export interface RepSettlement extends Authored {
   botId?: string;
   /** 📉 His share of a business loss / expense (businessExpenses.ts) - removed with it. */
   expenseId?: string;
+  /** 🏬 It belongs to his account in the store, not to that of his devices (repStoreAccount.ts). */
+  store?: boolean;
   createdAt: string;
 }
 
@@ -348,6 +350,8 @@ export interface RecordRepSettlementInput {
   handoverId?: string;
   swap?: RepSettlement["swap"];
   botId?: string;
+  /** 🏬 His account in the store (see RepSettlement.store). On an edit: absent = as it was. */
+  store?: boolean;
 }
 
 export type RecordRepSettlementResult =
@@ -375,6 +379,7 @@ export function recordRepSettlement(
     ...(input.handoverId ? { handoverId: input.handoverId } : {}),
     ...(input.swap ? { swap: input.swap } : {}),
     ...(input.botId ? { botId: input.botId } : {}),
+    ...(input.store ? { store: true } : {}),
     createdAt: new Date().toISOString(),
   };
   return { ok: true, settlements: [...settlements, settlement], settlement };
@@ -403,12 +408,15 @@ export function updateRepSettlement(
     note: input.note?.trim() || undefined,
     // Rates stay locked from creation; only a newly needed currency's rate is added.
     rates: input.rates || existing.rates ? { ...input.rates, ...existing.rates } : undefined,
+    ...(input.store !== undefined ? { store: input.store || undefined } : {}),
+    // the store's form says where the money is; the others never touched it
+    ...(input.store !== undefined && "accountId" in input ? { accountId: input.accountId } : {}),
   };
   return { ok: true, settlements: settlements.map((s) => (s.id === id ? settlement : s)), settlement };
 }
 
 export function deleteRepSettlement(settlements: RepSettlementList, id: string): RepSettlementList {
-  return settlements.filter((s) => s.id !== id);
+  return carryBase(settlements, settlements.filter((s) => s.id !== id));
 }
 
 /** The records deleted together with `id`: a 💱 «سعر البديل» payment (repSwap.ts) is one record

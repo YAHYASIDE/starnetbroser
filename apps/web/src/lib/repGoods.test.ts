@@ -241,8 +241,13 @@ describe("🔒 the rep never reads what the goods cost", () => {
     const users = files.filter((f) => /\b(loadGoodsBook|goodsBook|repGoodsRows)\b/.test(readFileSync(`src/${f}`, "utf8"))).sort();
     expect(users).toEqual([
       "app/reports/page.tsx", "app/representatives/page.tsx", "app/store/page.tsx", "components/pos/StoreAdmin.tsx",
-      "lib/myMoneyData.ts", "lib/repGoods.ts", "lib/repPaymentConfirm.ts", "lib/repPosition.ts", "lib/reportsView.ts", "lib/warehouseReports.ts",
+      "lib/myMoneyData.ts", "lib/repGoods.ts", "lib/repPosition.ts", "lib/repStoreAccount.ts", "lib/reportsView.ts", "lib/warehouseReports.ts",
     ]);
+  });
+
+  it("his account in the store is read by the operator's screens alone", () => {
+    const files = ["lib", "components", "app"].flatMap((dir) => readdirSync(`src/${dir}`, { recursive: true }).map((f) => `${dir}/${String(f)}`)).filter((f) => /\.tsx?$/.test(f) && !/\.test\./.test(f));
+    expect(files.filter((f) => /\brepStoreAccount\(/.test(readFileSync(`src/${f}`, "utf8"))).sort()).toEqual(["app/representatives/page.tsx", "app/store/page.tsx", "lib/repStoreAccount.ts"]);
   });
 
   it("the statement made for him is the one without them", () => {

@@ -154,7 +154,9 @@ import {
 import { recordRepMoneyHandover } from "@/lib/repClientsSave";
 import { RepAccountsPage } from "@/components/RepAccountsPage";
 import { repRowText, settlementText } from "@/lib/repRowText";
-import { loadGoodsBook, NO_GOODS, repGoodsHeld, repGoodsRows, withoutGoods, type GoodsBook } from "@/lib/repGoods";
+import { loadGoodsBook, NO_GOODS, repGoodsRows, withoutGoods, type GoodsBook } from "@/lib/repGoods";
+import { deviceDays, deviceSettlements, inTheStore, isStoreRow, repStoreAccount, storeLines, storeRowText } from "@/lib/repStoreAccount";
+import { RepStoreSheet, StoreBalance } from "@/components/RepStoreSheet";
 import { confirmClosedMonthChange, ledgerEntryMonthDates, monthLabel, monthRange, recentMonths } from "@/lib/monthClosing";
 import { moveRep, orderReps, REP_SORTS, loadRepSort, saveRepSort, type RepSort } from "@/lib/repOrder";
 import { repPosition } from "@/lib/repPosition";
@@ -403,11 +405,11 @@ function RepresentativesPageInner() {
     if (repSort.sort === "owed") {
       const toMru = makeRepConverter(["MRU"], rates);
       for (const rep of representatives) {
-        owed[rep.id] = repPosition({ rep, clients: clientStore, accounts, ledgerStore, book: repBook, invoices, settlements, convert: toMru, goods }).net.MRU ?? 0;
+        owed[rep.id] = repPosition({ rep, clients: clientStore, accounts, ledgerStore, book: repBook, invoices: [], settlements: deviceSettlements(settlements), convert: toMru }).net.MRU ?? 0;
       }
     }
     return orderReps(representatives, repSort.sort, { order: repSort.order, devices, owed });
-  }, [representatives, repSort, accounts, rates, clientStore, ledgerStore, repBook, invoices, settlements, goods]);
+  }, [representatives, repSort, accounts, rates, clientStore, ledgerStore, repBook, settlements]);
   // 💱 each rep in his own one currency (his Oct 31 2026 rule) - the toggle above only for a rep with none known
   const currencyCtx = useMemo(() => (typeof window === "undefined" ? null : loadPartyCurrencyContext()), [ledgerStore, settlements]);
   const repCurrency = (rep: Representative) => repCurrencyOf(rep, currencyCtx ? autoCurrencyOf("rep", rep.id, currencyCtx) : undefined);
@@ -432,10 +434,14 @@ function RepresentativesPageInner() {
     const ourShare: Record<string, number> = {};
     for (const rep of representatives) {
       const active = splitRepRecords(rep, { deviceRows: listRepDeviceCommissions(rep.id, ledgerStore), invoices, settlements }, "active");
-      const st = buildRepPeriodStatement(buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, [], [], repGoodsRows(rep, goods)), {}, fx.convert);
+      const days = buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements);
+      const st = buildRepPeriodStatement(days, {}, fx.convert);
       for (const [c, v] of Object.entries(st.totals.repShare)) repShare[c] = (repShare[c] ?? 0) + v;
       for (const [c, v] of Object.entries(st.totals.ourShare)) ourShare[c] = (ourShare[c] ?? 0) + v;
-      for (const [c, v] of Object.entries(st.closing)) if (v > EPSILON) owed[c] = (owed[c] ?? 0) + v;
+      // his two accounts are never added together: what is his in one is his, whatever he owes in the other
+      const store: Record<string, number> = {};
+      for (const [code, v] of Object.entries(repStoreAccount(rep, { invoices, settlements, goods }).balance)) for (const [c, x] of Object.entries(fx.convert(v, code))) store[c] = (store[c] ?? 0) + x;
+      for (const part of [buildRepPeriodStatement(deviceDays(days), {}, fx.convert).closing, store]) for (const [c, v] of Object.entries(part)) if (v > EPSILON) owed[c] = (owed[c] ?? 0) + v;
     }
     return { owed, repShare, ourShare };
   }, [representatives, ledgerStore, invoices, settlements, goods, fx]);
@@ -462,7 +468,7 @@ function RepresentativesPageInner() {
 
   function handleSettlement(representativeId: string, input: UpdateRepSettlementInput): string | null {
     if (!confirmClosedMonthChange([input.date])) return "لم تُحفظ العملية (الشهر مُقفل)";
-    if (input.kind === "cashHandover") {
+    if (input.kind === "cashHandover" && !input.store) {
       // First what he owes us for his own customers' devices, then (the rest) a cash handover.
       const handover = recordRepMoneyHandover(representativeId, { ...input, rates: lockedRates(input.currencyCode) }, accounts);
       if (!handover.ok) return handover.message;
@@ -713,6 +719,7 @@ function RepresentativesPageInner() {
                     onOpen={(tab) => openRepPage(rep.id, tab)}
                     onClose={closeRepPage}
                     onEdit={() => setEditingRepId(rep.id)}
+                    onReload={reloadAll}
                     onSettle={(input) => handleSettlement(rep.id, input)}
                     onUpdateSettlement={handleUpdateSettlement}
                     onDeleteSettlement={handleDeleteSettlement}
@@ -829,6 +836,8 @@ interface RepCardProps {
   onLooseDevice: (accountId: string) => void;
   storeItems: StoreItemRegistry;
   onEdit: () => void;
+  /** Reads the phone's stores again (his account in the store saves by itself). */
+  onReload: () => void;
   onSettle: (input: UpdateRepSettlementInput) => string | null;
   onUpdateSettlement: (settlementId: string, input: UpdateRepSettlementInput) => string | null;
   onDeleteSettlement: (settlementId: string) => void;
@@ -901,6 +910,7 @@ function RepCard({
   onOpen,
   onClose,
   onEdit,
+  onReload,
   onSettle,
   onUpdateSettlement,
   onDeleteSettlement,
@@ -985,9 +995,10 @@ function RepCard({
     [rep, allDeviceRows, invoices, settlements],
   );
   const deviceRows = active.deviceRows;
-  // 🏬 the goods in his warehouse: on him from the moment they enter it
-  const goodsRows = useMemo(() => repGoodsRows(rep, goods), [rep, goods]);
-  const goodsHeld = useMemo(() => repGoodsHeld(rep.id, goods), [rep.id, goods]);
+  // 🏬 his account in the store, apart from the one of his devices (lib/repStoreAccount.ts) - never on his own phone
+  const store = useMemo(() => repStoreAccount(rep, { invoices, settlements, goods, deleted: deletedOps }), [rep, invoices, settlements, goods, deletedOps]);
+  const hasStore = !readOnly && inTheStore(rep, store, goods);
+  const [storeOpen, setStoreOpen] = useState(false);
   const deviceTotals = useMemo(() => totalRepDeviceCommissions(deviceRows), [deviceRows]);
   // His live devices - the same ones «📤 إرسال نسخته» sends (deleted / archived ones are not).
   const devices = accounts.filter((a) => a.representativeId === rep.id && !a.deletedAt && !a.archivedAt);
@@ -1028,7 +1039,8 @@ function RepCard({
   );
   const owedByDevice = customersHidden ? operationsByDevice(operations) : new Map(devicesDebt.rows.map((row) => [row.accountId, row.owed]));
 
-  const allDays = useMemo(() => {
+  /** Everything of his, the store with it: what the statement sent to him is made from. */
+  const wholeDays = useMemo(() => {
     const archive = showArchive;
     const source = archive
       ? {
@@ -1043,8 +1055,10 @@ function RepCard({
       : operations;
     // 🗑️ his deleted operations, where they were deleted (not in an archived version)
     const deleted = archive ? [] : repDeletedRows(rep.id, deletedOps, new Set(operations.map((o) => o.accountId)), rep.resetFrom?.at);
-    return buildRepDailyStatement(rep.id, source.deviceRows, source.invoices, source.settlements, customerOps, deleted, archive ? repGoodsRows(rep, goods, version) : goodsRows);
-  }, [showArchive, version, rep, allDeviceRows, invoices, settlements, goods, goodsRows, active, operations, allReplays, accounts, ledgerStore, customersHidden, deletedOps]);
+    return buildRepDailyStatement(rep.id, source.deviceRows, source.invoices, source.settlements, customerOps, deleted, repGoodsRows(rep, goods, version));
+  }, [showArchive, version, rep, allDeviceRows, invoices, settlements, goods, active, operations, allReplays, accounts, ledgerStore, customersHidden, deletedOps]);
+  /** 📡 The account of his devices: what this page shows, the store's lines apart. */
+  const allDays = useMemo(() => (readOnly ? wholeDays : deviceDays(wholeDays)), [readOnly, wholeDays]);
   const period = periodKind === "month" ? monthRange(periodMonth) : repPeriod(periodKind, todayDateInputValue(), customPeriod);
   const statement = useMemo(() => buildRepPeriodStatement(allDays, period, fx.convert), [allDays, period.from, period.to, fx]); // eslint-disable-line react-hooks/exhaustive-deps
   // 🧾 «الآن»: his whole current account, whatever the period below; the last 24 hours under it.
@@ -1070,7 +1084,7 @@ function RepCard({
   const deviceNames = useMemo(() => new Map(accounts.map((a) => [a.id, a.name])), [accounts]);
   const dupByDevice = useMemo(() => duplicatesByDevice(findDuplicates(accounts)), [accounts]);
   // 🔁 the same operation twice on his account (his Nov 29 2026): marked on its rows, listed under «🔁 عمليات مكررة»
-  const opGroups = useMemo(() => findDuplicateOps(allDays.flatMap((day) => day.rows)), [allDays]);
+  const opGroups = useMemo(() => findDuplicateOps(wholeDays.flatMap((day) => day.rows)), [wholeDays]);
   const opMarks = useMemo(() => opDuplicateMarks(opGroups), [opGroups]);
   const rowExtras: RowExtras = {
     email: (row) => rowDeviceEmail(row, accounts),
@@ -1091,8 +1105,11 @@ function RepCard({
   // His whole current account (since the reset), in the display currency: profit, his share, and
   // the running balance - every له/عليه entry and payout counted against his share.
   const account = useMemo(
-    () => buildRepPeriodStatement(buildRepDailyStatement(rep.id, deviceRows, active.invoices, active.settlements, [], [], goodsRows), {}, fx.convert),
-    [rep.id, deviceRows, active, goodsRows, fx],
+    () => {
+      const days = buildRepDailyStatement(rep.id, deviceRows, active.invoices, active.settlements);
+      return buildRepPeriodStatement(readOnly ? days : deviceDays(days), {}, fx.convert);
+    },
+    [rep.id, deviceRows, active, readOnly, fx],
   );
   const netBalance = account.closing;
   // ⚖️ One figure: what he owes us for his customers minus what we owe him (his share).
@@ -1126,8 +1143,12 @@ function RepCard({
 
   // 📂 «حساباته»: his current account (after his reset), the same rows as the statement.
   const walletDays = useMemo(
-    () => (accountsOpen ? buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, operations, [], goodsRows) : []),
-    [accountsOpen, rep.id, active, operations, goodsRows],
+    () => {
+      if (!accountsOpen) return [];
+      const days = buildRepDailyStatement(rep.id, active.deviceRows, active.invoices, active.settlements, operations);
+      return readOnly ? days : deviceDays(days);
+    },
+    [accountsOpen, rep.id, active, operations, readOnly],
   );
 
   function describeRow(row: RepStatementRow): string {
@@ -1176,7 +1197,7 @@ function RepCard({
 
   // 📄 what is sent to him has no goods lines: they say what the goods cost (lib/repGoods.ts)
   function statementDoc() {
-    const days = withoutGoods(allDays);
+    const days = withoutGoods(wholeDays);
     return buildRepStatementPdf(rep, buildRepPeriodStatement(days, period, fx.convert), docPeriod(), accountName, clientNameFor, storeItems, fx, buildRepPeriodStatement(days, period, keepCurrency));
   }
 
@@ -1394,10 +1415,15 @@ function RepCard({
             <span className="rep-slim-values">
               {headline.tone === "even" ? <strong>متوازن ✓</strong> : <StatValues values={headline.values} />}
               {headline.other && <small>وله عندك {bookText(headline.other)}</small>}
-              {nonZero(goodsHeld.value).length > 0 && <small>🏬 محسوبة فيه بضاعة مخزنه: {worthText(goodsHeld.value)}</small>}
               {!headline.fromProfit && nonZero(nowStatement.profit.closing).length > 0 && <small>📈 ربحه: {balanceText(nowStatement.profit.closing)}</small>}
             </span>
           </button>
+          {hasStore && (
+            <button type="button" className="rep-store-line" data-tour="rep-store-line" onClick={() => setStoreOpen(true)}>
+              <span>🏬 المتجر</span>
+              <StoreBalance values={store.balance} />
+            </button>
+          )}
           {!readOnly && <RepSyncChip repId={rep.id} repName={rep.name} here={devices.map((d) => d.id)} />}
           <div className="rep-slim-actions">
             <button type="button" className="dialog-primary" onClick={() => onOpen("account")}>
@@ -1420,6 +1446,8 @@ function RepCard({
         <RepAuditSheet repId={rep.id} repName={rep.name} settlements={settlements} ledgerStore={ledgerStore} accounts={accounts} onClose={() => setAuditOpen(false)} />
       )}
 
+      {storeOpen && <RepStoreSheet rep={rep} account={store} items={storeItems} onChanged={onReload} onClose={() => setStoreOpen(false)} />}
+
       {sheet?.kind === "menu" && (
         <PartySheet title={rep.name} onClose={() => setSheet(null)}>
           <div className="party-sheet-options">{openOptions}</div>
@@ -1428,7 +1456,12 @@ function RepCard({
 
       {sheet?.kind === "send" && (
         <PartySheet title={`📤 أرسل الكشف - ${rep.name}`} onClose={() => setSheet(null)}>
-          {goodsRows.length > 0 && <p className="settings-hint">🏬 بضاعة مخزنه لا تُكتب في الكشف المرسل له، لأنها تُظهر سعر الشراء.</p>}
+          {hasStore && (
+            <p className="settings-hint">
+              🏬 ثمن بضاعة مخزنه لا يُكتب في الكشف المرسل له، لأنه يُظهر سعر الشراء.
+              {store.lines.some((l) => l.row.type === "invoice" || l.row.type === "settlement") && " أما ما قبضه من مبيعات المتجر وما سلّمه فيبقى في كشفه كما كان، فقد يختلف رقمه عن «ما عليه» هنا."}
+            </p>
+          )}
           <div className="rep-send-options">
             <PdfButton className="dialog-secondary" label="🖨️ تصدير الكشف PDF" build={statementDoc} />
             <PdfButton className="dialog-secondary" label="📈 كشف الأرباح PDF" build={profitDoc} />
@@ -1499,15 +1532,6 @@ function RepCard({
       {tab === "account" && (
         <div className="party-panel rep-statement">
           {!readOnly && <RepDRemovalsCard repId={rep.id} deviceName={(id) => accounts.find((a) => a.id === id)?.name || "جهاز"} />}
-          {goodsHeld.pieces > 0 && (
-            <Link href="/store#home" className="rep-goods" data-tour="rep-goods">
-              <span>
-                🏬 في مخزنه <bdi dir="ltr">{formatAmount(goodsHeld.pieces)}</bdi> قطعة، محسوبة عليه بسعر الشراء
-                {goodsHeld.unpriced > 0 && <small>⚠️ منها <bdi dir="ltr">{formatAmount(goodsHeld.unpriced)}</bdi> بلا سعر شراء - لا تُحسب</small>}
-              </span>
-              <strong>{worthText(goodsHeld.value)}</strong>
-            </Link>
-          )}
           {/* 🧾 His Oct 29 2026 design: only what's on him / his profit now, each with the last 24 hours as a
               small statement (before · movement · after); older periods folded below. */}
           {/* 💱 one block per currency (his Nov 2 2026 ask: a أوقية loan sat among his سيفا renewals) */}
@@ -1536,6 +1560,21 @@ function RepCard({
             empty="لا عمليات على ربحه في آخر 24 ساعة."
             tone="profit"
           />
+          {hasStore && (
+            <button type="button" className="rep-now rep-store-card" data-tour="rep-store" onClick={() => setStoreOpen(true)}>
+              <span className="rep-now-head">
+                <strong>🏬 حسابه في المتجر</strong>
+                <span className="rep-now-value"><StoreBalance values={store.balance} /></span>
+              </span>
+              <small>
+                {[
+                  store.goods.pieces > 0 && `بضاعة عنده ${formatAmount(store.goods.pieces)} قطعة: ${worthText(store.goods.value)}`,
+                  nonZero(store.toHand).length > 0 && `نقود عنده: ${worthText(store.toHand)}`,
+                  "افتح للتفاصيل والتسليم ←",
+                ].filter(Boolean).join(" · ")}
+              </small>
+            </button>
+          )}
           {!readOnly && (
             <div className="rep-page-actions">
               <button type="button" className="dialog-primary" onClick={() => setSheet({ kind: "settle" })}>
@@ -1650,6 +1689,12 @@ function RepCard({
                 <RepStatementTable lines={repStatementTable(statement, nativeStatement, "debt", fx.convert)} describe={describeRow} wrong={wrongRow} extras={rowExtras} onOpen={(line) => setRowSheet(line)} onlyMerged={readOnly} />
                 <h4 className="rep-older-title">📈 ربحه</h4>
                 <RepStatementTable lines={repStatementTable(statement, nativeStatement, "profit", fx.convert)} describe={describeRow} wrong={wrongRow} extras={rowExtras} onOpen={(line) => setRowSheet(line)} onlyMerged={readOnly} />
+              </>
+            )}
+            {olderOpen && hasStore && (
+              <>
+                <h4 className="rep-older-title">🏬 حساب المتجر</h4>
+                <RepStatementTable lines={storeLines(wholeDays, period)} describe={(row) => storeRowText(row, (invoice) => invoice.lines.map((l) => storeItems[l.itemId]?.name).filter(Boolean).join("، "))} />
               </>
             )}
             <RepProfitList breakdown={profits} accountName={accountName} />
@@ -1790,8 +1835,6 @@ function RepCard({
             </div>
           ) : rowSheet.row.type === "invoice" ? (
             <p className="settings-hint">🧾 فاتورة متجر - تُعدّل أو تُحذف من المتجر.</p>
-          ) : rowSheet.row.type === "goods" ? (
-            <p className="settings-hint">🏬 {rowSheet.row.warehouse}: يُحسب من المتجر وحده. ألغِ الشراء أو النقل أو البيع هناك فيزول هذا السطر.</p>
           ) : (
             <div className="party-sheet-options">
               <button
@@ -1960,6 +2003,7 @@ function RepCard({
           describe={describeRow}
           readOnly={readOnly}
           currency={currency}
+          store={hasStore ? { balance: store.balance, count: store.lines.length, onOpen: () => { setAccountsOpen(false); setStoreOpen(true); } } : undefined}
           onSettle={onSettle}
           onOpenRow={readOnly ? undefined : (line) => setRowSheet(line)}
           onClose={() => setAccountsOpen(false)}
@@ -1969,6 +2013,7 @@ function RepCard({
       {sheet?.kind === "settle" && (
         <PartySheet title={`تسوية - ${rep.name}`} onClose={() => setSheet(null)}>
           <SettlementForm
+            storeChoice={hasStore}
             defaultCurrency={Object.keys(fx.convert(1, "USD"))[0] ?? "MRU"}
             onCancel={() => setSheet(null)}
             onSubmit={(input) => {
@@ -2024,6 +2069,7 @@ function RepCard({
       {sheet?.kind === "settlement" && sheet.settlement.kind !== "profitTransfer" && sheet.settlement.kind !== "profitCredit" && (
         <PartySheet title={`تعديل عملية - ${rep.name}`} onClose={() => setSheet(null)}>
           <SettlementForm
+            storeChoice={hasStore}
             initial={sheet.settlement}
             submitLabel="حفظ التعديل"
             onCancel={() => setSheet(null)}
@@ -2046,7 +2092,7 @@ function RepCard({
           <RepStatementCompareSheet
             repId={rep.id}
             repName={rep.name}
-            allDays={withoutGoods(allDays)}
+            allDays={withoutGoods(wholeDays)}
             actions={readOnly ? undefined : compareActions}
             describe={describeRow}
             email={rowExtras.email}
@@ -2054,6 +2100,7 @@ function RepCard({
               setSheet(null);
               const line = repStatementTable(nowStatement, nowNative, "debt", fx.convert).find((l) => l.row.id === row.id || l.merged?.parts.some((p) => p.row.id === row.id));
               if (line) setRowSheet(line);
+              else if (isStoreRow(row)) setStoreOpen(true);
             }}
           />
         </PartySheet>
@@ -2266,7 +2313,8 @@ function RepCard({
           <RepResetForm
             rep={rep}
             balance={balanceText(net)}
-            goods={goodsHeld.pieces > 0 ? worthText(goodsHeld.value) : undefined}
+            store={hasStore ? balanceText(store.balance) : undefined}
+            goods={store.goods.pieces > 0 ? worthText(store.goods.value) : undefined}
             onCancel={() => setSheet(null)}
             onReset={(resets) => {
               onReset(resets);
@@ -2405,6 +2453,7 @@ function StatValues({ values, absolute = false }: { values: Record<string, numbe
 }
 
 function SettlementForm({
+  storeChoice = false,
   initial,
   submitLabel = "حفظ العملية",
   defaultCurrency = "MRU",
@@ -2412,6 +2461,8 @@ function SettlementForm({
   onCancel,
   onDelete,
 }: {
+  /** 🏬 He has an account in the store: which of the two accounts is asked. */
+  storeChoice?: boolean;
   initial?: RepSettlement;
   /** New entries start in the currency the page is shown in. */
   defaultCurrency?: string;
@@ -2428,15 +2479,25 @@ function SettlementForm({
   const [currency, setCurrency] = useState<string>(initial?.currencyCode ?? defaultCurrency);
   const [date, setDate] = useState(initial?.date ?? todayDateInputValue());
   const [note, setNote] = useState(initial?.note ?? "");
+  const [store, setStore] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   function submit(event: FormEvent) {
     event.preventDefault();
-    setError(onSubmit({ kind: settleFormKind(direction, viaCash, initial?.kind), amount: Number(amount), currencyCode: currency, date, note }));
+    setError(onSubmit({ kind: settleFormKind(direction, viaCash, initial?.kind), amount: Number(amount), currencyCode: currency, date, note, ...(store ? { store } : {}) }));
   }
 
   return (
     <form className="party-balance-form" onSubmit={submit}>
+      {storeChoice && (
+        <label className="rep-form-field">
+          <span>على أي حساب؟</span>
+          <select className="search-input" value={store ? "store" : "devices"} onChange={(e) => setStore(e.target.value === "store")}>
+            <option value="devices">📡 حساب الأجهزة</option>
+            <option value="store">🏬 حساب المتجر</option>
+          </select>
+        </label>
+      )}
       <div className="party-direction">
         <button
           type="button"
@@ -2489,6 +2550,8 @@ function SettlementForm({
         </label>
       ) : initial?.kind === "commissionPayout" ? (
         <p className="settings-hint">💸 دفعة من ربحه خرجت من الكاش - تبقى كذلك عند التعديل.</p>
+      ) : store ? (
+        <p className="settings-hint">يُضاف إلى ما عليه في حساب المتجر، ولا يمس حساب أجهزته ولا الكاش.</p>
       ) : (
         <p className="settings-hint">يُضاف إلى ما عليه في حسابه بهذه العملة، ولا يمس ربحه ولا الكاش. لدفع ربحه له: «📂 حساباته» ← «💸 دفعت له من حسابي».</p>
       )}
@@ -2740,12 +2803,15 @@ function versionLabel(v: RepVersion): string {
 function RepResetForm({
   rep,
   balance,
+  store,
   goods,
   onReset,
   onCancel,
 }: {
   rep: Representative;
   balance: string;
+  /** 🏬 His account in the store: it starts again with the other. */
+  store?: string;
   /** 🏬 What the goods in his warehouse are worth: they stay on him. */
   goods?: string;
   onReset: (resets: RepResets) => void;
@@ -2824,6 +2890,11 @@ function RepResetForm({
       <p className="rep-reset-balance">
         رصيده الحالي: <strong>{balance}</strong>
       </p>
+      {store && (
+        <p className="rep-reset-balance">
+          🏬 حساب المتجر (يُصفّر معه): <strong>{store}</strong>
+        </p>
+      )}
       {goods && <p className="settings-hint">🏬 البضاعة التي في مخزنه ({goods}) تبقى عليه بعد التصفير، لأنها ما زالت عنده.</p>}
       <label className="rep-form-field">
         <span>يبدأ الحساب الجديد من</span>

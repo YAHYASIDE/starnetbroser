@@ -127,6 +127,8 @@ interface Props {
   /** 💱 His one currency (lib/repWallets.ts repCurrencyOf): his profit form is fixed to it and the other money account
    * is hidden while empty. Null = both, as before. */
   currency?: "MRU" | "SIFA" | null;
+  /** 🏬 His account in the store, a tile of its own (components/RepStoreSheet.tsx). */
+  store?: { balance: Record<string, number>; count: number; onOpen: () => void };
   onSettle: (input: UpdateRepSettlementInput) => string | null;
   /** ✎ an operation tapped (his Nov 2 2026 ask «أضف لكل العمليات الوصف والتعديل والحذف»): the rep card's own sheet - its
    * details (before / movement / after) and «تعديل العملية أو حذفها». */
@@ -141,7 +143,7 @@ function rowNote(row: RepStatementRow, text: string): string {
   return clean && !text.includes(clean) ? clean : "";
 }
 
-export function RepAccountsPage({ repId, repName, days, profitConvert, describe, readOnly = false, currency = null, onSettle, onOpenRow, onClose }: Props) {
+export function RepAccountsPage({ repId, repName, days, profitConvert, describe, readOnly = false, currency = null, store, onSettle, onOpenRow, onClose }: Props) {
   const { money: wallets, profit } = useMemo(() => repWallets(days, profitConvert), [days, profitConvert]);
   const all = useMemo(
     () => visibleWallets([wallets.find((w) => w.id === "SIFA"), profit, ...wallets.filter((w) => w.id !== "SIFA")].filter(Boolean) as RepWallet[], currency),
@@ -194,6 +196,15 @@ export function RepAccountsPage({ repId, repName, days, profitConvert, describe,
             </button>
           );
         })}
+        {store && (
+          <button type="button" className={`rep-accounts-tile rep-accounts-${ledgerSide(store.balance).tone}`} onClick={store.onOpen}>
+            <span>🏬 المتجر</span>
+            <strong>
+              <bdi dir="ltr">{ledgerSide(store.balance).text || "متوازن ✓"}</bdi>
+            </strong>
+            <small>{store.count} عملية</small>
+          </button>
+        )}
         {ledgers.map((l) => {
           const side = ledgerSide(repLedgerShown(l, repLedgerBalances(book, l.id)));
           const active = open === `ledger:${l.id}`;

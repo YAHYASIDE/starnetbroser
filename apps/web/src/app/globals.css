@@ -22109,9 +22109,30 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .wh-rep-owes > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
 .wh-rep-owes dt { color: var(--text-muted); font-size: 0.84rem; }
 .wh-rep-owes dd { margin: 0; font-weight: 800; }
-.rep-goods { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; padding: 10px 12px; border: 1px solid var(--violet); border-radius: 12px; color: var(--text); font-size: 0.88rem; text-decoration: none; }
-.rep-goods small { display: block; color: var(--text-muted); }
-.rep-goods strong { font-variant-numeric: tabular-nums; }
+/* 🏬 a rep's account in the store (components/RepStoreSheet.tsx) */
+.rep-store { display: flex; flex-direction: column; gap: 12px; }
+.rep-store h3 { margin: 4px 0 -4px; font-size: 0.95rem; }
+.rep-store .rep-last { margin: 0; }
+.rep-store .rep-last li > div { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; }
+.rep-store-balance { display: inline-flex; flex-direction: column; align-items: flex-end; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rep-store .rep-now-for, .rep-store-balance .rep-now-for { color: var(--green); }
+.rep-store .rep-now-on, .rep-store-balance .rep-now-on { color: var(--red); }
+.rep-store-balance .rep-now-zero { color: var(--text-muted); }
+.rep-store-total { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin: 0; padding: 12px; border: 1px solid var(--violet); border-radius: 12px; }
+.rep-store-total .rep-store-balance { font-size: 1.25rem; }
+.rep-store-parts { display: flex; flex-direction: column; gap: 8px; margin: 0; }
+.rep-store-parts > div { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; }
+.rep-store-parts dt { color: var(--text-muted); font-size: 0.86rem; }
+.rep-store-parts dd { display: flex; flex-direction: column; align-items: flex-end; flex-shrink: 0; margin: 0; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rep-store-actions { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.rep-store-actions button { min-height: 46px; padding: 6px 4px; font-size: 0.84rem; }
+.rep-store-card { display: block; width: 100%; border-color: var(--violet); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.rep-store-card .rep-now-head { cursor: pointer; }
+.rep-store-card > small { display: block; margin-top: 6px; color: var(--text-muted); font-size: 0.8rem; line-height: 1.6; }
+.rep-store-line { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 44px; margin-top: 8px; padding: 6px 12px; border: 1px solid var(--violet); border-radius: 12px; background: none; color: var(--text); font: inherit; font-size: 0.9rem; text-align: start; cursor: pointer; }
+.wh-reps ul { display: grid; gap: 8px; margin: 8px 0 14px; padding: 0; list-style: none; }
+.wh-reps button { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; min-height: 56px; padding: 8px 12px; border: 1px solid var(--violet); border-radius: 12px; background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.wh-reps small { display: block; color: var(--text-muted); font-size: 0.8rem; }
 .wh-card-actions { display: grid; grid-template-columns: 3fr 2fr; gap: 8px; }
 .wh-card-actions button { min-height: 46px; }
 .wh-card.is-closed { border-style: dashed; }
