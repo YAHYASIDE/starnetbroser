@@ -38,6 +38,7 @@ export const WATCHED_CLIENT_FIELDS: Record<string, string> = {
   phone: "الهاتف",
   creditLimit: "حد الدين",
   repSegments: "المندوب",
+  repLinks: "المندوب",
   defaultCurrency: "العملة",
 };
 
@@ -90,7 +91,7 @@ export function clientChangeEvents(before: unknown, after: unknown): ChangeEvent
     const changed = Object.entries(WATCHED_CLIENT_FIELDS).filter(([f]) => !same(old[f], now[f]));
     if (!changed.length) continue;
     const rename = changed.some(([f]) => f === "name") ? ` (كان «${str(old.name) || "-"}»)` : "";
-    out.push({ text: `✏️ تعديل الزبون «${name}»${rename}\n${changed.map(([, label]) => label).join("، ")}`, route: "/clients" });
+    out.push({ text: `✏️ تعديل الزبون «${name}»${rename}\n${[...new Set(changed.map(([, label]) => label))].join("، ")}`, route: "/clients" });
   }
   return out;
 }

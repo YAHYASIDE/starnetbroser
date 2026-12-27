@@ -68,6 +68,8 @@ import { confirmAndDeleteLedgerEntry, LedgerEntryEditor } from "@/components/Led
 import { moveClientToOwner, ourDebtLedgerForClients } from "@/lib/repClients";
 import { notifyPaymentTelegram } from "@/lib/telegram";
 import { ClientDialog } from "@/components/ClientDialog";
+import { ClientRepSheet } from "@/components/ClientRepSheet";
+import { applyClientRepChange, type ClientRepChange } from "@/lib/clientRepLink";
 import { computeClientCombinedTotals } from "@/lib/clientAccount";
 import { clientDevicesWithHistory, loadClientMoves, recordClientMoves, recordEntryMoves } from "@/lib/clientMoves";
 import {
@@ -92,6 +94,14 @@ function ClientsPageInner() {
   const [openClientId, setOpenClientId] = useKeptState<string | null>("clients.open", null);
   const [representatives, setRepresentatives] = useState<RepresentativeStore>({});
   const [picking, setPicking] = useState(false);
+  // 🤝 The customer whose rep is being changed, and what was just done («↩️ تراجع» for a few seconds).
+  const [repSheetId, setRepSheetId] = useState<string | null>(null);
+  const [repNotice, setRepNotice] = useState<{ text: string; undo: () => void } | null>(null);
+  useEffect(() => {
+    if (!repNotice) return;
+    const timer = setTimeout(() => setRepNotice(null), 8000);
+    return () => clearTimeout(timer);
+  }, [repNotice]);
   // ⋮ «استيراد الزبائن» and the rarely used tools, out of the way (his Oct 19 2026 design).
   const [moreOpen, setMoreOpen] = useState(false);
   const [profitResets, setProfitResets] = useState<ClientProfitResets>({});
@@ -133,6 +143,7 @@ function ClientsPageInner() {
   const debtLedger = useMemo(() => ourDebtLedgerForClients(ledgerStore, accounts, clients), [ledgerStore, accounts, clients]);
   const suppliers = useMemo(() => listSuppliers(supplierStore), [supplierStore]);
   const openClient = getClient(clientStore, openClientId ?? undefined);
+  const repSheetClient = getClient(clientStore, repSheetId ?? undefined);
 
   /** 🏷️ A new customer: his categories, his rep if any, and «حفظ وإضافة جهاز» → the add-device form for him. */
   function handleCreateClient({ repId, addDevice, ...input }: NewClientInput) {
@@ -159,7 +170,6 @@ function ClientsPageInner() {
 
   /** Removes the client record only: their devices are unlinked (kept, with every operation), and
    * invoices / balance entries stay as history. */
-  // "زبون مَن؟": the whole customer moves to a rep (or back to us), his devices with him.
   /** 🔀 Plans a transfer from what is stored now, and checks that the money per customer and currency is unchanged. */
   function planTransferFor(args: TransferArgs): { plan: TransferPlan; problems: string[] } {
     const moves = loadClientMoves();
@@ -208,12 +218,37 @@ function ClientsPageInner() {
     apply: applyTransfer,
   };
 
-  function handleMoveClientRep(clientId: string, repId: string | undefined, carry: boolean) {
-    const client = clientStore[clientId];
-    if (!client) return;
-    setClientStore(commitClientStore(clientStore, { ...clientStore, [clientId]: moveClientToOwner(client, repId, carry, new Date().toISOString()) }));
-    const nextAccounts = accounts.map((a) => (a.clientId === clientId && !a.deletedAt ? { ...a, representativeId: repId } : a));
-    setAccounts(isDemoMode() ? commitDemoAccounts(accounts, nextAccounts, "client-move") : nextAccounts);
+  /** 🤝 A rep put on the customer, changed or taken off (lib/clientRepLink.ts) - and taken back with «↩️ تراجع». */
+  function handleRepChange(clientId: string, change: ClientRepChange) {
+    let before: { client: Client; reps: Map<string, string | undefined> } | undefined;
+    const done = saveRepChange(clientId, (client, devices) => {
+      before = { client, reps: new Map(devices.filter((a) => a.clientId === clientId).map((a) => [a.id, a.representativeId])) };
+      return applyClientRepChange(client, devices, change, new Date().toISOString());
+    });
+    setRepSheetId(null);
+    if (!done || !before) return;
+    const { client, reps } = before;
+    const rep = representatives[change.repId]?.name ?? "المندوب";
+    setRepNotice({
+      text: change.type === "remove" ? `أُزيل ${rep} عن ${client.name}` : change.as === "his" ? `${client.name} صار زبون ${rep} - تجده في «زبائن المندوبين»` : `أُضيف ${rep} على ${client.name}`,
+      undo: () =>
+        saveRepChange(clientId, (now, devices) => ({
+          client: { ...now, repSegments: client.repSegments, repLinks: client.repLinks, updatedAt: new Date().toISOString() },
+          accounts: devices.map((a) => (a.clientId === clientId && reps.has(a.id) ? { ...a, representativeId: reps.get(a.id) } : a)),
+        })),
+    });
+  }
+
+  /** From what is stored now, the customer and his devices together. */
+  function saveRepChange(clientId: string, make: (client: Client, devices: StarlinkAccountSummary[]) => { client: Client; accounts: StarlinkAccountSummary[] }): boolean {
+    const stored = loadClientStore();
+    const client = stored[clientId];
+    if (!client) return false;
+    const devices = isDemoMode() ? loadDemoAccounts(demoAccounts) : accounts;
+    const next = make(client, devices);
+    setClientStore(commitClientStore(stored, { ...stored, [clientId]: next.client }));
+    setAccounts(isDemoMode() ? commitDemoAccounts(devices, next.accounts, "client-move") : next.accounts);
+    return true;
   }
 
   function handleDeleteClient(clientId: string) {
@@ -475,6 +510,7 @@ function ClientsPageInner() {
           onOpenClientCard={(client: Client) => setOpenClientId(client.id)}
           onDeleteClient={handleDeleteClient}
           representatives={representatives}
+          onOpenRep={(client) => setRepSheetId(client.id)}
           onEditDeviceEntry={(entryId) => {
             const full = loadLedgerStore();
             const accountId = Object.keys(full).find((id) => (full[id] ?? []).some((e) => e.id === entryId));
@@ -538,9 +574,34 @@ function ClientsPageInner() {
           onZero={() => handleBulkZero([openClient.id])}
           onLedgerChange={setLedgerStore}
           onAllocationsChange={setAllocationStore}
-          representatives={Object.values(representatives).map((r) => ({ id: r.id, name: r.name }))}
-          onMoveRep={(repId, carry) => handleMoveClientRep(openClient.id, repId, carry)}
+          representatives={representatives}
+          onRepChange={(change) => handleRepChange(openClient.id, change)}
         />
+      )}
+
+      {repSheetClient && (
+        <ClientRepSheet
+          key={repSheetClient.id}
+          client={repSheetClient}
+          accounts={accounts}
+          representatives={representatives}
+          onChange={(change) => handleRepChange(repSheetClient.id, change)}
+          onClose={() => setRepSheetId(null)}
+        />
+      )}
+      {repNotice && (
+        <div className="undo-bar" role="status">
+          <span>{repNotice.text}</span>
+          <button
+            type="button"
+            onClick={() => {
+              repNotice.undo();
+              setRepNotice(null);
+            }}
+          >
+            ↩️ تراجع
+          </button>
+        </div>
       )}
     </main>
   );

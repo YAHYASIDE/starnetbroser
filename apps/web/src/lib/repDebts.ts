@@ -39,16 +39,19 @@ export function clientRepNames(
 /**
  * 🤝 Every rep a customer is linked to (his Oct 30 2026 ask: «لكل زبائن مندوب - حتى لو لم يكونوا عنده، هم عندي الآن، لكن
  * في الأصل للمندوب - أن يظهر اسمه فوقهم وأن يكون لكل مندوب تصنيف»): the reps of his live devices, his current rep, and
- * the reps he belonged to before (his rep segments) - newest first, each once.
+ * the reps he belonged to before (his rep segments) - newest first, each once. A former rep taken off by hand
+ * (`repLinks`, lib/clientRepLink.ts) is not shown; one put on by name is.
  */
-export function clientRepOrigins(clientId: string, accounts: StarlinkAccountSummary[], client?: Pick<Client, "repSegments">): string[] {
+export function clientRepOrigins(clientId: string, accounts: StarlinkAccountSummary[], client?: Pick<Client, "repSegments" | "repLinks">): string[] {
   const ids: string[] = [];
   const add = (id: string | undefined | null) => {
     if (id && !ids.includes(id)) ids.push(id);
   };
   add(currentRepOfClient(client));
   for (const account of accounts) if (account.clientId === clientId && !account.deletedAt) add(account.representativeId);
-  for (const seg of [...(client?.repSegments ?? [])].reverse()) add(seg.repId);
+  const links = client?.repLinks ?? {};
+  for (const [id, on] of Object.entries(links)) if (on) add(id);
+  for (const seg of [...(client?.repSegments ?? [])].reverse()) if (seg.repId && links[seg.repId] !== false) add(seg.repId);
   return ids;
 }
 

@@ -35,6 +35,8 @@ export interface Client extends Authored {
   /** Whose customer this is over time (repClients.ts) - absent = ours, the old model. The last
    * segment is the current owner; a representative's customers owe HIM, and he owes us. */
   repSegments?: RepSegment[];
+  /** 🤝 The rep's name put on / taken off the customer by hand (lib/clientRepLink.ts) - a label, never money. */
+  repLinks?: Record<string, boolean>;
   /** 💱 «عملته»: the currency we deal with him in (lib/partyCurrency.ts). Absent = automatic, from
    * most of his devices' operations. */
   defaultCurrency?: LedgerCurrency;

@@ -156,6 +156,8 @@ interface PartyDirectoryProps extends Props {
   onDeleteClient?: (clientId: string) => void;
   /** Representatives - a client whose devices belong to a rep shows that rep's name on the card. */
   representatives?: RepresentativeStore;
+  /** 🤝 The rep's name on a customer's card (or «＋ مندوب») opens his rep sheet: put on, change, take off. */
+  onOpenRep?: (client: Client) => void;
   /** 👥 «☑️ تحديد» on the clients tab: delete, zero the accounts of, or start the profit from zero
    * for the chosen clients (one, several or all). The page asks before each. */
   bulk?: {
@@ -206,6 +208,7 @@ export function PartyDirectory({
   onOpenClientCard,
   onDeleteClient,
   representatives,
+  onOpenRep,
   bulk,
   renderDevice,
   onDeleteDeviceEntry,
@@ -441,6 +444,7 @@ export function PartyDirectory({
         ledgerStore={ledgerStore}
         creditLimit={isClients ? (party as Client).creditLimit : undefined}
         repNames={isClients && representatives ? clientRepOrigins(party.id, accounts, party as Client).map((id) => representatives[id]?.name).filter((n): n is string => Boolean(n)) : []}
+        onOpenRep={isClients && onOpenRep && Object.keys(representatives ?? {}).length > 0 ? () => onOpenRep(party as Client) : undefined}
         repHeld={isClients && fullLedgerStore ? repHeldBalance(accounts.filter((a) => a.clientId === party.id && !a.deletedAt).map((a) => a.id), fullLedgerStore, ledgerStore) : undefined}
         categoryChips={
           isClients
@@ -799,6 +803,7 @@ interface PartyCardProps {
   creditLimit?: number;
   /** The reps of this client's devices - shown as a tag at the top of the card. */
   repNames?: string[];
+  onOpenRep?: () => void;
   /** 🤝 What his devices' operations add up to on the rep's side (repHeldBalance), + = owed. */
   repHeld?: Record<string, number>;
   /** 🏷️ His categories besides 📡 (that one is the device count chip). */
@@ -853,6 +858,7 @@ function PartyCard({
   ledgerStore,
   creditLimit,
   repNames = [],
+  onOpenRep,
   repHeld = {},
   categoryChips = [],
   onEdit,
@@ -1004,16 +1010,29 @@ function PartyCard({
           <span className="party-card-sub">
             <bdi dir="ltr">{party.phone || "بدون هاتف"}</bdi>
             {isClient && devices.length > 0 && <span className="party-mini-chip">📡 {devices.length}</span>}
+            {onOpenRep ? (
+              <button
+                type="button"
+                className={repNames.length ? "party-rep-tag party-rep-tag-button" : "party-rep-tag party-rep-tag-button party-rep-tag-none"}
+                aria-label={repNames.length ? `مندوب الزبون: ${repNames.join("، ")} - تغيير أو إزالة` : "أضف مندوبًا لهذا الزبون"}
+                data-tour="party-rep"
+                onClick={onOpenRep}
+              >
+                <span>{repNames.length ? `🤝 ${repNames.join("، ")}` : "＋ مندوب"}</span>
+                {repNames.length > 0 && <i aria-hidden="true">✎</i>}
+              </button>
+            ) : (
+              repNames.length > 0 && (
+                <span className="party-rep-tag" title="مندوب أجهزة هذا الزبون">
+                  🤝 {repNames.join("، ")}
+                </span>
+              )
+            )}
             {categoryChips.map((c) => (
               <span key={c.id} className="party-category-tag" style={{ "--chip": c.color } as CSSProperties}>
                 {c.name}
               </span>
             ))}
-            {repNames.length > 0 && (
-              <span className="party-rep-tag" title="مندوب أجهزة هذا الزبون">
-                🤝 {repNames.join("، ")}
-              </span>
-            )}
             {/* ✍️ who added the customer (lib/authorMark.ts) */}
             {isClient && <AuthorMark record={party as Authored} />}
           </span>

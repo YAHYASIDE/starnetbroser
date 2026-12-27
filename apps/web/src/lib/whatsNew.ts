@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-27-client-rep",
+    date: "2026-12-27",
+    title: "🤝 مندوب الزبون من بطاقته",
+    steps: [
+      {
+        path: "/clients",
+        target: "party-rep",
+        title: "أضف المندوب أو أزله بضغطة",
+        before: "تغيير المندوب مخفي داخل زر «البطاقة»، واسمه يبقى على الزبون حتى بعد سحبه",
+        after: "اضغط اسم المندوب على بطاقة الزبون لتزيله أو تغيّره. والزبون الذي بلا مندوب عليه «＋ مندوب». وإن أخطأت فاضغط «↩️ تراجع».",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-rep-store-account",
     date: "2026-12-27",
     title: "🏬 للمندوب حساب خاص في المتجر",

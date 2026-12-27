@@ -10221,7 +10221,8 @@ button.settings-fold-row {
   align-items: center;
   gap: 5px;
   min-width: 0;
-  overflow: hidden;
+  overflow-x: clip;
+  overflow-y: visible;
   color: var(--text-muted);
   font-size: 0.66rem;
   white-space: nowrap;
@@ -10247,6 +10248,28 @@ button.settings-fold-row {
   padding: 0 6px;
   font-size: 0.62rem;
 }
+
+/* The rep's name is a button: bigger to the finger than to the eye, the card keeps its height. */
+.party-card-list .party-rep-tag-button {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  overflow: visible;
+  min-width: 48px;
+  padding: 2px 8px;
+  border: 1px solid color-mix(in srgb, var(--violet) 45%, transparent);
+  font-family: inherit;
+  line-height: 1.5;
+}
+
+.party-card-list .party-rep-tag-button::after { content: ""; position: absolute; inset: -12px -4px -6px; }
+
+.party-card-list .party-card-title .party-card-sub .party-rep-tag-button span { min-width: 0; overflow: hidden; color: var(--violet); text-overflow: ellipsis; }
+
+.party-rep-tag-button i { flex-shrink: 0; font-style: normal; }
+
+.party-card-list .party-rep-tag-none { flex-shrink: 0; border-style: dashed; background: transparent; }
 
 .party-card-list .party-status {
   padding: 2px 7px;
@@ -10917,16 +10940,89 @@ a[href],
   border: 1px solid var(--border);
 }
 
-.client-rep-owner-actions {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-  gap: 6px;
+/* 🤝 The rep on a customer: put on, changed, taken off (ClientRepSheet). */
+.client-rep-panel { display: flex; flex-direction: column; gap: 10px; }
+
+.client-rep-row,
+.client-rep-ask {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
 }
 
-.client-rep-owner-actions button {
-  min-width: 0;
-  white-space: normal;
+.client-rep-row .client-rep-ask { padding: 8px 0 0; border: 0; border-top: 1px solid var(--border); border-radius: 0; }
+
+.client-rep-ask p { margin: 0; font-size: 0.85rem; line-height: 1.6; }
+
+.client-rep-row-head { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+
+.client-rep-row-head > div { display: flex; flex-direction: column; min-width: 0; }
+
+.client-rep-row-head small { color: var(--text-muted); line-height: 1.5; }
+
+.client-rep-remove {
+  flex-shrink: 0;
+  min-height: 40px;
+  padding: 0 14px;
+  border: 1px solid var(--red);
+  border-radius: 999px;
+  background: var(--red-bg);
+  color: var(--red);
+  font: inherit;
+  font-size: 0.85rem;
+  font-weight: 700;
 }
+
+.client-rep-choices { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.client-rep-choice {
+  min-width: 0;
+  min-height: 44px;
+  padding: 6px 8px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  overflow-wrap: anywhere;
+}
+
+.client-rep-choice.is-on { border-color: var(--violet); background: var(--violet-bg); color: var(--violet); font-weight: 700; }
+
+.client-rep-check { display: flex; align-items: center; gap: 10px; min-height: 40px; font-size: 0.88rem; line-height: 1.5; }
+
+.client-rep-check input { flex-shrink: 0; width: 20px; height: 20px; }
+
+.client-rep-buttons { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+
+.client-rep-buttons button { min-width: 0; white-space: normal; }
+
+/* What was just done, with its undo - above the bottom bar for a few seconds. */
+.undo-bar {
+  position: fixed;
+  inset-inline: 12px;
+  bottom: calc(96px + env(safe-area-inset-bottom, 0px));
+  z-index: 60;
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  max-width: 520px;
+  margin-inline: auto;
+  padding: 10px 14px;
+  border: 1px solid var(--violet);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font-size: 0.86rem;
+  line-height: 1.5;
+  box-shadow: 0 8px 24px rgb(0 0 0 / 0.28);
+}
+
+.undo-bar button { flex-shrink: 0; min-height: 40px; padding: 0 12px; border: 0; border-radius: 999px; background: var(--violet-bg); color: var(--violet); font: inherit; font-weight: 700; }
 
 /* 🔑 One-tap password chips under a password field, and the settings list. */
 /* Suggested passwords: hidden until the field is tapped, then a translucent list floating under
