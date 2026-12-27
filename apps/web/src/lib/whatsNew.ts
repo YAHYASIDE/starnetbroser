@@ -31,6 +31,21 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-27-identity-all",
+    date: "2026-12-27",
+    title: "🪪 صفحة التوثيق تُعبَّأ وحدها في كل جهاز",
+    steps: [
+      {
+        path: "/settings#identity",
+        target: "identity-every",
+        title: "بيانات واحدة لكل الأجهزة",
+        before: "تكتب البيانات لكل جهاز وحده",
+        after:
+          "اكتب الاسم والجنسية وتاريخ الميلاد ورقم الجواز مرة واحدة هنا واضغط «💾 احفظ». ثم في أي جهاز، حين تفتح صفحة «Your Information» تُعبَّأ وحدها. صورة الجواز أو البطاقة تضيفها أنت، ثم تراجع وترسل.",
+      },
+    ],
+  },
+  {
     id: "2026-12-27-card-list",
     date: "2026-12-27",
     title: "💳 قائمة البطاقات في متصفح الجهاز",

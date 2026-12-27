@@ -215,6 +215,7 @@ import {
   syncAutoSyncAccountList,
   setCodeDevices,
   pushFillCards,
+  pushIdentity,
   pushKastDevices,
   kastCheckNow,
   drainKastDeposits,
@@ -2101,6 +2102,7 @@ export function HomeView({
   // 💳 My completed cards to the device browsers (for filling Starlink's card form).
   useEffect(() => {
     void pushFillCards();
+    void pushIdentity(); // 🪪 …and who Starlink's identity page is filled with
   }, []);
 
   // …and on opening / coming back: check the mail now, and tell about dollars received.

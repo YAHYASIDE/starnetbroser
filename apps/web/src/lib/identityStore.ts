@@ -1,11 +1,14 @@
 /**
- * 🪪 «بيانات التوثيق» (his Dec 2 2026 ask: Starlink's «Your Information» page filled by itself, per device): each device's legal name,
- * nationality, birth date and passport number. A passport number is personal data, so it lives under a PHONE-ONLY key (`starnet.`
+ * 🪪 «بيانات التوثيق» (his Dec 2 2026 ask: Starlink's «Your Information» page filled by itself; Dec 27 2026: the same person «في كل
+ * جهاز»): legal name, nationality, birth date and passport number, under «*» for every device, or under a device's id for its own. A passport number is personal data, so it lives under a PHONE-ONLY key (`starnet.`
  * prefix: never backed up, never team-synced) and is pushed to the Android shell (LocalBrowser.saveIdentity), which fills the page.
- * The passport photo and the selfie are kept only natively (one of each). Pure parts tested in identityStore.test.ts.
+ * The document's photo is his to add on the page; a selfie is kept only natively. Pure parts tested in identityStore.test.ts.
  */
 
 export const IDENTITY_KEY = "starnet.identity";
+
+/** The person every device is filled with, unless it has its own. */
+export const EVERY_DEVICE = "*";
 
 export interface Identity {
   /** As on the passport (Latin capitals). */
@@ -71,3 +74,15 @@ export function withIdentity(map: IdentityMap, accountId: string, raw: unknown):
   else delete next[accountId];
   return next;
 }
+
+/** Who every device is filled with: «*», else the one person he saved before for some devices when it is always the same one
+ * (the same rule as the phone's `IdentityStore.pick`). */
+export function everyDeviceIdentity(map: IdentityMap): Identity | undefined {
+  if (hasIdentity(map[EVERY_DEVICE])) return map[EVERY_DEVICE];
+  const people = Object.values(map).filter(hasIdentity);
+  const key = (i: Identity) => JSON.stringify([i.name, i.nationality, i.birth, i.passport]);
+  return people.length > 0 && people.every((i) => key(i) === key(people[0]!)) ? people[0] : undefined;
+}
+
+/** The devices with their own person. */
+export const ownIdentityIds = (map: IdentityMap) => Object.keys(map).filter((id) => id !== EVERY_DEVICE && hasIdentity(map[id]));

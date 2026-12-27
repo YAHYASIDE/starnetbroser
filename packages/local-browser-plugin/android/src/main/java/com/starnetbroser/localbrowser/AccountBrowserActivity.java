@@ -178,7 +178,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
     private String autofillScript;
     /** «تفعيل Starlink» for a new account being created (SignupFill), or null. */
     private String activationScript;
-    /** 🪪 This device's identity form (IdentityFill) - from what he saved in the app for it, or null. */
+    /** 🪪 Starlink's identity form (IdentityFill) - from what he saved for every device or for this one, or null. */
     private String identityScript;
 
     /** Non-null only while a multi-page "تحديث من Starlink" sync is in progress - each step polls
@@ -335,7 +335,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         org.json.JSONObject who = IdentityStore.person(getApplicationContext(), accountId);
         if (who != null) {
             identityScript = IdentityFill.script(who.optString("name"), who.optString("nationality"), who.optString("birth"), who.optString("passport"),
-                IdentityStore.photoDataUrl(getApplicationContext(), "passport"), IdentityStore.photoDataUrl(getApplicationContext(), "selfie"));
+                IdentityStore.photoDataUrl(getApplicationContext(), "selfie"));
         }
 
         // Defensive re-check: the plugin already verified this before

@@ -24,6 +24,7 @@ import { SIGNUP_RECOVERY_EMAIL, outlookSignupFor, starlinkActivationFor } from "
 import { passwordSuggestionsFor } from "./usedPasswords";
 import { CANCEL_SUBSCRIPTION_REASON } from "./subscriptionCancel";
 import { loadDemoAccounts } from "./demoAccountStore";
+import { identityJson, loadIdentityMap } from "./identityStore";
 import { type CardDeposit, loadCardDeposits, loadPaymentCards, mergeCardDeposits, saveCardDeposits } from "./kastCards";
 import { devicesPerCard, fillItems, loadCardFillBook } from "./cardFill";
 import { isRepWorkspace } from "./repMode";
@@ -1116,6 +1117,17 @@ export async function pushFillCards(): Promise<void> {
     await LocalBrowser.setFillCards({ cards });
   } catch {
     // the next change pushes again
+  }
+}
+
+/** 🪪 What he saved for Starlink's identity page goes to the device browsers (this phone only) - on opening the app too, so data saved
+ * before it could reach them gets there by itself. No-op on web. */
+export async function pushIdentity(): Promise<void> {
+  if (!isRunningInAndroidApp()) return;
+  try {
+    await LocalBrowser.saveIdentity({ people: identityJson(loadIdentityMap()) });
+  } catch {
+    // the next opening pushes again
   }
 }
 

@@ -2218,6 +2218,12 @@ button.overview-card:active {
   gap: 6px;
 }
 
+.identity-form {
+  display: grid;
+  gap: 12px;
+  margin: 10px 0;
+}
+
 .form-field > span {
   color: var(--text-muted);
   font-size: 0.72rem;

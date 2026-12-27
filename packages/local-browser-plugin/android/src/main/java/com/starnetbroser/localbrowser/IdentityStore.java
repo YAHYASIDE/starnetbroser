@@ -12,8 +12,8 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * 🪪 «بيانات التوثيق» (his Dec 2 2026 ask): each device's legal name, nationality, birth date and passport number, plus ONE passport
- * photo and ONE selfie, pushed by the app and kept only here - private app storage, never logged, never backed up. Read by the
+ * 🪪 «بيانات التوثيق» (his Dec 2 2026 ask): the legal name, nationality, birth date and passport number for every
+ * device (or one device's own), plus ONE selfie, pushed by the app and kept only here - private app storage, never logged, never backed up. Read by the
  * Starlink page's identity form (IdentityFill).
  */
 final class IdentityStore {
@@ -22,6 +22,7 @@ final class IdentityStore {
 
     private static final String PREFS = "starnet_identity";
     private static final String KEY = "people";
+    static final String EVERY_DEVICE = "*";
 
     static boolean validKind(String kind) {
         return "passport".equals(kind) || "selfie".equals(kind);
@@ -37,18 +38,40 @@ final class IdentityStore {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, json == null ? "{}" : json).apply();
     }
 
-    /** One device's identity, or null when it has none (or no name and no passport number). */
+    /** Who a device's identity page is filled with, or null when nothing is saved. */
     static JSONObject person(Context context, String accountId) {
-        if (accountId == null) return null;
         SharedPreferences p = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
         try {
-            JSONObject all = new JSONObject(p.getString(KEY, "{}"));
-            JSONObject one = all.optJSONObject(accountId);
-            if (one == null) return null;
-            return one.optString("name").trim().isEmpty() && one.optString("passport").trim().isEmpty() ? null : one;
+            return pick(new JSONObject(p.getString(KEY, "{}")), accountId);
         } catch (JSONException e) {
             return null;
         }
+    }
+
+    /** The device's own person; else the one for every device («*», his Dec 27 2026 ask «في كل جهاز»); else, when all he saved is one
+     * and the same person, that one. */
+    static JSONObject pick(JSONObject all, String accountId) {
+        JSONObject own = accountId == null ? null : usable(all.optJSONObject(accountId));
+        if (own != null) return own;
+        JSONObject everyone = usable(all.optJSONObject(EVERY_DEVICE));
+        if (everyone != null) return everyone;
+        JSONObject only = null;
+        for (java.util.Iterator<String> it = all.keys(); it.hasNext(); ) {
+            JSONObject one = usable(all.optJSONObject(it.next()));
+            if (one == null) continue;
+            if (only != null && !same(only, one)) return null;
+            only = one;
+        }
+        return only;
+    }
+
+    private static JSONObject usable(JSONObject one) {
+        return one == null || (one.optString("name").trim().isEmpty() && one.optString("passport").trim().isEmpty()) ? null : one;
+    }
+
+    private static boolean same(JSONObject a, JSONObject b) {
+        for (String k : new String[] { "name", "nationality", "birth", "passport" }) if (!a.optString(k).trim().equals(b.optString(k).trim())) return false;
+        return true;
     }
 
     private static File file(Context context, String kind) {
