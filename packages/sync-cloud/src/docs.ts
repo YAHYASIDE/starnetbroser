@@ -28,8 +28,9 @@ export const DOC_FOLLOW = 400;
 export const DOC_REP_MAX_PER_DAY = 3_000;
 /** Who wrote a document that came with a rep's token. */
 export const REP_BY = "rep";
-/** What a rep's token may touch in his own space. */
-export const REP_DOCS = ["chat", "chatRead", "calls", "flags", "who"] as const;
+/** What a rep's token may touch in his own space. `own`: the copy of what lives only on his phone (his notes, promises, customers) - a new
+ * phone of his reads it back. */
+export const REP_DOCS = ["chat", "chatRead", "calls", "flags", "who", "own"] as const;
 
 const COL = /^(?:t|r\/([A-Za-z0-9_-]{1,40}))\/([A-Za-z]{1,20})$/;
 const isDocId = (v: unknown): v is string => typeof v === "string" && /^[A-Za-z0-9_.-]{1,200}$/.test(v);

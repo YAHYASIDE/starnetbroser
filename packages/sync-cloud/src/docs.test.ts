@@ -29,6 +29,23 @@ const read = async (db: Db, body: unknown, bearer = MEMBER) => {
 };
 
 describe("the documents", () => {
+  it("🗂️ a rep's own copy: his phone writes it and reads it back; no other rep reaches it; it goes with a cancelled link; what the operator gave back stays as written", async () => {
+    const db = await team();
+    expect((await write(db, [{ op: "put", col: "r/A/own", id: "phone", f: { sealed: "S1" } }], TOKEN_A)).status).toBe(200);
+    expect((await read(db, { get: [{ col: "r/A/own", id: "phone" }] }, TOKEN_A)).docs[0]).toMatchObject({ by: "rep", f: { sealed: "S1" } });
+    expect((await write(db, [{ op: "put", col: "r/A/own", id: "phone", f: { sealed: "X" } }], TOKEN_B)).status).toBe(403);
+    expect((await call(db, "/v1/r2/docs/read", TOKEN_B, { get: [{ col: "r/A/own", id: "phone" }] })).status).toBe(403);
+    // what the operator's phone put aside is the team's
+    await write(db, [{ op: "put", col: "t/repOwn", id: "A", f: { sealed: "T" } }]);
+    expect((await call(db, "/v1/r2/docs/read", TOKEN_A, { get: [{ col: "t/repOwn", id: "A" }] })).status).toBe(403);
+    await call(db, "/v1/rep/revoke", OWNER, { repId: "A" });
+    expect((await read(db, { get: [{ col: "r/A/own", id: "phone" }, { col: "t/repOwn", id: "A" }] })).docs.map((d) => d.col)).toEqual(["t/repOwn"]);
+    await call(db, "/v1/rep/token", OWNER, { repId: "A", tokenHash: await sha256Hex(TOKEN_A) });
+    await write(db, [{ op: "put", col: "r/A/own", id: "kept", f: { sealed: "K" } }]);
+    await write(db, [{ op: "put", col: "r/A/own", id: "kept", f: { sealed: "X" } }], TOKEN_A);
+    expect((await read(db, { get: [{ col: "r/A/own", id: "kept" }] }, TOKEN_A)).docs[0]!.f).toEqual({ sealed: "K" });
+  });
+
   it("put, set (only the named fields), get, list, del", async () => {
     const db = await team();
     await write(db, [

@@ -394,7 +394,8 @@ describe("🔐 the team's Starlink sessions", () => {
     expect(ticket(second, "d1")).toBe("ticket-one");
     const held = JSON.stringify(w.raw.prepare("SELECT * FROM docs WHERE col = 't/sessions'").all());
     expect(held).not.toContain("ticket-one");
-    expect(held).not.toContain("d1\"");
+    // (the name whole, also inside a document's own text - a phone's random id may end with the same letters)
+    expect(held).not.toMatch(/"d1\\*"/);
     // nothing goes back and forth afterwards
     for (const p of [main, second]) p.calls = [];
     for (let i = 0; i < 4; i++) {

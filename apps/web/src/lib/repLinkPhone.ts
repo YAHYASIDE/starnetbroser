@@ -32,7 +32,11 @@ import { loadRecentLog } from "./recentDevices";
 import { loadRepCopy, saveRepCopy, type RepCopy } from "./repCopy";
 import { REP_WORKSPACE_EVENT } from "./repCopyApply";
 import { ensureRepPhoneKey, loadRepModeDevices, saveRepModeDevices } from "./repDeviceTransfer";
-import { loadRenewStates, RENEW_STATES_KEY, storeInbox } from "./repDownlinkRun";
+import { loadRenewStates, loadRepInbox, RENEW_STATES_KEY, storeInbox } from "./repDownlinkRun";
+import { customersBack } from "./repCustomersBack";
+import { layOwn, lighterCopy, OWN_KEYS, ownCopy, ownEmpty, ownText, readOwnCopy } from "./repOwnCopy";
+import { KEPT_DOC, OWN_DOC, ownCol } from "./repOwnKeep";
+import { openDoc, sealDoc } from "./cloudDocs";
 import { contentHash, linkMark, openRec, recKey, repLinkKeys, sealRec, type RepLinkKeys } from "./repLinkCrypto";
 import { absorbTwins, foldDown, INBOX_NAME, INDEX_NAME, KNOWN_NAME, MAIN_NAME, RATES_NAME, readAgainFrom, type DownKind, type DownRow, type Folded } from "./repLinkDown";
 import { freshRepLink, loadRepLink, loadRepLinkTick, phoneLink, repPhoneId, saveRepLink, saveRepLinkTick, type PhoneLink, type RepLinkState } from "./repLinkState";
@@ -50,6 +54,8 @@ const GROUP_RECS = 50;
 const GROUP_CHARS = 150_000;
 /** The server's limit of one sealed record (packages/sync-cloud/src/base.ts MAX_DATA_CHARS). */
 const RECORD_CHARS = 1_200_000;
+/** … and of the copy of his own (one document; its text is quoted once more on the way). */
+const OWN_CHARS = 1_100_000;
 const MAX_PAGES = 60;
 /** Both sides compared with the server, and every session read, this often. */
 const REVIEW_MS = 30 * 60_000;
@@ -111,6 +117,8 @@ interface Ctx {
   fetchFn: FetchFn;
   sent: number;
   changed: boolean;
+  /** His devices or his snapshot moved in this round: a device may lack its customer. */
+  lay: boolean;
 }
 
 type Fail = Extract<CfResult<unknown>, { ok: false }>;
@@ -351,6 +359,7 @@ function applyFold(ctx: Ctx, fold: Folded, newest: string): void {
     if (!storeInbox(fold.inbox, newest, ctx.now)) throw new NoRoom(NO_ROOM_TAKE);
     ctx.changed = true;
   }
+  if (fold.base || fold.inbox) ctx.lay = true;
   for (const [name, h] of Object.entries(fold.applied)) {
     if (h) state.have[name] = h;
     else delete state.have[name];
@@ -360,6 +369,88 @@ function applyFold(ctx: Ctx, fold: Folded, newest: string): void {
   if (fold.listed) state.listed = true;
   if (fold.base) state.base = recordHash(textOf(REP_BASE_KEY));
   if (fold.base || own.size > 0) window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
+}
+
+// ---------------------------------------------------------------- 🗂️ what lives only on this phone
+
+/** Writes his stores, the customers before the devices (a device never names a customer that is not here). */
+async function layStores(ctx: Ctx, stores: StoreValues): Promise<void> {
+  try {
+    for (const key of [...OWN_KEYS, ACCOUNTS_KEY]) if (stores[key] !== undefined) window.localStorage.setItem(key, JSON.stringify(stores[key]));
+  } catch {
+    throw new NoRoom(NO_ROOM_TAKE);
+  }
+  await onDisk();
+  markLiveSyncRebaseline();
+  ctx.changed = true;
+  window.dispatchEvent(new Event(REP_WORKSPACE_EVENT));
+}
+
+/**
+ * A new phone of his gets back what only the broken one had: first the copy that phone kept (repOwnCopy.ts), once; then the customers that the
+ * operator's snapshot names on his devices (repCustomersBack.ts - also when no copy was ever kept).
+ */
+async function layBack(ctx: Ctx): Promise<void> {
+  const { state } = ctx;
+  if (!state.own?.read) {
+    const col = ownCol(ctx.link.repId);
+    let docs: { id: string; f: string }[] | null = null;
+    try {
+      docs = (await ask<{ docs: { id: string; f: string }[] }>(ctx, "POST", "/v1/r2/docs/read", { body: { get: [OWN_DOC, KEPT_DOC].map((id) => ({ col, id })) } })).docs;
+    } catch (err) {
+      // a server from before this: there is no copy to wait for
+      if (!(err instanceof RoundStopped) || err.fail.code !== "forbidden") throw err;
+    }
+    if (docs) {
+      let opened = docs.length === 0;
+      // his phone's own is newer than the one put aside before a cancelled link
+      for (const id of [OWN_DOC, KEPT_DOC]) {
+        const doc = docs.find((d) => d.id === id);
+        const copy = doc ? readOwnCopy(await openDoc((JSON.parse(doc.f) as { sealed?: string }).sealed, ctx.keys.aes)) : null;
+        if (!copy) continue;
+        const next = layOwn(ownStores(), copy);
+        if (next) await layStores(ctx, next);
+        opened = true;
+        break;
+      }
+      // sealed with another code of his: it is not written over (he is told his code is wrong - WRONG_CODE)
+      if (!opened) return;
+      state.own = { read: true };
+      saveRepLink(state);
+    }
+  }
+  if (!ctx.lay && state.back) return;
+  const inbox = loadRepInbox()?.inbox;
+  if (!inbox || inbox.repId !== ctx.link.repId) return;
+  const back = customersBack(ownStores(), inbox, state.back ?? {}, ctx.now.toISOString());
+  if (back) await layStores(ctx, back.stores);
+  if (!back && state.back) return;
+  state.back = back?.done ?? {};
+  saveRepLink(state);
+}
+
+const ownStores = (): StoreValues => Object.fromEntries([...OWN_KEYS, ACCOUNTS_KEY].map((key) => [key, storeOf(key)]));
+/** What the last look was made from: the same texts = nothing to look at. */
+let ownLooked: (string | null)[] | null = null;
+
+/** The copy goes to the operator's Cloudflare whenever something in it changed - only after what was kept there was read. */
+async function keepOwn(ctx: Ctx): Promise<void> {
+  const { state } = ctx;
+  if (!state.own?.read) return;
+  const texts = [state.mark, state.own.h ?? "", ...[...OWN_KEYS, ACCOUNTS_KEY].map(textOf)];
+  if (!ctx.force && ownLooked?.every((t, i) => t === texts[i])) return;
+  const copy = ownCopy(ownStores());
+  const h = recordHash(ownText(copy));
+  if (h !== state.own.h && !(ownEmpty(copy) && !state.own.h)) {
+    let sealed = await sealDoc(JSON.stringify(copy), ctx.keys.aes);
+    if (sealed.length > OWN_CHARS) sealed = await sealDoc(JSON.stringify(lighterCopy(copy)), ctx.keys.aes);
+    if (sealed.length > OWN_CHARS) return;
+    await ask(ctx, "POST", "/v1/r2/docs/write", { body: { ops: [{ op: "put", col: ownCol(ctx.link.repId), id: OWN_DOC, f: { sealed } }] } });
+    state.own = { read: true, h, at: ctx.now.toISOString() };
+    saveRepLink(state);
+    texts[1] = h;
+  }
+  ownLooked = texts;
 }
 
 let baseChecked = false;
@@ -708,6 +799,8 @@ export interface PhoneReport {
   /** This phone's own key: a copy file (the reserve way) opens on it alone. */
   pk: string;
   unread?: number;
+  /** 🗂️ A copy of what he wrote on his phone alone is kept (since when it is as it is). */
+  kept?: string;
   err?: string;
   errAt?: string;
 }
@@ -734,6 +827,7 @@ async function sendReport(ctx: Ctx): Promise<void> {
     on: ctx.background || loadLinkBackgroundWanted(),
     pk: ensureRepPhoneKey(),
     ...(state.unread ? { unread: state.unread } : {}),
+    ...(state.own?.at ? { kept: state.own.at } : {}),
     ...(lasting(tick, ctx.now) ? { err: tick.error, errAt: tick.errorAt } : {}),
   };
   const { at: _at, bg: _bg, left: _left, ...steady } = report;
@@ -876,6 +970,7 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
     fetchFn: opts.fetchFn ?? timedFetch,
     sent: 0,
     changed: false,
+    lay: false,
   };
   const tick = { ...loadRepLinkTick(), lastTryAt: now.toISOString() };
   const done = (error?: string): PhoneRound => {
@@ -887,6 +982,8 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
   /** What went wrong on the way, said at the end. */
   let trouble: string | null = null;
   let missed = false;
+  /** This round read what the operator gave: this phone is still his. */
+  let took = false;
   // one part that finds no line (a big answer on a slow one), or no room on the phone, does not hold back the others: what he added goes out all
   // the same. A second part without a line ends the round
   const part = async (run: () => Promise<unknown>): Promise<boolean> => {
@@ -914,6 +1011,7 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
             throw err;
           }),
         );
+        took = read;
         if (read && state.stopped) {
           delete state.stopped;
           delete state.stoppedAt;
@@ -925,6 +1023,8 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
     if (state.stopped) return { ...done(trouble ?? STOP_WORDS[state.stopped]), v2: state.listed === true || state.stopped === "other_phone" };
     // the operator's phone does not speak this version yet: the first one goes on (repSyncRun.ts)
     if (!state.listed) return done(trouble ?? (state.unread ? WRONG_CODE : undefined));
+    // 🗂️ what the broken phone had, before anything of this one is written over it
+    if (took) await part(() => layBack(ctx));
     // (his phone's own browsers: whatever they answer, what he added goes out)
     await tidyBrowsers(ctx).catch(() => undefined);
     await part(() => takeOldSender(ctx));
@@ -933,6 +1033,7 @@ async function round(opts: PhoneRoundOptions): Promise<PhoneRound> {
       return !ctx.force && settled !== null && settled.state === JSON.stringify(state) && settled.texts.every((t, i) => t === texts[i]);
     };
     if (!quiet()) await part(() => sendRecords(ctx));
+    if (took) await part(() => keepOwn(ctx));
     await part(() => takeSignIns(ctx));
     await part(() => review(ctx));
     await part(() => sendSessions(ctx));

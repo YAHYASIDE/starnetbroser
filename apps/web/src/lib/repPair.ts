@@ -22,6 +22,7 @@ import { ensureRepDeviceCode, formatRepDeviceCode, loadRepMode, saveRepMode } fr
 import { markFlagLinkSent, type FlagLink } from "./repFlags";
 import { linkAgain, REP_LINK_NOW_EVENT, repPhoneId } from "./repLinkState";
 import { loadRepresentativeStore } from "./repStore";
+import { giveOwnBack } from "./repOwnKeep";
 import { issueRepSync } from "./repSyncRun";
 import { loadRepSyncTokens, type ServerRepInfo } from "./repSyncStore";
 import { ACCOUNTS_KEY, hasRepWorkspace } from "./repWorkspace";
@@ -192,6 +193,9 @@ export async function makeRepPair(repId: string, opts: { fetchFn?: FetchFn; rene
   const code = ensureRepDeviceCode(repId);
   const flagLink = flagLinkFor(repId);
   const send = async (): Promise<{ got: CfResult<{ exp: string }>; text: string }> => {
+    // 🗂️ what only his broken phone had waits for the new one before the message that links it exists
+    const own = await giveOwnBack(repId);
+    if (!own.ok) return { got: { ok: false, code: "network", status: 0, message: own.message }, text: "" };
     const secret = crypto.getRandomValues(new Uint8Array(16));
     const data: PairData = { v: 1, token: loadRepSyncTokens()[repId] ?? "", code, repId, repName: rep.name, percent: rep.commissionPercent, ...(flagLink ? { flagLink } : {}) };
     const got = await cfCall<{ exp: string }>(cfg, "POST", "/v1/r2/pair", fetchFn, { body: { id: await pairId(hex(secret)), repId, data: await sealPair(hex(secret), data), ms: PAIR_MS } });

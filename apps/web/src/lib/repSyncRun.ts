@@ -31,6 +31,7 @@ import { loadRepresentativeStore } from "./repStore";
 import { loadRepSyncLog, loadRepSyncTokens, REP_SYNC_EVENT, saveRepSyncLog, saveRepSyncTokens } from "./repSyncStore";
 import { readStores } from "./repWorkspace";
 import { loadRecentLog } from "./recentDevices";
+import { putOwnAside } from "./repOwnKeep";
 import {
   acceptPayload, appendLog, baseForInstalled, buildMessages, deviceLines, goneDevices, logEntryOf, markSent, offeredClients, offeredDevices, openedRecently, outcomeOf, planIncoming, planSend, refusedEntry, sharedSessionPlan, splitPicks,
   type BoxMessage, type RepSyncBase, type RepSyncConfig, type RepSyncLogEntry, type RepSyncSent,
@@ -381,6 +382,8 @@ export async function issueRepSync(repId: string): Promise<{ ok: true } | { ok: 
 export async function revokeRepSync(repId: string): Promise<{ ok: true } | { ok: false; message: string }> {
   const cfg = loadCfConfig(browserLinkStorage());
   if (!cfg?.url || !cfg.secret) return { ok: false, message: "مزامنة Cloudflare غير مفعّلة على هذا الهاتف" };
+  // 🗂️ his space is emptied with the link: what only his phone had is put aside first (a lost phone is stopped even when that fails)
+  await putOwnAside(repId).catch(() => null);
   const got = await cfCall(cfg, "POST", "/v1/rep/revoke", timedFetch, { body: { repId } });
   if (!got.ok) return { ok: false, message: got.message };
   const tokens = { ...loadRepSyncTokens() };
