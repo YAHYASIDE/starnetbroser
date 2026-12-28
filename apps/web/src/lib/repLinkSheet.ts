@@ -173,6 +173,7 @@ export function repSheet(i: RepSheetInput): RepSheet {
   if (gaps && gaps.archived.length > 0) add("info", `في أرشيف هاتفه: ${devicesWord(gaps.archived.length)} - لا يراها في قائمته`, namesOf(gaps.archived));
   if (report && report.unknown > 0) add("info", `لم تُفحص جلستها على هاتفه بعد: ${devicesWord(report.unknown)} - تُفحص حين يفتح تطبيقه`);
   if (view && view.waitingSessions > 0) add("info", `جلسات منه تنتظر هذا الهاتف: ${view.waitingSessions} - تدخل وحدها`);
+  if (report?.kept) add("info", "ما كتبه على هاتفه وحده (ملاحظاته ووعود الدفع وزبائنه) محفوظ مشفّرًا - يعود وحده على هاتف جديد");
   if (i.archivedHere > 0) add("info", `في أرشيفك من أجهزته: ${devicesWord(i.archivedHere)} - لا تصله`);
   if (report && report.app !== i.commit) add("info", `نسخة تطبيقه غير نسختك (${report.app.slice(0, 7)}) - يحدّثه من «تحديث التطبيق»`);
 

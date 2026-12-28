@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { SearchSelect } from "./SearchSelect";
 import { demoAccounts } from "@/lib/demoData";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { resizeImageToDataUrl } from "@/lib/imageUtils";
@@ -129,18 +130,16 @@ export function IdentitySection() {
         {others ? "▴ رجوع إلى بيانات كل الأجهزة" : `▾ جهاز باسم شخص آخر${own.length ? ` (${own.length})` : ""}`}
       </button>
       {others && (
-        <label className="form-field">
+        <div className="form-field">
           <span>اختر الجهاز</span>
-          <select value={pick} onChange={(e) => choose(e.target.value)}>
-            <option value="">اختر الجهاز…</option>
-            {accounts.map((a) => (
-              <option key={a.id} value={a.id}>
-                {map[a.id] ? "✓ " : ""}
-                {a.name || a.email}
-              </option>
-            ))}
-          </select>
-        </label>
+          <SearchSelect
+            label="الجهاز"
+            placeholder="ابحث باسم الجهاز أو بريده"
+            options={accounts.map((a) => ({ id: a.id, name: `${map[a.id] ? "✓ " : ""}${a.name || a.email}`, hint: a.name ? a.email : undefined }))}
+            value={pick}
+            onChange={choose}
+          />
+        </div>
       )}
       <div className="wa-suggest-actions">
         <span>🤳 صورة السيلفي: {photos.selfie ? "✓ محفوظة" : "— لم تُضف"}</span>

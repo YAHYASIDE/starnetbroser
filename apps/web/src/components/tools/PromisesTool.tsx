@@ -1,6 +1,7 @@
 "use client";
 
 import { DateInput } from "@/components/DateInput";
+import { SearchSelect } from "@/components/SearchSelect";
 import { useMemo, useState } from "react";
 import { BulkWhatsAppSender } from "@/components/BulkWhatsAppSender";
 import { listClients } from "@/lib/clientStore";
@@ -37,7 +38,7 @@ export function PromisesTool({ data }: { data: ToolsData }) {
   const label = currencyLabelFor(data.currencies);
   const buckets = useMemo(() => bucketPromises(list, today), [list, today]);
   const reliability = useMemo(() => reliabilityByClient(list), [list]);
-  const clients = useMemo(() => listClients(data.clients), [data.clients]);
+  const clients = useMemo(() => listClients(data.clients).map((c) => ({ id: c.id, name: c.name, hint: c.phone })), [data.clients]);
 
   function update(next: PaymentPromise[]) {
     savePromises(next);
@@ -121,14 +122,7 @@ export function PromisesTool({ data }: { data: ToolsData }) {
       <p className="settings-hint">سجّل موعد الدفع الذي وعد به الزبون - يظهر لك يوم الموعد، و«✅ دفع» لا يسجّل المبلغ (سجّله من الجهاز كالعادة).</p>
       {adding ? (
         <div className="tool-form">
-          <select value={clientId} onChange={(e) => setClientId(e.target.value)} aria-label="الزبون">
-            <option value="">— زبون آخر (اكتب اسمه) —</option>
-            {clients.map((c) => (
-              <option key={c.id} value={c.id}>
-                {c.name}
-              </option>
-            ))}
-          </select>
+          <SearchSelect label="الزبون" none="— زبون آخر (اكتب اسمه) —" options={clients} value={clientId} onChange={setClientId} />
           {!clientId && <input className="search-input" value={name} onChange={(e) => setName(e.target.value)} placeholder="الاسم" />}
           <div className="tool-form-row">
             <input className="search-input" inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} placeholder="المبلغ" />

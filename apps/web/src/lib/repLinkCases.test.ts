@@ -100,6 +100,35 @@ describe("🔑 no sign-in is passed over for good", () => {
     expect((await sheetOf(w, second, "A")).verdict.text).toContain("متطابق: الأجهزة نفسها عندك وعلى هاتفه (8)");
   });
 
+  it("👥 his phone is lost: the new one has his devices, their sign-ins, and his customers on them again - and sends nothing of it back", async () => {
+    const w = await openWorld();
+    const { main, second, repA, repB } = await team(w);
+    addOnRep(repA, "new1", {}, { id: "rc1", name: "زبون المندوب", phone: "90000001" });
+    signIn(w, repA, "new1", "t-new1");
+    await settle(w, [main, second], [repA, repB], 4);
+    const fresh = w.phone("مندوب أ - هاتف جديد");
+    expect((await paste(w, fresh, await pairMessageFor(w, main, "A"))).ok).toBe(true);
+    await settle(w, [main, second], [fresh, repB], 3);
+    expect(liveIds(fresh)).toEqual(liveIds(repA));
+    const back = read<Record<string, { name: string; phone?: string }>>(fresh, CLIENTS, {});
+    expect(Object.values(back).map((c) => [c.name, c.phone])).toContainEqual(["زبون المندوب", "90000001"]);
+    const on = devicesOn(fresh).find((d) => d.id === "new1")!.clientId as string;
+    expect(back[on]!.name).toBe("زبون المندوب");
+    // nothing of the operator's own customers came with them, and the operator's list did not grow
+    expect(fresh.data.get(CLIENTS)).not.toContain("SECRET-");
+    const before = main.data.get(CLIENTS);
+    for (let i = 0; i < 14; i++) {
+      w.wait(3 * MIN);
+      await settle(w, [main, second], [fresh], 1);
+    }
+    expect(fresh.browsers.get("new1")?.ticket).toBe("t-new1");
+    expect(main.data.get(CLIENTS)).toBe(before);
+    // he takes the customer off that device: it does not come back by itself
+    editDevices(fresh, (list) => list.map((d) => (d.id === "new1" ? { ...d, clientId: undefined } : d)));
+    await settle(w, [main, second], [fresh], 3);
+    expect(devicesOn(fresh).find((d) => d.id === "new1")!.clientId).toBeUndefined();
+  });
+
   it("the operator's phones hold a dead sign-in; the rep's works, and he did not open the device lately: his takes its place", async () => {
     const w = await openWorld();
     const { main, second, repA, repB } = await team(w);

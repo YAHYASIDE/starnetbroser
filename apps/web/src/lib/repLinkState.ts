@@ -35,6 +35,11 @@ export interface RepLinkState {
   sesAt: Record<string, string>;
   /** What the operator answered about a device of his: taken, or refused and why. */
   notes: Record<string, UpNote>;
+  /** 👥 Devices that got their customer back from the operator's snapshot: device → customer. Once each - what he takes off after stays off. */
+  back?: Record<string, string>;
+  /** 🗂️ The copy of what lives only on this phone (repOwnCopy.ts). `read`: what was kept was laid here first - nothing is written over it before.
+   * `h` = the version kept now, `at` = since when. */
+  own?: { read?: true; h?: string; at?: string };
   /** The operator's list of his devices arrived once: this phone uses the second version only. */
   listed?: true;
   /** His recordings the operator refused (store|path → version). */
@@ -147,8 +152,9 @@ export function rereadRepLink(): void {
 export function linkAgain(): void {
   const state = loadRepLink();
   if (state.mark) {
-    const { stopped: _why, stoppedAt: _when, mineAt: _mine, ...rest } = state;
-    void [_why, _when, _mine];
+    // (another phone may have been his meanwhile: what it wrote is read before this one writes)
+    const { stopped: _why, stoppedAt: _when, mineAt: _mine, own: _own, ...rest } = state;
+    void [_why, _when, _mine, _own];
     saveRepLink(rest);
   }
   saveRepLinkTick({});

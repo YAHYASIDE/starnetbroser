@@ -188,7 +188,7 @@ export function InvoiceSection({ data, showWarehouse, clients, clientStore, supp
             invoice={editing}
             currencyLabel={currencyLabel(editing.currencyCode)}
             lock={invoiceLockReason(invoices, editing.id)}
-            parties={(editing.kind === "sale" ? clients : suppliers).map((p) => ({ id: p.id, name: p.name }))}
+            parties={(editing.kind === "sale" ? clients : suppliers).map((p) => ({ id: p.id, name: p.name, hint: p.phone }))}
             onSave={(input: InvoiceEditInput) => {
               const result = saveInvoiceEdit(editing.id, input);
               if (!result.ok) return result.message;

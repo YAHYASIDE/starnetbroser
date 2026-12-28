@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { SearchSelect } from "./SearchSelect";
 import { LEDGER_CURRENCY_LABELS, LedgerCurrency, LedgerEntry } from "@/lib/ledgerStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { AllocationPlanItem } from "@/lib/paymentAllocationStore";
@@ -88,14 +89,16 @@ export function PaymentAllocationDialog({ amount, currency, devices, initialDevi
         </header>
 
         {devices.length > 1 && (
-          <label className="form-field form-wide">
+          <div className="form-field form-wide">
             <span>التخصيص داخل الجهاز</span>
-            <select className="search-input" value={selectedDeviceId} onChange={(e) => selectDevice(e.target.value)}>
-              {devices.map((d) => (
-                <option key={d.accountId} value={d.accountId}>{d.accountName}</option>
-              ))}
-            </select>
-          </label>
+            <SearchSelect
+              label="الجهاز"
+              placeholder="ابحث باسم الجهاز"
+              options={devices.map((d) => ({ id: d.accountId, name: d.accountName }))}
+              value={selectedDeviceId}
+              onChange={selectDevice}
+            />
+          </div>
         )}
 
         {selectedDevice.shipments.length === 0 ? (

@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { useMemo, useState } from "react";
+import { byName, type SearchOption } from "@/lib/searchOptions";
+import { SearchSelect } from "./SearchSelect";
 import type { TransferOption, TransferPlan } from "@/lib/transferOperation";
 
 export interface TransferArgs {
@@ -11,7 +13,7 @@ export interface TransferArgs {
 
 /** Plans and applies a transfer (the clients page does it with the stored ledger, allocations and moves). */
 export interface TransferHandler {
-  clients: { id: string; name: string }[];
+  clients: SearchOption[];
   planFor(args: TransferArgs): { plan: TransferPlan; problems: string[] };
   apply(args: TransferArgs): void;
 }
@@ -49,7 +51,7 @@ export function TransferOperationSheet({
 }) {
   const [toClientId, setToClientId] = useState("");
   const [option, setOption] = useState<TransferOption>("operation");
-  const candidates = transfer.clients.filter((c) => c.id !== fromClientId);
+  const candidates = useMemo(() => byName(transfer.clients.filter((c) => c.id !== fromClientId)), [transfer.clients, fromClientId]);
   const args: TransferArgs = { deviceId, entryId, fromClientId, toClientId, option };
   const result = toClientId ? transfer.planFor(args) : undefined;
   const ready = !!result && result.plan.ok && result.problems.length === 0;
@@ -59,17 +61,10 @@ export function TransferOperationSheet({
       <p className="settings-hint">
         العملية: <bdi dir="ltr">{amountLabel}</bdi>
       </p>
-      <label className="transfer-field">
+      <div className="transfer-field">
         <span>الزبون الجديد</span>
-        <select className="assistant-input" value={toClientId} onChange={(e) => setToClientId(e.target.value)}>
-          <option value="">اختر الزبون</option>
-          {candidates.map((c) => (
-            <option key={c.id} value={c.id}>
-              {c.name}
-            </option>
-          ))}
-        </select>
-      </label>
+        <SearchSelect label="الزبون" options={candidates} value={toClientId} onChange={setToClientId} startOpen />
+      </div>
       <fieldset className="transfer-options">
         <legend>ماذا ينتقل؟</legend>
         {OPTIONS.map((o) => (

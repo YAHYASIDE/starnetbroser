@@ -3661,7 +3661,7 @@ export function HomeView({
     { filter: "faulty", label: "معطلة", value: overview.faulty, tone: "calm" },
   ];
   const deskStatusOptions = (Object.keys(STAT_FILTER_TITLES) as StatFilterKind[]).filter((k) => k !== "rep").map((k) => ({ id: k, label: STAT_FILTER_TITLES[k] }));
-  const deskClientOptions = clients.map((c) => ({ id: c.id, name: c.name })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const deskClientOptions = clients.map((c) => ({ id: c.id, name: c.name, hint: c.phone })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
   const deskCategories = useMemo(() => loadClientCategories().map((c) => ({ id: c.id, name: c.name })), []);
   const deskShowDevices = desk && (deskPage === "devices" || query.trim() !== "");
   function deskOpen(account: StarlinkAccountSummary) {

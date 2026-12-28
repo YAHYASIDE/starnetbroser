@@ -10,6 +10,7 @@ import { formatAmount } from "@/lib/formatAmount";
 import { fitPayMethod, isFrancMethod, methodLabel, sifaAsFranc, sifaToFranc, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payFormOf, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
 import { duplicateQuestion, findClientDuplicates } from "@/lib/duplicates";
 import { DuplicateWarning } from "./DuplicateWarning";
+import { SearchSelect } from "./SearchSelect";
 import { Client, ClientStore, createClient, listClients, loadClientStore, saveClientStore } from "@/lib/clientStore";
 import { buildNewDeviceHref } from "@/lib/deviceFromSale";
 import { localDay } from "@/lib/eveningSummary";
@@ -245,6 +246,10 @@ function PaymentRequestCard({
     () => accounts.filter((a) => a.representativeId === request.repId && !a.deletedAt),
     [accounts, request.repId],
   );
+  const deviceOptions = useMemo(
+    () => repDevices.map((a) => ({ id: a.id, name: a.name, hint: a.clientId ? clientStore[a.clientId]?.name : undefined })),
+    [repDevices, clientStore],
+  );
   const suggested = useMemo(() => {
     if (request.accountId) return request.accountId;
     const matches = request.query ? matchRepDevices(request.query, repDevices, clientStore) : [];
@@ -320,18 +325,10 @@ function PaymentRequestCard({
       <RequestHead request={request} rep={rep} amount={Number(amount) || request.amount} currency={payCurrency === "FRANC" ? "FRANC" : payCurrency} />
       <p className="rep-request-text">✍️ كتب: «{request.text}»</p>
       {request.proofFileId && <RepReceiptBox request={request} repName={repNameOf} onLoaded={setProof} />}
-      <label className="rep-request-field">
+      <div className="rep-request-field">
         <span>الجهاز</span>
-        <select value={deviceId} onChange={(e) => setDeviceId(e.target.value)}>
-          <option value="">— اختر —</option>
-          {repDevices.map((a) => (
-            <option key={a.id} value={a.id}>
-              {a.name}
-              {a.clientId && clientStore[a.clientId] ? ` - ${clientStore[a.clientId]!.name}` : ""}
-            </option>
-          ))}
-        </select>
-      </label>
+        <SearchSelect label="الجهاز" placeholder="ابحث باسم الجهاز أو الزبون" options={deviceOptions} value={deviceId} onChange={setDeviceId} />
+      </div>
       <div className="rep-request-row">
         <input className="search-input" inputMode="decimal" dir="ltr" value={amount} onChange={(e) => setAmount(e.target.value)} aria-label="المبلغ" />
         <select value={payCurrency} onChange={(e) => setPayCurrency(e.target.value as PayCurrency)} aria-label="العملة">
