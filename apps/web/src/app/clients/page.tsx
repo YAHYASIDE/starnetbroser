@@ -213,7 +213,7 @@ function ClientsPageInner() {
   }
 
   const transferHandler: TransferHandler = {
-    clients: Object.values(clientStore).map((c) => ({ id: c.id, name: c.name })),
+    clients: Object.values(clientStore).map((c) => ({ id: c.id, name: c.name, hint: c.phone })),
     planFor: planTransferFor,
     apply: applyTransfer,
   };

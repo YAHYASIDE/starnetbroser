@@ -2,6 +2,8 @@
 
 import { FormEvent, useMemo, useState } from "react";
 import { DateInput } from "./DateInput";
+import { SearchSelect } from "./SearchSelect";
+import type { SearchOption } from "@/lib/searchOptions";
 import { formatAmount } from "@/lib/formatAmount";
 import { invoiceTotal, type Invoice } from "@/lib/invoiceStore";
 import type { InvoiceEditInput } from "@/lib/invoiceEdit";
@@ -27,7 +29,7 @@ export function InvoiceEditSheet({
   parties,
 }: {
   /** The store's list (his Oct 22 2026 «كل شيء»): the customer (sale) / supplier (purchase) can change. */
-  parties?: { id: string; name: string }[];
+  parties?: SearchOption[];
   invoice: Invoice;
   currencyLabel: string;
   lock: string | null;
@@ -204,17 +206,17 @@ export function InvoiceEditSheet({
         ))}
       </div>
       {parties && (
-        <label className="form-field">
+        <div className="form-field">
           <span>{isSale ? "الزبون" : "المورد"}</span>
-          <select className="search-input" value={partyId} disabled={!editable} onChange={(e) => setPartyId(e.target.value)}>
-            <option value="">{isSale ? "بدون زبون" : "بدون مورد"}</option>
-            {parties.map((p) => (
-              <option key={p.id} value={p.id}>
-                {p.name}
-              </option>
-            ))}
-          </select>
-        </label>
+          <SearchSelect
+            label={isSale ? "الزبون" : "المورد"}
+            none={isSale ? "بدون زبون" : "بدون مورد"}
+            options={parties}
+            value={partyId}
+            disabled={!editable}
+            onChange={setPartyId}
+          />
+        </div>
       )}
       <div className="invoice-edit-pair">
         <label className="form-field">

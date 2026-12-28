@@ -27,6 +27,8 @@ import {
 import { daysRemainingLabel, daysRemainingNumber, formatRelativeTime, renewalDateLabel } from "@/lib/date";
 import { computeBalanceByCurrency, sortEntriesNewestFirst, type BalanceByCurrency, type LedgerEntry } from "@/lib/ledgerStore";
 import { formatAmount } from "@/lib/formatAmount";
+import { SearchSelect } from "@/components/SearchSelect";
+import type { SearchOption } from "@/lib/searchOptions";
 import { currencyLabel } from "@/lib/telegramMessages";
 import type { DeviceNote } from "@/lib/deviceNotes";
 
@@ -49,7 +51,7 @@ interface Props {
   statusOptions: { id: string; label: string }[];
   onStatus: (id: string) => void;
   clientId: string;
-  clientOptions: { id: string; name: string }[];
+  clientOptions: SearchOption[];
   onClient: (id: string) => void;
   /** Something HomeView filters by that the toolbar doesn't show (a day, a search) - to clear it all. */
   onClearAll: () => void;
@@ -352,17 +354,10 @@ export function DeskDevices(props: Props) {
 
       {showFilters && (
         <div className="desk-filter-row">
-          <label className="desk-field">
+          <div className="desk-field">
             <span>الزبون</span>
-            <select value={props.clientId} onChange={(e) => props.onClient(e.target.value)}>
-              <option value="">كل الزبائن</option>
-              {props.clientOptions.map((c) => (
-                <option key={c.id} value={c.id}>
-                  {c.name}
-                </option>
-              ))}
-            </select>
-          </label>
+            <SearchSelect label="الزبون" none="كل الزبائن" options={props.clientOptions} value={props.clientId} onChange={props.onClient} floating />
+          </div>
           <label className="desk-field">
             <span>الباقة</span>
             <select value={prefs.filters.plan} onChange={(e) => setFilter({ plan: e.target.value })}>

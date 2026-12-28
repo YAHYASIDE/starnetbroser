@@ -2052,6 +2052,76 @@ button.overview-card:active {
   text-align: right;
 }
 
+/* 🔎 SearchSelect: a long list's choice with a search, in place of the phone's own menu (Dec 28 2026) */
+.search-select-closed {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+
+.search-select-closed:disabled {
+  opacity: 0.6;
+  cursor: default;
+}
+
+.search-select-name {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.search-select-change {
+  flex: none;
+  color: var(--brand);
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.search-select {
+  min-width: 0;
+}
+
+.search-select .client-picker-list {
+  max-height: min(300px, 38vh);
+}
+
+.search-select .client-picker-option {
+  flex: none;
+  min-height: 44px;
+  font-size: 0.9rem;
+}
+
+.search-select-floating {
+  position: relative;
+}
+
+.search-select-floating .client-picker-list {
+  position: absolute;
+  inset-block-start: calc(100% + 4px);
+  inset-inline: 0;
+  z-index: 40;
+  padding: 6px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: 0 12px 32px rgb(0 0 0 / 35%);
+}
+
+.search-select .client-picker-option[aria-pressed="true"] {
+  border-color: var(--brand);
+}
+
 .client-picker-option-phone {
   color: var(--text-muted);
   font-size: 0.78rem;
@@ -17654,6 +17724,27 @@ html:has(.party-sheet-backdrop, .dialog-backdrop, .proof-viewer-backdrop, .short
     color: var(--ink);
     font: inherit;
     font-size: 13px;
+  }
+
+  /* 🔎 the customers' search (SearchSelect) */
+  .desk-field .search-select-closed {
+    min-width: 150px;
+    max-width: 220px;
+    min-height: 32px;
+    padding: 0 8px;
+    border-color: var(--hairline);
+    border-radius: var(--r-s);
+    background: var(--well);
+    color: var(--ink);
+    font-size: 13px;
+  }
+
+  .desk-field .search-select {
+    width: 280px;
+  }
+
+  .desk-field .search-select .search-input {
+    min-height: 32px;
   }
 
   .desk-field select:focus-visible {
