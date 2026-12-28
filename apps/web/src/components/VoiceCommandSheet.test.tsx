@@ -24,6 +24,12 @@ vi.mock("@/lib/homeActions", async () => await import("../lib/homeActions"));
 vi.mock("@/lib/voiceCommands", async () => await import("../lib/voiceCommands"));
 vi.mock("@/lib/assistantRecipes", async () => await import("../lib/assistantRecipes"));
 vi.mock("@/components/RecipeConfirm", () => ({ RecipeConfirm: () => null }));
+vi.mock("@/lib/voiceLearning", async () => await import("../lib/voiceLearning"));
+// The in-sheet views read the phone's records; here a marker is enough to see which one opened.
+vi.mock("@/components/AssistantViews", () => ({
+  AssistantCodesView: () => createElement("div", { "data-view": "codes" }),
+  AssistantReportView: () => createElement("div", { "data-view": "report" }),
+}));
 
 const { VoiceCommandSheet } = await import("./VoiceCommandSheet");
 
@@ -37,6 +43,7 @@ const onHomeAction = (e: Event) => homeActions.push(String((e as CustomEvent).de
 
 beforeEach(async () => {
   push.mockClear();
+  window.localStorage.clear();
   homeActions = [];
   window.addEventListener(HOME_ACTION_EVENT, onHomeAction);
   removeGuard = installTapGuard(window);
@@ -130,5 +137,58 @@ describe("VoiceCommandSheet: «✏️ عدّل» then a quick new command", () =
     });
     expect(push).toHaveBeenCalledTimes(1);
     expect(push).toHaveBeenCalledWith("/reports?add=expense");
+  });
+});
+
+describe("VoiceCommandSheet phase 2: learns on the phone, shows codes and the report inside", () => {
+  const ask = () => host.querySelector('[aria-label="ماذا تقصد"]');
+
+  it("an unknown command asks «ماذا تقصد؟»; the pick is a preview and is learned only after «✅ نفّذ»", async () => {
+    await enter("وين الفلوس");
+    await tap("اعرض الأمر");
+    expect(ask()?.textContent).toContain("ماذا تقصد؟");
+    expect(push).not.toHaveBeenCalled();
+
+    await act(async () => {
+      const select = host.querySelector<HTMLSelectElement>('select[aria-label="اختر المكان"]')!;
+      select.value = "/reports";
+      select.dispatchEvent(new Event("change", { bubbles: true }));
+    });
+    expect(preview()).toContain("سأفتح صفحة «التقارير»");
+    expect(window.localStorage.getItem("starnet.assistantLearned")).toBeNull(); // not before «✅ نفّذ»
+
+    await tap("نفّذ");
+    expect(push).toHaveBeenCalledWith("/reports");
+    expect(JSON.parse(window.localStorage.getItem("starnet.assistantLearned")!)).toEqual({ "وين الفلوس": "/reports" });
+  });
+
+  it("next time the taught words are understood at once, and «انسَ» forgets them", async () => {
+    window.localStorage.setItem("starnet.assistantLearned", JSON.stringify({ "وين الفلوس": "/reports" }));
+    await act(async () => root.unmount());
+    root = createRoot(host);
+    await act(async () => root.render(createElement(VoiceCommandSheet, { onClose: () => {} })));
+
+    await enter("وين الفلوس");
+    await tap("اعرض الأمر");
+    expect(preview()).toContain("«التقارير»");
+
+    await tap("ما تعلّمته");
+    await tap("انسَ");
+    expect(JSON.parse(window.localStorage.getItem("starnet.assistantLearned")!)).toEqual({});
+  });
+
+  it("«آخر كود» and «تقرير اليوم» open inside the assistant after «✅ نفّذ», without leaving it", async () => {
+    await enter("آخر كود");
+    await tap("اعرض الأمر");
+    expect(preview()).toContain("لا يُرسل شيء");
+    expect(host.querySelector('[data-view="codes"]')).toBeNull();
+    await tap("نفّذ");
+    expect(host.querySelector('[data-view="codes"]')).not.toBeNull();
+
+    await enter("تقرير اليوم");
+    await tap("اعرض الأمر");
+    await tap("نفّذ");
+    expect(host.querySelector('[data-view="report"]')).not.toBeNull();
+    expect(push).not.toHaveBeenCalled();
   });
 });

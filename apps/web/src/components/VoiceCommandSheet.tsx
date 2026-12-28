@@ -4,7 +4,9 @@ import { FormEvent, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { HOME_ACTION_EVENT, parseHomeAction } from "@/lib/homeActions";
 import { isRunningInAndroidApp, listenVoice, openAppDetails, stopVoice, voiceOnDevice } from "@/lib/localBrowser";
-import { describeVoiceCommand, matchVoiceCommand, VOICE_EXAMPLES, voiceProblem, type VoiceCommand } from "@/lib/voiceCommands";
+import { describeVoiceCommand, openCommand, VOICE_EXAMPLES, VOICE_TARGETS, voiceProblem, type VoiceCommand, type VoiceView } from "@/lib/voiceCommands";
+import { forgetPhrase, learnedList, learnPhrase, loadLearned, saveLearned, suggestTargets, understand, type LearnedPhrases } from "@/lib/voiceLearning";
+import { AssistantCodesView, AssistantReportView } from "@/components/AssistantViews";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
 import { RecipeConfirm } from "@/components/RecipeConfirm";
 
@@ -12,7 +14,10 @@ import { RecipeConfirm } from "@/components/RecipeConfirm";
 type Stage =
   | { kind: "idle" }
   | { kind: "listening" }
-  | { kind: "preview"; text: string; command: Extract<VoiceCommand, { kind: "open" }> }
+  // `teach`: he picked the place himself («ماذا تقصد؟») - his words are remembered once he confirms with «✅ نفّذ».
+  | { kind: "preview"; text: string; command: Extract<VoiceCommand, { kind: "open" }>; teach?: boolean }
+  | { kind: "ask"; text: string }
+  | { kind: "view"; view: VoiceView }
   | { kind: "problem"; message: string; code?: string };
 
 /**
@@ -20,6 +25,10 @@ type Stage =
  * «⏹ أوقف الاستماع»), or types the command. What he said is matched to a page of STAR NET and shown as a preview
  * («سأفتح صفحة …») - nothing runs before «✅ نفّذ». Listening uses the phone's own on-device recognizer only: when the phone
  * has none, the sheet says so and the typed command is the way. No sound, no text and no customer data leaves the phone here.
+ *
+ * Phase 2 (his Dec 28 2026 choices, «كله بدون كلاود»): it learns on the phone (lib/voiceLearning.ts) - a command it does not
+ * understand becomes «ماذا تقصد؟» with the closest places, his pick is remembered once confirmed, and «🧠 ما تعلّمته» lists and
+ * forgets them; «آخر كود» and «تقرير اليوم» show inside the sheet (components/AssistantViews.tsx). No AI service.
  */
 export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const router = useRouter();
@@ -28,6 +37,8 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const [onDevice, setOnDevice] = useState<boolean | null>(null);
   const [typed, setTyped] = useState("");
   const [recipe, setRecipe] = useState<AssistantRecipe | null>(null);
+  const [learned, setLearned] = useState<LearnedPhrases>(() => loadLearned());
+  const [learnedOpen, setLearnedOpen] = useState(false);
   const listeningRef = useRef(false);
 
   useEffect(() => {
@@ -53,12 +64,35 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
 
   /** A heard or typed command becomes a preview - never an action by itself. */
   function preview(text: string) {
-    const command = matchVoiceCommand(text);
+    const command = understand(text, learned);
     if (command.kind === "open") return setStage({ kind: "preview", text, command });
     // Not a page: maybe a recipe he taught with this word (its own screen asks him before it runs).
     const taught = recipeForCommand(text, loadRecipes());
     if (taught) return setRecipe(taught);
-    setStage({ kind: "problem", message: describeVoiceCommand(command) });
+    setStage({ kind: "ask", text });
+  }
+
+  /** «ماذا تقصد؟» answered: the place he picked, as a preview. */
+  function pick(text: string, route: string) {
+    const target = VOICE_TARGETS.find((t) => t.route === route);
+    if (target) setStage({ kind: "preview", text, command: openCommand(target), teach: true });
+  }
+
+  /** «✅ نفّذ»: remember his words if he taught them, then open the place (or show it here). */
+  function execute(text: string, command: Extract<VoiceCommand, { kind: "open" }>, teach?: boolean) {
+    if (teach) {
+      const next = learnPhrase(learned, text, command.route);
+      setLearned(next);
+      saveLearned(next);
+    }
+    if (command.view) return setStage({ kind: "view", view: command.view });
+    openRoute(command.route);
+  }
+
+  function forget(phrase: string) {
+    const next = forgetPhrase(learned, phrase);
+    setLearned(next);
+    saveLearned(next);
   }
 
   async function startListening() {
@@ -133,7 +167,7 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
               <strong>{describeVoiceCommand(stage.command)}</strong>
             </p>
             <div className="card-more-list">
-              <button type="button" className="dialog-primary" onClick={() => openRoute(stage.command.route)}>
+              <button type="button" className="dialog-primary" onClick={() => execute(stage.text, stage.command, stage.teach)}>
                 ✅ نفّذ
               </button>
               <button
@@ -150,8 +184,43 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
                 إلغاء
               </button>
             </div>
+            {stage.teach && <p className="sync-choice-hint">🧠 سأتذكر كلامك لهذا المكان بعد «✅ نفّذ».</p>}
           </div>
         )}
+
+        {stage.kind === "ask" && (
+          <div className="voice-preview" role="group" aria-label="ماذا تقصد">
+            <p>
+              ما فهمت «<bdi>{stage.text}</bdi>». <strong>ماذا تقصد؟</strong>
+            </p>
+            <div className="card-more-list">
+              {suggestTargets(stage.text).map((target) => (
+                <button key={target.route} type="button" className="card-more-item" onClick={() => pick(stage.text, target.route)}>
+                  {target.label}
+                </button>
+              ))}
+            </div>
+            <select
+              className="assistant-input"
+              aria-label="اختر المكان"
+              value=""
+              onChange={(e) => e.target.value && pick(stage.text, e.target.value)}
+            >
+              <option value="">اختر من القائمة…</option>
+              {VOICE_TARGETS.map((target) => (
+                <option key={target.route} value={target.route}>
+                  {target.label}
+                </option>
+              ))}
+            </select>
+            <button type="button" className="card-more-item" onClick={() => setStage({ kind: "idle" })}>
+              إلغاء
+            </button>
+          </div>
+        )}
+
+        {stage.kind === "view" && stage.view === "codes" && <AssistantCodesView onBack={() => setStage({ kind: "idle" })} />}
+        {stage.kind === "view" && stage.view === "report" && <AssistantReportView onBack={() => setStage({ kind: "idle" })} />}
 
         <form onSubmit={submitTyped}>
           <input
@@ -170,6 +239,28 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
           </button>
         </form>
         <p className="sync-choice-hint">أمثلة: {VOICE_EXAMPLES}. لا يدفع ولا يرسل ولا يحفظ شيئًا وحده.</p>
+
+        {learnedList(learned).length > 0 && (
+          <div className="assistant-learned">
+            <button type="button" className="btn-link" aria-expanded={learnedOpen} onClick={() => setLearnedOpen((v) => !v)}>
+              🧠 ما تعلّمته ({learnedList(learned).length})
+            </button>
+            {learnedOpen && (
+              <ul className="assistant-list">
+                {learnedList(learned).map((item) => (
+                  <li key={item.phrase} className="assistant-row">
+                    <span className="assistant-row-main">
+                      «<bdi>{item.phrase}</bdi>» ← {item.label}
+                    </span>
+                    <button type="button" className="card-more-item assistant-copy" onClick={() => forget(item.phrase)}>
+                      انسَ
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        )}
       </div>
     </div>
   );

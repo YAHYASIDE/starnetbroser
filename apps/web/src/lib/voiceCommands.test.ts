@@ -90,7 +90,7 @@ describe("the preview before a command runs (phase 1)", () => {
 
   it("no target pays, sends or deletes: only pages, empty forms and home sheets", () => {
     for (const target of VOICE_TARGETS) {
-      expect(["page", "form", "sheet"]).toContain(target.effect ?? "page");
+      expect(["page", "form", "sheet", "show"]).toContain(target.effect ?? "page");
       expect(/(pay|send|delete|remove)=/.test(target.route)).toBe(false);
     }
   });
@@ -105,5 +105,20 @@ describe("voiceProblem", () => {
   it("falls back to the generic message for an unknown code", () => {
     expect(voiceProblem("weird")).toBe(VOICE_PROBLEMS.failed);
     expect(voiceProblem(undefined)).toBe(VOICE_PROBLEMS.failed);
+  });
+});
+
+describe("phase 2 targets (codes, today's report)", () => {
+  it("«آخر كود» and «تقرير اليوم» show inside the assistant, nothing leaves the phone", () => {
+    const codes = matchVoiceCommand("آخر كود");
+    expect(codes).toMatchObject({ kind: "open", effect: "show", view: "codes" });
+    expect(describeVoiceCommand(codes)).toContain("لا يُرسل شيء");
+    expect(matchVoiceCommand("تقرير اليوم")).toMatchObject({ kind: "open", effect: "show", view: "report" });
+    expect(routeOf("التقارير")).toBe("/reports");
+  });
+
+  it("every route is unique (a learned phrase points at exactly one place)", () => {
+    const routes = VOICE_TARGETS.map((target) => target.route);
+    expect(new Set(routes).size).toBe(routes.length);
   });
 });

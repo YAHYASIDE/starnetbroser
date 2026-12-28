@@ -4364,6 +4364,20 @@ is never pressed while a field is empty - it refills and saves on the next try (
   the typed command is the way. No sound, text or customer data leaves the phone in phase 1.
 - Not yet (needs his decisions): free speech understanding (would need Claude + what may be sent), codes, supervision
   reports, learning preferences, anything outside STAR NET, iPhone (no iOS app exists).
+- Phase 1 shipped (8f0bd6e) after he asked to build on GitHub. He wants it safe («تطبيقا آمنا أو محاكيا آمنا»).
+
+## 🧠 Assistant phase 2 - no Claude (Dec 29 2026)
+
+- His choice: **no Claude in the assistant at all** («لا أريد كلاود أن يتدخل… أريد محاكيا أحكي له خارج كلاود وأن يتعلم
+  خارج كلاود، كله بدون كلاود»). Commands that would need Claude are postponed. Everything below runs on the phone only.
+- 🧠 Learning (lib/voiceLearning.ts): understood = his taught words, then the built-in phrases, then the phrases with one
+  slip per word of 4+ letters forgiven. Not understood → «ماذا تقصد؟» with the 3 closest places + «اختر من القائمة»; his
+  pick is a preview and is remembered ONLY after «✅ نفّذ». «🧠 ما تعلّمته (N)» lists them with «انسَ». Stored in
+  `starnet.assistantLearned` (phone setting: not in the backup, not shared). Long texts (>60) are never learned.
+- 🔑 «آخر كود»: the last 5 codes (device, kind, how long ago, «📋 نسخ») inside the sheet; «🔑 كل الأكواد» opens the mailboxes page.
+- 📋 «تقرير اليوم» (his 4 picks): today's figures («ملخص آخر اليوم» lines), devices needing attention (signed out, stopped,
+  restricted, renewal due/late), promises overdue + today, reminders due today, and the reps' «يحتاج انتباهك» list.
+  Each part shows 8 lines, «عرض الكل (N)» for the rest. lib/todayReport.ts.
 
 ## 📝 Recipes (Dec 7 2026)
 

@@ -21580,6 +21580,64 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   color: var(--text);
 }
 
+/* 🎙️ Phase 2 in the assistant sheet: «ماذا تقصد؟», «آخر الأكواد», «تقرير اليوم», «🧠 ما تعلّمته». */
+.assistant-view,
+.assistant-report-part,
+.assistant-learned {
+  display: grid;
+  gap: 8px;
+  min-width: 0;
+}
+
+.assistant-view {
+  padding: 10px 12px;
+  border: 1px solid var(--border);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.assistant-list {
+  display: grid;
+  gap: 6px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+  overflow-wrap: anywhere;
+}
+
+.assistant-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+}
+
+.assistant-row-main {
+  display: grid;
+  flex: 1;
+  gap: 2px;
+  min-width: 0;
+}
+
+.assistant-code {
+  font-size: 1.25rem;
+  font-weight: 800;
+  letter-spacing: 0.08em;
+  font-variant-numeric: tabular-nums;
+}
+
+.assistant-copy {
+  flex: none;
+  width: auto;
+}
+
+.assistant-reps:empty::after {
+  content: "لا شيء ينتظر من المندوبين.";
+  color: var(--text-muted);
+  font-size: 0.85rem;
+}
+
 .voice-preview p {
   margin: 0 0 6px;
   overflow-wrap: anywhere;
