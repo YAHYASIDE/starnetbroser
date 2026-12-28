@@ -333,13 +333,35 @@ export async function backgroundSyncCanRun(): Promise<boolean> {
   }
 }
 
-/** 🎤 One spoken command in Arabic. `text` when heard; otherwise `error`: unavailable | permission | no-speech | busy | failed. Never throws. */
+/** 🎤 One spoken command in Arabic, recognized on the phone only (no sound is sent anywhere). `text` when heard;
+ * otherwise `error`: offline-unavailable | language-unavailable | permission | no-speech | busy | stopped | not-android |
+ * failed (Arabic for each: lib/voiceCommands.ts `voiceProblem`). Never throws. */
 export async function listenVoice(): Promise<{ text?: string; error?: string }> {
-  if (!isRunningInAndroidApp()) return { error: "unavailable" };
+  if (!isRunningInAndroidApp()) return { error: "not-android" };
   try {
     return await LocalBrowser.listenVoice();
   } catch {
     return { error: "failed" };
+  }
+}
+
+/** 🎤 Stops the listening now («⏹ أوقف الاستماع» or closing the sheet). Never throws. */
+export async function stopVoice(): Promise<void> {
+  if (!isRunningInAndroidApp()) return;
+  try {
+    await LocalBrowser.stopVoice();
+  } catch {
+    // an older app: nothing to stop
+  }
+}
+
+/** 🎤 Can this phone recognize speech on the phone itself? false off Android, or on an older app / phone. */
+export async function voiceOnDevice(): Promise<boolean> {
+  if (!isRunningInAndroidApp()) return false;
+  try {
+    return (await LocalBrowser.voiceCapability()).onDevice === true;
+  } catch {
+    return false;
   }
 }
 

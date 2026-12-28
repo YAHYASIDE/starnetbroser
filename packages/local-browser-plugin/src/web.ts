@@ -105,7 +105,13 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
   async assistantStop(): Promise<void> {}
 
   async listenVoice(): Promise<{ text?: string; error?: string }> {
-    return { error: "unavailable" };
+    return { error: "not-android" };
+  }
+
+  async stopVoice(): Promise<void> {}
+
+  async voiceCapability(): Promise<{ onDevice: boolean; sdk: number }> {
+    return { onDevice: false, sdk: 0 };
   }
 
   async openAppDetails(): Promise<void> {}

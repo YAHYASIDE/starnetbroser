@@ -4349,6 +4349,22 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - A command it does not understand is shown back to him with examples; he can type the same command instead.
 - Missing microphone permission: the sheet opens STAR NET's settings page.
 
+## 🎙️ Assistant phase 1 inside STAR NET (Dec 28 2026)
+
+- His ask: an assistant like «Skydive» on the phone (hears, sees the app's screens, copies codes, acts on request,
+  learns his preferences, supervises) - built in phases; phase 1 only, privacy decision kept.
+- Phase 1 (VoiceCommandSheet + lib/voiceCommands.ts): HE starts and stops listening («🎤 ابدأ الاستماع» / «⏹ أوقف الاستماع»;
+  closing the sheet stops it); a typed command works the same. Every command becomes a PREVIEW («سأفتح صفحة …» /
+  «سأفتح … فارغًا. لن يُحفظ أي شيء…» / «… لن يبدأ شيء وحده») and nothing runs before «✅ نفّذ» (also «✏️ عدّل», «إلغاء»).
+  Targets are only pages, empty forms and the home sheets (`VoiceEffect` page | form | sheet) - no payment, message,
+  code reading or control outside the app. A taught recipe keeps its own confirm screen (unchanged).
+- Privacy: listening uses ONLY the phone's on-device recognizer (Android 12+, `createOnDeviceSpeechRecognizer`,
+  `isOnDeviceRecognitionAvailable`, `EXTRA_PREFER_OFFLINE`); it never falls back to the network recognizer. No on-device
+  recognizer / Arabic pack → «offline-unavailable» / «language-unavailable», said plainly («لا نرسل صوتك لأي خدمة»), and
+  the typed command is the way. No sound, text or customer data leaves the phone in phase 1.
+- Not yet (needs his decisions): free speech understanding (would need Claude + what may be sent), codes, supervision
+  reports, learning preferences, anything outside STAR NET, iPhone (no iOS app exists).
+
 ## 📝 Recipes (Dec 7 2026)
 
 - He teaches a recipe once: a name, the word he says («بيع»), and the app. The app opens and **only the taps he makes are

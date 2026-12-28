@@ -21479,6 +21479,21 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   font: inherit;
   font-size: 1rem;
 }
+/* 🎙️ The assistant's preview: what «✅ نفّذ» will do, before anything runs (VoiceCommandSheet, phase 1). */
+.voice-preview {
+  margin: 8px 0;
+  padding: 10px 12px;
+  border: 1px solid var(--brand);
+  border-radius: 12px;
+  background: var(--surface-alt);
+  color: var(--text);
+}
+
+.voice-preview p {
+  margin: 0 0 6px;
+  overflow-wrap: anywhere;
+}
+
 .assistant-input:focus {
   outline: 2px solid var(--accent, #3b82f6);
   outline-offset: 1px;

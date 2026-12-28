@@ -647,8 +647,14 @@ export interface LocalBrowserPlugin {
   recipeStop(): Promise<void>;
   /** 📝 Where the run is now. */
   recipeState(): Promise<{ state: "idle" | "running" | "waiting"; name: string; index: number; total: number; detail: string }>;
-  /** 🎤 One spoken command in Arabic: `text` when heard; else `error` - unavailable | permission | no-speech | busy | failed. Never rejects. */
+  /** 🎤 One spoken command in Arabic, recognized ON THE PHONE ONLY (Android 12+ on-device recognizer; no sound leaves the
+   * phone): `text` when heard; else `error` - offline-unavailable | language-unavailable | permission | no-speech | busy |
+   * stopped | failed. Never rejects. */
   listenVoice(): Promise<{ text?: string; error?: string }>;
+  /** 🎤 Ends the listening now: what was said so far is recognized (or `stopped` / `no-speech`). */
+  stopVoice(): Promise<void>;
+  /** 🎤 Whether this phone can recognize speech on the phone itself (no network service). */
+  voiceCapability(): Promise<{ onDevice: boolean; sdk: number }>;
   /** Opens STAR NET's Android settings page (to allow the microphone). */
   openAppDetails(): Promise<void>;
   /** 🔄 «مزامنة الآن» fully in the background, one device after another; `started` false when the
