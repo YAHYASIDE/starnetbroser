@@ -1,10 +1,14 @@
 import { describe, expect, it } from "vitest";
 import {
   combinePhoneNumber,
+  detectPhone,
+  dropDoubledCode,
   DEFAULT_PHONE_COUNTRY_CODE,
+  isWholePhone,
   PHONE_COUNTRY_CODES,
   splitPhoneNumber,
 } from "./phoneCountryCodes";
+import { buildWhatsAppLink } from "./whatsapp";
 
 describe("PHONE_COUNTRY_CODES", () => {
   it("orders Mauritania, Mali, Algeria, then Niger first, exactly in that order", () => {
@@ -70,10 +74,65 @@ describe("combinePhoneNumber", () => {
 describe("splitPhoneNumber / combinePhoneNumber round-trip", () => {
   it("recovers the exact same stored phone for every listed country", () => {
     for (const { dialCode } of PHONE_COUNTRY_CODES) {
-      const stored = combinePhoneNumber(dialCode, "55512345");
+      // «+1» is believed only with its full 11 digits
+      const local = dialCode === "+1" ? "5551234500" : "55512345";
+      const stored = combinePhoneNumber(dialCode, local);
       const { dialCode: recoveredCode, localNumber } = splitPhoneNumber(stored);
       expect(recoveredCode).toBe(dialCode);
-      expect(localNumber).toBe("55512345");
+      expect(localNumber).toBe(local);
     }
+  });
+});
+
+// Fake numbers only.
+describe("a number pasted from WhatsApp", () => {
+  it("its country code goes to the country, the local number stays", () => {
+    const mali = { dialCode: "+223", localNumber: "90000001" };
+    for (const text of ["+223 90 00 00 01", "\u202a+223 90 00 00 01\u202c", "0022390000001", "22390000001", "(+223) 90-00-00-01", "+٢٢٣ ٩٠٠٠٠٠٠١"]) expect(detectPhone(text, "+222")).toEqual(mali);
+    expect(detectPhone("+222 40 00 00 01", "+223")).toEqual({ dialCode: "+222", localNumber: "40000001" });
+    expect(detectPhone("+33 6 00 00 00 01", "+222")).toEqual({ dialCode: "+33", localNumber: "600000001" });
+    expect(detectPhone("+1 555 000 0001", "+222")).toEqual({ dialCode: "+1", localNumber: "5550000001" });
+  });
+
+  it("after a number already there, the one with «+» is meant", () => {
+    expect(detectPhone("40000009+223 90 00 00 01", "+222")).toEqual({ dialCode: "+223", localNumber: "90000001" });
+  });
+
+  it("a local number stays local, whatever its first digits", () => {
+    for (const local of ["22300001", "33000001", "44000001", "20000001"]) expect(detectPhone(local, "+222")).toEqual({ dialCode: "+222", localNumber: local });
+    for (const local of ["33000001", "44000001", "20000001"]) expect(splitPhoneNumber(local)).toEqual({ dialCode: "+222", localNumber: local });
+    expect(detectPhone("9010000001", "+234")).toEqual({ dialCode: "+234", localNumber: "9010000001" });
+  });
+
+  it("typed one digit after another, it ends the same", () => {
+    let phone = { dialCode: "+222", localNumber: "" };
+    for (const d of "+22390000001") phone = detectPhone(phone.localNumber + d, phone.dialCode);
+    expect(phone).toEqual({ dialCode: "+223", localNumber: "90000001" });
+  });
+
+  it("a country not in the list keeps the whole number, never under +222", () => {
+    const phone = detectPhone("+977 980 000 0001", "+222");
+    expect(phone).toEqual({ dialCode: "+", localNumber: "9779800000001" });
+    const stored = combinePhoneNumber(phone.dialCode, phone.localNumber);
+    expect(stored).toBe("9779800000001");
+    expect(splitPhoneNumber(stored)).toEqual(phone);
+  });
+
+  it("knows a whole number from a piece of text", () => {
+    expect(["+223 90 00 00 01", "\u202a+223 90 00 00 01\u202c", "40000001"].map(isWholePhone)).toEqual([true, true, true]);
+    expect(["90 00", "DEMO 90000001", ""].map(isWholePhone)).toEqual([false, false, false]);
+  });
+});
+
+describe("a number saved with two codes (222 223 …)", () => {
+  it("is read, opened and written to by its own", () => {
+    expect(dropDoubledCode("22222390000001")).toBe("22390000001");
+    expect(dropDoubledCode("22222240000001")).toBe("22240000001");
+    expect(splitPhoneNumber("22222390000001")).toEqual({ dialCode: "+223", localNumber: "90000001" });
+    expect(buildWhatsAppLink("22222390000001")).toBe("https://wa.me/22390000001");
+  });
+
+  it("a right one is left alone", () => {
+    for (const ok of ["22222300001", "22240000001", "22390000001", "2222230"]) expect(dropDoubledCode(ok)).toBe(ok);
   });
 });

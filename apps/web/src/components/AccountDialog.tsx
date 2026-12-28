@@ -18,7 +18,8 @@ import { cleanPlanName, effectiveServiceStatus, presentServiceStatus } from "@/l
 import { countryFlag, countryFromIso2 } from "@/lib/countryCurrencies";
 import { Client, CreateClientInput } from "@/lib/clientStore";
 import { CreateRepresentativeInput, Representative } from "@/lib/repStore";
-import { combinePhoneNumber, PHONE_COUNTRY_CODES, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { combinePhoneNumber, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { PhoneField } from "./PhoneField";
 import { ClientPicker } from "./ClientPicker";
 import type { ClientPickerInfo } from "@/lib/clientPicker";
 import { usedPasswords } from "@/lib/usedPasswords";
@@ -317,14 +318,10 @@ export function AccountDialog({
   const [phoneDialCode, setPhoneDialCode] = useState(() => splitPhoneNumber(initial.phone).dialCode);
   const [phoneLocalNumber, setPhoneLocalNumber] = useState(() => splitPhoneNumber(initial.phone).localNumber);
 
-  function updatePhoneDialCode(dialCode: string) {
+  function updatePhone(dialCode: string, localNumber: string) {
     setPhoneDialCode(dialCode);
-    update("phone", combinePhoneNumber(dialCode, phoneLocalNumber));
-  }
-
-  function updatePhoneLocalNumber(localNumber: string) {
     setPhoneLocalNumber(localNumber);
-    update("phone", combinePhoneNumber(phoneDialCode, localNumber));
+    update("phone", combinePhoneNumber(dialCode, localNumber));
   }
 
   const extraEmails = draft.extraEmails ?? [];
@@ -546,14 +543,7 @@ export function AccountDialog({
 
             <div className="form-field add-field add-field-phone">
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">2</b> رقم الهاتف</span>
-              <div className="phone-input-row">
-                <select className="phone-country-select" dir="ltr" value={phoneDialCode} onChange={(e) => updatePhoneDialCode(e.target.value)} aria-label="رمز الدولة">
-                  {PHONE_COUNTRY_CODES.map((c) => (
-                    <option key={c.dialCode} value={c.dialCode}>{c.country} {c.dialCode}</option>
-                  ))}
-                </select>
-                <input className="phone-local-input" dir="ltr" type="tel" value={phoneLocalNumber} onChange={(e) => updatePhoneLocalNumber(e.target.value)} placeholder="بدون رمز الدولة" />
-              </div>
+              <PhoneField dialCode={phoneDialCode} localNumber={phoneLocalNumber} onChange={updatePhone} placeholder="رقم الهاتف" />
               <FieldDuplicate hits={duplicates} field="phone" />
             </div>
 
@@ -876,27 +866,7 @@ export function AccountDialog({
             </label>
             <div className="form-field form-wide">
               <span>رقم الهاتف (واتساب)</span>
-              <div className="phone-input-row">
-                <select
-                  className="phone-country-select"
-                  dir="ltr"
-                  value={phoneDialCode}
-                  onChange={(e) => updatePhoneDialCode(e.target.value)}
-                  aria-label="رمز الدولة"
-                >
-                  {PHONE_COUNTRY_CODES.map((c) => (
-                    <option key={c.dialCode} value={c.dialCode}>{c.country} {c.dialCode}</option>
-                  ))}
-                </select>
-                <input
-                  className="phone-local-input"
-                  dir="ltr"
-                  type="tel"
-                  value={phoneLocalNumber}
-                  onChange={(e) => updatePhoneLocalNumber(e.target.value)}
-                  placeholder="رقم الهاتف بدون رمز الدولة"
-                />
-              </div>
+              <PhoneField dialCode={phoneDialCode} localNumber={phoneLocalNumber} onChange={updatePhone} placeholder="رقم الهاتف" />
             </div>
             <div className="form-field form-wide">
               <span>بريد إلكتروني إضافي (حتى بريدين إضافيين، أي 3 بريدات كحد أقصى للجهاز)</span>

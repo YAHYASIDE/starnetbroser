@@ -2,7 +2,8 @@ import { describe, expect, it } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { Client } from "./clientStore";
 import type { LedgerEntry } from "./ledgerStore";
-import { clientMatches, clientPickerInfo, detectPhone, isPhoneQuery, newClientInput } from "./clientPicker";
+import { clientMatches, clientPickerInfo, isPhoneQuery, newClientInput } from "./clientPicker";
+import { detectPhone } from "./phoneCountryCodes";
 
 // Fake data only.
 describe("👤 the device's customer field (his Oct 30 2026 asks)", () => {

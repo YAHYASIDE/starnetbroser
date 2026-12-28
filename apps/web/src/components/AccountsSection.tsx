@@ -70,7 +70,8 @@ import {
   type StandingFilter,
 } from "@/lib/clientCategories";
 
-import { combinePhoneNumber, PHONE_COUNTRY_CODES, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { combinePhoneNumber, dropDoubledCode, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { PhoneField } from "./PhoneField";
 import { formatAmount } from "@/lib/formatAmount";
 import { partyHue, partyInitials } from "@/lib/partyColor";
 import { buildClientCombinedStatement, computeClientCardTotals } from "@/lib/clientAccount";
@@ -755,7 +756,7 @@ export function PartyDirectory({
                     <span className="party-avatar" aria-hidden="true">{partyInitials(party.name)}</span>
                     <span className="party-pick-main">
                       <strong>{party.name}</strong>
-                      <bdi dir="ltr">{party.phone || "بدون هاتف"}</bdi>
+                      <bdi dir="ltr">{party.phone ? dropDoubledCode(party.phone) : "بدون هاتف"}</bdi>
                     </span>
                     <span className={`party-pick-balance party-pick-${standing}`}>
                       {owed.length === 0
@@ -1008,7 +1009,7 @@ function PartyCard({
         <div className="party-card-title">
           <strong>{party.name}</strong>
           <span className="party-card-sub">
-            <bdi dir="ltr">{party.phone || "بدون هاتف"}</bdi>
+            <bdi dir="ltr">{party.phone ? dropDoubledCode(party.phone) : "بدون هاتف"}</bdi>
             {isClient && devices.length > 0 && <span className="party-mini-chip">📡 {devices.length}</span>}
             {onOpenRep ? (
               <button
@@ -2103,27 +2104,7 @@ function PartyForm({
       {inSheet && <span className="party-form-label">الاسم</span>}
       <input className="search-input" placeholder={namePlaceholder} value={name} onChange={(e) => setName(e.target.value)} autoFocus />
       {inSheet && <span className="party-form-label">الهاتف</span>}
-      <div className="phone-input-row">
-        <select
-          className="phone-country-select"
-          dir="ltr"
-          value={phoneDialCode}
-          onChange={(e) => setPhoneDialCode(e.target.value)}
-          aria-label="رمز الدولة"
-        >
-          {PHONE_COUNTRY_CODES.map((c) => (
-            <option key={c.dialCode} value={c.dialCode}>{c.country} {c.dialCode}</option>
-          ))}
-        </select>
-        <input
-          className="phone-local-input"
-          dir="ltr"
-          type="tel"
-          placeholder="رقم الهاتف (اختياري)"
-          value={phoneLocalNumber}
-          onChange={(e) => setPhoneLocalNumber(e.target.value)}
-        />
-      </div>
+      <PhoneField dialCode={phoneDialCode} localNumber={phoneLocalNumber} onChange={(dial, local) => (setPhoneDialCode(dial), setPhoneLocalNumber(local))} />
       <DuplicateWarning hits={duplicates} />
       {categories && (
         <div className="party-form-categories" role="group" aria-label="التصنيف">

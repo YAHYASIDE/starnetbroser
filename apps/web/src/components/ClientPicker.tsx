@@ -2,10 +2,11 @@
 
 import { useMemo, useState } from "react";
 import { Client, CreateClientInput } from "@/lib/clientStore";
-import { clientMatches, detectPhone, isPhoneQuery, newClientInput, type ClientPickerInfo } from "@/lib/clientPicker";
+import { clientMatches, isPhoneQuery, newClientInput, type ClientPickerInfo } from "@/lib/clientPicker";
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS } from "@/lib/ledgerStore";
-import { combinePhoneNumber, DEFAULT_PHONE_COUNTRY_CODE, PHONE_COUNTRY_CODES, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { combinePhoneNumber, DEFAULT_PHONE_COUNTRY_CODE, detectPhone, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { PhoneField } from "./PhoneField";
 import { duplicateQuestion, findClientDuplicates } from "@/lib/duplicates";
 import { DuplicateWarning } from "./DuplicateWarning";
 
@@ -95,7 +96,8 @@ export function ClientPicker({ clients, selectedClientId, onSelect, onCreateClie
         <div className="client-picker">
           <div className="client-picker-new-form">
             <input className="search-input" placeholder="اسم الزبون (اختياري إن وُجد رقمه)" value={editName} onChange={(e) => setEditName(e.target.value)} autoFocus />
-            <PhoneRow
+            <PhoneField
+              placeholder="رقم الهاتف (اختياري إن كتبت الاسم)"
               dialCode={editDial}
               localNumber={editLocal}
               onChange={(dial, local) => {
@@ -198,7 +200,8 @@ export function ClientPicker({ clients, selectedClientId, onSelect, onCreateClie
             onChange={(e) => setNewName(e.target.value)}
             autoFocus
           />
-          <PhoneRow
+          <PhoneField
+            placeholder="رقم الهاتف (اختياري إن كتبت الاسم)"
             dialCode={newPhoneDialCode}
             localNumber={newPhoneLocalNumber}
             onChange={(dial, local) => {
@@ -225,30 +228,6 @@ export function ClientPicker({ clients, selectedClientId, onSelect, onCreateClie
           </div>
         </div>
       )}
-    </div>
-  );
-}
-
-/** The country + number row; a number typed or pasted with its country code (212…, +213…, 00223…) picks the country. */
-function PhoneRow({ dialCode, localNumber, onChange }: { dialCode: string; localNumber: string; onChange: (dialCode: string, localNumber: string) => void }) {
-  return (
-    <div className="phone-input-row">
-      <select className="phone-country-select" dir="ltr" value={dialCode} onChange={(e) => onChange(e.target.value, localNumber)} aria-label="رمز الدولة">
-        {PHONE_COUNTRY_CODES.map((c) => (
-          <option key={c.dialCode} value={c.dialCode}>{c.country} {c.dialCode}</option>
-        ))}
-      </select>
-      <input
-        className="phone-local-input"
-        dir="ltr"
-        type="tel"
-        placeholder="رقم الهاتف (اختياري إن كتبت الاسم)"
-        value={localNumber}
-        onChange={(e) => {
-          const phone = detectPhone(e.target.value, dialCode);
-          onChange(phone.dialCode, phone.localNumber);
-        }}
-      />
     </div>
   );
 }

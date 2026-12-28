@@ -6,7 +6,8 @@ import { useMruRate } from "@/lib/useMruRate";
 import { CSSProperties, FormEvent, useState } from "react";
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { Client } from "@/lib/clientStore";
-import { combinePhoneNumber, PHONE_COUNTRY_CODES, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { combinePhoneNumber, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { PhoneField } from "./PhoneField";
 import { computeClientAccountingSummary } from "@/lib/accountingStore";
 import { BalanceByCurrency, getAccountEntries, LEDGER_CURRENCIES, LedgerByAccount, LEDGER_CURRENCY_LABELS, LedgerEntry } from "@/lib/ledgerStore";
 import { confirmAndDeleteLedgerEntry, LedgerEntryEditor } from "./LedgerEntryEditor";
@@ -181,27 +182,7 @@ export function ClientDialog({ client, devices, ledgerStore, allocationStore, al
             </label>
             <div className="form-field form-wide">
               <span>رقم الهاتف</span>
-              <div className="phone-input-row">
-                <select
-                  className="phone-country-select"
-                  dir="ltr"
-                  value={phoneDialCode}
-                  onChange={(e) => setPhoneDialCode(e.target.value)}
-                  aria-label="رمز الدولة"
-                >
-                  {PHONE_COUNTRY_CODES.map((c) => (
-                    <option key={c.dialCode} value={c.dialCode}>{c.country} {c.dialCode}</option>
-                  ))}
-                </select>
-                <input
-                  className="phone-local-input"
-                  dir="ltr"
-                  type="tel"
-                  value={phoneLocalNumber}
-                  onChange={(e) => setPhoneLocalNumber(e.target.value)}
-                  placeholder="رقم الهاتف بدون رمز الدولة"
-                />
-              </div>
+              <PhoneField dialCode={phoneDialCode} localNumber={phoneLocalNumber} onChange={(dial, local) => (setPhoneDialCode(dial), setPhoneLocalNumber(local))} placeholder="رقم الهاتف" />
             </div>
             <div className="dialog-actions form-wide">
               <button className="dialog-secondary" type="button" onClick={cancelEdit}>إلغاء</button>

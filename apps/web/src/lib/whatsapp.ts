@@ -19,6 +19,7 @@ import {
 } from "./ledgerStore";
 import { computeShipmentPaymentStatus, PaymentAllocation } from "./paymentAllocationStore";
 import { formatAmount } from "./formatAmount";
+import { dropDoubledCode } from "./phoneCountryCodes";
 import { isOwnMailAddress, OWN_MAIL_NOTE } from "./ownMail";
 import { Invoice, invoiceBalanceDue, invoicePaymentStatus, invoiceSubtotal, invoiceTotal } from "./invoiceStore";
 import { getStoreItem, StoreItemRegistry } from "./storeStore";
@@ -31,6 +32,7 @@ export function normalizePhoneForWhatsApp(phone: string | undefined): string | n
   if (!phone) return null;
   let digits = phone.replace(/[^\d]/g, "");
   if (digits.startsWith("00")) digits = digits.slice(2);
+  digits = dropDoubledCode(digits);
   return digits.length >= 8 ? digits : null;
 }
 

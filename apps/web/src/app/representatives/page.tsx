@@ -106,7 +106,8 @@ import { DefaultCurrencyField } from "@/components/CurrencyGuard";
 import { autoCurrencyOf, mismatchedEntryIds } from "@/lib/partyCurrency";
 import { loadPartyCurrencyContext } from "@/lib/partyCurrencyData";
 import { ClientStore, commitClientStore, createClient, getClient, loadClientStore } from "@/lib/clientStore";
-import { combinePhoneNumber, PHONE_COUNTRY_CODES, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { combinePhoneNumber, splitPhoneNumber } from "@/lib/phoneCountryCodes";
+import { PhoneField } from "@/components/PhoneField";
 import { formatAmount } from "@/lib/formatAmount";
 import { repCurrencyOf, settleFormKind } from "@/lib/repWallets";
 import { loadStoreItems, StoreItemRegistry } from "@/lib/storeStore";
@@ -2963,29 +2964,7 @@ function RepresentativeForm({
         value={commissionPercent}
         onChange={(e) => setCommissionPercent(e.target.value)}
       />
-      <div className="phone-input-row">
-        <select
-          className="phone-country-select"
-          dir="ltr"
-          value={phoneDialCode}
-          onChange={(e) => setPhoneDialCode(e.target.value)}
-          aria-label="رمز الدولة"
-        >
-          {PHONE_COUNTRY_CODES.map((c) => (
-            <option key={c.dialCode} value={c.dialCode}>
-              {c.country} {c.dialCode}
-            </option>
-          ))}
-        </select>
-        <input
-          className="phone-local-input"
-          dir="ltr"
-          type="tel"
-          placeholder="رقم الهاتف (اختياري)"
-          value={phoneLocalNumber}
-          onChange={(e) => setPhoneLocalNumber(e.target.value)}
-        />
-      </div>
+      <PhoneField dialCode={phoneDialCode} localNumber={phoneLocalNumber} onChange={(dial, local) => (setPhoneDialCode(dial), setPhoneLocalNumber(local))} />
       <div className="rep-color-field">
         <span>🎨 لون بطاقات أجهزته</span>
         <div className="rep-color-swatches" role="radiogroup" aria-label="لون المندوب">

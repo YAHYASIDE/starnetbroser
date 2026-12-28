@@ -2,7 +2,8 @@
 
 import { useMemo, useState } from "react";
 import { CreateRepresentativeInput, Representative } from "@/lib/repStore";
-import { combinePhoneNumber, DEFAULT_PHONE_COUNTRY_CODE, PHONE_COUNTRY_CODES } from "@/lib/phoneCountryCodes";
+import { combinePhoneNumber, DEFAULT_PHONE_COUNTRY_CODE } from "@/lib/phoneCountryCodes";
+import { PhoneField } from "./PhoneField";
 
 interface Props {
   representatives: Representative[];
@@ -109,27 +110,7 @@ export function RepresentativePicker({ representatives, selectedRepresentativeId
             value={newCommissionPercent}
             onChange={(e) => setNewCommissionPercent(e.target.value)}
           />
-          <div className="phone-input-row">
-            <select
-              className="phone-country-select"
-              dir="ltr"
-              value={newPhoneDialCode}
-              onChange={(e) => setNewPhoneDialCode(e.target.value)}
-              aria-label="رمز الدولة"
-            >
-              {PHONE_COUNTRY_CODES.map((c) => (
-                <option key={c.dialCode} value={c.dialCode}>{c.country} {c.dialCode}</option>
-              ))}
-            </select>
-            <input
-              className="phone-local-input"
-              dir="ltr"
-              type="tel"
-              placeholder="رقم الهاتف بدون رمز الدولة (اختياري)"
-              value={newPhoneLocalNumber}
-              onChange={(e) => setNewPhoneLocalNumber(e.target.value)}
-            />
-          </div>
+          <PhoneField dialCode={newPhoneDialCode} localNumber={newPhoneLocalNumber} onChange={(dial, local) => (setNewPhoneDialCode(dial), setNewPhoneLocalNumber(local))} />
           <div className="client-picker-new-actions">
             <button type="button" className="dialog-secondary" onClick={() => setShowNewForm(false)}>إلغاء</button>
             <button type="button" className="dialog-primary" onClick={submitNewRepresentative} disabled={!newName.trim() || !newCommissionPercent}>

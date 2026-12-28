@@ -1,32 +1,12 @@
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { Client, CreateClientInput } from "./clientStore";
 import { computeBalanceByCurrency, getAccountEntries, type LedgerByAccount, type LedgerCurrency } from "./ledgerStore";
-import { PHONE_COUNTRY_CODES } from "./phoneCountryCodes";
 
 /**
  * 👤 The customer field of a device (his Oct 30 2026 asks): edit the chosen customer, a customer with only his number
- * («بلا اسم»), a searched number added in one tap, the country code picked from what was typed, and each customer's
+ * («بلا اسم»), a searched number added in one tap, and each customer's
  * devices and balance in the list.
  */
-
-const BY_LONGEST_CODE = [...PHONE_COUNTRY_CODES].sort((a, b) => b.dialCode.length - a.dialCode.length);
-
-/** What was typed in the phone field → the country code and the local number. A number written with «+» / «00», or
- * 10 digits and more starting with a known code (212661722583, 22392507526), picks its country; a shorter one (a
- * local Mauritanian 8-digit number such as 22345678) stays local with `currentDial`. */
-export function detectPhone(raw: string, currentDial: string): { dialCode: string; localNumber: string } {
-  const trimmed = raw.trim();
-  const digits = trimmed.replace(/\D/g, "");
-  const international = trimmed.startsWith("+") || digits.startsWith("00");
-  const rest = digits.startsWith("00") ? digits.slice(2) : digits;
-  if (international || rest.length >= 10) {
-    for (const entry of BY_LONGEST_CODE) {
-      const code = entry.dialCode.slice(1);
-      if (rest.startsWith(code) && rest.length > code.length + 5) return { dialCode: entry.dialCode, localNumber: rest.slice(code.length) };
-    }
-  }
-  return { dialCode: currentDial, localNumber: digits };
-}
 
 /** The search is a phone number (digits, spaces, «+», «-»; 6 digits or more) - «➕ أضف هذا الرقم كزبون». */
 export function isPhoneQuery(query: string): boolean {
