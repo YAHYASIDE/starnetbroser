@@ -202,6 +202,16 @@ public class LinkBackgroundService extends Service {
             }
         }
 
+        /** ⏰ The team's open reminders, as the round with the app closed just read them: this phone's alarms follow. */
+        @JavascriptInterface
+        public void setSharedReminders(String json) {
+            try {
+                DeviceReminderStore.syncShared(LinkBackgroundService.this, new JSONArray(json));
+            } catch (JSONException | RuntimeException refused) {
+                // the alarms stay as they were - set again when the app opens
+            }
+        }
+
         /** op = export (ids) | import (sessions) | check (one id); the answer comes later, with the same ticket. */
         @JavascriptInterface
         public void sessions(String op, String arg, int ticket) {

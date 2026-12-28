@@ -7,6 +7,8 @@ import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { doneDeviceReminder, listDeviceReminders } from "@/lib/localBrowser";
 import { reminderWhenLabel, sortReminders, type DeviceReminder } from "@/lib/deviceReminders";
+import { asDeviceReminder, doneReminder, isMyReminder, openReminders, reminderTargetHref, updateMyReminders } from "@/lib/myReminders";
+import { useMyReminders } from "@/lib/useMyReminders";
 import { homeSearchHref } from "@/lib/homeActions";
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { demoAccounts } from "@/lib/demoData";
@@ -69,7 +71,17 @@ export default function RemindersPage() {
   const [storeTransactions, setStoreTransactions] = useState<StoreTransactionList>([]);
   const [lastBackupAt, setLastBackupAt] = useState<string | null>(null);
   // ⏰ the reminders he set in devices' browsers (his Oct 30 2026 ask)
-  const [deviceReminders, setDeviceReminders] = useState<DeviceReminder[]>([]);
+  const [browserReminders, setDeviceReminders] = useState<DeviceReminder[]>([]);
+  // ⏰ … and the team's on customers and devices (his Dec 28 2026 ask, lib/myReminders.ts), under the name they have now
+  const myReminders = useMyReminders();
+  const myById = useMemo(() => new Map(openReminders(myReminders).map((r) => [r.id, r])), [myReminders]);
+  const deviceReminders = useMemo(
+    () => [
+      ...browserReminders,
+      ...[...myById.values()].map((r) => ({ ...asDeviceReminder(r), device: (r.kind === "client" ? clientStore[r.targetId]?.name : accounts.find((a) => a.id === r.targetId)?.name) || r.name })),
+    ],
+    [browserReminders, myById, clientStore, accounts],
+  );
   useEffect(() => {
     const read = () => void listDeviceReminders().then(setDeviceReminders);
     read();
@@ -174,19 +186,22 @@ export default function RemindersPage() {
             {sortReminders(deviceReminders, Date.now()).map((r) => (
               <li key={r.id} className={`ledger-entry-row${r.fired || r.at <= Date.now() ? " device-reminder-due" : ""}`}>
                 <div className="ledger-entry-row-top">
-                  <span className="store-item-name">{r.device || "جهاز"}</span>
+                  <span className="store-item-name">
+                    {myById.get(r.id)?.kind === "client" ? "👤 " : ""}
+                    {r.device || "جهاز"}
+                  </span>
                   <span className="settings-hint">{reminderWhenLabel(r, Date.now())}</span>
                 </div>
                 <div className="ledger-entry-row-bottom">
                   <span>{r.note || "تذكير بهذا الجهاز"}</span>
                   <span className="device-reminder-actions">
-                    <Link href={homeSearchHref(r.device)} className="text-action">
+                    <Link href={isMyReminder(r.id) ? reminderTargetHref(myById.get(r.id)!.kind, r.device) : homeSearchHref(r.device)} className="text-action">
                       فتح
                     </Link>
                     <button
                       type="button"
                       className="text-action"
-                      onClick={() => void doneDeviceReminder(r.id).then(() => setDeviceReminders((list) => list.filter((x) => x.id !== r.id)))}
+                      onClick={() => isMyReminder(r.id) ? void updateMyReminders((list) => doneReminder(list, r.id)) : void doneDeviceReminder(r.id).then(() => setDeviceReminders((list) => list.filter((x) => x.id !== r.id)))}
                     >
                       ✓ تم
                     </button>

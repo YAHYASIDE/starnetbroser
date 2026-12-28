@@ -11,6 +11,11 @@ import { byLastActivity, clientLastActivity } from "@/lib/clientActivity";
 import { DuplicateWarning } from "./DuplicateWarning";
 import { duplicateQuestion, findClientDuplicates } from "@/lib/duplicates";
 import { ClientNotesPanel, clientNoteCount } from "./ClientNotesSheet";
+import { ReminderLine, ReminderSheet } from "./ReminderSheet";
+import { remindersOf, type MyReminder } from "@/lib/myReminders";
+import { useMyReminders } from "@/lib/useMyReminders";
+import { isRepWorkspace } from "@/lib/repMode";
+import { SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
 import { DateInput } from "./DateInput";
 import { ChangeEvent, CSSProperties, Fragment, FormEvent, useEffect, useMemo, useState } from "react";
 import { StarlinkAccountSummary } from "@starnet/shared";
@@ -236,6 +241,26 @@ export function PartyDirectory({
   const [categoryList, setCategoryList] = useState<ClientCategory[]>([]);
   const [categorySheet, setCategorySheet] = useState(false);
   useEffect(() => setCategoryList(loadClientCategories()), []);
+  const myReminders = useMyReminders();
+  // ⏰ «فتح» on a customer's reminder: /clients?q=<name> shows him.
+  useEffect(() => {
+    const show = (search: string) => {
+      const q = new URLSearchParams(search).get("q")?.trim();
+      if (!q) return;
+      setTab("clients");
+      setQuery(q);
+    };
+    if (window.location.search) {
+      show(window.location.search);
+      window.history.replaceState(null, "", window.location.pathname + window.location.hash);
+    }
+    const onRoute = (e: Event) => {
+      const route = String((e as CustomEvent).detail ?? "");
+      if (route.startsWith("/clients?")) show(route.slice("/clients".length));
+    };
+    window.addEventListener(SAME_PAGE_ROUTE_EVENT, onRoute);
+    return () => window.removeEventListener(SAME_PAGE_ROUTE_EVENT, onRoute);
+  }, []);
   function commitCategories(next: ClientCategory[]) {
     setCategoryList(next);
     saveClientCategories(next);
@@ -427,6 +452,7 @@ export function PartyDirectory({
       <PartyCard
         key={party.id}
         initialPanel={pane ? "statement" : undefined}
+        reminders={isClients ? remindersOf(myReminders, "client", party.id).open : undefined}
         kind={kind}
         party={party}
         totals={totals}
@@ -820,6 +846,8 @@ interface PartyCardProps {
   onDeleteInvoice?: PartyDirectoryProps["onDeleteInvoice"];
   /** 🖥️ Opened beside the list on the Windows app: the statement shows at once. */
   initialPanel?: "statement";
+  /** ⏰ His open reminders, soonest first (lib/myReminders.ts). */
+  reminders?: MyReminder[];
 }
 
 type PartyPanel = "statement" | "devices" | null;
@@ -871,6 +899,7 @@ function PartyCard({
   onEditInvoice,
   onDeleteInvoice,
   initialPanel,
+  reminders = [],
 }: PartyCardProps) {
   const [panel, setPanel] = useState<PartyPanel>(initialPanel ?? null);
   // 📡 The device opened from «الأجهزة» (its card shows in place of the list).
@@ -880,6 +909,7 @@ function PartyCard({
   const [detailRowId, setDetailRowId] = useState<string | null>(null);
   const isClient = kind === "sale";
   const [noteCount, setNoteCount] = useState(0);
+  const [reminderSheet, setReminderSheet] = useState(false);
   useEffect(() => {
     if (isClient) setNoteCount(clientNoteCount(party.id));
   }, [isClient, party.id]);
@@ -1040,6 +1070,7 @@ function PartyCard({
         </div>
         <span className={`party-status ${status.className}`}>{status.label}</span>
       </div>
+      {reminders[0] && <ReminderLine reminder={reminders[0]} onOpen={() => setReminderSheet(true)} />}
       {Object.keys(repHeld).length > 0 && (
         <p className="party-rep-held" data-tour="party-rep-held">
           🤝 على أجهزته عند المندوب{repNames.length ? ` (${repNames.join("، ")})` : ""}:{" "}
@@ -1164,6 +1195,11 @@ function PartyCard({
         {isClient && (
           <button type="button" className="party-action" onClick={() => setSheet("notes")}>
             <ActionFace icon="📝" label="ملاحظات" count={noteCount} />
+          </button>
+        )}
+        {isClient && !isRepWorkspace() && (
+          <button type="button" className="party-action" data-tour="party-reminder" onClick={() => setReminderSheet(true)}>
+            <ActionFace icon="⏰" label="تذكير" count={reminders.length} />
           </button>
         )}
         <button type="button" className="party-action" onClick={onEdit}>
@@ -1503,6 +1539,8 @@ function PartyCard({
           />
         </PartySheet>
       )}
+
+      {reminderSheet && <ReminderSheet kind="client" targetId={party.id} name={party.name} onClose={() => setReminderSheet(false)} />}
 
       {sheet === "notes" && (
         <PartySheet title={`ملاحظات - ${party.name}`} onClose={() => setSheet(null)}>

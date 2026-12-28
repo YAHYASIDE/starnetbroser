@@ -36,6 +36,7 @@ import { TeamSyncLine } from "@/components/TeamSyncLine";
 import { RepCopyAutoRunner } from "@/components/RepCopyAutoRunner";
 import { RepAutoStatementRunner } from "@/components/RepAutoStatementRunner";
 import { RepSyncRunner } from "@/components/RepSyncRunner";
+import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
 import { DeskSidebar, DeskKeys } from "@/components/DeskSidebar";
 import { LaunchSplash } from "@/components/LaunchSplash";
@@ -91,6 +92,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <>
               <BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>
               <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
+              {/* ⏰ a reminder written on another phone gets its alarm here with the app closed */}
+              <ReminderAlarmRunner />
             </>
           }
         >
@@ -123,6 +126,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <RepFlagRunner />
             </BackgroundPart>
             <LinkGuardListener />
+            <ReminderAlarmRunner />
           </RepModeGate>
         </AppLockGate>
         {/* 🔗 the reps' link: outside the rep gate - a phone just linked as a rep's has no app yet, this brings it (components/RepModeGate.tsx) */}

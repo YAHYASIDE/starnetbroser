@@ -882,6 +882,9 @@ export interface LocalBrowserPlugin {
    * lib/alertWatch.ts (Firebase, the reps' channels, the team's alerts); empty = nothing. `running`: the service runs. */
   setAlertWatch(options: { config: string }): Promise<{ running: boolean; readsToday?: number }>;
 
+  /** ⏰ The team's open reminders on customers and devices (his Dec 28 2026 ask): this phone's alarms become exactly these. */
+  setSharedReminders(options: { reminders: { id: string; at: number; device: string; note: string; route: string }[] }): Promise<void>;
+
   /** ⏰ A reminder set by the app (his «⏸️ إطفاء 3 أيام» message). Rejects on web. */
   addDeviceReminder(options: { accountId: string; device: string; at: number; note: string }): Promise<{ id: string }>;
 

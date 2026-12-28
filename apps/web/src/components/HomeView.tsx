@@ -73,6 +73,9 @@ import { bucketPromises, loadPromises } from "@/lib/paymentPromises";
 import { clientPickerInfo } from "@/lib/clientPicker";
 import { debtNeedsClient } from "@/lib/ledgerModes";
 import { remindersByAccount, type DeviceReminder } from "@/lib/deviceReminders";
+import { asDeviceReminder, doneReminder, dueReminders, isMyReminder, moveDeviceReminders, openReminders, updateMyReminders } from "@/lib/myReminders";
+import { useMyReminders } from "@/lib/useMyReminders";
+import { HomeReminders } from "@/components/HomeReminders";
 import { deviceOrigin, type Origin } from "@/lib/teamActivity";
 import { browserLinkStorage, loadActivityLog, loadOrigins } from "@/lib/deviceLink";
 import { teamSelf } from "@/lib/teamSelf";
@@ -509,7 +512,12 @@ export function HomeView({
     document.addEventListener("visibilitychange", onVisible);
     return () => document.removeEventListener("visibilitychange", onVisible);
   }, []);
-  const reminderOf = useMemo(() => remindersByAccount(reminders, Date.now()), [reminders]);
+  // ⏰ … and the team's reminders on devices and customers (his Dec 28 2026 ask, lib/myReminders.ts)
+  const myReminders = useMyReminders();
+  const reminderOf = useMemo(
+    () => remindersByAccount([...reminders, ...openReminders(myReminders).filter((r) => r.kind === "device").map(asDeviceReminder)], Date.now()),
+    [reminders, myReminders],
+  );
   // 🔗 what another member of the link team added / changed (the page reloads when their changes land)
   const [linkOrigins, setLinkOrigins] = useState<Record<string, Origin>>({});
   // 🔴🟡 the open alerts (reread when one comes in or is reviewed) · 🆕 what the other members added (the link's log)
@@ -1200,6 +1208,7 @@ export function HomeView({
       if (Object.keys(result.keepPatch).length > 0) patchAccount(keep.id, result.keepPatch);
       patchAccount(drop.id, { deletedAt: new Date().toISOString() });
       notes = mergeDeviceNotes(notes, drop.id, keep.id);
+      updateMyReminders((list) => moveDeviceReminders(list, drop.id, keep));
     }
     saveLedgerStore(ledger);
     setLedgerStore(ledger);
@@ -2319,6 +2328,7 @@ export function HomeView({
     if (Object.keys(result.keepPatch).length > 0) patchAccount(keep.id, result.keepPatch);
     patchAccount(drop.id, { deletedAt: new Date().toISOString() });
     commitDeviceNotes(mergeDeviceNotes(loadDeviceNotes(), drop.id, keep.id));
+    updateMyReminders((list) => moveDeviceReminders(list, drop.id, keep));
     pushToast(`🔗 دُمج «${drop.name}» في «${keep.name}»${result.movedEntries ? ` - انتقلت ${result.movedEntries} عملية` : ""}، والمكرّر في السلة`);
   }
 
@@ -2664,8 +2674,9 @@ export function HomeView({
       computeDeviceDebtReminders(ownActiveAccounts, ledgerStore, clientStore).length +
       computeRestrictedDeviceReminders(ownActiveAccounts).length +
       (isBackupOverdue(lastBackupAt) ? 1 : 0) +
-      duePromiseCount,
-    [ownActiveAccounts, ledgerStore, clientStore, lastBackupAt, suspendedWithDebt, duePromiseCount],
+      duePromiseCount +
+      dueReminders(myReminders, Date.now()).length,
+    [ownActiveAccounts, ledgerStore, clientStore, lastBackupAt, suspendedWithDebt, duePromiseCount, myReminders],
   );
 
   const dayCounts = useMemo(() => countDayKeys(activeAccounts), [activeAccounts]);
@@ -3085,7 +3096,7 @@ export function HomeView({
       deviceNote={deviceNotes[account.id]}
       reminder={reminderOf[account.id]}
       linkOrigin={deviceOrigin(linkOrigins, account.id)}
-      onDoneReminder={(id) => void doneDeviceReminder(id).then(() => setReminders((list) => list.filter((r) => r.id !== id)))}
+      onDoneReminder={(id) => isMyReminder(id) ? void updateMyReminders((list) => doneReminder(list, id)) : void doneDeviceReminder(id).then(() => setReminders((list) => list.filter((r) => r.id !== id)))}
       onSaveNote={(target, input) => commitDeviceNotes(saveDeviceNote(loadDeviceNotes(), target.id, input))}
       onSetPinned={(target, pinned) => commitDeviceNotes(setDevicePinned(loadDeviceNotes(), target.id, pinned))}
     />
@@ -3393,6 +3404,17 @@ export function HomeView({
   const noticesNode = (
     <div className="home-notices">
     {desktop && viewMode === "active" && <DesktopWelcome empty={accountsLoaded && accounts.length === 0} />}
+
+    {viewMode === "active" && (
+      <HomeReminders
+        reminders={myReminders}
+        nameOf={(r) => (r.kind === "client" ? clientStore[r.targetId]?.name : accounts.find((a) => a.id === r.targetId)?.name) || r.name}
+        onShowDevice={(name) => {
+          setQuery(name);
+          setShowAll(true);
+        }}
+      />
+    )}
 
     {updateAvailable && (
       <UpdateBanner {...updateBannerText(updateReady)} commit={updateCommit ?? undefined} ready={updateReady} onTap={ignoreFreshTap("update")} />

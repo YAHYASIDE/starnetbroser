@@ -674,7 +674,7 @@ public class LocalBrowserPlugin extends Plugin {
     public void listDeviceReminders(PluginCall call) {
         com.getcapacitor.JSArray list = new com.getcapacitor.JSArray();
         for (org.json.JSONObject r : DeviceReminderStore.list(getContext())) {
-            if (r.optLong("done", 0) > 0) continue;
+            if (r.optLong("done", 0) > 0 || r.optBoolean("shared", false)) continue; // the shared ones: the app's own store has them
             JSObject item = new JSObject();
             item.put("id", r.optString("id"));
             item.put("accountId", r.optString("accountId"));
@@ -759,6 +759,14 @@ public class LocalBrowserPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("id", r.optString("id"));
         call.resolve(ret);
+    }
+
+    /** ⏰ The team's open reminders (customers and devices): this phone's alarms become exactly these. */
+    @PluginMethod
+    public void setSharedReminders(PluginCall call) {
+        com.getcapacitor.JSArray reminders = call.getArray("reminders");
+        DeviceReminderStore.syncShared(getContext(), reminders == null ? new org.json.JSONArray() : reminders);
+        call.resolve();
     }
 
     @PluginMethod

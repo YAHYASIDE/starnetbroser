@@ -41,4 +41,12 @@ public class DeviceReminderTimeTest {
         assertEquals("/?q=DEMO%203", DeviceReminderTime.route("DEMO 3"));
         assertEquals("/", DeviceReminderTime.route(" "));
     }
+
+    @Test
+    public void anOldOneNewToThisPhoneDoesNotRing() {
+        long now = at(2026, 11, 28, 21, 0);
+        org.junit.Assert.assertFalse(DeviceReminderTime.tooLateToRing(at(2026, 11, 28, 10, 0), now));
+        org.junit.Assert.assertFalse(DeviceReminderTime.tooLateToRing(at(2026, 11, 30, 9, 0), now));
+        org.junit.Assert.assertTrue(DeviceReminderTime.tooLateToRing(at(2026, 11, 27, 9, 0), now));
+    }
 }

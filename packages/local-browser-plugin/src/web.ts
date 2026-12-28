@@ -451,6 +451,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { running: false, readsToday: 0 };
   }
 
+  async setSharedReminders(_options: { reminders: { id: string; at: number; device: string; note: string; route: string }[] }): Promise<void> {
+    // no alarms outside the Android app
+  }
+
   async addDeviceReminder(_options: { accountId: string; device: string; at: number; note: string }): Promise<{ id: string }> {
     throw this.unavailable(WEB_UNSUPPORTED_MESSAGE);
   }

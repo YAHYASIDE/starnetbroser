@@ -35,6 +35,7 @@ const STORE_NAMES: Record<string, string> = {
   starnet_device_alerts_v1: "تنبيهات الأجهزة",
   starnet_device_notes_v1: "ملاحظات الأجهزة",
   starnet_client_notes_v1: "ملاحظات الزبائن",
+  starnet_reminders_v1: "التذكيرات",
   starnet_message_templates_v1: "قوالب الرسائل",
 };
 

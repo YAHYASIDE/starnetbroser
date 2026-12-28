@@ -21,3 +21,20 @@ export function DateInput({
     </span>
   );
 }
+
+/** The same for the hour ("09:00"): the phone's own clock picker, always read in Latin digits. */
+export function TimeInput({
+  value,
+  className,
+  placeholder = "اختر الساعة",
+  ...rest
+}: Omit<InputHTMLAttributes<HTMLInputElement>, "type" | "value"> & { value: string }) {
+  return (
+    <span className="date-input time-input">
+      <input {...rest} type="time" lang="en-GB" dir="ltr" value={value} className={`${className ?? ""} date-input-native`.trim()} />
+      <span className={`date-input-text${value ? "" : " date-input-empty"}`} aria-hidden="true">
+        {value ? <bdi dir="ltr">{value}</bdi> : placeholder}
+      </span>
+    </span>
+  );
+}

@@ -17,10 +17,13 @@ export function DeviceNoteSheet({
   onSetPinned,
   onDetails,
   onFlag,
+  onReminder,
   onClose,
 }: {
   /** 🚩 The rep's app: «تحذير للمسؤول» (RepFlagSheet). */
   onFlag?: () => void;
+  /** ⏰ A dated reminder on the device (ReminderSheet) - the operators' phones only. */
+  onReminder?: () => void;
   deviceName: string;
   note?: DeviceNote;
   mode: DeviceNoteSheetMode;
@@ -59,6 +62,22 @@ export function DeviceNoteSheet({
               <small>{note?.text ? note.text : "تظهر فوق الجهاز باللون البنفسجي - لك وحدك"}</small>
             </span>
           </button>
+          {onReminder && (
+            <button
+              type="button"
+              className="party-sheet-option"
+              onClick={() => {
+                onClose();
+                onReminder();
+              }}
+            >
+              <span aria-hidden="true">⏰</span>
+              <span>
+                <strong>تذكير</strong>
+                <small>تاريخ وساعة وملاحظة - يظهر أعلى الرئيسية ويرن هاتفك</small>
+              </span>
+            </button>
+          )}
           {onFlag && (
             <button
               type="button"

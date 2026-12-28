@@ -52,6 +52,14 @@ final class DeviceReminderTime {
         return at > now ? at : null;
     }
 
+    /** A reminder that reaches this phone for the first time long after its hour (a phone just linked, off for days) is
+     * shown in the app only - it does not ring. */
+    static final long LATE_RING_MS = 12L * 60 * 60_000L;
+
+    static boolean tooLateToRing(long at, long now) {
+        return now - at > LATE_RING_MS;
+    }
+
     /** «⏰ <device>» then the note (or a plain line) - first line = the notification's title. */
     static String notificationText(String device, String note) {
         String name = device == null || device.trim().isEmpty() ? "جهاز" : device.trim();

@@ -71,6 +71,8 @@ import { useRepInbox } from "@/components/useRepInbox";
 import { isRepWorkspace } from "@/lib/repMode";
 import { pinAgeText, type DeviceNote } from "@/lib/deviceNotes";
 import { reminderWhenLabel, type DeviceReminder } from "@/lib/deviceReminders";
+import { isMyReminder } from "@/lib/myReminders";
+import { ReminderSheet } from "./ReminderSheet";
 import type { Origin } from "@/lib/teamActivity";
 import { isTravelPending, isTravelVerified, needsTravelRegistration, setTravelPrice, travelDueArabic, travelRouteLink, undoTravelDone } from "@/lib/travelRegistration";
 import { TravelPriceSheet } from "./TravelPriceSheet";
@@ -647,6 +649,8 @@ export function AccountCard({
   const [showRenewalDialog, setShowRenewalDialog] = useState(false);
   const [askingRenewal, setAskingRenewal] = useState(false);
   const [showPromise, setShowPromise] = useState(false);
+  // ⏰ a reminder on this device (lib/myReminders.ts) - not in a rep's app
+  const [reminderSheet, setReminderSheet] = useState(false);
   const [showActivation, setShowActivation] = useState(false);
   const [showMailForward, setShowMailForward] = useState(false);
   const [showTeamFlag, setShowTeamFlag] = useState(false);
@@ -795,10 +799,16 @@ export function AccountCard({
       )}
       {reminder && (
         <div className={`device-reminder-line${reminder.fired || reminder.at <= Date.now() ? " device-reminder-due" : ""}`}>
-          <span dir="auto">
-            ⏰ {reminderWhenLabel(reminder, Date.now())}
-            {reminder.note ? ` · ${reminder.note}` : ""}
-          </span>
+          {isMyReminder(reminder.id) ? (
+            <button type="button" className="device-reminder-open" dir="auto" onClick={() => setReminderSheet(true)}>
+              ⏰ {reminderWhenLabel(reminder, Date.now())} · {reminder.note}
+            </button>
+          ) : (
+            <span dir="auto">
+              ⏰ {reminderWhenLabel(reminder, Date.now())}
+              {reminder.note ? ` · ${reminder.note}` : ""}
+            </span>
+          )}
           {onDoneReminder && (
             <button type="button" className="device-reminder-done" onClick={() => onDoneReminder(reminder.id)} aria-label="تم">
               ✓ تم
@@ -1614,6 +1624,7 @@ export function AccountCard({
                 ...(!repApp ? [{ icon: "🚨", label: deviceAlerts.length > 0 ? `تنبيهات ثابتة (${deviceAlerts.length})` : "تنبيه ثابت", run: () => setShowAlerts(true) }] : []),
                 // 📎 the screenshots kept from its browser («📸 لقطة ذكية»)
                 ...(shotCount > 0 ? [{ icon: "📎", label: `لقطات الجهاز (${shotCount})`, run: () => setShowShots(true) }] : []),
+                ...(!repApp ? [{ icon: "⏰", label: "تذكير", run: () => setReminderSheet(true) }] : []),
                 { icon: "📋", label: expanded ? "إخفاء التفاصيل" : "التفاصيل", run: () => setExpanded((v) => !v) },
                 { icon: client ? "✎" : "🔗", label: client ? "تعديل البيانات" : "ربط بزبون", run: () => onEdit(account) },
                 { icon: "📋", label: "لصق جلسة (من متصفح آخر)", run: () => setShowPasteSession(true) },
@@ -1826,10 +1837,11 @@ export function AccountCard({
         onSave={(input) => onSaveNote(account, input)}
         onSetPinned={(pinned) => onSetPinned(account, pinned)}
         onDetails={() => setExpanded(true)}
-        {...(repApp ? { onFlag: () => setFlagSheet(true) } : {})}
+        {...(repApp ? { onFlag: () => setFlagSheet(true) } : { onReminder: () => setReminderSheet(true) })}
         onClose={() => setNoteSheet(null)}
       />
     )}
+    {reminderSheet && <ReminderSheet kind="device" targetId={account.id} name={account.name} onClose={() => setReminderSheet(false)} />}
     {flagSheet && <RepFlagSheet deviceId={account.id} deviceName={account.name} {...(account.expectedEmail?.trim() ? { email: account.expectedEmail.trim() } : {})} onClose={() => setFlagSheet(false)} />}
     {mergeSheet && twin && onMergeInto && (
       <DuplicateMergeSheet

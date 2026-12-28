@@ -55,6 +55,50 @@ final class DeviceReminderStore {
         return r;
     }
 
+    /**
+     * ⏰ The team's reminders on customers and devices (his Dec 28 2026 ask, lib/myReminders.ts): the app hands over the open
+     * ones, this phone's alarms become exactly those. They live in this list with `shared`, beside the browsers' own. One
+     * already rung stays rung unless its time changed; one no longer in the list (done / deleted on any phone) is cancelled.
+     */
+    static synchronized void syncShared(Context context, JSONArray wanted) {
+        List<JSONObject> before = list(context);
+        List<JSONObject> next = new ArrayList<>();
+        for (JSONObject r : before) if (!r.optBoolean("shared", false)) next.add(r);
+        long now = System.currentTimeMillis();
+        java.util.Set<String> kept = new java.util.HashSet<>();
+        for (int i = 0; i < wanted.length(); i++) {
+            JSONObject w = wanted.optJSONObject(i);
+            String id = w == null ? "" : w.optString("id");
+            long at = w == null ? 0 : w.optLong("at", 0);
+            if (id.isEmpty() || at <= 0 || !kept.add(id)) continue;
+            JSONObject old = null;
+            for (JSONObject r : before) if (r.optBoolean("shared", false) && id.equals(r.optString("id"))) old = r;
+            boolean known = old != null && old.optLong("at", 0) == at;
+            long fired = known ? old.optLong("fired", 0) : DeviceReminderTime.tooLateToRing(at, now) ? now : 0;
+            try {
+                JSONObject r = new JSONObject();
+                r.put("id", id);
+                r.put("shared", true);
+                r.put("accountId", "");
+                r.put("device", w.optString("device"));
+                r.put("at", at);
+                r.put("note", w.optString("note"));
+                r.put("route", w.optString("route"));
+                if (fired > 0) r.put("fired", fired);
+                next.add(r);
+            } catch (JSONException e) {
+                kept.remove(id);
+            }
+        }
+        save(context, next);
+        for (JSONObject r : before) {
+            if (r.optBoolean("shared", false) && !kept.contains(r.optString("id"))) DeviceReminderReceiver.cancel(context, r.optString("id"));
+        }
+        for (JSONObject r : next) {
+            if (r.optBoolean("shared", false) && r.optLong("fired", 0) == 0) DeviceReminderReceiver.schedule(context, r.optString("id"), r.optLong("at", 0));
+        }
+    }
+
     /** Sets a flag (fired / done) on one reminder. */
     static synchronized void mark(Context context, String id, String flag) {
         List<JSONObject> all = list(context);

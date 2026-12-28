@@ -23,7 +23,8 @@ public class DeviceReminderReceiver extends BroadcastReceiver {
         JSONObject r = DeviceReminderStore.find(context, id);
         if (r == null || r.optLong("done", 0) > 0 || r.optLong("fired", 0) > 0) return;
         String device = r.optString("device");
-        AppEventNotifier.post(context, DeviceReminderTime.notificationText(device, r.optString("note")), DeviceReminderTime.route(device));
+        String route = r.optString("route");
+        AppEventNotifier.post(context, DeviceReminderTime.notificationText(device, r.optString("note")), route.isEmpty() ? DeviceReminderTime.route(device) : route);
         DeviceReminderStore.mark(context, id, "fired");
     }
 

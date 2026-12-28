@@ -19939,6 +19939,102 @@ html:has(.party-sheet-backdrop, .dialog-backdrop, .proof-viewer-backdrop, .short
   gap: 10px;
 }
 
+/* ⏰ The team's reminders on customers and devices (his Dec 28 2026 ask): the line opens the sheet, the home page's strip opens
+ * the list of the day. */
+.device-reminder-open {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding: 0;
+  overflow: hidden;
+  border: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  text-align: start;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  cursor: pointer;
+}
+
+.home-notices .home-reminders {
+  border-color: color-mix(in srgb, var(--yellow) 55%, transparent);
+  background: color-mix(in srgb, var(--yellow) 16%, transparent);
+  color: var(--yellow);
+  font: inherit;
+  cursor: pointer;
+}
+
+.home-notices .home-reminders strong {
+  display: block;
+  color: inherit;
+}
+
+.home-reminders-more {
+  flex: 0 0 auto;
+  padding: 1px 8px;
+  border: 1px solid currentColor;
+  border-radius: 999px;
+  font-size: 0.7rem;
+}
+
+.reminder-list {
+  display: grid;
+  gap: 8px;
+  margin: 0 0 12px;
+  padding: 0;
+  list-style: none;
+}
+
+.reminder-list > li {
+  display: grid;
+  gap: 4px;
+  min-width: 0;
+  padding: 10px 12px;
+  border: 1px solid color-mix(in srgb, var(--yellow) 40%, transparent);
+  border-radius: var(--radius-sm);
+  overflow-wrap: anywhere;
+}
+
+.reminder-actions {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 6px;
+  margin-top: 4px;
+}
+
+.reminder-actions > * {
+  display: grid;
+  place-items: center;
+  min-height: 38px;
+  padding: 4px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.82rem;
+  font-weight: 700;
+  text-decoration: none;
+  cursor: pointer;
+}
+
+.reminder-actions > :first-child {
+  border-color: var(--green);
+  color: var(--green);
+}
+
+.reminder-form textarea {
+  font-family: inherit;
+}
+
+.reminder-form-title {
+  font-size: 0.9rem;
+}
+
+.time-input .date-input-text::after {
+  content: "🕘";
+}
+
 /* 🔗 Added / changed by another member of the link team (his Oct 31 2026 «المسؤول 2»). */
 .link-origin-badge {
   display: inline-block;

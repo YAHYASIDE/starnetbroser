@@ -5,6 +5,7 @@ import { loadDemoAccounts, saveDemoAccounts } from "./demoAccountStore";
 import { demoAccounts } from "./demoData";
 import { replaceWithNew } from "./deviceMerge";
 import { loadDeviceNotes, mergeDeviceNotes, saveDeviceNotes } from "./deviceNotes";
+import { moveDeviceReminders, updateMyReminders } from "./myReminders";
 import { getAccountEntries, loadLedgerStore, saveLedgerStore } from "./ledgerStore";
 import { exportAccountSessions, importAccountSessions } from "./localBrowser";
 import { loadAllocationStore, saveAllocationStore } from "./paymentAllocationStore";
@@ -319,6 +320,8 @@ export async function decideRepItems(
       if (!done) continue;
       ({ accounts, ledger, allocations, previousDebts } = done);
       notes = mergeDeviceNotes(notes, item.duplicateOf!.accountId, item.accountId!);
+      const kept = accounts.find((a) => a.id === item.accountId);
+      if (kept) updateMyReminders((list) => moveDeviceReminders(list, item.duplicateOf!.accountId, kept));
     }
     saveDemoAccounts(accounts);
     saveLedgerStore(ledger);
