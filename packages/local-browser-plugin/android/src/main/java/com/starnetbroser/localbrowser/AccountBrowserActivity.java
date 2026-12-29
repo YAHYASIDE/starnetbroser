@@ -457,6 +457,8 @@ public class AccountBrowserActivity extends AppCompatActivity {
 
         // 💳 Before the first page: the card-fill script must run at the start of every frame.
         cardFill.setUp(webView);
+        // 🎓 the lesson script too (main frame only): records his steps / rings the guided button
+        lessons.setUp(webView);
         // 🇬🇧 the page's own navigator.language answers English before its scripts run
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -1149,6 +1151,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         balanceHandler.removeCallbacksAndMessages(null);
         balancePeek.stop();
         cardFill.release();
+        lessons.release();
         BusyService.stop(this, "sync:" + accountId);
         BusyService.stop(this, "cancel:" + accountId);
         if (codeFetcher != null) {
@@ -2406,6 +2409,10 @@ public class AccountBrowserActivity extends AppCompatActivity {
     private static final int MENU_MAIL = 7002;
     private static final int MENU_CARD = 7003;
     private static final int MENU_DEVICE_CARD = 7004;
+    private static final int MENU_LESSON_TEACH = 7005;
+    private static final int MENU_LESSONS = 7006;
+    /** 🎓 «علّمني خطوات» / «📚 دروسي» (his Dec 29 2026 ask) - LessonController. */
+    private final LessonController lessons = new LessonController(this);
     /** 💳 Fills Starlink's card form with one of the operator's saved cards. */
     private final CardFillController cardFill = new CardFillController(this, new CardFillController.Host() {
         @Override
@@ -2439,6 +2446,10 @@ public class AccountBrowserActivity extends AppCompatActivity {
         holdItem(menu, MENU_DEVICE_CARD, "🗂️", "البطاقة");
         holdItem(menu, MENU_MAIL, "📧", "البريد");
         if (cardFill.isOn()) holdItem(menu, MENU_CARD, "💳", "تعبئة");
+        if (lessons.isOn()) {
+            menu.add(Menu.NONE, MENU_LESSON_TEACH, Menu.NONE, "🎓 علّمني خطوات").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+            menu.add(Menu.NONE, MENU_LESSONS, Menu.NONE, "📚 دروسي").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
+        }
         menu.add(Menu.NONE, MENU_SNAPSHOT, Menu.NONE, "🧪 لقطة تشخيص").setShowAsAction(MenuItem.SHOW_AS_ACTION_NEVER);
         return true;
     }
@@ -2476,6 +2487,14 @@ public class AccountBrowserActivity extends AppCompatActivity {
         }
         if (item.getItemId() == MENU_SNAPSHOT) {
             sendSnapshot();
+            return true;
+        }
+        if (item.getItemId() == MENU_LESSON_TEACH) {
+            lessons.startRecording();
+            return true;
+        }
+        if (item.getItemId() == MENU_LESSONS) {
+            lessons.showLessons();
             return true;
         }
         if (item.getItemId() == MENU_MAIL) {
@@ -2556,6 +2575,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         public void onPageStarted(WebView view, String url, android.graphics.Bitmap favicon) {
             super.onPageStarted(view, url, favicon);
             cardFill.onNewPage();
+            lessons.onNewPage();
         }
 
         @Override

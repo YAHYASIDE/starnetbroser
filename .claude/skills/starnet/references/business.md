@@ -4388,6 +4388,21 @@ is never pressed while a field is empty - it refills and saves on the next try (
   `/?pay=ID&amount=&cur=`; **saved only by his «سجّل الدفعة»**). Order: taught words → pages → questions → page with a slip →
   «ماذا تقصد؟». Answers only read; a line opens its place. «على» is never dropped as filler (folded it is the name «علي»).
 
+## 🎓 Lessons in a device's browser (Dec 29 2026)
+
+- His ask: «يرى الشاشة… وأعلّمه ويرى خطواتي، مثل أقول له كيفية إنشاء حساب واشتراك، وأفعل الخطوات فيحفظها».
+- His 3 choices: **on the Starlink site inside STAR NET** (the device's browser, not the Starlink app); running it =
+  **both** («🧭 أرشدني» = a ring around each button, he presses; «🤖 افعلها» = it presses); **a small picture of each step**.
+- Built: ⋮ «🎓 علّمني خطوات» → a bottom bar «🔴 أتعلّم…» («↩️ احذف آخر خطوة»، «⏹ أنهِ واحفظ» + a name). A step = the
+  button's / box's words (never what he typed), page path, position share; a list keeps the option picked.
+  ⋮ «📚 دروسي» → «🧭 أرشدني» / «🤖 افعلها» / «🗑 احذف».
+- Safety: «افعلها» never types (he types each box and presses «✅ تم»), asks before every money / subscription press
+  (Pay, Subscribe, Place order, Confirm…), leaves a button it can't find in 12 s to him. No picture of a page with a filled
+  password / card frame, nor of a password / card / code step. Main frame only (payment frames never run it).
+- Stored on the phone only: app files `starnet_lessons/<id>/lesson.json` + `step-N.jpg` (not in the backup, never sent).
+  Code: webExtraction/lesson.ts + lessonScript.ts (bundle starnetLesson.js), LessonController.java, LessonText.java.
+- Not yet: running a lesson by voice from the assistant, lessons in the Starlink app / outside STAR NET.
+
 ## 📝 Recipes (Dec 7 2026)
 
 - He teaches a recipe once: a name, the word he says («بيع»), and the app. The app opens and **only the taps he makes are
