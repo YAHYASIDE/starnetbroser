@@ -29,7 +29,9 @@ vi.mock("@/lib/voiceLearning", async () => await import("../lib/voiceLearning"))
 vi.mock("@/components/AssistantViews", () => ({
   AssistantCodesView: () => createElement("div", { "data-view": "codes" }),
   AssistantReportView: () => createElement("div", { "data-view": "report" }),
+  AssistantAnswerView: ({ intent }: { intent: { kind: string } }) => createElement("div", { "data-answer": intent.kind }),
 }));
+vi.mock("@/lib/assistantIntents", async () => await import("../lib/assistantIntents"));
 
 const { VoiceCommandSheet } = await import("./VoiceCommandSheet");
 
@@ -144,7 +146,7 @@ describe("VoiceCommandSheet phase 2: learns on the phone, shows codes and the re
   const ask = () => host.querySelector('[aria-label="ماذا تقصد"]');
 
   it("an unknown command asks «ماذا تقصد؟»; the pick is a preview and is learned only after «✅ نفّذ»", async () => {
-    await enter("وين الفلوس");
+    await enter("اللوحة الكبيرة");
     await tap("اعرض الأمر");
     expect(ask()?.textContent).toContain("ماذا تقصد؟");
     expect(push).not.toHaveBeenCalled();
@@ -159,16 +161,16 @@ describe("VoiceCommandSheet phase 2: learns on the phone, shows codes and the re
 
     await tap("نفّذ");
     expect(push).toHaveBeenCalledWith("/reports");
-    expect(JSON.parse(window.localStorage.getItem("starnet.assistantLearned")!)).toEqual({ "وين الفلوس": "/reports" });
+    expect(JSON.parse(window.localStorage.getItem("starnet.assistantLearned")!)).toEqual({ "اللوحه الكبيره": "/reports" });
   });
 
   it("next time the taught words are understood at once, and «انسَ» forgets them", async () => {
-    window.localStorage.setItem("starnet.assistantLearned", JSON.stringify({ "وين الفلوس": "/reports" }));
+    window.localStorage.setItem("starnet.assistantLearned", JSON.stringify({ "اللوحه الكبيره": "/reports" }));
     await act(async () => root.unmount());
     root = createRoot(host);
     await act(async () => root.render(createElement(VoiceCommandSheet, { onClose: () => {} })));
 
-    await enter("وين الفلوس");
+    await enter("اللوحة الكبيرة");
     await tap("اعرض الأمر");
     expect(preview()).toContain("«التقارير»");
 
@@ -190,5 +192,19 @@ describe("VoiceCommandSheet phase 2: learns on the phone, shows codes and the re
     await tap("نفّذ");
     expect(host.querySelector('[data-view="report"]')).not.toBeNull();
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("VoiceCommandSheet: questions are answered in the sheet, pages still preview", () => {
+  it("«كم على محمد» shows an answer at once (reading only); «افتح الزبائن» is still a page preview", async () => {
+    await enter("كم على محمد");
+    await tap("اعرض الأمر");
+    expect(host.querySelector('[data-answer="owe"]')).not.toBeNull();
+    expect(push).not.toHaveBeenCalled();
+
+    await enter("افتح الزبائن");
+    await tap("اعرض الأمر");
+    expect(preview()).toContain("«الزبائن»");
+    expect(host.querySelector("[data-answer]")).toBeNull();
   });
 });

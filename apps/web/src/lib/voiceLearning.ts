@@ -82,13 +82,18 @@ export function matchLoosely(text: string): VoiceCommand {
  * small slips forgiven. Never more than opening a place - the preview and «✅ نفّذ» still come after.
  */
 export function understand(text: string, learned: LearnedPhrases): VoiceCommand {
+  const exact = understandExactly(text, learned);
+  return exact.kind === "open" ? exact : matchLoosely(text);
+}
+
+/** His taught words, then the built-in phrases - without guessing slips (the assistant asks its questions in between:
+ * «كم على محمد» must not become a page by a slip). */
+export function understandExactly(text: string, learned: LearnedPhrases): VoiceCommand {
   const folded = foldArabic(text);
   const taught = folded ? learned[folded] : undefined;
   const target = taught ? targetOf(taught) : undefined;
   if (target) return openCommand(target);
-  const exact = matchVoiceCommand(text);
-  if (exact.kind === "open") return exact;
-  return matchLoosely(text);
+  return matchVoiceCommand(text);
 }
 
 /** For «ماذا تقصد؟»: the places closest to what he said (shared letters), best first. */

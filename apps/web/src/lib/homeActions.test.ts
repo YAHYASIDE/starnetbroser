@@ -20,3 +20,18 @@ describe("homeActions", () => {
     expect(parseHomePayment("?action=sync")).toBeNull();
   });
 });
+
+describe("the assistant's prefilled payment link", () => {
+  it("carries the amount and currency, and reads them back safely", async () => {
+    const { homePaymentHref, parseHomePayment, parseHomePaymentPrefill } = await import("./homeActions");
+    const href = homePaymentHref("d1", { amount: 5000, currency: "MRU" });
+    expect(href).toBe("/?pay=d1&amount=5000&cur=MRU");
+    const search = href.slice(1);
+    expect(parseHomePayment(search)).toBe("d1");
+    expect(parseHomePaymentPrefill(search)).toEqual({ amount: 5000, currency: "MRU" });
+    expect(homePaymentHref("d1")).toBe("/?pay=d1");
+    expect(parseHomePaymentPrefill("?pay=d1")).toBeNull();
+    expect(parseHomePaymentPrefill("?pay=d1&amount=-3")).toBeNull();
+    expect(parseHomePaymentPrefill("?pay=d1&amount=20&cur=EUR")).toEqual({ amount: 20, currency: undefined });
+  });
+});

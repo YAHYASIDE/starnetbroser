@@ -4378,6 +4378,15 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - 📋 «تقرير اليوم» (his 4 picks): today's figures («ملخص آخر اليوم» lines), devices needing attention (signed out, stopped,
   restricted, renewal due/late), promises overdue + today, reminders due today, and the reps' «يحتاج انتباهك» list.
   Each part shows 8 lines, «عرض الكل (N)» for the rest. lib/todayReport.ts.
+- 🎙️ Where it is (his «اين هو المساعد»): it only opened from the floating button; now **«المزيد» ← «🎙️ المساعد»** (owner only).
+- 🧠 Questions, still **no AI** (his Dec 29 2026 choice: «بدون ذكاء اصطناعي»; he wants it «رائع وقوي»): word patterns in
+  lib/assistantIntents.ts (Arabic/Indian digits, «5 الاف», Hassaniya «شحال اعل»), answers from the records in
+  lib/assistantAnswers.ts. His 4 picks: search by name («افتح محمد» → customers, reps, devices), money («كم على محمد» =
+  his account's remaining per currency; «كم في الكاش» = cash in hand `cashInHandEntries`; «كم دخل اليوم»; «المدينين»),
+  devices («من ينتهي اليوم/غدا/الأسبوع»، «المنتهية» = last 3 days, «الموقوفة»، «من خرج من الحساب»، «المقيدة»، «أجهزة حسين»),
+  and a prepared payment («دفعة 5000 من محمد» → pick the device → its payment form opens with the amount typed,
+  `/?pay=ID&amount=&cur=`; **saved only by his «سجّل الدفعة»**). Order: taught words → pages → questions → page with a slip →
+  «ماذا تقصد؟». Answers only read; a line opens its place. «على» is never dropped as filler (folded it is the name «علي»).
 
 ## 📝 Recipes (Dec 7 2026)
 

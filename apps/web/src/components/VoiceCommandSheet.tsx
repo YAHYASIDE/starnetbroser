@@ -2,11 +2,12 @@
 
 import { FormEvent, useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
-import { HOME_ACTION_EVENT, parseHomeAction } from "@/lib/homeActions";
+import { HOME_ACTION_EVENT, HOME_PAY_EVENT, HOME_SEARCH_EVENT, parseHomeAction, parseHomePayment, parseHomePaymentPrefill, parseHomeSearch } from "@/lib/homeActions";
 import { isRunningInAndroidApp, listenVoice, openAppDetails, stopVoice, voiceOnDevice } from "@/lib/localBrowser";
 import { describeVoiceCommand, openCommand, VOICE_EXAMPLES, VOICE_TARGETS, voiceProblem, type VoiceCommand, type VoiceView } from "@/lib/voiceCommands";
-import { forgetPhrase, learnedList, learnPhrase, loadLearned, saveLearned, suggestTargets, understand, type LearnedPhrases } from "@/lib/voiceLearning";
-import { AssistantCodesView, AssistantReportView } from "@/components/AssistantViews";
+import { forgetPhrase, learnedList, learnPhrase, loadLearned, matchLoosely, saveLearned, suggestTargets, understandExactly, type LearnedPhrases } from "@/lib/voiceLearning";
+import { parseIntent, type AssistantIntent } from "@/lib/assistantIntents";
+import { AssistantAnswerView, AssistantCodesView, AssistantReportView } from "@/components/AssistantViews";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
 import { RecipeConfirm } from "@/components/RecipeConfirm";
 
@@ -18,6 +19,8 @@ type Stage =
   | { kind: "preview"; text: string; command: Extract<VoiceCommand, { kind: "open" }>; teach?: boolean }
   | { kind: "ask"; text: string }
   | { kind: "view"; view: VoiceView }
+  // a question («كم على محمد»…) answered from the phone's records - reading only
+  | { kind: "answer"; text: string; intent: AssistantIntent }
   | { kind: "problem"; message: string; code?: string };
 
 /**
@@ -54,8 +57,16 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   function openRoute(route: string) {
     const query = route.includes("?") ? route.slice(route.indexOf("?") + 1) : "";
     const action = parseHomeAction(query);
-    if (pathname === "/" && route.startsWith("/?") && action) {
+    const onHome = pathname === "/" && route.startsWith("/?");
+    // already on the home screen: the same pathname doesn't navigate, so the home screen is asked directly
+    const search = onHome ? parseHomeSearch(`?${query}`) : null;
+    const pay = onHome ? parseHomePayment(`?${query}`) : null;
+    if (onHome && action) {
       window.dispatchEvent(new CustomEvent(HOME_ACTION_EVENT, { detail: action }));
+    } else if (pay) {
+      window.dispatchEvent(new CustomEvent(HOME_PAY_EVENT, { detail: { id: pay, prefill: parseHomePaymentPrefill(`?${query}`) } }));
+    } else if (search) {
+      window.dispatchEvent(new CustomEvent(HOME_SEARCH_EVENT, { detail: search }));
     } else {
       router.push(route);
     }
@@ -64,7 +75,12 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
 
   /** A heard or typed command becomes a preview - never an action by itself. */
   function preview(text: string) {
-    const command = understand(text, learned);
+    // his taught words and the pages first, then the questions, then a page with a slip forgiven
+    const exact = understandExactly(text, learned);
+    if (exact.kind === "open") return setStage({ kind: "preview", text, command: exact });
+    const intent = parseIntent(text);
+    if (intent) return setStage({ kind: "answer", text, intent });
+    const command = matchLoosely(text);
     if (command.kind === "open") return setStage({ kind: "preview", text, command });
     // Not a page: maybe a recipe he taught with this word (its own screen asks him before it runs).
     const taught = recipeForCommand(text, loadRecipes());
@@ -221,6 +237,15 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
 
         {stage.kind === "view" && stage.view === "codes" && <AssistantCodesView onBack={() => setStage({ kind: "idle" })} />}
         {stage.kind === "view" && stage.view === "report" && <AssistantReportView onBack={() => setStage({ kind: "idle" })} />}
+        {stage.kind === "answer" && (
+          <AssistantAnswerView
+            text={stage.text}
+            intent={stage.intent}
+            onOpen={openRoute}
+            onBack={() => setStage({ kind: "idle" })}
+            onAsk={() => setStage({ kind: "ask", text: stage.text })}
+          />
+        )}
 
         <form onSubmit={submitTyped}>
           <input

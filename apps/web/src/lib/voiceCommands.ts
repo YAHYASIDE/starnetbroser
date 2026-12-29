@@ -63,7 +63,7 @@ export const VOICE_TARGETS: VoiceTarget[] = [
 ];
 
 /** Shown when nothing matched: what he can say. */
-export const VOICE_EXAMPLES = "افتح الزبائن، المخزن، المندوبين، مزامنة الآن، أضف مصروف، آخر كود، تقرير اليوم";
+export const VOICE_EXAMPLES = "الزبائن، مزامنة الآن، آخر كود، تقرير اليوم، كم على محمد، كم في الكاش، من ينتهي غدا، أجهزة حسين، افتح محمد، دفعة 5000 من محمد";
 
 /**
  * Arabic folded for matching: no diacritics or tatweel, one alef, ى→ي, ة→ه, no punctuation,
