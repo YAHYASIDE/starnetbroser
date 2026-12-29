@@ -7,7 +7,7 @@ import { hasClaudeKey, saveClaudeKey, testClaudeKey } from "@/lib/claudeClient";
  * 🤖 «مساعد Claude» (his Nov 9 2026 ask): his own Anthropic API key, kept on this phone only - the assistant in the chat,
  * the support ticket writer and (next) the support page's replies use it. He pays Anthropic per use.
  */
-export function ClaudeSection() {
+export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
   const [key, setKey] = useState("");
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
@@ -51,6 +51,7 @@ export function ClaudeSection() {
             setKey("");
             setSaved(true);
             setNote("✓ حُفظ في هذا الهاتف");
+            onSaved?.();
           }}
         >
           حفظ

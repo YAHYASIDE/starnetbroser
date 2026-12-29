@@ -10,6 +10,8 @@ import { parseIntent, type AssistantIntent } from "@/lib/assistantIntents";
 import { AssistantAnswerView, AssistantCodesView, AssistantReportView } from "@/components/AssistantViews";
 import { KlasMemoryList, KlasPanel, type KlasTurn } from "@/components/KlasPanel";
 import { hasClaudeKey } from "@/lib/claudeClient";
+import { AssistantChat } from "@/components/AssistantChat";
+import { ClaudeSection } from "@/components/ClaudeSection";
 import { loadSkills, matchSkill, wantsKlas } from "@/lib/klasMemory";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
 import { RecipeConfirm } from "@/components/RecipeConfirm";
@@ -48,6 +50,8 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const [learned, setLearned] = useState<LearnedPhrases>(() => loadLearned());
   const [learnedOpen, setLearnedOpen] = useState(false);
   const [chat, setChat] = useState<KlasTurn[]>([]);
+  // with his Claude key «كلاص» is one free conversation with the model (his Dec 29 2026 «لا أريد شيئًا مرسومًا»)
+  const [withKey, setWithKey] = useState(() => hasClaudeKey());
   // «كلاص» changed records: the open page reloads them when the sheet closes (it holds its own copy)
   const changedRef = useRef(false);
   const close = () => {
@@ -152,6 +156,7 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     if (text) preview(text);
   }
 
+  if (withKey) return <AssistantChat onBack={close} onChanged={() => (changedRef.current = true)} />;
   if (recipe) return <RecipeConfirm recipe={recipe} onClose={close} onStarted={close} />;
 
   const listening = stage.kind === "listening";
@@ -165,6 +170,13 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
           <button type="button" className="dialog-close" onClick={close} aria-label="إغلاق">
             ×
           </button>
+        </div>
+
+        <div className="klas-needs-key">
+          <p>
+            <strong>🧠 ليفهم كلاص أي كلام تقوله وينفّذه</strong> يحتاج مفتاح Claude (مرة واحدة). بدونه يفهم أوامر قليلة محددة فقط.
+          </p>
+          <ClaudeSection onSaved={() => setWithKey(true)} />
         </div>
 
         <p className="sync-choice-hint" aria-live="polite">

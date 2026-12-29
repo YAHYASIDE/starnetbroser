@@ -4408,6 +4408,13 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
   سجّل، ذكّرني…») or a payment → «كلاص» when a key is set → local answers → a guess still previews («ماذا تقصد؟»).
   Without a key it says to set one. «يا كلاص» is dropped from a command; there is no always-on wake word (he taps 🎙️).
 - Knowledge (`lib/klasKnowledge.ts`): the business and app facts from this file - no customer data in it.
+- **Same day, after trying it on his phone: «فاشل جدًا… أريد نموذجًا يفهم كل شيء ولا أريد شيئًا مرسومًا».** So with
+  his key, 🎙️ (floating button, «المزيد») and the chat list's «🎙️ كلاص» open ONE free conversation with the model
+  (`components/AssistantChat.tsx`, `starnet.assistantChat`): every word goes to Claude with the last 24 turns - no
+  regex/intent/preview layer in between; 🎤 in the compose box (on-device recognizer, as before). It reads ALL business
+  data: the ready tools + `read_data` (`lib/klasData.ts`: any `starnet_<name>_v1` store, searched and trimmed; never
+  `starnet.` settings, pictures, or a field/text that looks secret). Acts shown under each answer with «↩️ تراجع».
+  Without a key the sheet puts the key form on top (it understands only a few fixed commands without it).
 
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 

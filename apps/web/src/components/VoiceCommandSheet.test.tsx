@@ -36,6 +36,8 @@ vi.mock("@/lib/assistantIntents", async () => await import("../lib/assistantInte
 let claudeKey = false;
 vi.mock("@/lib/claudeClient", () => ({ hasClaudeKey: () => claudeKey }));
 vi.mock("@/lib/klasMemory", async () => await import("../lib/klasMemory"));
+vi.mock("@/components/AssistantChat", () => ({ AssistantChat: () => createElement("div", { "data-chat": "klas" }) }));
+vi.mock("@/components/ClaudeSection", () => ({ ClaudeSection: () => createElement("div", { "data-key-form": "" }) }));
 vi.mock("@/components/KlasPanel", () => ({
   KlasPanel: ({ text }: { text: string }) => createElement("div", { "data-klas": text }),
   KlasMemoryList: () => null,
@@ -199,19 +201,15 @@ describe("VoiceCommandSheet phase 2: learns on the phone, shows codes and the re
 });
 
 describe("VoiceCommandSheet: «كلاص»", () => {
-  it("with Claude: an unknown command and a payment go to «كلاص»; his calling name is dropped", async () => {
+  it("with his Claude key, 🎙️ is one free conversation with the model - nothing fixed in between", async () => {
+    expect(host.querySelector("[data-chat]")).toBeNull();
+    expect(host.querySelector("[data-key-form]")).not.toBeNull(); // no key: the sheet asks for it on top
     claudeKey = true;
-    await enter("يا كلاص اكتب لسالم أن اشتراكه ينتهي غدا");
-    await tap("اعرض الأمر");
-    expect(host.querySelector("[data-klas]")?.getAttribute("data-klas")).toBe("اكتب لسالم أن اشتراكه ينتهي غدا");
-
     await act(async () => root.unmount());
     root = createRoot(host);
     await act(async () => root.render(createElement(VoiceCommandSheet, { onClose: () => {} })));
-    await enter("دفعة 5000 أوقية من محمد");
-    await tap("اعرض الأمر");
-    expect(host.querySelector("[data-klas]")).not.toBeNull();
-    expect(host.querySelector("[data-answer]")).toBeNull();
+    expect(host.querySelector("[data-chat]")).not.toBeNull();
+    expect(input()).toBeNull();
   });
 
   it("without Claude: the payment is the filled form, an unknown command asks «ماذا تقصد؟»", async () => {

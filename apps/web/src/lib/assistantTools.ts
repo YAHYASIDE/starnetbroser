@@ -19,6 +19,7 @@ type Device = StarlinkAccountSummary;
 function deviceLine(d: Device, clientName: (id?: string) => string, repName: (id?: string) => string): string {
   const parts = [
     d.name,
+    `id ${d.id}`,
     d.expectedEmail || d.starlinkAccountEmail ? `email ${d.expectedEmail || d.starlinkAccountEmail}` : "",
     d.kitNumber ? `KIT ${d.kitNumber}` : "",
     d.serviceStatus ? `status ${d.serviceStatus}` : "",

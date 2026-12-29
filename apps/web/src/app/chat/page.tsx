@@ -198,14 +198,14 @@ export default function ChatPage() {
           <li>
             <button type="button" className="chat-list-item" data-tour="chat-assistant" onClick={() => setOpen("assistant")}>
               <span className="chat-avatar" aria-hidden="true">
-                🤖
+                🎙️
               </span>
               <span className="chat-list-body">
                 <span className="chat-list-top">
-                  <span className="chat-list-title">🤖 المساعد (Claude)</span>
+                  <span className="chat-list-title">🎙️ كلاص</span>
                 </span>
                 <span className="chat-list-bottom">
-                  <span className="chat-list-last">اسأله عن أجهزتك وزبائنك، أو اكتب تذكرة دعم Starlink</span>
+                  <span className="chat-list-last">كلّمه بأي كلام: يقرأ كل بياناتك وينفّذ ما تطلب</span>
                 </span>
               </span>
             </button>

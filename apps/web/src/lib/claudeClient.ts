@@ -131,7 +131,12 @@ export interface AssistantTool {
 }
 
 /** 🤖 The assistant: the conversation so far + read-only tools over the app's data; the final answer's text. */
-export async function askAssistant(system: string, history: { role: "user" | "assistant"; text: string }[], tools: AssistantTool[]): Promise<ClaudeResult<string>> {
+export async function askAssistant(
+  system: string,
+  history: { role: "user" | "assistant"; text: string }[],
+  tools: AssistantTool[],
+  options: { maxIterations?: number; effort?: "low" | "medium" | "high" } = {},
+): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
     const runner = client().beta.messages.toolRunner({
@@ -139,9 +144,9 @@ export async function askAssistant(system: string, history: { role: "user" | "as
       max_tokens: 16000,
       betas: [FALLBACK_BETA],
       fallbacks: "default",
-      max_iterations: 8,
+      max_iterations: options.maxIterations ?? 8,
       system,
-      output_config: { effort: "medium" },
+      output_config: { effort: options.effort ?? "medium" },
       tools: tools.map((t) =>
         betaTool({
           name: t.name,
