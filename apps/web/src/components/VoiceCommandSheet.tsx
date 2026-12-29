@@ -8,6 +8,9 @@ import { describeVoiceCommand, openCommand, VOICE_EXAMPLES, VOICE_TARGETS, voice
 import { forgetPhrase, learnedList, learnPhrase, loadLearned, matchLoosely, saveLearned, suggestTargets, understandExactly, type LearnedPhrases } from "@/lib/voiceLearning";
 import { parseIntent, type AssistantIntent } from "@/lib/assistantIntents";
 import { AssistantAnswerView, AssistantCodesView, AssistantReportView } from "@/components/AssistantViews";
+import { KlasMemoryList, KlasPanel, type KlasTurn } from "@/components/KlasPanel";
+import { hasClaudeKey } from "@/lib/claudeClient";
+import { loadSkills, matchSkill, wantsKlas } from "@/lib/klasMemory";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
 import { RecipeConfirm } from "@/components/RecipeConfirm";
 
@@ -21,6 +24,8 @@ type Stage =
   | { kind: "view"; view: VoiceView }
   // a question («كم على محمد»…) answered from the phone's records - reading only
   | { kind: "answer"; text: string; intent: AssistantIntent }
+  // 🎙️ «كلاص» works on it: a learned skill, or Claude with the app's tools - it acts by itself
+  | { kind: "klas"; text: string }
   | { kind: "problem"; message: string; code?: string };
 
 /**
@@ -42,6 +47,13 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const [recipe, setRecipe] = useState<AssistantRecipe | null>(null);
   const [learned, setLearned] = useState<LearnedPhrases>(() => loadLearned());
   const [learnedOpen, setLearnedOpen] = useState(false);
+  const [chat, setChat] = useState<KlasTurn[]>([]);
+  // «كلاص» changed records: the open page reloads them when the sheet closes (it holds its own copy)
+  const changedRef = useRef(false);
+  const close = () => {
+    onClose();
+    if (changedRef.current) window.setTimeout(() => window.location.reload(), 50);
+  };
   const listeningRef = useRef(false);
 
   useEffect(() => {
@@ -70,21 +82,31 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     } else {
       router.push(route);
     }
-    onClose();
+    close();
   }
 
-  /** A heard or typed command becomes a preview - never an action by itself. */
-  function preview(text: string) {
-    // his taught words and the pages first, then the questions, then a page with a slip forgiven
+  /**
+   * A heard or typed command. His Dec 29 2026 choice («ينفذه بدون أي شيء»): a page he named opens at once; a question is
+   * answered at once; anything else goes to «كلاص» (a skill it learned, or Claude). Only a guess (a slip, «ماذا تقصد؟»)
+   * still shows a preview first.
+   */
+  function preview(raw: string) {
+    // «يا كلاص …»: his calling name is not part of the command
+    const text = raw.replace(/^\s*(?:يا\s+)?(?:كلاص|كلاس)[\s،,:]*/u, "").trim() || raw;
+    // in a conversation with «كلاص», the next words are for it (a follow-up), unless they name a page
     const exact = understandExactly(text, learned);
-    if (exact.kind === "open") return setStage({ kind: "preview", text, command: exact });
+    if (exact.kind === "open") return execute(text, exact);
+    if (stage.kind === "klas" || matchSkill(loadSkills(), text) || wantsKlas(text)) return setStage({ kind: "klas", text });
     const intent = parseIntent(text);
-    if (intent) return setStage({ kind: "answer", text, intent });
+    // a payment: «كلاص» records it by itself when it can think; otherwise the filled form
+    if (intent && !(intent.kind === "payment" && hasClaudeKey())) return setStage({ kind: "answer", text, intent });
+    if (intent) return setStage({ kind: "klas", text });
     const command = matchLoosely(text);
     if (command.kind === "open") return setStage({ kind: "preview", text, command });
     // Not a page: maybe a recipe he taught with this word (its own screen asks him before it runs).
     const taught = recipeForCommand(text, loadRecipes());
     if (taught) return setRecipe(taught);
+    if (hasClaudeKey()) return setStage({ kind: "klas", text });
     setStage({ kind: "ask", text });
   }
 
@@ -130,17 +152,17 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     if (text) preview(text);
   }
 
-  if (recipe) return <RecipeConfirm recipe={recipe} onClose={onClose} onStarted={onClose} />;
+  if (recipe) return <RecipeConfirm recipe={recipe} onClose={close} onStarted={close} />;
 
   const listening = stage.kind === "listening";
   const canListen = isRunningInAndroidApp() && onDevice !== false;
 
   return (
-    <div className="party-sheet-backdrop" role="presentation" onClick={onClose}>
-      <div className="party-sheet" role="dialog" aria-modal="true" aria-label="المساعد" onClick={(e) => e.stopPropagation()}>
+    <div className="party-sheet-backdrop" role="presentation" onClick={close}>
+      <div className="party-sheet" role="dialog" aria-modal="true" aria-label="كلاص" onClick={(e) => e.stopPropagation()}>
         <div className="party-sheet-head">
-          <strong>🎙️ المساعد</strong>
-          <button type="button" className="dialog-close" onClick={onClose} aria-label="إغلاق">
+          <strong>🎙️ كلاص</strong>
+          <button type="button" className="dialog-close" onClick={close} aria-label="إغلاق">
             ×
           </button>
         </div>
@@ -237,6 +259,19 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
 
         {stage.kind === "view" && stage.view === "codes" && <AssistantCodesView onBack={() => setStage({ kind: "idle" })} />}
         {stage.kind === "view" && stage.view === "report" && <AssistantReportView onBack={() => setStage({ kind: "idle" })} />}
+        {stage.kind === "klas" && (
+          <KlasPanel
+            text={stage.text}
+            chat={chat}
+            onChat={setChat}
+            onOpen={openRoute}
+            onChanged={() => (changedRef.current = true)}
+            onBack={() => {
+              setChat([]);
+              setStage({ kind: "idle" });
+            }}
+          />
+        )}
         {stage.kind === "answer" && (
           <AssistantAnswerView
             text={stage.text}
@@ -263,7 +298,8 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
             اعرض الأمر
           </button>
         </form>
-        <p className="sync-choice-hint">أمثلة: {VOICE_EXAMPLES}. لا يدفع ولا يرسل ولا يحفظ شيئًا وحده.</p>
+        <p className="sync-choice-hint">أمثلة: {VOICE_EXAMPLES}. أو أي أمر: «سجّل دفعة 5000 أوقية من محمد»، «اكتب لسالم أن اشتراكه ينتهي غدًا».</p>
+        <KlasMemoryList onChanged={() => (changedRef.current = true)} />
 
         {learnedList(learned).length > 0 && (
           <div className="assistant-learned">

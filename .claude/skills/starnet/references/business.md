@@ -4388,6 +4388,27 @@ is never pressed while a field is empty - it refills and saves on the next try (
   `/?pay=ID&amount=&cur=`; **saved only by his «سجّل الدفعة»**). Order: taught words → pages → questions → page with a slip →
   «ماذا تقصد؟». Answers only read; a line opens its place. «على» is never dropped as filler (folded it is the name «علي»).
 
+## 🎙️ «كلاص» - his agent (Dec 29 2026)
+
+His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمرًا وينفذه بدون أي شيء ويكتبه وحتى يستطيع إرساله على الواتساب أو
+تجهيزه طلب… أريد وكيلًا وعاملًا حقيقيًا». His answers:
+- **Brain: AI, the biggest model first, plus its own memory to drop Claude later** («نستعمل الذكاء الاصطناعي والأكبر حجمًا
+  في البداية لندربه… ولكن يتعلم هو أيضًا في ذاكرته الخاصة لكي نستغني عن كلاود»). **This replaces, for «كلاص», his
+  Dec 29 "no Claude" and the older "customer data never to an external AI" decisions**: the names, amounts and records a
+  command needs go to Claude with his own key (`starnet.claudeKey`, `CLAUDE_MODEL`). Never a password, code or session.
+- **Execution: «كل شيء وحده تمامًا»** - no confirmation. Every act is a normal record and goes in «📜 ما فعله كلاص»
+  (`starnet.klasLog`, phone-only) with «↩️ تراجع» (a payment with its allocations and «الكاش» entry; an expense; a reminder).
+  A name that fits several devices/customers is never guessed: it asks which.
+- WhatsApp: wa.me opens with the message written; **he presses send** (Android does not let an app send for him - said
+  plainly in the app).
+- Memory (`lib/klasMemory.ts`, phone-only `starnet.klasFacts` / `starnet.klasSkills`): facts he teaches («تذكّر أن…»,
+  sent with every command) and **skills**: a standalone command Claude solved becomes a pattern (its names/amounts as
+  slots) and the next command of that shape runs on the phone with no Claude («🧠 من ذاكرتي»).
+- Order: his taught words / a named page (opens at once, no preview now) → a learned skill → an order word («اكتب، أرسل،
+  سجّل، ذكّرني…») or a payment → «كلاص» when a key is set → local answers → a guess still previews («ماذا تقصد؟»).
+  Without a key it says to set one. «يا كلاص» is dropped from a command; there is no always-on wake word (he taps 🎙️).
+- Knowledge (`lib/klasKnowledge.ts`): the business and app facts from this file - no customer data in it.
+
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 
 - His ask: «يرى الشاشة… وأعلّمه ويرى خطواتي، مثل أقول له كيفية إنشاء حساب واشتراك، وأفعل الخطوات فيحفظها».
