@@ -133,46 +133,49 @@ export interface AssistantTool {
   run: (input: Record<string, unknown>) => Promise<ToolAnswer> | ToolAnswer;
 }
 
-
-
 /** 🤖 The assistant: the conversation so far + read-only tools over the app's data; the final answer's text. */
 export async function askAssistant(
   system: string,
   history: { role: "user" | "assistant"; text: string }[],
   tools: AssistantTool[],
-  options: { maxIterations?: number; effort?: "low" | "medium" | "high" } = {},
+  options: { maxIterations?: number; effort?: "low" | "medium" | "high"; signal?: AbortSignal } = {},
 ): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
-    const runner = client().beta.messages.toolRunner({
-      model: CLAUDE_MODEL,
-      max_tokens: 16000,
-      betas: [FALLBACK_BETA],
-      fallbacks: "default",
-      max_iterations: options.maxIterations ?? 8,
-      system,
-      output_config: { effort: options.effort ?? "medium" },
-      tools: tools.map((t) =>
-        betaTool({
-          name: t.name,
-          description: t.description,
-          inputSchema: t.schema,
-          run: async (args) => {
-            try {
-              const answer = await t.run((args ?? {}) as Record<string, unknown>);
-              if (typeof answer === "string") return answer;
-              return [
-                { type: "text" as const, text: answer.caption },
-                { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: answer.jpegBase64 } },
-              ];
-            } catch {
-              return "تعذّر قراءة هذه البيانات.";
-            }
-          },
-        }),
-      ),
-      messages: history.map((m) => ({ role: m.role, content: m.text })),
-    });
+    const runner = client().beta.messages.toolRunner(
+      {
+        // the tools and what it knows are the same from one step to the next: read again at a tenth of the price
+        cache_control: { type: "ephemeral" },
+        model: CLAUDE_MODEL,
+        max_tokens: 16000,
+        betas: [FALLBACK_BETA],
+        fallbacks: "default",
+        max_iterations: options.maxIterations ?? 8,
+        system,
+        output_config: { effort: options.effort ?? "medium" },
+        tools: tools.map((t) =>
+          betaTool({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.schema,
+            run: async (args) => {
+              try {
+                const answer = await t.run((args ?? {}) as Record<string, unknown>);
+                if (typeof answer === "string") return answer;
+                return [
+                  { type: "text" as const, text: answer.caption },
+                  { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: answer.jpegBase64 } },
+                ];
+              } catch {
+                return "تعذّر قراءة هذه البيانات.";
+              }
+            },
+          }),
+        ),
+        messages: history.map((m) => ({ role: m.role, content: m.text })),
+      },
+      { signal: options.signal },
+    );
     const final = await runner.runUntilDone();
     if (final.stop_reason === "refusal") return { ok: false, message: "رفض Claude هذا الطلب" };
     const text = final.content
@@ -180,8 +183,9 @@ export async function askAssistant(
       .map((b) => (b.type === "text" ? b.text : ""))
       .join("\n")
       .trim();
-    return text ? { ok: true, value: text } : { ok: false, message: "لم يصل جواب - أعد السؤال" };
+    return text ? { ok: true, value: text } : { ok: false, message: final.stop_reason === "tool_use" ? "خطوات كثيرة - توقفت هنا. قل «أكمل» لأتابع" : "لم يصل جواب - أعد السؤال" };
   } catch (err) {
+    if (options.signal?.aborted) return { ok: false, message: "أوقفته" };
     return { ok: false, message: failure(err) };
   }
 }

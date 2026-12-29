@@ -31,7 +31,7 @@ import { loadPartyAdjustments } from "./partyBalanceStore";
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
 import { fuzzyMatches, matches } from "./homeInsights";
 import { buildWhatsAppLink } from "./whatsapp";
-import { addFact, loadFacts, saveFacts, type KlasCall } from "./klasMemory";
+import { addFact, addWay, loadFacts, loadWays, saveFacts, saveWays, type KlasCall } from "./klasMemory";
 import { logKlasAction } from "./klasLog";
 import { VOICE_TARGETS } from "./voiceCommands";
 import type { StarlinkAccountSummary } from "@starnet/shared";
@@ -42,6 +42,8 @@ export interface KlasEffects {
   openRoute?: string;
   whatsapp?: { link: string; text: string; to: string };
   changed: boolean;
+  /** the job whose way it kept (save_way) */
+  learned?: string;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -211,6 +213,19 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
         const text = `⏰ تذكير «${target.name}» يوم ${str(input.date)} ${str(input.time) || "09:00"}${str(input.note) ? `: ${str(input.note)}` : ""}`;
         logKlasAction({ text, undo: { kind: "reminder", id } });
         return `تم: ${text}.`;
+      },
+    },
+    {
+      name: "save_way",
+      description: "Keeps how a job is done on the app's pages, after you did it by hand and it worked: its short name (his words) and the presses in order, separated by «←». No names or amounts of this time.",
+      schema: { type: "object", properties: { task: { type: "string" }, steps: { type: "string" } }, required: ["task", "steps"] },
+      run: (input) => {
+        const before = loadWays();
+        const next = addWay(before, str(input.task), str(input.steps).split(/←|\n/));
+        if (next === before) return "لم أحفظها (الاسم أو الخطوات ناقصة، أو علّمك هو هذه الطريقة بنفسه).";
+        saveWays(next);
+        effects.learned = str(input.task);
+        return "حفظت الطريقة.";
       },
     },
     {

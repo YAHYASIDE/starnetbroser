@@ -22573,3 +22573,143 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
   .pos-side { position: sticky; top: 12px; flex: none; width: 390px; max-height: max(400px, calc(100vh - var(--bottom-nav-height) - 254px)); overflow-y: auto; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); box-shadow: var(--card-shadow); }
   .pos-done, .pos-toast { inset-inline: auto 24px; bottom: 24px; width: 420px; }
 }
+
+/* 🎙️ «كلاص» (components/AssistantChat.tsx): a window over the lower part of any page - what he asks about stays in view above it - that folds
+   to one line at the top while it works, so he watches the page. */
+.klas-dock {
+  position: fixed;
+  z-index: 1500;
+  inset-inline: 8px;
+  bottom: calc(8px + var(--safe-bottom));
+  display: flex;
+  flex-direction: column;
+  height: min(540px, calc(100dvh - 72px - var(--safe-top)));
+  max-width: 560px;
+  margin-inline: auto;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 18px 50px rgb(4 10 28 / 0.38);
+}
+/* folded: at the top, so the bottom bar and a sheet's save button stay free for a finger */
+.klas-dock.is-folded { top: calc(3px + var(--safe-top)); bottom: auto; height: auto; border-color: var(--brand); border-radius: 18px; }
+.klas-dock.is-folded .klas-ask { margin: 8px 8px 0; }
+.klas-dock.is-folded .klas-face { width: 36px; height: 36px; font-size: 1rem; }
+.klas-dock.is-folded .klas-line { padding: 4px 6px; }
+.klas-head { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border-bottom: 1px solid var(--border); }
+.klas-face {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 50%;
+  background: linear-gradient(140deg, var(--brand), var(--mint));
+  font-size: 1.2rem;
+}
+.klas-face.is-busy { animation: klas-pulse 1.2s ease-in-out infinite; }
+@keyframes klas-pulse { 50% { box-shadow: 0 0 0 7px color-mix(in srgb, var(--brand) 26%, transparent); } }
+.klas-line-words { display: grid; flex: 1; min-width: 0; text-align: start; }
+.klas-line-words strong { font-size: 1rem; }
+.klas-line-words small { overflow: hidden; color: var(--text-muted); font-size: 0.8rem; text-overflow: ellipsis; white-space: nowrap; }
+.klas-icon {
+  flex: none;
+  width: 44px;
+  height: 44px;
+  border: 0;
+  border-radius: 14px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 1.15rem;
+}
+.klas-icon.is-on { background: var(--brand); color: var(--brand-contrast); }
+.klas-line { display: flex; align-items: center; gap: 8px; padding: 8px; }
+.klas-line-open { display: flex; flex: 1; align-items: center; gap: 10px; min-width: 0; padding: 0; border: 0; background: none; color: inherit; font: inherit; }
+.klas-line-btn { flex: none; width: auto; min-height: 44px; margin: 0; padding: 0 14px; }
+.klas-body { display: flex; flex: 1; flex-direction: column; gap: 10px; min-height: 0; padding: 14px 12px; overflow-y: auto; overscroll-behavior: contain; }
+.klas-hello { display: grid; gap: 8px; }
+.klas-hello strong { font-size: 1.25rem; }
+.klas-hello p { margin: 0 0 4px; color: var(--text-muted); line-height: 1.6; }
+.klas-example {
+  min-height: 48px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: 14px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-weight: 600;
+  text-align: start;
+}
+.klas-example:active, .klas-chip:active, .klas-icon:active { border-color: var(--brand); filter: brightness(1.15); }
+.klas-say {
+  display: grid;
+  align-self: flex-start;
+  gap: 8px;
+  max-width: 90%;
+  padding: 10px 14px;
+  border-radius: 18px;
+  border-start-start-radius: 6px;
+  background: var(--surface-alt);
+  line-height: 1.65;
+  overflow-wrap: anywhere;
+}
+.klas-say p { margin: 0; white-space: pre-wrap; }
+.klas-say.is-mine { align-self: flex-end; border-start-start-radius: 18px; border-start-end-radius: 6px; background: var(--brand); color: var(--brand-contrast); }
+.klas-say.is-error { background: var(--red-bg); }
+.klas-steps { color: var(--text-muted); font-size: 0.84rem; }
+.klas-steps summary { min-height: 32px; padding-block: 6px; }
+.klas-steps ol, .klas-item ol { margin: 4px 0 0; padding-inline-start: 22px; }
+.klas-learned { color: var(--green); font-size: 0.86rem; font-weight: 600; }
+.klas-note { margin: 0; color: var(--text-muted); font-size: 0.88rem; line-height: 1.6; }
+.klas-chips { display: flex; flex-wrap: wrap; gap: 6px; padding: 8px 12px 0; }
+.klas-chip {
+  min-height: 40px;
+  padding: 6px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.86rem;
+}
+.klas-chip:disabled { opacity: 0.5; }
+.klas-dock > .klas-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
+.klas-dock > .klas-chips .klas-chip { flex: none; }
+.klas-ask { display: grid; gap: 8px; margin: 8px 12px 0; padding: 12px; border: 1px solid var(--orange); border-radius: 16px; background: var(--orange-bg); }
+.klas-ask p { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
+.klas-ask-actions { display: flex; gap: 8px; }
+.klas-ask-actions button { flex: 1; min-height: 46px; margin: 0; }
+.klas-compose { display: flex; align-items: flex-end; gap: 8px; padding: 10px 12px 12px; }
+.klas-compose textarea {
+  flex: 1;
+  min-width: 0;
+  min-height: 48px;
+  max-height: 120px;
+  padding: 12px 16px;
+  border: 1px solid var(--border);
+  border-radius: 24px;
+  background: var(--surface-alt);
+  color: var(--text);
+  field-sizing: content;
+  font: inherit;
+  font-size: 1rem;
+  resize: none;
+}
+.klas-send { flex: none; width: 48px; height: 48px; border: 0; border-radius: 50%; background: var(--brand); color: var(--brand-contrast); font-size: 1.2rem; }
+.klas-send:disabled { opacity: 0.45; }
+.klas-send.is-stop { background: var(--red); }
+.klas-memory { display: grid; gap: 8px; }
+.klas-memory h3 { margin: 8px 0 0; font-size: 0.95rem; }
+.klas-item { padding: 8px 12px; border: 1px solid var(--border); border-radius: 14px; overflow-wrap: anywhere; }
+.klas-item summary, .klas-item-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.klas-item small { display: block; color: var(--text-muted); }
+.klas-item .klas-chip { flex: none; }
+.klas-teach { display: flex; align-items: center; gap: 8px; }
+.klas-teach .assistant-input { flex: 1; min-width: 0; }
+.klas-teach button { flex: none; width: auto; margin: 0; }
+.klas-ring { position: fixed; z-index: 1490; border: 3px solid var(--orange); border-radius: 14px; pointer-events: none; animation: klas-pulse 0.5s ease-in-out infinite; }
+@media (prefers-reduced-motion: reduce) { .klas-face.is-busy, .klas-ring { animation: none; } }

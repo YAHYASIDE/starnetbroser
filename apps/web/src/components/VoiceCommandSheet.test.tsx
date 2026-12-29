@@ -36,10 +36,10 @@ vi.mock("@/lib/assistantIntents", async () => await import("../lib/assistantInte
 let claudeKey = false;
 vi.mock("@/lib/claudeClient", () => ({ hasClaudeKey: () => claudeKey }));
 vi.mock("@/lib/klasMemory", async () => await import("../lib/klasMemory"));
-vi.mock("@/components/AssistantChat", () => ({ AssistantChat: () => createElement("div", { "data-chat": "klas" }) }));
+vi.mock("@/lib/dataReload", () => ({ requestDataReload: () => {} }));
 vi.mock("@/components/ClaudeSection", () => ({ ClaudeSection: () => createElement("div", { "data-key-form": "" }) }));
 vi.mock("@/components/KlasPanel", () => ({
-  KlasPanel: ({ text }: { text: string }) => createElement("div", { "data-klas": text }),
+  KlasPanel: ({ text }: { text: string }) => createElement("div", { "data-panel": text }),
   KlasMemoryList: () => null,
 }));
 
@@ -201,35 +201,32 @@ describe("VoiceCommandSheet phase 2: learns on the phone, shows codes and the re
 });
 
 describe("VoiceCommandSheet: «كلاص»", () => {
-  it("with his Claude key, 🎙️ is one free conversation with the model - nothing fixed in between", async () => {
-    expect(host.querySelector("[data-chat]")).toBeNull();
-    expect(host.querySelector("[data-key-form]")).not.toBeNull(); // no key: the sheet asks for it on top
-    claudeKey = true;
-    await act(async () => root.unmount());
-    root = createRoot(host);
-    await act(async () => root.render(createElement(VoiceCommandSheet, { onClose: () => {} })));
-    expect(host.querySelector("[data-chat]")).not.toBeNull();
-    expect(input()).toBeNull();
+  it("without a key: one button for it, and every example is a tap that works", async () => {
+    expect(host.querySelector("[data-key-form]")).toBeNull();
+    await tap("ضع المفتاح");
+    expect(host.querySelector("[data-key-form]")).not.toBeNull();
+    await tap("كم في الكاش");
+    expect(host.querySelector("[data-answer]")?.getAttribute("data-answer")).toBe("till");
   });
 
   it("without Claude: the payment is the filled form, an unknown command asks «ماذا تقصد؟»", async () => {
     await enter("دفعة 5000 من محمد");
     await tap("اعرض الأمر");
     expect(host.querySelector('[data-answer="payment"]')).not.toBeNull();
-    expect(host.querySelector("[data-klas]")).toBeNull();
+    expect(host.querySelector("[data-panel]")).toBeNull();
   });
 
   it("without Claude: an order («اكتب…») still goes to «كلاص», which says to set the key", async () => {
     await enter("اكتب لسالم أن اشتراكه ينتهي غدا");
     await tap("اعرض الأمر");
-    expect(host.querySelector("[data-klas]")).not.toBeNull();
+    expect(host.querySelector("[data-panel]")).not.toBeNull();
   });
 
   it("a command it learned runs through «كلاص» even without Claude", async () => {
     window.localStorage.setItem("starnet.klasSkills", JSON.stringify([{ template: "شغل {1}", calls: [{ tool: "records_question", args: { kind: "find", name: "{1}" } }], learnedAt: "", uses: 0 }]));
     await enter("شغل سالم");
     await tap("اعرض الأمر");
-    expect(host.querySelector("[data-klas]")?.getAttribute("data-klas")).toBe("شغل سالم");
+    expect(host.querySelector("[data-panel]")?.getAttribute("data-panel")).toBe("شغل سالم");
   });
 });
 

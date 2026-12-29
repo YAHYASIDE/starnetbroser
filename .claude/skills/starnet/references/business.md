@@ -4425,6 +4425,18 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
   `read_lessons`, `look_at_step` hands Claude the step's JPEG); and sees the STAR NET page under 🎙️ (`lib/klasScreen.ts`:
   the page's words, never /mailboxes or /settings, keys masked).
 
+- **«لا يستطيع حتى رؤية الشاشة، ألا يتعلم شيئًا، قبيح جدًا ولا يمكن النقر على أي شيء» (Dec 29 2026).** All true: 🎙️ first went
+  to the home page (so it saw only that), it had no way to press, «سأفتحها» opened nothing, and nothing it learned showed. Now
+  (replaces `klasScreen.ts` and the full-page chat): `components/KlasDock.tsx` in the layout, opened by `openKlas()` over ANY
+  page and kept while pages change; every message carries the LIVE page (`lib/klasPage.ts`: words + numbered buttons/boxes,
+  top sheet first; never /mailboxes or /settings, password boxes, card numbers, codes); `lib/klasHands.ts` = `look_at_screen`,
+  `press`, `fill`, `go_to`, one act at a time, the window folded to a line meanwhile, «⏹ أوقفه» stops it.
+  **By itself, except** what can't be undone or spends real money (`asksFirst`: delete, unlink, restore, stop, buy, send to
+  all) - «نعم، اضغطه / لا». Learning: `starnet.klasWays` (phone-only) - `save_way` after a job done by hand, and
+  «🎓 شاهدني وتعلّم» (`lib/klasWatch.ts`: names of what he pressed, never what he typed; ⭐ his own way wins). All listed in 🧠
+  with «انسَه». Any new element that must stay out of its sight: `data-klas`.
+- Not done: it does not see or press inside the Starlink browser (native window) - only his lessons there.
+
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 
 - His ask: «يرى الشاشة… وأعلّمه ويرى خطواتي، مثل أقول له كيفية إنشاء حساب واشتراك، وأفعل الخطوات فيحفظها».

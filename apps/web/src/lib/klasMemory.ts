@@ -172,6 +172,34 @@ export function usedSkill(list: KlasSkill[], template: string): KlasSkill[] {
   return list.map((s) => (s.template === template ? { ...s, uses: s.uses + 1 } : s));
 }
 
+// ───────────── ways: how a job is done on STAR NET's pages ─────────────
+
+export const KLAS_WAYS_KEY = "starnet.klasWays";
+export const MAX_WAYS = 60;
+
+/** A job and its presses in order («👆 إضافة زبون»، «✍️ الاسم»…) - never what was typed. Learned after it did the job, or by watching him. */
+export interface KlasWay {
+  id: string;
+  task: string;
+  steps: string[];
+  at: string;
+  /** «شاهدني»: he showed it himself. */
+  shown?: boolean;
+}
+
+export function addWay(list: KlasWay[], task: string, steps: string[], shown = false, now = new Date()): KlasWay[] {
+  const name = task.replace(/\s+/g, " ").trim().slice(0, 80);
+  const kept = steps.map((s) => s.replace(/\s+/g, " ").trim().slice(0, 90)).filter(Boolean).slice(0, 40);
+  if (!name || kept.length === 0) return list;
+  const same = foldArabic(name);
+  // what he showed himself is not replaced by what it worked out alone
+  if (!shown && list.some((w) => w.shown && foldArabic(w.task) === same)) return list;
+  const way: KlasWay = { id: `w${now.getTime()}${Math.floor(Math.random() * 1000)}`, task: name, steps: kept, at: now.toISOString(), ...(shown ? { shown } : {}) };
+  return [...list.filter((w) => foldArabic(w.task) !== same), way].slice(-MAX_WAYS);
+}
+
+export const forgetWay = (list: KlasWay[], id: string): KlasWay[] => list.filter((w) => w.id !== id);
+
 // ───────────── storage ─────────────
 
 function load<T>(key: string, valid: (v: unknown) => v is T): T[] {
@@ -199,3 +227,6 @@ export const loadFacts = () => load(KLAS_FACTS_KEY, isFact);
 export const saveFacts = (list: KlasFact[]) => save(KLAS_FACTS_KEY, list);
 export const loadSkills = () => load(KLAS_SKILLS_KEY, isSkill);
 export const saveSkills = (list: KlasSkill[]) => save(KLAS_SKILLS_KEY, list);
+const isWay = (v: unknown): v is KlasWay => !!v && typeof (v as KlasWay).task === "string" && Array.isArray((v as KlasWay).steps);
+export const loadWays = () => load(KLAS_WAYS_KEY, isWay);
+export const saveWays = (list: KlasWay[]) => save(KLAS_WAYS_KEY, list);

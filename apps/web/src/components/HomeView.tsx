@@ -82,7 +82,7 @@ import { teamSelf } from "@/lib/teamSelf";
 import { autoInstallWaitingRepFiles } from "@/lib/repChangesApply";
 import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { doneDeviceReminder, listDeviceReminders, prefetchAppUpdate } from "@/lib/localBrowser";
-import { VoiceCommandSheet } from "@/components/VoiceCommandSheet";
+import { openKlas } from "@/lib/klasOpen";
 import { RecipesSheet } from "@/components/RecipesSheet";
 import { HOME_ACTION_EVENT, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
@@ -777,8 +777,6 @@ export function HomeView({
   const [clientMenuId, setClientMenuId] = useState<string | null>(null);
   const [clientFocus, setClientFocus] = useKeptState<string | null>("home.clientFocus", null);
   const [showClientsOverview, setShowClientsOverview] = useKeptState("home.clientsOverview", false);
-  // 🎙️ The voice assistant sheet (opened by the floating button or «voice» action).
-  const [voiceOpen, setVoiceOpen] = useState(false);
   // 📝 My recipes (teach, review, run).
   const [recipesOpen, setRecipesOpen] = useState(false);
 
@@ -2587,7 +2585,7 @@ export function HomeView({
   homeActionRef.current = (action) => {
     if (action === "add-account") setDialog({ mode: "add" });
     else if (action === "sync") void handleSyncNow();
-    else if (action === "voice") setVoiceOpen(true);
+    else if (action === "voice") openKlas();
     else if (action === "recipes") setRecipesOpen(true);
     else setShowClientsOverview(true);
   };
@@ -4454,7 +4452,6 @@ export function HomeView({
         />
       )}
 
-      {voiceOpen && <VoiceCommandSheet onClose={() => setVoiceOpen(false)} />}
       {recipesOpen && <RecipesSheet onClose={() => setRecipesOpen(false)} />}
       {showClientsOverview && (
         <ClientsOverviewDialog

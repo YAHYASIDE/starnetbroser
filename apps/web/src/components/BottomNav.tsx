@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HomeAction, homeActionHref, REMINDER_COUNT_EVENT } from "@/lib/homeActions";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
+import { openKlas } from "@/lib/klasOpen";
 import { isRepAllowedPath, isRepWorkspace, repCan, REP_SENDER_EVENT } from "@/lib/repMode";
 import { repLinkOn } from "@/lib/repLinkState";
 import { withoutBottomDuplicates } from "@/lib/moreMenu";
@@ -56,6 +57,8 @@ export function BottomNav() {
 
   function runAction(action: HomeAction) {
     setSheetOpen(false);
+    // 🎙️ over the page he is on, never by going to the home page first: it must see what he sees
+    if (action === "voice") return openKlas();
     if (pathname === "/") window.dispatchEvent(new CustomEvent(HOME_ACTION_EVENT, { detail: action }));
     else router.push(homeActionHref(action));
   }
