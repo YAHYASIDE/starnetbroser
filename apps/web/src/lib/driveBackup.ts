@@ -236,6 +236,8 @@ export interface DriveUploadStatus {
   ok: boolean;
   message?: string;
   fileName?: string;
+  /** The Google account it went to. Absent = made before Dec 29 2026, when nothing checked which account that was. */
+  account?: string;
 }
 
 function safeGet(key: string): string | null {
@@ -287,9 +289,20 @@ export function getDriveLastUpload(): DriveUploadStatus | null {
   }
 }
 
+const sameEmail = (a: string, b: string) => a.trim().toLowerCase() === b.trim().toLowerCase();
+
+/** The last copy is not known to be in the linked account: another goes up, whatever the clock and the fingerprint say. */
+export const driveCopyElsewhere = (last: DriveUploadStatus | null, linkedEmail: string | null): boolean => Boolean(last?.ok && linkedEmail && !(last.account && sameEmail(last.account, linkedEmail)));
+
+/** Google answered for another account than the linked one: said in words, and nothing is uploaded. Null = the right one (or Drive does not say). */
+export function wrongDriveAccount(linkedEmail: string | null, actual: string | null): string | null {
+  if (!linkedEmail || !actual || sameEmail(linkedEmail, actual)) return null;
+  return `فتح Google حسابًا آخر (${actual}) غير المربوط (${linkedEmail}) فلم يُرفع شيء - اضغط «فصل» ثم «ربط Google Drive» واختر حسابك`;
+}
+
 /** ⏰ Due 6 hours after the last successful upload (a failed try - offline - retries at the next check instead of waiting). */
-export function isDriveUploadDue(last: DriveUploadStatus | null, now: Date = new Date()): boolean {
-  if (!last || !last.ok) return true;
+export function isDriveUploadDue(last: DriveUploadStatus | null, now: Date = new Date(), linkedEmail: string | null = null): boolean {
+  if (!last || !last.ok || driveCopyElsewhere(last, linkedEmail)) return true;
   const at = new Date(last.at);
   return Number.isNaN(at.getTime()) || now.getTime() - at.getTime() >= DRIVE_UPLOAD_EVERY_MS;
 }
@@ -308,12 +321,13 @@ export function getDriveLastOk(): string | null {
 /** 🔔 What to say about Drive backups (his Dec 2 2026 «تنبيه إذا فشلت»): the last try failed after the last success, or no success for
  * DRIVE_STALE_DAYS while linked. Pure - tested in driveBackup.test.ts. */
 export const DRIVE_STALE_DAYS = 2;
-export function driveBackupAlert(last: DriveUploadStatus | null, lastOkAt: string | null, linked: boolean, now: Date = new Date()): { kind: "none" } | { kind: "failed"; message: string } | { kind: "stale"; days: number | null } {
+export function driveBackupAlert(last: DriveUploadStatus | null, lastOkAt: string | null, linked: boolean, now: Date = new Date(), linkedEmail: string | null = null): { kind: "none" } | { kind: "elsewhere" } | { kind: "failed"; message: string } | { kind: "stale"; days: number | null } {
   if (!linked) return { kind: "none" };
   const okTime = lastOkAt ? Date.parse(lastOkAt) : NaN;
   if (last && !last.ok && (Number.isNaN(okTime) || Date.parse(last.at) > okTime)) {
     return { kind: "failed", message: last.message || "فشلت آخر نسخة إلى Drive" };
   }
+  if (driveCopyElsewhere(last, linkedEmail)) return { kind: "elsewhere" };
   if (Number.isNaN(okTime)) return { kind: "stale", days: null };
   const days = Math.floor((now.getTime() - okTime) / (24 * 60 * 60 * 1000));
   return days >= DRIVE_STALE_DAYS ? { kind: "stale", days } : { kind: "none" };

@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-29-drive-account",
+    date: "2026-12-29",
+    title: "☁️ نسخة Google Drive في حسابك أنت",
+    steps: [
+      {
+        path: "/settings",
+        title: "☁️ النسخة تذهب إلى الحساب المكتوب",
+        before: "منذ ربط «بريد الرموز» لم تكن النسخ تصل حسابك المكتوب، بل حساب Google آخر على الهاتف",
+        after: "تُرفع إلى الحساب المربوط نفسه ويُتحقق منه قبل الرفع، ورسالة النجاح تكتب اسم الحساب. وعند الربط تختار الحساب بنفسك.",
+      },
+    ],
+  },
+  {
     id: "2026-12-28-rep-phone-lost",
     date: "2026-12-28",
     title: "🗂️ تعطّل هاتف المندوب: لا يضيع شيء",

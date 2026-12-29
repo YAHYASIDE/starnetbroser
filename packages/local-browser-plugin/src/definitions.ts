@@ -496,9 +496,15 @@ export interface AuthorizeDriveOptions {
   /** false: never show a Google screen - reject with code "DRIVE_CONSENT_REQUIRED" instead (the
    * automatic daily upload). Defaults to true (the "ربط Google Drive" button). */
   interactive?: boolean;
+  /** The linked Google account's address: the token is for it and no other. Without it Google would hand out whichever account this app last
+   * used (after «بريد الرموز» was linked on Oct 1 2026 his own Drive got no copy until Dec 29, and the app said «رُفعت»), so an interactive call lets him pick the account and
+   * a silent one is refused with "DRIVE_CONSENT_REQUIRED". */
+  account?: string;
 }
 
 export interface AuthorizeDriveResult {
+  /** The account the token is for. */
+  account?: string;
   /** Short-lived OAuth token for the drive.file scope only - never stored; ask again each time. */
   accessToken: string;
 }

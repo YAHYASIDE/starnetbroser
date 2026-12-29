@@ -577,7 +577,7 @@ public class LocalBrowserPlugin extends Plugin {
      * instead (used by the automatic daily upload). */
     @PluginMethod
     public void authorizeDrive(PluginCall call) {
-        driveAuthorizer.authorize(getActivity(), call, call.getBoolean("interactive", true));
+        driveAuthorizer.authorizeDrive(getActivity(), call, call.getString("account", ""), call.getBoolean("interactive", true));
     }
 
     /** 📨 «بريد الرموز»: links the shop's Gmail (read-only) once - the Google screen lets the
