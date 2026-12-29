@@ -4415,6 +4415,15 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
   data: the ready tools + `read_data` (`lib/klasData.ts`: any `starnet_<name>_v1` store, searched and trimmed; never
   `starnet.` settings, pictures, or a field/text that looks secret). Acts shown under each answer with «↩️ تراجع».
   Without a key the sheet puts the key form on top (it understands only a few fixed commands without it).
+- **«يرى شاشتي ويسأل عن كل زر» (Dec 29 2026).** He asked for a professional design where it sees the screen, the steps,
+  and always asks «ما هذا الزر الذي ضغطته؟». Researched (learn-by-demonstration agents that ask while learning: Autotab,
+  HILC; Claude's record-a-skill); his choices: **asks after EVERY step**, **answer by voice or typing**, **sees the
+  Starlink browser + STAR NET pages** (not the whole phone: Android asks screen-capture consent each time, and we never
+  read codes or act outside the app). Built: LessonController asks after each recorded step (EditText + «🎤 أجب بالكلام»,
+  on-device recognizer only, `StepVoice.java`), the answer kept on the step as `why` and shown when guiding (💬);
+  «كلاص» reads lessons (`listLessons` / `lessonPicture` plugin methods, `LessonFiles.java`; `lib/klasLessons.ts`:
+  `read_lessons`, `look_at_step` hands Claude the step's JPEG); and sees the STAR NET page under 🎙️ (`lib/klasScreen.ts`:
+  the page's words, never /mailboxes or /settings, keys masked).
 
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 

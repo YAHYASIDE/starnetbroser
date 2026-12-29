@@ -35,4 +35,13 @@ public class LessonTextTest {
         assertFalse(LessonText.safeId("../x"));
         assertFalse(LessonText.safeId(""));
     }
+
+    @Test
+    public void asksAfterEachStepAndKeepsHisAnswer() {
+        assertEquals("📍 الخطوة 2: اضغط «Next»\n❓ ما هذا الزر؟ ولماذا ضغطته؟", LessonText.askLine(2, "اضغط «Next»"));
+        assertEquals("ليفتح صفحة الدفع", LessonText.answer("  ليفتح\n  صفحة   الدفع "));
+        assertEquals("", LessonText.answer("   "));
+        assertEquals("", LessonText.answer(null));
+        assertEquals(300, LessonText.answer(new String(new char[400]).replace('\0', 'ب')).length());
+    }
 }

@@ -29,6 +29,22 @@ final class LessonText {
     }
 
     /** The recording bar: «🔴 أتعلّم - 3 خطوات». */
+    /** ❓ «كلاص»'s question after step n. */
+    static String askLine(int n, String instruction) {
+        return "📍 الخطوة " + n + ": " + instruction + "\n❓ ما هذا الزر؟ ولماذا ضغطته؟";
+    }
+
+    /** His answer, one line, at most 300 letters; "" when nothing was said. */
+    static String answer(String typed) {
+        if (typed == null) return "";
+        String t = typed.replaceAll("\\s+", " ").trim();
+        return t.length() > 300 ? t.substring(0, 300) : t;
+    }
+
+    static String understood(String why) {
+        return "✅ فهمت: «" + why + "»";
+    }
+
     static String recordingLine(int steps) {
         return "🔴 أتعلّم خطواتك - " + count(steps);
     }

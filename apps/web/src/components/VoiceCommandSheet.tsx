@@ -12,6 +12,7 @@ import { KlasMemoryList, KlasPanel, type KlasTurn } from "@/components/KlasPanel
 import { hasClaudeKey } from "@/lib/claudeClient";
 import { AssistantChat } from "@/components/AssistantChat";
 import { ClaudeSection } from "@/components/ClaudeSection";
+import { screenOf } from "@/lib/klasScreen";
 import { loadSkills, matchSkill, wantsKlas } from "@/lib/klasMemory";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
 import { RecipeConfirm } from "@/components/RecipeConfirm";
@@ -52,6 +53,8 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const [chat, setChat] = useState<KlasTurn[]>([]);
   // with his Claude key «كلاص» is one free conversation with the model (his Dec 29 2026 «لا أريد شيئًا مرسومًا»)
   const [withKey, setWithKey] = useState(() => hasClaudeKey());
+  // 👁️ the page under the sheet, as he sees it, read before the chat covers it
+  const [screen] = useState(() => (typeof document === "undefined" ? null : screenOf(pathname ?? "", document.querySelector("main")?.innerText ?? "")));
   // «كلاص» changed records: the open page reloads them when the sheet closes (it holds its own copy)
   const changedRef = useRef(false);
   const close = () => {
@@ -156,7 +159,7 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     if (text) preview(text);
   }
 
-  if (withKey) return <AssistantChat onBack={close} onChanged={() => (changedRef.current = true)} />;
+  if (withKey) return <AssistantChat onBack={close} onChanged={() => (changedRef.current = true)} screen={screen} />;
   if (recipe) return <RecipeConfirm recipe={recipe} onClose={close} onStarted={close} />;
 
   const listening = stage.kind === "listening";

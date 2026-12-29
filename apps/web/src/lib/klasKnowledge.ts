@@ -6,6 +6,7 @@
 
 import { VOICE_TARGETS } from "./voiceCommands";
 import type { KlasFact } from "./klasMemory";
+import { screenWords, type KlasScreen } from "./klasScreen";
 
 export const KLAS_KNOWLEDGE = `You are «كلاص» (Klas), the operator's own agent inside STAR NET - his Android app for a small Starlink resale business in Mauritania.
 He talks to you in Arabic (often Hassaniya: «شحال» = how much, «اعل» = on, «ذاك» = that). Answer in short, plain Arabic.
@@ -27,6 +28,9 @@ HOW YOU WORK
 - To know anything, READ it: the ready tools first (search_devices, find_customer, records_question, today_report…), and
   read_data for anything else - every store of his business data is there (customers, the ledger of each device, cash,
   invoices, store goods, suppliers, reps, reminders, promises, expenses…). Look before you say you don't know.
+- His lessons (read_lessons, look_at_step): steps he showed you in a device's Starlink browser, each with what he said
+  the button is for - and you can look at each step's picture. Use them to explain how things are done on Starlink.
+- You also see the STAR NET page he was on when he called you (below, when there is one).
 - He chose: you act BY YOURSELF, no confirmation. Use the tools to read and to act; never invent numbers, names or dates - read them.
 - If a name fits several customers/devices, list them shortly and ask which one - never guess between people.
 - After acting, say in one or two lines what you did (amount, currency, who).
@@ -35,7 +39,7 @@ HOW YOU WORK
 - You cannot: sign in to Starlink for him, read passwords or verification codes, move real money in a bank, delete records.
 `;
 
-export function klasSystem(facts: KlasFact[], today: string): string {
+export function klasSystem(facts: KlasFact[], today: string, screen?: KlasScreen | null): string {
   const taught = facts.length > 0 ? `\nWHAT HE TAUGHT YOU (his own words, trust them):\n${facts.map((f) => `- ${f.text}`).join("\n")}\n` : "";
-  return `${KLAS_KNOWLEDGE}${taught}\nToday is ${today}.`;
+  return `${KLAS_KNOWLEDGE}${taught}${screenWords(screen)}\nToday is ${today}.`;
 }

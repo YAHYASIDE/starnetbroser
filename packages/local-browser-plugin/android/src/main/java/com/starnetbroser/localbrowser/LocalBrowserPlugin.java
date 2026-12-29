@@ -2805,6 +2805,23 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve();
     }
 
+    /** 📚 His lessons (taught in a device's browser) for «كلاص»: names, steps and his answers («why»), never a typed value. */
+    @PluginMethod
+    public void listLessons(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("lessons", LessonFiles.list(getContext().getFilesDir()));
+        call.resolve(ret);
+    }
+
+    /** 📷 One lesson step's small picture (JPEG, base64) for «كلاص» to look at; none for a secret page (never saved). */
+    @PluginMethod
+    public void lessonPicture(PluginCall call) {
+        byte[] bytes = LessonFiles.picture(getContext().getFilesDir(), call.getString("id"), call.getString("image"));
+        JSObject ret = new JSObject();
+        if (bytes != null) ret.put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+        call.resolve(ret);
+    }
+
     /** 🎤 Whether this phone recognizes speech on the phone itself (Android 12+ and an on-device recognizer installed). */
     @PluginMethod
     public void voiceCapability(PluginCall call) {

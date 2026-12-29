@@ -1,5 +1,6 @@
 import { WebPlugin } from "@capacitor/core";
 import type {
+  LessonRecord,
   NotificationReaderStatus,
   DeviceReminder,
   AppEventRaw,
@@ -109,6 +110,14 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
   }
 
   async stopVoice(): Promise<void> {}
+
+  async listLessons(): Promise<{ lessons: LessonRecord[] }> {
+    return { lessons: [] };
+  }
+
+  async lessonPicture(): Promise<{ data?: string }> {
+    return {};
+  }
 
   async voiceCapability(): Promise<{ onDevice: boolean; sdk: number }> {
     return { onDevice: false, sdk: 0 };

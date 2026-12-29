@@ -14,9 +14,11 @@ import { klasSystem } from "@/lib/klasKnowledge";
 import { loadFacts } from "@/lib/klasMemory";
 import { klasTools, type KlasEffects } from "@/lib/klasTools";
 import { klasDataTool } from "@/lib/klasData";
+import { klasLessonTools } from "@/lib/klasLessons";
+import type { KlasScreen } from "@/lib/klasScreen";
 import { loadKlasLog, undoKlasAction, type KlasAction } from "@/lib/klasLog";
 import { localDay } from "@/lib/eveningSummary";
-import { isRunningInAndroidApp, listenVoice, stopVoice, voiceOnDevice } from "@/lib/localBrowser";
+import { isRunningInAndroidApp, lessonPicture, listenVoice, listLessons, stopVoice, voiceOnDevice } from "@/lib/localBrowser";
 import { voiceProblem } from "@/lib/voiceCommands";
 
 interface AssistantTurn {
@@ -58,7 +60,7 @@ function saveTurns(turns: AssistantTurn[]): void {
  * «↩️ تراجع». Opened from 🎙️ (the floating button, «المزيد») and from the chat list. Kept on this phone only
  * (`starnet.assistantChat`). 🎫 writes a Starlink support ticket.
  */
-export function AssistantChat({ onBack, onChanged }: { onBack: () => void; onChanged?: () => void }) {
+export function AssistantChat({ onBack, onChanged, screen }: { onBack: () => void; onChanged?: () => void; screen?: KlasScreen | null }) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [text, setText] = useKeptState("assistant.text", "");
   const [busy, setBusy] = useState(false);
@@ -93,7 +95,8 @@ export function AssistantChat({ onBack, onChanged }: { onBack: () => void; onCha
     while (history.length && history[0]!.role !== "user") history.shift();
     const started = new Date().toISOString();
     const effects: KlasEffects = { calls: [], changed: false };
-    const r = await askAssistant(klasSystem(loadFacts(), localDay(new Date())), history, [...klasTools(effects), klasDataTool()], { maxIterations: 16 });
+    const tools = [...klasTools(effects), klasDataTool(), ...klasLessonTools(listLessons, lessonPicture)];
+    const r = await askAssistant(klasSystem(loadFacts(), localDay(new Date()), screen), history, tools, { maxIterations: 16 });
     const actions = loadKlasLog().filter((a) => a.at >= started).map((a) => a.id);
     const answer: AssistantTurn = r.ok
       ? { role: "assistant", text: r.value, at: Date.now(), ...(actions.length ? { actions } : {}), ...(effects.whatsapp ? { whatsapp: { link: effects.whatsapp.link, to: effects.whatsapp.to } } : {}) }
@@ -136,7 +139,7 @@ export function AssistantChat({ onBack, onChanged }: { onBack: () => void; onCha
         </span>
         <span className="chat-head-text">
           <strong>كلاص</strong>
-          <small>{hasClaudeKey() ? "يفهم ما تقول، يقرأ كل بياناتك، وينفّذ" : "ضع مفتاح Claude في الإعدادات"}</small>
+          <small>{!hasClaudeKey() ? "ضع مفتاح Claude في الإعدادات" : screen ? "👁️ يرى صفحتك · يقرأ كل بياناتك وينفّذ" : "يفهم ما تقول، يقرأ كل بياناتك، وينفّذ"}</small>
         </span>
         <button type="button" className="chat-call" onClick={() => setTicket(true)} aria-label="تذكرة دعم جديدة">
           🎫

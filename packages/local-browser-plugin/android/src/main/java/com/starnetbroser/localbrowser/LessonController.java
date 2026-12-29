@@ -81,9 +81,15 @@ final class LessonController {
     private TextView barText;
     private ImageView barPicture;
     private LinearLayout barButtons;
+    /** ❓ His answer to «ما هذا الزر؟ ولماذا ضغطته؟» (his Dec 29 2026 choice: «كلاص» asks after EVERY step, voice or typing). */
+    private EditText barInput;
+    /** The step the question is about; its answer is kept on it as «why». */
+    private JSONObject asking;
+    private final StepVoice voice;
 
     LessonController(Activity activity) {
         this.activity = activity;
+        this.voice = new StepVoice(activity);
     }
 
     /** Before the first page loads. False when this WebView can't (old WebView): the menu items stay hidden. */
@@ -115,6 +121,7 @@ final class LessonController {
 
     void release() {
         handler.removeCallbacksAndMessages(null);
+        voice.stop();
         mode = Mode.OFF;
     }
 
@@ -159,16 +166,68 @@ final class LessonController {
         lessonId = "l" + System.currentTimeMillis();
         recorded.clear();
         send(command("record").put2("on", true));
+        asking = null;
         showBar(LessonText.recordingLine(0), null);
+        recordingButtons();
+        Toast.makeText(activity, "🎓 افعل الخطوات الآن - بعد كل زر أسألك عنه، ولا أحفظ ما تكتبه في الصفحة", Toast.LENGTH_LONG).show();
+    }
+
+    private void recordingButtons() {
         addButton("↩️ احذف آخر خطوة", v -> {
             if (!recorded.isEmpty()) {
                 JSONObject last = recorded.remove(recorded.size() - 1);
+                if (last == asking) asking = null;
                 deletePicture(last.optString("image"));
+                showInput(false);
                 barText.setText(LessonText.recordingLine(recorded.size()));
             }
         });
         addButton("⏹ أنهِ واحفظ", v -> finishRecording());
-        Toast.makeText(activity, "🎓 افعل الخطوات الآن - أحفظ كل زر تضغطه، لا ما تكتبه", Toast.LENGTH_LONG).show();
+    }
+
+    /** ❓ After each step: what is this button and why did he press it - by voice (🎤) or typing. */
+    private void askWhy(JSONObject step) {
+        keepAnswer();
+        asking = step;
+        showBar(LessonText.askLine(recorded.size(), instruction(step)), null);
+        showInput(true);
+        if (voice.available()) addButton("🎤 أجب بالكلام", v -> listenWhy());
+        addButton("💾 احفظ الجواب", v -> keepAnswer());
+        recordingButtons();
+    }
+
+    private void listenWhy() {
+        if (voice.listening()) {
+            voice.stop();
+            return;
+        }
+        barText.setText(LessonText.askLine(recorded.size(), asking == null ? "" : instruction(asking)) + "\n🔴 أستمع… تكلّم");
+        voice.listen((text, problem) -> activity.runOnUiThread(() -> {
+            if (text != null && barInput != null) {
+                barInput.setText(text);
+                keepAnswer();
+            } else if (problem != null) Toast.makeText(activity, problem, Toast.LENGTH_LONG).show();
+        }));
+    }
+
+    /** The answer in the box goes on the step it is about. */
+    private void keepAnswer() {
+        if (asking == null || barInput == null) return;
+        String why = LessonText.answer(barInput.getText().toString());
+        if (why.isEmpty()) return;
+        try {
+            asking.put("why", why);
+        } catch (JSONException ignored) {
+            return;
+        }
+        barInput.setText("");
+        barText.setText(LessonText.understood(why) + "\n" + LessonText.recordingLine(recorded.size()));
+    }
+
+    private void showInput(boolean show) {
+        if (barInput == null) return;
+        barInput.setVisibility(show ? View.VISIBLE : View.GONE);
+        if (!show) barInput.setText("");
     }
 
     private void addStep(JSONObject step, boolean secretPage) {
@@ -186,10 +245,14 @@ final class LessonController {
             }
         }
         recorded.add(step);
-        if (barText != null) barText.setText(LessonText.recordingLine(recorded.size()) + "\nآخرها: " + instruction(step));
+        askWhy(step);
     }
 
     private void finishRecording() {
+        keepAnswer();
+        voice.stop();
+        showInput(false);
+        asking = null;
         send(command("record").put2("on", false));
         if (recorded.isEmpty()) {
             stopAll();
@@ -303,6 +366,8 @@ final class LessonController {
         retries = 0;
         approvedNow = false;
         String line = LessonText.guideLine(index, steps.length(), instruction(step));
+        // 💬 what he said this button is for, when he taught it
+        if (!step.optString("why").isEmpty()) line += "\n💬 " + step.optString("why");
         if (mode == Mode.GUIDE) {
             showRunBar(line, step, "⏭ التالي");
             sendGuide();
@@ -393,6 +458,9 @@ final class LessonController {
 
     private void stopAll() {
         handler.removeCallbacksAndMessages(null);
+        voice.stop();
+        asking = null;
+        showInput(false);
         if (mode == Mode.RECORDING) send(command("record").put2("on", false));
         send(command("clear"));
         mode = Mode.OFF;
@@ -424,6 +492,14 @@ final class LessonController {
             barText.setTextSize(15);
             barText.setTextDirection(View.TEXT_DIRECTION_RTL);
             bar.addView(barText);
+            barInput = new EditText(activity);
+            barInput.setHint("مثلًا: زر التالي ليفتح صفحة الدفع");
+            barInput.setTextColor(Color.WHITE);
+            barInput.setHintTextColor(Color.parseColor("#9CA3AF"));
+            barInput.setTextDirection(View.TEXT_DIRECTION_RTL);
+            barInput.setMaxLines(3);
+            barInput.setVisibility(View.GONE);
+            bar.addView(barInput, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             barPicture = new ImageView(activity);
             barPicture.setAdjustViewBounds(true);
             barPicture.setMaxHeight(Math.round(150 * d));

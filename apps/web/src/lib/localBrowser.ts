@@ -18,7 +18,7 @@ import {
   STARLINK_ACTIVATE_URL,
   SessionStatus,
 } from "@starnet/local-browser-plugin";
-import type { DeviceReminder } from "@starnet/local-browser-plugin";
+import type { DeviceReminder, LessonRecord } from "@starnet/local-browser-plugin";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { SIGNUP_RECOVERY_EMAIL, outlookSignupFor, starlinkActivationFor } from "./accountCreation";
 import { passwordSuggestionsFor } from "./usedPasswords";
@@ -352,6 +352,26 @@ export async function stopVoice(): Promise<void> {
     await LocalBrowser.stopVoice();
   } catch {
     // an older app: nothing to stop
+  }
+}
+
+/** 📚 His lessons from the device browsers, for «كلاص» ([] off Android or on an older app). Never throws. */
+export async function listLessons(): Promise<LessonRecord[]> {
+  if (!isRunningInAndroidApp()) return [];
+  try {
+    return (await LocalBrowser.listLessons()).lessons ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** 📷 One lesson step's picture (JPEG base64), or null. Never throws. */
+export async function lessonPicture(id: string, image: string): Promise<string | null> {
+  if (!isRunningInAndroidApp()) return null;
+  try {
+    return (await LocalBrowser.lessonPicture({ id, image })).data ?? null;
+  } catch {
+    return null;
   }
 }
 

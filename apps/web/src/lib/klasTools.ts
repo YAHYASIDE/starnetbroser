@@ -9,6 +9,7 @@
  */
 
 import type { AssistantTool } from "./claudeClient";
+import { answerText } from "./toolAnswer";
 import { assistantTools } from "./assistantTools";
 import { answerIntent } from "./assistantAnswers";
 import type { AssistantIntent, DeviceQuestion } from "./assistantIntents";
@@ -262,7 +263,7 @@ export async function runCallsLocally(calls: KlasCall[], effects: KlasEffects): 
   for (const call of calls) {
     const tool = tools.find((t) => t.name === call.tool);
     if (!tool) return "";
-    out.push(await tool.run(call.args));
+    out.push(answerText(await tool.run(call.args)));
   }
   return out.join("\n\n");
 }

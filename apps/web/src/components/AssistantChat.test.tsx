@@ -11,11 +11,12 @@ const ask = vi.fn();
 vi.mock("@/lib/claudeClient", () => ({ askAssistant: (...a: unknown[]) => ask(...a), askClaudeJson: vi.fn(), hasClaudeKey: () => true }));
 vi.mock("@/lib/klasTools", () => ({ klasTools: () => [{ name: "record_payment" }, { name: "search_devices" }] }));
 vi.mock("@/lib/klasData", () => ({ klasDataTool: () => ({ name: "read_data" }) }));
-vi.mock("@/lib/klasKnowledge", () => ({ klasSystem: () => "SYSTEM" }));
+vi.mock("@/lib/klasLessons", () => ({ klasLessonTools: () => [{ name: "read_lessons" }, { name: "look_at_step" }] }));
+vi.mock("@/lib/klasKnowledge", () => ({ klasSystem: (_f: unknown, _d: string, screen?: { route: string }) => (screen ? `SYSTEM ${screen.route}` : "SYSTEM") }));
 vi.mock("@/lib/klasMemory", () => ({ loadFacts: () => [] }));
 vi.mock("@/lib/klasLog", () => ({ loadKlasLog: () => [], undoKlasAction: () => false }));
 vi.mock("@/lib/eveningSummary", () => ({ localDay: () => "2026-12-29" }));
-vi.mock("@/lib/localBrowser", () => ({ isRunningInAndroidApp: () => false, listenVoice: vi.fn(), stopVoice: vi.fn(), voiceOnDevice: async () => false }));
+vi.mock("@/lib/localBrowser", () => ({ isRunningInAndroidApp: () => false, listenVoice: vi.fn(), stopVoice: vi.fn(), voiceOnDevice: async () => false, listLessons: async () => [], lessonPicture: async () => null }));
 vi.mock("@/lib/voiceCommands", () => ({ voiceProblem: () => "" }));
 vi.mock("@/lib/dataReload", async () => {
   const { useState } = await import("react");
@@ -41,7 +42,7 @@ beforeEach(async () => {
   host = document.createElement("div");
   document.body.appendChild(host);
   root = createRoot(host);
-  await act(async () => root.render(createElement(AssistantChat, { onBack: () => {} })));
+  await act(async () => root.render(createElement(AssistantChat, { onBack: () => {}, screen: { route: "/clients", text: "سالم" } })));
 });
 
 afterEach(async () => {
@@ -65,13 +66,13 @@ describe("«كلاص»: one free conversation with the model", () => {
     await say("سجّل عليه دفعة بنصها");
     expect(ask).toHaveBeenCalledTimes(2);
     const [system, history, tools] = ask.mock.calls[1]!;
-    expect(system).toBe("SYSTEM");
+    expect(system).toBe("SYSTEM /clients"); // it sees the page he was on
     expect(history).toEqual([
       { role: "user", text: "شحال اعل سالم؟" },
       { role: "assistant", text: "عليه 5000 أوقية" },
       { role: "user", text: "سجّل عليه دفعة بنصها" },
     ]);
-    expect((tools as { name: string }[]).map((t) => t.name)).toEqual(["record_payment", "search_devices", "read_data"]);
+    expect((tools as { name: string }[]).map((t) => t.name)).toEqual(["record_payment", "search_devices", "read_data", "read_lessons", "look_at_step"]);
     expect(host.textContent).toContain("عليه 5000 أوقية");
   });
 
