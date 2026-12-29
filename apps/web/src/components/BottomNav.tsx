@@ -125,6 +125,8 @@ function topMoreItems(rep: boolean): MoreItem[] {
 function bottomMoreItems(inApp: boolean): MoreItem[] {
   // His Oct 2026 choice: «البطاقة» and «الإعدادات» in, «وعود الدفع» and «إضافة حساب» out.
   return [
+    // 🎙️ his Dec 29 2026 «اين هو المساعد»: it only opened from the floating button - now first in «المزيد» too, named «كلاص» (his Dec 29 2026 name)
+    { label: "🎙️ كلاص", icon: "chat", color: "#7c3aed", tint: "#efe7ff", action: "voice" },
     { label: "الإعدادات", icon: "settings", color: "#f5a524", tint: "#ffecc7", href: "/settings" },
     ...(inApp ? [{ label: "مزامنة الآن", icon: "sync" as const, color: "#10b8cc", tint: "#d2f4f8", action: "sync" as const }] : []),
     // 💬 his Nov 7 2026 ask: the team and the reps inside the app

@@ -4349,6 +4349,97 @@ is never pressed while a field is empty - it refills and saves on the next try (
 - A command it does not understand is shown back to him with examples; he can type the same command instead.
 - Missing microphone permission: the sheet opens STAR NET's settings page.
 
+## 🎙️ Assistant phase 1 inside STAR NET (Dec 28 2026)
+
+- His ask: an assistant like «Skydive» on the phone (hears, sees the app's screens, copies codes, acts on request,
+  learns his preferences, supervises) - built in phases; phase 1 only, privacy decision kept.
+- Phase 1 (VoiceCommandSheet + lib/voiceCommands.ts): HE starts and stops listening («🎤 ابدأ الاستماع» / «⏹ أوقف الاستماع»;
+  closing the sheet stops it); a typed command works the same. Every command becomes a PREVIEW («سأفتح صفحة …» /
+  «سأفتح … فارغًا. لن يُحفظ أي شيء…» / «… لن يبدأ شيء وحده») and nothing runs before «✅ نفّذ» (also «✏️ عدّل», «إلغاء»).
+  Targets are only pages, empty forms and the home sheets (`VoiceEffect` page | form | sheet) - no payment, message,
+  code reading or control outside the app. A taught recipe keeps its own confirm screen (unchanged).
+- Privacy: listening uses ONLY the phone's on-device recognizer (Android 12+, `createOnDeviceSpeechRecognizer`,
+  `isOnDeviceRecognitionAvailable`, `EXTRA_PREFER_OFFLINE`); it never falls back to the network recognizer. No on-device
+  recognizer / Arabic pack → «offline-unavailable» / «language-unavailable», said plainly («لا نرسل صوتك لأي خدمة»), and
+  the typed command is the way. No sound, text or customer data leaves the phone in phase 1.
+- Not yet (needs his decisions): free speech understanding (would need Claude + what may be sent), codes, supervision
+  reports, learning preferences, anything outside STAR NET, iPhone (no iOS app exists).
+- Phase 1 shipped (8f0bd6e) after he asked to build on GitHub. He wants it safe («تطبيقا آمنا أو محاكيا آمنا»).
+
+## 🧠 Assistant phase 2 - no Claude (Dec 29 2026)
+
+- His choice: **no Claude in the assistant at all** («لا أريد كلاود أن يتدخل… أريد محاكيا أحكي له خارج كلاود وأن يتعلم
+  خارج كلاود، كله بدون كلاود»). Commands that would need Claude are postponed. Everything below runs on the phone only.
+- 🧠 Learning (lib/voiceLearning.ts): understood = his taught words, then the built-in phrases, then the phrases with one
+  slip per word of 4+ letters forgiven. Not understood → «ماذا تقصد؟» with the 3 closest places + «اختر من القائمة»; his
+  pick is a preview and is remembered ONLY after «✅ نفّذ». «🧠 ما تعلّمته (N)» lists them with «انسَ». Stored in
+  `starnet.assistantLearned` (phone setting: not in the backup, not shared). Long texts (>60) are never learned.
+- 🔑 «آخر كود»: the last 5 codes (device, kind, how long ago, «📋 نسخ») inside the sheet; «🔑 كل الأكواد» opens the mailboxes page.
+- 📋 «تقرير اليوم» (his 4 picks): today's figures («ملخص آخر اليوم» lines), devices needing attention (signed out, stopped,
+  restricted, renewal due/late), promises overdue + today, reminders due today, and the reps' «يحتاج انتباهك» list.
+  Each part shows 8 lines, «عرض الكل (N)» for the rest. lib/todayReport.ts.
+- 🎙️ Where it is (his «اين هو المساعد»): it only opened from the floating button; now **«المزيد» ← «🎙️ المساعد»** (owner only).
+- 🧠 Questions, still **no AI** (his Dec 29 2026 choice: «بدون ذكاء اصطناعي»; he wants it «رائع وقوي»): word patterns in
+  lib/assistantIntents.ts (Arabic/Indian digits, «5 الاف», Hassaniya «شحال اعل»), answers from the records in
+  lib/assistantAnswers.ts. His 4 picks: search by name («افتح محمد» → customers, reps, devices), money («كم على محمد» =
+  his account's remaining per currency; «كم في الكاش» = cash in hand `cashInHandEntries`; «كم دخل اليوم»; «المدينين»),
+  devices («من ينتهي اليوم/غدا/الأسبوع»، «المنتهية» = last 3 days, «الموقوفة»، «من خرج من الحساب»، «المقيدة»، «أجهزة حسين»),
+  and a prepared payment («دفعة 5000 من محمد» → pick the device → its payment form opens with the amount typed,
+  `/?pay=ID&amount=&cur=`; **saved only by his «سجّل الدفعة»**). Order: taught words → pages → questions → page with a slip →
+  «ماذا تقصد؟». Answers only read; a line opens its place. «على» is never dropped as filler (folded it is the name «علي»).
+
+## 🎙️ «كلاص» - his agent (Dec 29 2026)
+
+His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمرًا وينفذه بدون أي شيء ويكتبه وحتى يستطيع إرساله على الواتساب أو
+تجهيزه طلب… أريد وكيلًا وعاملًا حقيقيًا». His answers:
+- **Brain: AI, the biggest model first, plus its own memory to drop Claude later** («نستعمل الذكاء الاصطناعي والأكبر حجمًا
+  في البداية لندربه… ولكن يتعلم هو أيضًا في ذاكرته الخاصة لكي نستغني عن كلاود»). **This replaces, for «كلاص», his
+  Dec 29 "no Claude" and the older "customer data never to an external AI" decisions**: the names, amounts and records a
+  command needs go to Claude with his own key (`starnet.claudeKey`, `CLAUDE_MODEL`). Never a password, code or session.
+- **Execution: «كل شيء وحده تمامًا»** - no confirmation. Every act is a normal record and goes in «📜 ما فعله كلاص»
+  (`starnet.klasLog`, phone-only) with «↩️ تراجع» (a payment with its allocations and «الكاش» entry; an expense; a reminder).
+  A name that fits several devices/customers is never guessed: it asks which.
+- WhatsApp: wa.me opens with the message written; **he presses send** (Android does not let an app send for him - said
+  plainly in the app).
+- Memory (`lib/klasMemory.ts`, phone-only `starnet.klasFacts` / `starnet.klasSkills`): facts he teaches («تذكّر أن…»,
+  sent with every command) and **skills**: a standalone command Claude solved becomes a pattern (its names/amounts as
+  slots) and the next command of that shape runs on the phone with no Claude («🧠 من ذاكرتي»).
+- Order: his taught words / a named page (opens at once, no preview now) → a learned skill → an order word («اكتب، أرسل،
+  سجّل، ذكّرني…») or a payment → «كلاص» when a key is set → local answers → a guess still previews («ماذا تقصد؟»).
+  Without a key it says to set one. «يا كلاص» is dropped from a command; there is no always-on wake word (he taps 🎙️).
+- Knowledge (`lib/klasKnowledge.ts`): the business and app facts from this file - no customer data in it.
+- **Same day, after trying it on his phone: «فاشل جدًا… أريد نموذجًا يفهم كل شيء ولا أريد شيئًا مرسومًا».** So with
+  his key, 🎙️ (floating button, «المزيد») and the chat list's «🎙️ كلاص» open ONE free conversation with the model
+  (`components/AssistantChat.tsx`, `starnet.assistantChat`): every word goes to Claude with the last 24 turns - no
+  regex/intent/preview layer in between; 🎤 in the compose box (on-device recognizer, as before). It reads ALL business
+  data: the ready tools + `read_data` (`lib/klasData.ts`: any `starnet_<name>_v1` store, searched and trimmed; never
+  `starnet.` settings, pictures, or a field/text that looks secret). Acts shown under each answer with «↩️ تراجع».
+  Without a key the sheet puts the key form on top (it understands only a few fixed commands without it).
+- **«يرى شاشتي ويسأل عن كل زر» (Dec 29 2026).** He asked for a professional design where it sees the screen, the steps,
+  and always asks «ما هذا الزر الذي ضغطته؟». Researched (learn-by-demonstration agents that ask while learning: Autotab,
+  HILC; Claude's record-a-skill); his choices: **asks after EVERY step**, **answer by voice or typing**, **sees the
+  Starlink browser + STAR NET pages** (not the whole phone: Android asks screen-capture consent each time, and we never
+  read codes or act outside the app). Built: LessonController asks after each recorded step (EditText + «🎤 أجب بالكلام»,
+  on-device recognizer only, `StepVoice.java`), the answer kept on the step as `why` and shown when guiding (💬);
+  «كلاص» reads lessons (`listLessons` / `lessonPicture` plugin methods, `LessonFiles.java`; `lib/klasLessons.ts`:
+  `read_lessons`, `look_at_step` hands Claude the step's JPEG); and sees the STAR NET page under 🎙️ (`lib/klasScreen.ts`:
+  the page's words, never /mailboxes or /settings, keys masked).
+
+## 🎓 Lessons in a device's browser (Dec 29 2026)
+
+- His ask: «يرى الشاشة… وأعلّمه ويرى خطواتي، مثل أقول له كيفية إنشاء حساب واشتراك، وأفعل الخطوات فيحفظها».
+- His 3 choices: **on the Starlink site inside STAR NET** (the device's browser, not the Starlink app); running it =
+  **both** («🧭 أرشدني» = a ring around each button, he presses; «🤖 افعلها» = it presses); **a small picture of each step**.
+- Built: ⋮ «🎓 علّمني خطوات» → a bottom bar «🔴 أتعلّم…» («↩️ احذف آخر خطوة»، «⏹ أنهِ واحفظ» + a name). A step = the
+  button's / box's words (never what he typed), page path, position share; a list keeps the option picked.
+  ⋮ «📚 دروسي» → «🧭 أرشدني» / «🤖 افعلها» / «🗑 احذف».
+- Safety: «افعلها» never types (he types each box and presses «✅ تم»), asks before every money / subscription press
+  (Pay, Subscribe, Place order, Confirm…), leaves a button it can't find in 12 s to him. No picture of a page with a filled
+  password / card frame, nor of a password / card / code step. Main frame only (payment frames never run it).
+- Stored on the phone only: app files `starnet_lessons/<id>/lesson.json` + `step-N.jpg` (not in the backup, never sent).
+  Code: webExtraction/lesson.ts + lessonScript.ts (bundle starnetLesson.js), LessonController.java, LessonText.java.
+- Not yet: running a lesson by voice from the assistant, lessons in the Starlink app / outside STAR NET.
+
 ## 📝 Recipes (Dec 7 2026)
 
 - He teaches a recipe once: a name, the word he says («بيع»), and the app. The app opens and **only the taps he makes are

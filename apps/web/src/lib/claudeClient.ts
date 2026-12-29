@@ -10,6 +10,9 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaTool } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 import { parseJsonAnswer } from "./claudeAssist";
+import type { ToolAnswer } from "./toolAnswer";
+
+export type { ToolAnswer } from "./toolAnswer";
 
 const KEY = "starnet.claudeKey";
 export const CLAUDE_MODEL = "claude-opus-5-5";
@@ -127,11 +130,18 @@ export interface AssistantTool {
   name: string;
   description: string;
   schema: { type: "object"; properties: Record<string, { type: "string" | "number" | "boolean"; description?: string }>; required?: string[]; additionalProperties?: boolean };
-  run: (input: Record<string, unknown>) => Promise<string> | string;
+  run: (input: Record<string, unknown>) => Promise<ToolAnswer> | ToolAnswer;
 }
 
+
+
 /** 🤖 The assistant: the conversation so far + read-only tools over the app's data; the final answer's text. */
-export async function askAssistant(system: string, history: { role: "user" | "assistant"; text: string }[], tools: AssistantTool[]): Promise<ClaudeResult<string>> {
+export async function askAssistant(
+  system: string,
+  history: { role: "user" | "assistant"; text: string }[],
+  tools: AssistantTool[],
+  options: { maxIterations?: number; effort?: "low" | "medium" | "high" } = {},
+): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
     const runner = client().beta.messages.toolRunner({
@@ -139,9 +149,9 @@ export async function askAssistant(system: string, history: { role: "user" | "as
       max_tokens: 16000,
       betas: [FALLBACK_BETA],
       fallbacks: "default",
-      max_iterations: 8,
+      max_iterations: options.maxIterations ?? 8,
       system,
-      output_config: { effort: "medium" },
+      output_config: { effort: options.effort ?? "medium" },
       tools: tools.map((t) =>
         betaTool({
           name: t.name,
@@ -149,7 +159,12 @@ export async function askAssistant(system: string, history: { role: "user" | "as
           inputSchema: t.schema,
           run: async (args) => {
             try {
-              return await t.run((args ?? {}) as Record<string, unknown>);
+              const answer = await t.run((args ?? {}) as Record<string, unknown>);
+              if (typeof answer === "string") return answer;
+              return [
+                { type: "text" as const, text: answer.caption },
+                { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: answer.jpegBase64 } },
+              ];
             } catch {
               return "تعذّر قراءة هذه البيانات.";
             }

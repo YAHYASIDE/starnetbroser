@@ -18,7 +18,7 @@ import {
   STARLINK_ACTIVATE_URL,
   SessionStatus,
 } from "@starnet/local-browser-plugin";
-import type { DeviceReminder } from "@starnet/local-browser-plugin";
+import type { DeviceReminder, LessonRecord } from "@starnet/local-browser-plugin";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { SIGNUP_RECOVERY_EMAIL, outlookSignupFor, starlinkActivationFor } from "./accountCreation";
 import { passwordSuggestionsFor } from "./usedPasswords";
@@ -333,13 +333,55 @@ export async function backgroundSyncCanRun(): Promise<boolean> {
   }
 }
 
-/** 🎤 One spoken command in Arabic. `text` when heard; otherwise `error`: unavailable | permission | no-speech | busy | failed. Never throws. */
+/** 🎤 One spoken command in Arabic, recognized on the phone only (no sound is sent anywhere). `text` when heard;
+ * otherwise `error`: offline-unavailable | language-unavailable | permission | no-speech | busy | stopped | not-android |
+ * failed (Arabic for each: lib/voiceCommands.ts `voiceProblem`). Never throws. */
 export async function listenVoice(): Promise<{ text?: string; error?: string }> {
-  if (!isRunningInAndroidApp()) return { error: "unavailable" };
+  if (!isRunningInAndroidApp()) return { error: "not-android" };
   try {
     return await LocalBrowser.listenVoice();
   } catch {
     return { error: "failed" };
+  }
+}
+
+/** 🎤 Stops the listening now («⏹ أوقف الاستماع» or closing the sheet). Never throws. */
+export async function stopVoice(): Promise<void> {
+  if (!isRunningInAndroidApp()) return;
+  try {
+    await LocalBrowser.stopVoice();
+  } catch {
+    // an older app: nothing to stop
+  }
+}
+
+/** 📚 His lessons from the device browsers, for «كلاص» ([] off Android or on an older app). Never throws. */
+export async function listLessons(): Promise<LessonRecord[]> {
+  if (!isRunningInAndroidApp()) return [];
+  try {
+    return (await LocalBrowser.listLessons()).lessons ?? [];
+  } catch {
+    return [];
+  }
+}
+
+/** 📷 One lesson step's picture (JPEG base64), or null. Never throws. */
+export async function lessonPicture(id: string, image: string): Promise<string | null> {
+  if (!isRunningInAndroidApp()) return null;
+  try {
+    return (await LocalBrowser.lessonPicture({ id, image })).data ?? null;
+  } catch {
+    return null;
+  }
+}
+
+/** 🎤 Can this phone recognize speech on the phone itself? false off Android, or on an older app / phone. */
+export async function voiceOnDevice(): Promise<boolean> {
+  if (!isRunningInAndroidApp()) return false;
+  try {
+    return (await LocalBrowser.voiceCapability()).onDevice === true;
+  } catch {
+    return false;
   }
 }
 

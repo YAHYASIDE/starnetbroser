@@ -2,25 +2,39 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { PartySheet } from "./AccountsSection";
-import { ASSISTANT_SYSTEM, TICKET_SCHEMA, TICKET_SYSTEM, ticketUserText, type DeviceFacts, type SupportTicket } from "@/lib/claudeAssist";
+import { TICKET_SCHEMA, TICKET_SYSTEM, ticketUserText, type DeviceFacts, type SupportTicket } from "@/lib/claudeAssist";
 import { askAssistant, askClaudeJson, hasClaudeKey } from "@/lib/claudeClient";
-import { assistantTools } from "@/lib/assistantTools";
 import { chatDeviceChoices } from "@/lib/chatDevices";
 import { loadClientStore } from "@/lib/clientStore";
 import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { demoAccounts } from "@/lib/demoData";
 import { accountEmail } from "@/lib/dayActions";
 import { useKeptState } from "@/lib/dataReload";
+import { klasSystem } from "@/lib/klasKnowledge";
+import { loadFacts } from "@/lib/klasMemory";
+import { klasTools, type KlasEffects } from "@/lib/klasTools";
+import { klasDataTool } from "@/lib/klasData";
+import { klasLessonTools } from "@/lib/klasLessons";
+import type { KlasScreen } from "@/lib/klasScreen";
+import { loadKlasLog, undoKlasAction, type KlasAction } from "@/lib/klasLog";
+import { localDay } from "@/lib/eveningSummary";
+import { isRunningInAndroidApp, lessonPicture, listenVoice, listLessons, stopVoice, voiceOnDevice } from "@/lib/localBrowser";
+import { voiceProblem } from "@/lib/voiceCommands";
 
 interface AssistantTurn {
   role: "user" | "assistant";
   text: string;
   at: number;
   error?: boolean;
+  /** what «كلاص» did in this answer («ما فعله كلاص» ids), each with «↩️ تراجع» */
+  actions?: string[];
+  whatsapp?: { link: string; to: string };
 }
 
 const KEY = "starnet.assistantChat";
-const KEEP = 60;
+const KEEP = 80;
+/** How many past turns go with each message: enough to follow the conversation. */
+const HISTORY = 24;
 
 function loadTurns(): AssistantTurn[] {
   try {
@@ -40,56 +54,92 @@ function saveTurns(turns: AssistantTurn[]): void {
 }
 
 /**
- * 🤖 «المساعد» (his Nov 9 2026 choice «مساعد في الدردشة»): ask in Arabic about devices, customers, a rep's statement;
- * Claude reads the app's data through read-only tools (lib/assistantTools.ts) and answers. 🎫 writes a new Starlink
- * support ticket from his Arabic words. Kept on this phone only (`starnet.assistantChat`).
+ * 🎙️ «كلاص» - one free conversation with Claude (his Dec 29 2026: «أريد نموذجًا يفهم كل شيء، لا أريد شيئًا مرسومًا»).
+ * Every word he types or says goes to the model with the conversation so far; it reads ALL his business data
+ * (lib/klasTools.ts + lib/klasData.ts) and acts by itself (his «كل شيء وحده تمامًا»): each act shows under its answer with
+ * «↩️ تراجع». Opened from 🎙️ (the floating button, «المزيد») and from the chat list. Kept on this phone only
+ * (`starnet.assistantChat`). 🎫 writes a Starlink support ticket.
  */
-export function AssistantChat({ onBack }: { onBack: () => void }) {
+export function AssistantChat({ onBack, onChanged, screen }: { onBack: () => void; onChanged?: () => void; screen?: KlasScreen | null }) {
   const [turns, setTurns] = useState<AssistantTurn[]>([]);
   const [text, setText] = useKeptState("assistant.text", "");
   const [busy, setBusy] = useState(false);
   const [ticket, setTicket] = useState(false);
+  const [canListen, setCanListen] = useState(false);
+  const [listening, setListening] = useState(false);
+  const [note, setNote] = useState<string | null>(null);
+  const [log, setLog] = useState<KlasAction[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     document.documentElement.classList.add("chat-open");
     setTurns(loadTurns());
+    setLog(loadKlasLog());
+    if (isRunningInAndroidApp()) void voiceOnDevice().then(setCanListen);
     return () => document.documentElement.classList.remove("chat-open");
   }, []);
   useEffect(() => {
     listRef.current?.scrollTo({ top: listRef.current.scrollHeight });
   }, [turns, busy]);
 
-  async function send() {
-    const q = text.trim();
+  async function send(words?: string) {
+    const q = (words ?? text).trim();
     if (!q || busy) return;
     const next = [...turns, { role: "user" as const, text: q, at: Date.now() }];
     setTurns(next);
     saveTurns(next);
     setText("");
+    setNote(null);
     setBusy(true);
-    // the conversation's last turns only (each answer reads the data again)
-    const history = next.filter((t) => !t.error).slice(-12).map((t) => ({ role: t.role, text: t.text }));
+    const history = next.filter((t) => !t.error).slice(-HISTORY).map((t) => ({ role: t.role, text: t.text }));
     while (history.length && history[0]!.role !== "user") history.shift();
-    const r = await askAssistant(ASSISTANT_SYSTEM, history, assistantTools());
-    const answered = [...next, r.ok ? { role: "assistant" as const, text: r.value, at: Date.now() } : { role: "assistant" as const, text: `⚠️ ${r.message}`, at: Date.now(), error: true }];
+    const started = new Date().toISOString();
+    const effects: KlasEffects = { calls: [], changed: false };
+    const tools = [...klasTools(effects), klasDataTool(), ...klasLessonTools(listLessons, lessonPicture)];
+    const r = await askAssistant(klasSystem(loadFacts(), localDay(new Date()), screen), history, tools, { maxIterations: 16 });
+    const actions = loadKlasLog().filter((a) => a.at >= started).map((a) => a.id);
+    const answer: AssistantTurn = r.ok
+      ? { role: "assistant", text: r.value, at: Date.now(), ...(actions.length ? { actions } : {}), ...(effects.whatsapp ? { whatsapp: { link: effects.whatsapp.link, to: effects.whatsapp.to } } : {}) }
+      : { role: "assistant", text: `⚠️ ${r.message}`, at: Date.now(), error: true };
+    const answered = [...next, answer];
     setTurns(answered);
     saveTurns(answered);
+    setLog(loadKlasLog());
     setBusy(false);
+    if (effects.changed) onChanged?.();
+    if (effects.whatsapp) window.open(effects.whatsapp.link, "_blank", "noopener,noreferrer");
   }
+
+  async function listen() {
+    if (listening) return void stopVoice();
+    setListening(true);
+    setNote("🔴 أستمع… تكلّم ثم توقّف");
+    const heard = await listenVoice();
+    setListening(false);
+    if (heard.text) return void send(heard.text);
+    setNote(voiceProblem(heard.error));
+  }
+
+  function undo(id: string) {
+    if (!undoKlasAction(id)) return;
+    setLog(loadKlasLog());
+    onChanged?.();
+  }
+
+  const byId = new Map(log.map((a) => [a.id, a]));
 
   return (
     <main className="home chat-page chat-conversation">
       <div className="chat-head">
-        <button type="button" className="chat-back" onClick={onBack} aria-label="المحادثات">
+        <button type="button" className="chat-back" onClick={onBack} aria-label="رجوع">
           →
         </button>
         <span className="chat-avatar chat-avatar-sm" aria-hidden="true">
-          🤖
+          🎙️
         </span>
         <span className="chat-head-text">
-          <strong>المساعد</strong>
-          <small>{hasClaudeKey() ? "Claude - يقرأ بيانات التطبيق ولا يغيّرها" : "ضع مفتاح Claude في الإعدادات"}</small>
+          <strong>كلاص</strong>
+          <small>{!hasClaudeKey() ? "ضع مفتاح Claude في الإعدادات" : screen ? "👁️ يرى صفحتك · يقرأ كل بياناتك وينفّذ" : "يفهم ما تقول، يقرأ كل بياناتك، وينفّذ"}</small>
         </span>
         <button type="button" className="chat-call" onClick={() => setTicket(true)} aria-label="تذكرة دعم جديدة">
           🎫
@@ -98,19 +148,37 @@ export function AssistantChat({ onBack }: { onBack: () => void }) {
       <div className="chat-messages chat-wallpaper" ref={listRef}>
         {turns.length === 0 && (
           <p className="chat-day">
-            اسألني مثلًا: «كم جهازًا موقوفًا؟» · «أجهزة الزبون أحمد» · «كشف المندوب علي» · «ما حالة DEMO 1؟»
-            <br />
-            🎫 في الأعلى: تذكرة دعم Starlink جديدة.
+            كلّمني كما تكلّم شخصًا: اسأل عن أي شيء في عملك أو اطلب أي عمل - أسجّل وأكتب وأجهّز رسائل واتساب وأذكّرك.
           </p>
         )}
         {turns.map((t, i) => (
           <div key={i} className="chat-row-wrap">
             <div className={`chat-bubble${t.role === "user" ? " is-mine" : ""}`}>
               <p className="chat-text assistant-text">{t.text}</p>
+              {t.actions?.map((id) => {
+                const a = byId.get(id);
+                if (!a) return null;
+                return (
+                  <span key={id} className="klas-act">
+                    <bdi>{a.undoneAt ? `↩️ تراجعت: ${a.text}` : `✅ ${a.text}`}</bdi>
+                    {a.undo && !a.undoneAt && (
+                      <button type="button" className="text-action" onClick={() => undo(id)}>
+                        ↩️ تراجع
+                      </button>
+                    )}
+                  </span>
+                );
+              })}
+              {t.whatsapp && (
+                <button type="button" className="chat-device" onClick={() => window.open(t.whatsapp!.link, "_blank", "noopener,noreferrer")}>
+                  📤 واتساب «<bdi>{t.whatsapp.to}</bdi>» - اضغط إرسال هناك
+                </button>
+              )}
             </div>
           </div>
         ))}
-        {busy && <p className="chat-day">⏳ يفكّر ويقرأ البيانات…</p>}
+        {busy && <p className="chat-day">⏳ كلاص يفكّر ويقرأ…</p>}
+        {note && <p className="chat-day">{note}</p>}
       </div>
       <form
         className="chat-compose"
@@ -120,11 +188,17 @@ export function AssistantChat({ onBack }: { onBack: () => void }) {
         }}
       >
         <div className="chat-field">
-          <textarea className="chat-input" rows={1} placeholder="اسأل المساعد…" value={text} onChange={(e) => setText(e.target.value)} />
+          <textarea className="chat-input" rows={1} placeholder="كلّم كلاص…" aria-label="كلّم كلاص" value={text} onChange={(e) => setText(e.target.value)} />
         </div>
-        <button type="submit" className="chat-send" aria-label="إرسال" disabled={busy || !text.trim()}>
-          ➤
-        </button>
+        {canListen && !text.trim() ? (
+          <button type="button" className="chat-send" aria-label={listening ? "أوقف الاستماع" : "تكلّم"} disabled={busy} onClick={() => void listen()}>
+            {listening ? "⏹" : "🎤"}
+          </button>
+        ) : (
+          <button type="submit" className="chat-send" aria-label="إرسال" disabled={busy || !text.trim()}>
+            ➤
+          </button>
+        )}
       </form>
       {ticket && <TicketWriter onClose={() => setTicket(false)} />}
     </main>

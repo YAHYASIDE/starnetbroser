@@ -30,3 +30,14 @@ await build({
   legalComments: "none",
   logLevel: "info",
 });
+
+// 🎓 «علّمني خطوات»: the lesson script, run at the start of the main frame of a device's browser (LessonController.java).
+await build({
+  entryPoints: [join(here, "..", "src", "webExtraction", "lessonScript.ts")],
+  outfile: join(here, "..", "android", "src", "main", "assets", "starnetLesson.js"),
+  bundle: true,
+  format: "iife",
+  target: "es2017",
+  legalComments: "none",
+  logLevel: "info",
+});

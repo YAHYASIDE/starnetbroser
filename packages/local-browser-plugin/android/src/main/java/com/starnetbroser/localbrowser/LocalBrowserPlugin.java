@@ -4,6 +4,7 @@ import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.pm.PackageManager;
+import android.os.Build;
 import android.os.Bundle;
 import android.speech.RecognitionListener;
 import android.speech.RecognizerIntent;
@@ -2756,13 +2757,15 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve();
     }
 
-    /** 🎤 One spoken command in Arabic (the phone's own recognizer). Resolves { text } or { error }:
-     * unavailable | permission | no-speech | busy | failed. Never rejects. */
+    /** 🎤 One spoken command in Arabic, recognized ON THE PHONE ONLY (his Dec 28 2026 privacy rule: no sound leaves the
+     * phone). Android 12+ on-device recognizer; anything else answers "offline-unavailable" and never falls back to a network
+     * recognizer. Resolves { text } or { error }: offline-unavailable | language-unavailable | permission | no-speech | busy |
+     * stopped | failed. Never rejects. */
     @PluginMethod
     public void listenVoice(PluginCall call) {
         Context context = getContext();
-        if (!SpeechRecognizer.isRecognitionAvailable(context)) {
-            resolveVoice(call, null, "unavailable");
+        if (!onDeviceVoiceAvailable(context)) {
+            resolveVoice(call, null, "offline-unavailable");
             return;
         }
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
@@ -2783,6 +2786,61 @@ public class LocalBrowserPlugin extends Plugin {
         activity.runOnUiThread(() -> startVoice(activity));
     }
 
+    /** 🎤 «⏹ أوقف الاستماع» (or the sheet closed): stops now; what was said so far is still recognized. */
+    @PluginMethod
+    public void stopVoice(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) {
+            activity.runOnUiThread(() -> {
+                SpeechRecognizer recognizer = voiceRecognizer;
+                if (recognizer != null) {
+                    try {
+                        recognizer.stopListening();
+                    } catch (RuntimeException e) {
+                        finishVoice(null, "stopped");
+                    }
+                }
+            });
+        }
+        call.resolve();
+    }
+
+    /** 📚 His lessons (taught in a device's browser) for «كلاص»: names, steps and his answers («why»), never a typed value. */
+    @PluginMethod
+    public void listLessons(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("lessons", LessonFiles.list(getContext().getFilesDir()));
+        call.resolve(ret);
+    }
+
+    /** 📷 One lesson step's small picture (JPEG, base64) for «كلاص» to look at; none for a secret page (never saved). */
+    @PluginMethod
+    public void lessonPicture(PluginCall call) {
+        byte[] bytes = LessonFiles.picture(getContext().getFilesDir(), call.getString("id"), call.getString("image"));
+        JSObject ret = new JSObject();
+        if (bytes != null) ret.put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
+        call.resolve(ret);
+    }
+
+    /** 🎤 Whether this phone recognizes speech on the phone itself (Android 12+ and an on-device recognizer installed). */
+    @PluginMethod
+    public void voiceCapability(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("onDevice", onDeviceVoiceAvailable(getContext()));
+        ret.put("sdk", Build.VERSION.SDK_INT);
+        call.resolve(ret);
+    }
+
+    /** Only the phone's own recognizer counts: SpeechRecognizer.createSpeechRecognizer can send the sound to a network service. */
+    private static boolean onDeviceVoiceAvailable(Context context) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
+        try {
+            return SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
+        } catch (RuntimeException e) {
+            return false;
+        }
+    }
+
     /** Opens STAR NET's own page in Android settings (to allow the microphone). */
     @PluginMethod
     public void openAppDetails(PluginCall call) {
@@ -2800,7 +2858,12 @@ public class LocalBrowserPlugin extends Plugin {
     /** Runs on the UI thread: starts one recognition in Arabic, free speech. */
     private void startVoice(Activity activity) {
         try {
-            voiceRecognizer = SpeechRecognizer.createSpeechRecognizer(activity);
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                finishVoice(null, "offline-unavailable");
+                return;
+            }
+            // the phone's own recognizer only - never createSpeechRecognizer (it may use a network service)
+            voiceRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);
             voiceRecognizer.setRecognitionListener(new RecognitionListener() {
                 @Override
                 public void onResults(Bundle results) {
@@ -2814,6 +2877,8 @@ public class LocalBrowserPlugin extends Plugin {
                     String code;
                     if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) code = "no-speech";
                     else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) code = "permission";
+                    else if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) code = "language-unavailable";
+                    else if (error == SpeechRecognizer.ERROR_CLIENT) code = "stopped";
                     else code = "failed";
                     finishVoice(null, code);
                 }
@@ -2843,6 +2908,7 @@ public class LocalBrowserPlugin extends Plugin {
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
             intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar");
             intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
+            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
             voiceRecognizer.startListening(intent);
         } catch (RuntimeException e) {
             finishVoice(null, "failed");

@@ -84,7 +84,7 @@ import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { doneDeviceReminder, listDeviceReminders, prefetchAppUpdate } from "@/lib/localBrowser";
 import { VoiceCommandSheet } from "@/components/VoiceCommandSheet";
 import { RecipesSheet } from "@/components/RecipesSheet";
-import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch } from "@/lib/homeActions";
+import { HOME_ACTION_EVENT, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
 import { isBrowserDeviceAlert } from "@/lib/deviceAlerts";
@@ -736,6 +736,8 @@ export function HomeView({
   const [ledgerAccount, setLedgerAccount] = useState<StarlinkAccountSummary | null>(null);
   // True when the ledger was opened from the floating "+" → دفعة من زبون (starts on "له").
   const [ledgerForPayment, setLedgerForPayment] = useState(false);
+  // 🎙️ «دفعة 5000 من محمد» from the assistant: the amount typed in the form it opens (lib/homeActions.ts).
+  const [paymentPrefill, setPaymentPrefill] = useState<PaymentPrefill | null>(null);
   const [statementAccount, setStatementAccount] = useState<StarlinkAccountSummary | null>(null);
   const [editingStatementEntry, setEditingStatementEntry] = useState<LedgerEntry | null>(null);
 
@@ -2604,6 +2606,16 @@ export function HomeView({
       setFaultFilter(null);
     };
     window.addEventListener(HOME_SEARCH_EVENT, onSearch);
+    // 🎙️ «دفعة 5000 من محمد» → this device's payment form, the amount typed (saved only by «حفظ»)
+    const onPay = (event: Event) => {
+      const detail = (event as CustomEvent<{ id: string; prefill: PaymentPrefill | null }>).detail;
+      const target = accountsRef.current.find((a) => a.id === detail?.id);
+      if (!target) return;
+      setPaymentPrefill(detail.prefill);
+      setLedgerForPayment(true);
+      setLedgerAccount(target);
+    };
+    window.addEventListener(HOME_PAY_EVENT, onPay);
     // 🏠 الرئيسية tapped again: «آخر جهاز», nothing typed, back to the top.
     const onReset = () => {
       setQuery("");
@@ -2638,6 +2650,7 @@ export function HomeView({
     }
     const payFromUrl = parseHomePayment(window.location.search);
     if (payFromUrl) {
+      setPaymentPrefill(parseHomePaymentPrefill(window.location.search));
       window.history.replaceState(null, "", window.location.pathname);
       const target = accountsRef.current.find((a) => a.id === payFromUrl);
       if (target) {
@@ -2655,6 +2668,7 @@ export function HomeView({
     return () => {
       window.removeEventListener(HOME_ACTION_EVENT, onAction);
       window.removeEventListener(HOME_SEARCH_EVENT, onSearch);
+      window.removeEventListener(HOME_PAY_EVENT, onPay);
       window.removeEventListener(HOME_RESET_EVENT, onReset);
     };
   }, [viewMode]);
@@ -4342,8 +4356,11 @@ export function HomeView({
           onClose={() => {
             setLedgerAccount(null);
             setLedgerForPayment(false);
+            setPaymentPrefill(null);
           }}
           initialKind={ledgerForPayment ? "credit" : "debit"}
+          initialAmount={ledgerForPayment ? paymentPrefill?.amount : undefined}
+          initialCurrency={ledgerForPayment ? paymentPrefill?.currency : undefined}
           // 🚫 a debt is a customer's: a device with none (and not a rep's who keeps his customers) links one first
           needsClient={debtNeedsClient(ledgerAccount, representativeStore)}
           clients={clients}

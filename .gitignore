@@ -37,6 +37,7 @@ apps/android/www/
 # src/webExtraction) - regenerated fresh every time, same as any other dist/ output.
 packages/local-browser-plugin/android/src/main/assets/starlinkExtractor.js
 packages/local-browser-plugin/android/src/main/assets/starnetCardFill.js
+packages/local-browser-plugin/android/src/main/assets/starnetLesson.js
 
 # Editor / OS
 .DS_Store

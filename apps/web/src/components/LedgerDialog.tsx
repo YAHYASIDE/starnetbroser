@@ -124,6 +124,9 @@ interface Props {
   messageTarget?: MessageTarget;
   /** "credit" opens the form ready for a payment (له) - the home page's "دفعة من زبون". */
   initialKind?: LedgerEntryKind;
+  /** 🎙️ The assistant's «دفعة 5000 من محمد»: the amount (and currency) already typed - still saved only by «حفظ». */
+  initialAmount?: number;
+  initialCurrency?: LedgerCurrency;
   /** What Starlink sync read about this device - picks the Starlink cost's country/currency/amount. */
   starlinkInfo?: { serviceCountry?: string; currency?: string; balanceDue?: string };
   /** 🚫 This device has no customer (and isn't a rep's who keeps his customers): no «عليه» until one is linked (his
@@ -182,6 +185,8 @@ export function LedgerDialog({
   clientPhone,
   messageTarget,
   initialKind = "debit",
+  initialAmount,
+  initialCurrency: prefilledCurrency,
   starlinkInfo,
   needsClient = false,
   clients = [],
@@ -216,9 +221,15 @@ export function LedgerDialog({
   // The form opens in this currency - and its rate field opens with THIS currency's rate (his Oct 2026
   // report: a سيفا customer's form showed سيفا with the أوقية rate 430, so the profit was wrong until
   // he switched currencies back and forth).
-  const initialCurrency: LedgerCurrency = planSaleCurrency ?? expectedCurrency?.currency ?? "MRU";
+  const initialCurrency: LedgerCurrency = prefilledCurrency ?? planSaleCurrency ?? expectedCurrency?.currency ?? "MRU";
   const [currency, setCurrency] = useState<LedgerCurrency>(initialCurrency);
-  const [amount, setAmount] = useState(renewalPlan && planSaleCurrency && initialKind === "debit" ? String(renewalPlan.saleAmount) : "");
+  const [amount, setAmount] = useState(
+    initialAmount && initialAmount > 0
+      ? String(initialAmount)
+      : renewalPlan && planSaleCurrency && initialKind === "debit"
+        ? String(renewalPlan.saleAmount)
+        : "",
+  );
   const [note, setNote] = useState("");
   // Prefilled from the device's own already-known email when available - still a plain field the
   // operator can freely clear or change per entry, never locked to it.

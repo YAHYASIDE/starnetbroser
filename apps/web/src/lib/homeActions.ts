@@ -10,8 +10,25 @@ export type HomeAction = "add-account" | "sync" | "clients" | "voice" | "recipes
 const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients", "voice", "recipes"];
 
 /** "💵 دفعة من زبون" (the clients page): the home screen opens that device's ledger for a payment. */
-export function homePaymentHref(accountId: string): string {
-  return `/?pay=${encodeURIComponent(accountId)}`;
+export function homePaymentHref(accountId: string, prefill?: PaymentPrefill): string {
+  const base = `/?pay=${encodeURIComponent(accountId)}`;
+  if (!prefill) return base;
+  return `${base}&amount=${encodeURIComponent(String(prefill.amount))}${prefill.currency ? `&cur=${encodeURIComponent(prefill.currency)}` : ""}`;
+}
+
+/** 🎙️ The assistant's «دفعة 5000 من محمد»: the payment form opens with the amount (and currency) typed - he still checks
+ * it and presses «حفظ» himself; nothing is saved by the link. */
+export interface PaymentPrefill {
+  amount: number;
+  currency?: "MRU" | "USD" | "SIFA";
+}
+
+export function parseHomePaymentPrefill(search: string): PaymentPrefill | null {
+  const params = new URLSearchParams(search);
+  const amount = Number(params.get("amount"));
+  if (!Number.isFinite(amount) || amount <= 0) return null;
+  const cur = params.get("cur");
+  return { amount, currency: cur === "MRU" || cur === "USD" || cur === "SIFA" ? cur : undefined };
 }
 
 export function parseHomePayment(search: string): string | null {
@@ -23,6 +40,9 @@ export const HOME_ACTION_EVENT = "starnet:home-action";
 /** A notification or shortcut asked the open home screen to show a device ("?q=...") - same
  * pathname, so no navigation happens; HomeView applies the search itself (detail: the query). */
 export const HOME_SEARCH_EVENT = "starnet:home-search";
+/** 🎙️ The assistant asked the open home screen for a payment form (same pathname - no navigation): detail
+ * `{ id, prefill }`, as `?pay=` + `parseHomePaymentPrefill`. */
+export const HOME_PAY_EVENT = "starnet:home-pay";
 /** 🏠 الرئيسية tapped while already home: back to its first view («آخر جهاز»). */
 export const HOME_RESET_EVENT = "starnet:home-reset";
 export const REMINDER_COUNT_EVENT = "starnet:reminder-count";
