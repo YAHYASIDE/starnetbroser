@@ -126,6 +126,7 @@ export const RUNNER_START_MS = {
   browser: 65000,
   waReceipts: 70000,
   moneyLine: 74000,
+  screenIndex: 80000,
 } as const;
 
 export type RunnerName = keyof typeof RUNNER_START_MS;

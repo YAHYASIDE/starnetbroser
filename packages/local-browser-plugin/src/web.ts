@@ -365,6 +365,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { canOverlay: false, canNotify: false, running: false };
   }
 
+  async klasScreen(): Promise<{ on: boolean }> {
+    return { on: false };
+  }
+
   async askPhotoAccess(): Promise<void> {
     return;
   }

@@ -38,6 +38,7 @@ import { RepAutoStatementRunner } from "@/components/RepAutoStatementRunner";
 import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
 import { MoneyLineRunner } from "@/components/MoneyLineRunner";
+import { ScreenIndexRunner } from "@/components/ScreenIndexRunner";
 import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
 import { KlasDock } from "@/components/KlasDock";
@@ -101,6 +102,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BackgroundPart part="link" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
               {/* 📌 «خط الرصيد» follows the bank and his writes with the app closed */}
               <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
+              {/* 👁 the devices «كلاص» finds on the screen */}
+              <BackgroundPart part="link" runner="screenIndex"><ScreenIndexRunner /></BackgroundPart>
             </>
           }
         >
@@ -151,6 +154,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         </BackgroundPart>
         <BackgroundPart part="receipts" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
         <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
+        <BackgroundPart part="link" runner="screenIndex"><ScreenIndexRunner /></BackgroundPart>
         <BackgroundPart part="browser" runner="browser">
           <BrowserActionsRunner />
         </BackgroundPart>

@@ -16,6 +16,8 @@ public class TelegramBootReceiver extends BroadcastReceiver {
             BankWatchService.refresh(context);
             // 📌 «خط الرصيد»: the last numbers again, until the app or its background page counts them.
             MoneyLineService.refresh(context);
+            // 👁 the floating «كلاص», when he left it on
+            FloatingAssistantService.refresh(context);
             // ⏰ the devices' reminders: alarms are lost on a restart.
             DeviceReminderReceiver.rescheduleAll(context);
             // 🔄 An update can leave the notification reader unbound on some phones.

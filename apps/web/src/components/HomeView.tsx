@@ -84,7 +84,7 @@ import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { doneDeviceReminder, listDeviceReminders, prefetchAppUpdate } from "@/lib/localBrowser";
 import { openKlas } from "@/lib/klasOpen";
 import { RecipesSheet } from "@/components/RecipesSheet";
-import { HOME_ACTION_EVENT, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
+import { HOME_ACTION_EVENT, HOME_OPEN_EVENT, takeHomeOpen, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
 import { isBrowserDeviceAlert } from "@/lib/deviceAlerts";
@@ -2581,6 +2581,22 @@ export function HomeView({
     setLedgerForPayment(true);
     setLedgerAccount(target);
   }, [accounts]);
+  // 👁 «افتح الجهاز» on the floating «كلاص» (lib/homeActions.ts askHomeOpen)
+  const pendingOpenRef = useRef<string | null>(null);
+  const openAskedRef = useRef(() => {});
+  openAskedRef.current = () => {
+    pendingOpenRef.current = takeHomeOpen() ?? pendingOpenRef.current;
+    const target = accounts.find((a) => a.id === pendingOpenRef.current);
+    if (!target) return;
+    pendingOpenRef.current = null;
+    deskOpen(target);
+  };
+  useEffect(() => openAskedRef.current(), [accounts]);
+  useEffect(() => {
+    const onOpen = () => openAskedRef.current();
+    window.addEventListener(HOME_OPEN_EVENT, onOpen);
+    return () => window.removeEventListener(HOME_OPEN_EVENT, onOpen);
+  }, []);
   const homeActionRef = useRef<(action: HomeAction) => void>(() => {});
   homeActionRef.current = (action) => {
     if (action === "add-account") setDialog({ mode: "add" });

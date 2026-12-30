@@ -579,6 +579,8 @@ export interface LocalBrowserPlugin {
   whatsappShots(options: { op: string; arg?: string }): Promise<{ answer: Record<string, unknown> }>;
   /** 📌 «خط الرصيد»: {line, notice, rows} as JSON, "" = stop it. */
   moneyLine(options: { arg: string }): Promise<{ canOverlay: boolean; canNotify: boolean; running: boolean }>;
+  /** 👁 The floating «كلاص»: "" = is it on; else the devices it searches, as JSON (lib/screenIndex.ts). */
+  klasScreen(options: { arg: string }): Promise<{ on: boolean }>;
   /** 📥 Android's «الصور» permission; ask `status` again when he comes back. */
   askPhotoAccess(): Promise<void>;
 

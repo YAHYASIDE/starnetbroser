@@ -15,7 +15,9 @@ import android.os.Looper;
 import android.util.DisplayMetrics;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
 import com.getcapacitor.JSObject;
+import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
 import org.json.JSONArray;
@@ -27,6 +29,7 @@ import org.json.JSONObject;
  * - it acts only inside that app (the app on screen must be the recipe's app), and only steps he taught;
  * - a tap whose text has a money word (دفع، تحويل، تأكيد، إرسال…) waits until he approves it;
  * - he can stop a run at any time (the floating button, or the app's ⏹).
+ * 👁 And (his Dec 30 2026 ask) when he taps the floating «كلاص», the words on the screen at that moment, once (ScreenRead picks from them).
  * The money word list is kept the same as MONEY_WORDS in apps/web/src/lib/assistantRecipes.ts.
  */
 public class AssistantAccessibilityService extends AccessibilityService {
@@ -126,6 +129,82 @@ public class AssistantAccessibilityService extends AccessibilityService {
     static void stopRun() {
         AssistantAccessibilityService service = connected;
         if (service != null) service.finish("stopped", "");
+    }
+
+    // ---------------------------------------------------------------- 👁 «كلاص» looks at the screen
+
+    interface Words {
+        /** From top to bottom; null = the service is off. */
+        void tell(List<String> lines);
+    }
+
+    /** What is written on the screen now - off the main thread: a long page takes a moment. */
+    static void readScreen(Words done) {
+        AssistantAccessibilityService service = connected;
+        if (service == null) {
+            done.tell(null);
+            return;
+        }
+        new Thread(() -> {
+            List<String> lines;
+            try {
+                lines = service.screenWords();
+            } catch (RuntimeException e) {
+                lines = new ArrayList<>(); // the page changed while it was read
+            }
+            done.tell(lines);
+        }, "klas-read").start();
+    }
+
+    /** The words inside a picture on the screen (ScreenPhoto). */
+    static void readPhoto(Words done) {
+        AssistantAccessibilityService service = connected;
+        if (service == null) done.tell(null);
+        else ScreenPhoto.read(service, done::tell);
+    }
+
+    private static final int MAX_NODES = 4000;
+    private static final long MAX_READ_MS = 2500;
+
+    private static final class Word {
+        final String text;
+        final int top;
+
+        Word(String text, int top) {
+            this.text = text;
+            this.top = top;
+        }
+    }
+
+    private List<String> screenWords() {
+        List<Word> words = new ArrayList<>();
+        int[] left = { MAX_NODES };
+        long until = System.currentTimeMillis() + MAX_READ_MS;
+        // the apps on the screen - not the keyboard, the status bar or our own icons
+        for (AccessibilityWindowInfo window : getWindows()) {
+            if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) collect(window.getRoot(), words, left, until, 0);
+        }
+        if (words.isEmpty()) collect(getRootInActiveWindow(), words, left, until, 0);
+        words.sort((a, b) -> Integer.compare(a.top, b.top));
+        List<String> lines = new ArrayList<>();
+        for (Word w : words) lines.add(w.text);
+        return lines;
+    }
+
+    private static void collect(AccessibilityNodeInfo node, List<Word> into, int[] left, long until, int depth) {
+        if (node == null || depth > 80 || left[0]-- <= 0 || System.currentTimeMillis() > until) return;
+        // a password field is never read
+        if (!node.isVisibleToUser() || node.isPassword()) return;
+        boolean hint = Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && node.isShowingHintText();
+        CharSequence text = hint ? null : node.getText();
+        int children = node.getChildCount();
+        if ((text == null || text.length() == 0) && children == 0) text = node.getContentDescription();
+        if (text != null && text.length() > 0) {
+            Rect bounds = new Rect();
+            node.getBoundsInScreen(bounds);
+            into.add(new Word(text.toString(), bounds.top));
+        }
+        for (int i = 0; i < children; i++) collect(node.getChild(i), into, left, until, depth + 1);
     }
 
     // ---------------------------------------------------------------- service lifecycle

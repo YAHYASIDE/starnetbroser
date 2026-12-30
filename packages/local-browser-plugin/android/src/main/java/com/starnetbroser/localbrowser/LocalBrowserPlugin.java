@@ -569,6 +569,16 @@ public class LocalBrowserPlugin extends Plugin {
         }
     }
 
+    /** 👁 «كلاص»: is the floating button on, and the devices it searches (FloatingAssistantService.apply). */
+    @PluginMethod
+    public void klasScreen(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(FloatingAssistantService.apply(getContext(), call.getString("arg", ""))));
+        } catch (org.json.JSONException e) {
+            call.reject("failed");
+        }
+    }
+
     /** 📥 Asks for Android's «الصور» permission; read `status` again when he comes back. */
     @PluginMethod
     public void askPhotoAccess(PluginCall call) {
@@ -2770,6 +2780,7 @@ public class LocalBrowserPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        FloatingAssistantService.want(context, true);
         Intent intent = new Intent(context, FloatingAssistantService.class);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
@@ -2783,6 +2794,7 @@ public class LocalBrowserPlugin extends Plugin {
     /** 🎙️ Removes the floating button. */
     @PluginMethod
     public void assistantStop(PluginCall call) {
+        FloatingAssistantService.want(getContext(), false);
         getContext().stopService(new Intent(getContext(), FloatingAssistantService.class));
         call.resolve();
     }

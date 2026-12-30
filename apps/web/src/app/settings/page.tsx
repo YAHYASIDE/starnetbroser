@@ -358,7 +358,7 @@ export default function SettingsPage() {
         {group === "general" && (
           <>
       <SettingsFold id="whats-new"><WhatsNewSection /></SettingsFold>
-      <SettingsFold id="shortcuts"><PhoneShortcutsSection /><FloatingAssistantSection /></SettingsFold>
+      <SettingsFold id="shortcuts"><FloatingAssistantSection /><PhoneShortcutsSection /></SettingsFold>
       <UsedPasswordsSection />
       <SettingsFold id="gmail-codes"><GmailCodesSection /></SettingsFold>
       <SettingsFold id="mail-domain"><MailDomainSection /></SettingsFold>

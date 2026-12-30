@@ -239,6 +239,12 @@ public class LinkBackgroundService extends Service {
             return MoneyLineService.apply(LinkBackgroundService.this, arg).toString();
         }
 
+        /** 👁 The devices the floating «كلاص» searches (FloatingAssistantService.apply), answered at once. */
+        @JavascriptInterface
+        public String klasScreen(String arg) {
+            return FloatingAssistantService.apply(LinkBackgroundService.this, arg).toString();
+        }
+
         /** 📥 «لقطات التحويل» with the app closed (WhatsAppShots.run); the answer comes as window.__starnetShots(ticket, answer). */
         @JavascriptInterface
         public void shots(String op, String arg, int ticket) {

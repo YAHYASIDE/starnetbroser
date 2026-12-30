@@ -77,5 +77,28 @@ export function parseActivateDevice(search: string): string | null {
   return value?.trim() ? value.trim() : null;
 }
 
+/** 👁 «افتح الجهاز» on the floating «كلاص»: the home page opens this device's own Starlink browser. */
+export const HOME_OPEN_EVENT = "starnet:home-open";
+export function homeOpenHref(accountId: string): string {
+  return `/?open=${encodeURIComponent(accountId)}`;
+}
+
+export function parseHomeOpen(search: string): string | null {
+  const value = new URLSearchParams(search).get("open");
+  return value?.trim() ? value.trim() : null;
+}
+
+let openAsked: string | null = null;
+/** Asked while the home page may still be behind the app's lock: it is kept until the page is there. */
+export function askHomeOpen(accountId: string): void {
+  openAsked = accountId;
+  window.dispatchEvent(new CustomEvent(HOME_OPEN_EVENT));
+}
+export function takeHomeOpen(): string | null {
+  const id = openAsked;
+  openAsked = null;
+  return id;
+}
+
 /** ⏳ The home page narrowed to the «غير مفعّل» devices. */
 export const PENDING_DEVICES_HREF = "/?pending=1";
