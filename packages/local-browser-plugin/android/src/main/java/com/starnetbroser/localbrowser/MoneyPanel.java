@@ -318,6 +318,7 @@ final class MoneyPanel {
             int shown = 0;
             for (int i = 0; i < people.length(); i++) {
                 final JSONObject d = people.optJSONObject(i);
+                if (d != null && d.optInt("x") == 1) continue; // in the trash
                 if (d == null || !lineOf(d, "🗄").isEmpty()) continue;
                 final String id = d.optString("id");
                 boolean on = !to.isEmpty() && to.equals(id);

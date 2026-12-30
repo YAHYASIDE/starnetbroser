@@ -18,10 +18,10 @@ const STORES = ["starnet_demo_accounts_v1", "starnet_clients_v1", "starnet_repre
 type Bridge = { klasScreen?: (arg: string) => string };
 
 /** "" = is the list wanted? Else the list, kept beside it. Null = not on a phone, or an older build. */
-async function ask(arg: string): Promise<{ on: boolean } | null> {
+async function ask(arg: string): Promise<{ on: boolean; saved?: boolean } | null> {
   try {
     const bridge = (window as unknown as { StarnetLinkBg?: Bridge }).StarnetLinkBg;
-    if (typeof bridge?.klasScreen === "function") return JSON.parse(bridge.klasScreen(arg)) as { on: boolean };
+    if (typeof bridge?.klasScreen === "function") return JSON.parse(bridge.klasScreen(arg)) as { on: boolean; saved?: boolean };
     if (!isRunningInAndroidApp()) return null;
     return await LocalBrowser.klasScreen({ arg });
   } catch {
@@ -30,16 +30,22 @@ async function ask(arg: string): Promise<{ on: boolean } | null> {
 }
 
 let sent = -1;
+let sentAt = 0;
+/** Written again after this long even if nothing was seen to change: a change nobody counted is not missing for days. */
+const AGAIN_MS = 60 * 60_000;
 
 /** One look; true = a new list went to the phone. `force`: he just turned the button on. */
 export async function refreshScreenIndex(force = false): Promise<boolean> {
   const count = writeCount(STORES);
-  if (!force && count === sent) return false;
+  if (!force && count === sent && Date.now() - sentAt < AGAIN_MS) return false;
   if (isRepWorkspace() || !(await ask(""))?.on) return false;
   const accounts = await loadAccounts();
   // not loaded (signed out, no network): the list it has stays
   if (accounts.length === 0) return false;
   const ok = await ask(JSON.stringify(buildScreenIndex(accounts, loadClientStore(), loadRepresentativeStore(), loadLedgerStore())));
-  if (ok) sent = count;
-  return ok !== null;
+  // the phone could not keep it (full): tried again on the next turn
+  if (!ok || ok.saved === false) return false;
+  sent = count;
+  sentAt = Date.now();
+  return true;
 }

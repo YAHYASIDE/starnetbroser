@@ -8,6 +8,7 @@ import java.io.FileOutputStream;
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.HashMap;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -48,6 +49,11 @@ final class DeviceIndex {
         if (f.exists() && !f.delete()) f.deleteOnExit();
     }
 
+    /** When the app last wrote it (ms), 0 = never. */
+    static long savedAt(Context context) {
+        return file(context).lastModified();
+    }
+
     /** Null = the app has not written it yet. */
     static synchronized JSONArray load(Context context) {
         try {
@@ -69,12 +75,25 @@ final class DeviceIndex {
         final List<JSONObject> devices = new ArrayList<>();
         /** Emails, KIT and serials that no device has. */
         final List<ScreenRead.Item> unknown = new ArrayList<>();
+        /** Those of them a device in the trash has: the item's key → the device's name. */
+        final Map<String, String> trashed = new HashMap<>();
+        /** An email no device has, but one is a letter or two away: its key → those devices ({n, u, mail}). */
+        final Map<String, List<JSONObject>> close = new HashMap<>();
+        /** How many devices were searched, and when the list was written. */
+        int searched;
+        long savedAt;
+
+        Found asOf(long at) {
+            savedAt = at;
+            return this;
+        }
     }
 
     static Found find(JSONArray index, List<ScreenRead.Item> items) {
         Found found = new Found();
         Map<String, JSONObject> sure = new LinkedHashMap<>();
         Map<String, JSONObject> byPhone = new LinkedHashMap<>();
+        for (int i = 0; i < index.length(); i++) if (!inTrash(index.optJSONObject(i))) found.searched++;
         for (ScreenRead.Item item : items) {
             if (ScreenRead.NAME.equals(item.kind)) continue;
             boolean phone = ScreenRead.PHONE.equals(item.kind);
@@ -83,14 +102,79 @@ final class DeviceIndex {
             for (int i = 0; i < index.length(); i++) {
                 JSONObject device = index.optJSONObject(i);
                 if (device == null || !has(device.optJSONArray(phone ? "p" : "k"), key)) continue;
+                if (inTrash(device)) {
+                    found.trashed.put(key, device.optString("n"));
+                    continue;
+                }
                 hit = true;
                 (phone ? byPhone : sure).put(device.optString("id"), device);
             }
-            if (!hit && !phone && !ScreenRead.CODE.equals(item.kind)) found.unknown.add(item);
+            if (hit) found.trashed.remove(key);
+            if (hit || phone || ScreenRead.CODE.equals(item.kind)) continue;
+            found.unknown.add(item);
+            if (ScreenRead.MAIL.equals(item.kind) && !found.trashed.containsKey(key)) {
+                List<JSONObject> close = near(index, key);
+                if (!close.isEmpty()) found.close.put(key, close);
+            }
         }
         for (Map.Entry<String, JSONObject> e : byPhone.entrySet()) sure.putIfAbsent(e.getKey(), e.getValue());
         found.devices.addAll(sure.values());
         return found;
+    }
+
+    private static boolean inTrash(JSONObject device) {
+        return device == null || device.optInt("x") == 1;
+    }
+
+    /**
+     * The devices whose email is written almost like this one: the same name at another host, or a letter or two different. More than three equally
+     * close is a family of numbered boxes, not a slip - then none.
+     */
+    private static List<JSONObject> near(JSONArray index, String mail) {
+        List<JSONObject> best = new ArrayList<>();
+        String name = mail.substring(0, mail.indexOf('@'));
+        if (name.length() < 6) return best;
+        int most = name.length() < 9 ? 1 : 2;
+        for (int i = 0; i < index.length(); i++) {
+            JSONObject device = index.optJSONObject(i);
+            JSONArray keys = inTrash(device) ? null : device.optJSONArray("k");
+            for (int j = 0; keys != null && j < keys.length(); j++) {
+                String key = keys.optString(j);
+                int at = key.indexOf('@');
+                if (at < 0) continue;
+                int far = distance(name, key.substring(0, at), most);
+                if (far > most) continue;
+                if (far < most) best.clear();
+                most = far;
+                try {
+                    best.add(new JSONObject().put("n", device.optString("n")).put("u", device.optString("u")).put("mail", key));
+                } catch (JSONException impossible) {
+                    // texts always go in
+                }
+                break;
+            }
+        }
+        if (best.size() > 3) best.clear();
+        return best;
+    }
+
+    /** Letters added, dropped or changed between two words; stops counting past `most`. */
+    static int distance(String a, String b, int most) {
+        if (Math.abs(a.length() - b.length()) > most) return most + 1;
+        int[] before = new int[b.length() + 1];
+        for (int j = 0; j <= b.length(); j++) before[j] = j;
+        for (int i = 1; i <= a.length(); i++) {
+            int[] now = new int[b.length() + 1];
+            now[0] = i;
+            int least = i;
+            for (int j = 1; j <= b.length(); j++) {
+                now[j] = Math.min(Math.min(before[j], now[j - 1]) + 1, before[j - 1] + (a.charAt(i - 1) == b.charAt(j - 1) ? 0 : 1));
+                least = Math.min(least, now[j]);
+            }
+            if (least > most) return most + 1;
+            before = now;
+        }
+        return before[b.length()];
     }
 
     private static boolean has(JSONArray keys, String key) {

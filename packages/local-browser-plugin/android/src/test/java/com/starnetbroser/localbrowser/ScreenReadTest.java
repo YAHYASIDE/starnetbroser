@@ -54,6 +54,23 @@ public class ScreenReadTest {
     }
 
     @Test
+    public void aPasswordWithASignIsOneCodeNotASerial() {
+        assertEquals("[code:A0011223344#]", pick("A0011223344#"));
+        assertEquals("[code:A0011223344#, mail:demo.user@example.com]", pick("demo.user@example.com", "17:17", "A0011223344#", "17:17"));
+        assertEquals("[sn:4PBA0000DEMO]", pick("4PBA0000DEMO"));
+    }
+
+    @Test
+    public void oneGmailBoxAndASlipOfALetter() {
+        assertEquals("demouser1@gmail.com", ScreenRead.key(new ScreenRead.Item(ScreenRead.MAIL, "Demo.User1+x@Gmail.com")));
+        assertEquals("demo.user1@example.com", ScreenRead.key(new ScreenRead.Item(ScreenRead.MAIL, "Demo.User1@example.com")));
+        assertEquals(0, DeviceIndex.distance("demouser1", "demouser1", 2));
+        assertEquals(1, DeviceIndex.distance("demouser1", "demouser", 2));
+        assertEquals(2, DeviceIndex.distance("demouser1", "demouesr1", 2));
+        assertTrue(DeviceIndex.distance("demouser1", "otherbox9", 2) > 2);
+    }
+
+    @Test
     public void namesOnlyBesideTheData() {
         assertEquals("[]", pick("Demo Personne", "كيف حالك"));
         assertEquals("[phone:22000001, name:محمد عبد الله]", pick("محمد عبد الله", "22000001"));

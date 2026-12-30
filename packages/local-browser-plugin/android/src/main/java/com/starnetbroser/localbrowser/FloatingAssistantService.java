@@ -84,10 +84,12 @@ public class FloatingAssistantService extends Service {
     /** The app's side (lib/screenIndexRun.ts): "" = is the list wanted (this button, or the bank icons' «دفعة زبون»); else the devices. */
     static JSONObject apply(Context context, String arg) {
         boolean on = isWanted(context) || MoneyLineService.isWanted(context);
-        if (on && arg != null && !arg.isEmpty()) DeviceIndex.save(context, arg);
-        else refresh(context);
+        boolean list = on && arg != null && !arg.isEmpty();
+        boolean saved = list && DeviceIndex.save(context, arg);
+        if (!list) refresh(context);
         JSONObject answer = new JSONObject();
         try {
+            if (list) answer.put("saved", saved);
             answer.put("on", on);
         } catch (JSONException impossible) {
             // a boolean always goes in
@@ -224,7 +226,7 @@ public class FloatingAssistantService extends Service {
 
     private void show(List<ScreenRead.Item> items, boolean fromPhoto) {
         JSONArray index = DeviceIndex.load(this);
-        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items), fromPhoto));
+        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto));
     }
 
     /** 📷 Without the panel and the button over the screen, or it would read them. */

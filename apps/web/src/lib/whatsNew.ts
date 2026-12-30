@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-30-klas-finds",
+    date: "2026-12-30",
+    title: "👁 «كلاص» يجد الجهاز مثل بحث الرئيسية",
+    steps: [
+      {
+        path: "/settings#shortcuts",
+        target: "klas-screen",
+        title: "البحث من الشاشة",
+        before: "يقول «ليس في STAR NET» إن اختلف حرف أو كان مع الإيميل حرف مخفي، ويقرأ كلمة السر كأنها رقم جهاز",
+        after: "يجده حتى لو كان الإيميل في اسم الجهاز أو معه حرف مخفي. وإن لم يجده يعرض الإيميل الذي يشبهه، أو يقول إنه في سلة المحذوفات، ومعه زر «🔎 ابحث عنه داخل STAR NET». وكلمة السر تُنسخ كاملة مع رمزها.",
+      },
+    ],
+  },
+  {
     id: "2026-12-30-kast-card",
     date: "2026-12-30",
     title: "💳 بطاقة KAST مرتبة، والأرصدة مخفية على الشاشة",

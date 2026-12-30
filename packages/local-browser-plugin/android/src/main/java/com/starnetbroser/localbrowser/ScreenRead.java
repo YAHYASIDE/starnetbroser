@@ -47,7 +47,7 @@ final class ScreenRead {
     private static final Pattern MAILS = Pattern.compile("[A-Za-z0-9][A-Za-z0-9._%+-]*@[A-Za-z0-9-]+(?:\\.[A-Za-z0-9-]+)*\\.[A-Za-z]{2,}");
     private static final Pattern KITS = Pattern.compile("(?i)(?<![A-Z0-9])KIT[-\\s]?(?=[A-Z0-9]*\\d{3})[A-Z0-9]{6,20}(?![A-Z0-9])");
     private static final Pattern ACCOUNTS = Pattern.compile("(?<![A-Z0-9])ACC-\\d[\\d-]{6,}\\d");
-    private static final Pattern SERIALS = Pattern.compile("(?<![A-Za-z0-9_-])(?=(?:[A-Z-]*\\d){3})(?=[0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{8,22}[A-Z0-9](?![A-Za-z0-9_-])");
+    private static final Pattern SERIALS = Pattern.compile("(?<![A-Za-z0-9_@#$!*&-])(?=(?:[A-Z-]*\\d){3})(?=[0-9-]*[A-Z])[A-Z0-9][A-Z0-9-]{8,22}[A-Z0-9](?![A-Za-z0-9_@#$!*&-])");
     /** Not numbers to copy: links, dates, times, grouped or decimal amounts. */
     private static final Pattern NOISE = Pattern.compile("https?://\\S+|\\d{1,4}[/-]\\d{1,2}[/-]\\d{1,4}(?!\\d)|\\d{1,2}\\.\\d{1,2}\\.\\d{4}|\\d{1,2}:\\d{2}(?::\\d{2})?|\\d{1,3}(?:[,٬]\\d{3})+(?:[.٫]\\d+)?|\\d+[.,٫]\\d+");
     private static final Pattern PHONES = Pattern.compile("(?<![\\dA-Za-z])(?:\\+|00)?\\d(?:[ \\-]?\\d){7,14}(?![\\dA-Za-z])");
@@ -222,7 +222,11 @@ final class ScreenRead {
     static String key(Item item) {
         switch (item.kind) {
             case MAIL:
-                return item.text.toLowerCase(Locale.ROOT);
+                // one Gmail box is the same with or without dots and «+word»
+                String mail = item.text.toLowerCase(Locale.ROOT);
+                String host = mail.substring(mail.indexOf('@') + 1);
+                if (!host.equals("gmail.com") && !host.equals("googlemail.com")) return mail;
+                return mail.substring(0, mail.indexOf('@')).replaceAll("\\+.*$", "").replace(".", "") + "@gmail.com";
             case KIT:
                 return item.text.toUpperCase(Locale.ROOT).replaceAll("[^A-Z0-9]", "").replaceFirst("^KIT", "");
             case PHONE:

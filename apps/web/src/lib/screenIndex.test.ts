@@ -3,11 +3,13 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { ClientStore } from "./clientStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import type { RepresentativeStore } from "./repStore";
-import { buildScreenIndex, kitKey } from "./screenIndex";
+import { buildScreenIndex as build, kitKey, mailKey, type IndexedDevice } from "./screenIndex";
 import { homeOpenHref, parseHomeOpen } from "./homeActions";
 import { isShortcutRoute } from "./shortcuts";
 
 const device = (o: Partial<StarlinkAccountSummary>) => ({ id: "d1", name: "Demo Shop", kitNumber: "KIT000DEMO01", serialNumber: "4PBA-0000DEMO", rechargeDate: "2027/1/5", balanceDue: "0", serviceStatus: "active", planName: "Roam", expectedEmail: "Demo@Example.com", expectedEmailPassword: "DemoPass-1", wifiPassword: "DemoPass-2", clientId: "c1", ...o }) as unknown as StarlinkAccountSummary;
+/** The devices he has; those in the trash are looked at on their own below. */
+const buildScreenIndex = (...args: Parameters<typeof build>) => build(...args).filter((d): d is IndexedDevice => !("x" in d));
 const clients = { c1: { id: "c1", name: "زبون تجريبي", phone: "+222 90000001" } } as unknown as ClientStore;
 const reps = {} as RepresentativeStore;
 
@@ -20,6 +22,17 @@ describe("👁 the list «كلاص» searches on the screen", () => {
     expect(d!.l.join("\n")).toContain("🟢 نشط · Roam");
     expect(d!.l.join("\n")).toContain("زبون تجريبي");
     expect(kitKey("KIT 000-demo01")).toBe("000DEMO01");
+  });
+  it("found as the home search finds it: hidden marks pasted with an email, an email or a KIT in the name, Gmail dots", () => {
+    const keys = (o: Partial<StarlinkAccountSummary>) => buildScreenIndex([device({ kitNumber: "", serialNumber: "", ...o })], clients, reps, {})[0]!.k;
+    expect(keys({ expectedEmail: "\u2066Demo.One@Example.com\u2069 " })).toEqual(["demo.one@example.com"]);
+    expect(keys({ expectedEmail: "", name: "محل demo2@example.com kit 000demo09" })).toEqual(["demo2@example.com", "000DEMO09"]);
+    expect(keys({ expectedEmail: "Demo.User+a@Gmail.com" })).toEqual(["demouser@gmail.com"]);
+    expect(keys({ expectedEmail: "", starlinkId: "SL-0000-11-22" })).toEqual(["SL00001122"]);
+    expect(mailKey("a.b@example.com")).toBe("a.b@example.com");
+  });
+  it("one in the trash: only its name and what it is found by", () => {
+    expect(build([device({ deletedAt: "2026-12-01" })], clients, reps, {})).toEqual([{ id: "d1", n: "Demo Shop", k: ["demo@example.com", "000DEMO01", "4PBA0000DEMO"], x: 1 }]);
   });
   it("never a password", () => {
     expect(JSON.stringify(buildScreenIndex([device({ starlinkPassword: "DemoPass-3" })], clients, reps, {}))).not.toContain("DemoPass");

@@ -32,10 +32,34 @@ export interface IndexedDevice {
   u: string;
 }
 
+/** A device in the trash: «كلاص» says «في سلة المحذوفات» instead of «ليس في STAR NET»; no card, no customer. */
+export interface TrashedDevice {
+  id: string;
+  n: string;
+  k: string[];
+  x: 1;
+}
+
 const plain = (v: string | undefined) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 /** A KIT is found with or without the word. */
 export const kitKey = (v: string | undefined) => plain(v).replace(/^KIT/, "");
 const phoneKey = (v: string | undefined) => (v ?? "").replace(/\D/g, "").slice(-8);
+const MAIL = /[a-z0-9][a-z0-9._%+-]*@[a-z0-9-]+(?:\.[a-z0-9-]+)*\.[a-z]{2,}/g;
+/** Every email inside a text: what was pasted with it (hidden direction marks, spaces, other words) is left out. */
+const mails = (v: string | undefined) => (v ?? "").toLowerCase().replace(/[\u200B-\u200F\u061C\u202A-\u202E\u2060-\u2069\uFEFF]/g, "").match(MAIL) ?? [];
+/** One Gmail box is the same with or without dots and «+word» (ScreenRead.key builds the same). */
+export function mailKey(address: string): string {
+  const [name = "", host = ""] = address.toLowerCase().split("@");
+  return host === "gmail.com" || host === "googlemail.com" ? `${name.replace(/\+.*$/, "").replace(/\./g, "")}@gmail.com` : `${name}@${host}`;
+}
+const KIT_IN_NAME = /KIT[-\s]?(?=[A-Z0-9]*\d{3})[A-Z0-9]{6,20}/gi;
+/** All a device is found by - what the home search looks in too, an email or a KIT written in its name included. */
+const deviceKeys = (a: StarlinkAccountSummary): string[] =>
+  some([
+    ...[a.expectedEmail, a.starlinkAccountEmail, ...(a.extraEmails ?? []).map((e) => e.address), a.name].flatMap(mails).map(mailKey),
+    ...[a.kitNumber, ...((a.name ?? "").match(KIT_IN_NAME) ?? [])].map(kitKey),
+    ...[a.serialNumber, a.accountNumber, a.starlinkId, a.subscriptionId].map(plain),
+  ]).filter((k) => k.length >= 6);
 const ltr = (v: string) => `\u2066${v}\u2069`;
 const some = <T>(list: (T | "" | undefined | null | false)[]): T[] => [...new Set(list.filter((x): x is T => !!x))];
 
@@ -46,42 +70,41 @@ function isoDay(date: string | undefined): string | undefined {
   return m ? `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}` : undefined;
 }
 
-export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, ledger: LedgerByAccount): IndexedDevice[] {
+export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, ledger: LedgerByAccount): (IndexedDevice | TrashedDevice)[] {
   const hidden = hiddenRepIds(reps);
-  return accounts
-    .filter((a) => !a.deletedAt)
-    .map((a) => {
-      // a rep's customers he chose to hide stay hidden here too
-      const client = isHiddenRepDevice(a, hidden) ? undefined : getClient(clients, a.clientId);
-      const rep = a.representativeId ? reps[a.representativeId] : undefined;
-      const email = (a.expectedEmail || a.starlinkAccountEmail || "").trim().toLowerCase();
-      const status = effectiveServiceStatus(a);
-      const shown = presentServiceStatus(status);
-      const plan = cleanPlanName(a.planName);
-      const owed = Object.entries(cardDueByCurrency(ledger[a.id] ?? [])).filter(([, v]) => Math.abs(v ?? 0) >= 0.01) as [string, number][];
-      const debts = owed.filter(([, v]) => v > 0);
-      const credits = owed.filter(([, v]) => v < 0);
-      const money = (list: [string, number][]) => list.map(([c, v]) => `${ltr(formatAmount(Math.abs(v)))} ${currencyLabel(c)}`).join(" + ");
-      const r = isoDay(a.rechargeDate);
-      return {
-        id: a.id,
-        n: a.name || client?.name || email || "جهاز",
-        k: some([email, a.starlinkAccountEmail?.trim().toLowerCase(), ...(a.extraEmails ?? []).map((e) => e.address.trim().toLowerCase()), kitKey(a.kitNumber), plain(a.serialNumber), plain(a.accountNumber)]).filter((k) => k.length >= 6),
-        p: some([phoneKey(a.phone), phoneKey(client?.phone)]).filter((p) => p.length === 8),
-        l: some([
-          a.archivedAt ? "🗄️ في الأرشيف" : "",
-          shown ? `${DOTS[status ?? ""] ?? "⚪"} ${shown.label}${plan ? ` · ${plan}` : ""}` : plan ? `⚪ ${plan}` : "",
-          a.isRestricted === true ? "⛔ مقيّد خارج منطقته" : "",
-          client ? `👤 ${client.name}${client.phone ? ` · ${ltr(client.phone)}` : ""}` : "👤 الزبون غير محدد",
-          rep ? `🤝 ${rep.name}` : "",
-          debts.length ? `💰 عليه ${money(debts)}` : "",
-          credits.length ? `💰 له ${money(credits)}` : "",
-          a.balanceDue && !isBalanceDueZero(a.balanceDue) ? `🧾 مطلوب في Starlink ${ltr(a.balanceDue)}` : "",
-          email ? `📧 ${ltr(email)}` : "",
-          a.kitNumber ? `📡 ${ltr(a.kitNumber)}` : "",
-        ]),
-        ...(r ? { r } : {}),
-        u: homeSearchHref(email || a.name || a.kitNumber || ""),
-      };
-    });
+  return accounts.map((a) => {
+    if (a.deletedAt) return { id: a.id, n: a.name || a.expectedEmail || "جهاز", k: deviceKeys(a), x: 1 as const };
+    // a rep's customers he chose to hide stay hidden here too
+    const client = isHiddenRepDevice(a, hidden) ? undefined : getClient(clients, a.clientId);
+    const rep = a.representativeId ? reps[a.representativeId] : undefined;
+    const email = (a.expectedEmail || a.starlinkAccountEmail || "").trim().toLowerCase();
+    const status = effectiveServiceStatus(a);
+    const shown = presentServiceStatus(status);
+    const plan = cleanPlanName(a.planName);
+    const owed = Object.entries(cardDueByCurrency(ledger[a.id] ?? [])).filter(([, v]) => Math.abs(v ?? 0) >= 0.01) as [string, number][];
+    const debts = owed.filter(([, v]) => v > 0);
+    const credits = owed.filter(([, v]) => v < 0);
+    const money = (list: [string, number][]) => list.map(([c, v]) => `${ltr(formatAmount(Math.abs(v)))} ${currencyLabel(c)}`).join(" + ");
+    const r = isoDay(a.rechargeDate);
+    return {
+      id: a.id,
+      n: a.name || client?.name || email || "جهاز",
+      k: deviceKeys(a),
+      p: some([phoneKey(a.phone), phoneKey(client?.phone)]).filter((p) => p.length === 8),
+      l: some([
+        a.archivedAt ? "🗄️ في الأرشيف" : "",
+        shown ? `${DOTS[status ?? ""] ?? "⚪"} ${shown.label}${plan ? ` · ${plan}` : ""}` : plan ? `⚪ ${plan}` : "",
+        a.isRestricted === true ? "⛔ مقيّد خارج منطقته" : "",
+        client ? `👤 ${client.name}${client.phone ? ` · ${ltr(client.phone)}` : ""}` : "👤 الزبون غير محدد",
+        rep ? `🤝 ${rep.name}` : "",
+        debts.length ? `💰 عليه ${money(debts)}` : "",
+        credits.length ? `💰 له ${money(credits)}` : "",
+        a.balanceDue && !isBalanceDueZero(a.balanceDue) ? `🧾 مطلوب في Starlink ${ltr(a.balanceDue)}` : "",
+        email ? `📧 ${ltr(email)}` : "",
+        a.kitNumber ? `📡 ${ltr(a.kitNumber)}` : "",
+      ]),
+      ...(r ? { r } : {}),
+      u: homeSearchHref(email || a.name || a.kitNumber || ""),
+    };
+  });
 }

@@ -192,9 +192,29 @@ final class KlasPanel {
         }
         if (found.devices.size() > DeviceIndex.MOST) body.addView(text("و" + (found.devices.size() - DeviceIndex.MOST) + " غيرها. ابحث عنها داخل STAR NET.", 13, DIM, false), wide(6));
         for (ScreenRead.Item item : found.unknown) {
-            body.addView(text("❔ " + ltr(item) + "\nليس في STAR NET", 14, DIM, true), wide(8));
+            String key = ScreenRead.key(item);
+            String trashed = found.trashed.get(key);
+            if (trashed != null) {
+                body.addView(text("🗑️ " + ltr(item) + "\nمحذوف: «\u2068" + trashed + "\u2069» في سلة المحذوفات", 14, DIM, true), wide(8));
+                continue;
+            }
+            List<JSONObject> close = found.close.get(key);
+            body.addView(text("❔ " + ltr(item) + (close == null ? "\nلم أجده في أجهزتك" : "\nلم أجده، لكن عندك إيميل يشبهه. راجع الحروف:"), 14, close == null ? DIM : Color.WHITE, true), wide(8));
+            for (int i = 0; close != null && i < close.size(); i++) {
+                JSONObject one = close.get(i);
+                body.addView(wideButton("📡 \u2068" + one.optString("n") + "\u2069\n\u2066" + one.optString("mail") + "\u2069", FIELD, v -> listener.onRoute(one.optString("u"))), wide(6));
+            }
+            if (close == null) body.addView(wideButton("🔎 ابحث عنه داخل STAR NET", FIELD, v -> listener.onRoute("/?q=" + android.net.Uri.encode(item.text))), high(6));
         }
+        if (!found.unknown.isEmpty()) body.addView(text("بحثت في " + found.searched + " جهازًا" + age(found.savedAt), 12, DIM, false), wide(8));
         if (found.devices.isEmpty() && found.unknown.isEmpty()) body.addView(text("لا إيميل ولا KIT ولا SN في هذه الشاشة لأبحث عنه.", 15, Color.WHITE, true), wide(6));
+    }
+
+    /** How old the list is: an old one explains a device added since on another phone. */
+    private static String age(long savedAt) {
+        long minutes = (System.currentTimeMillis() - savedAt) / 60_000;
+        if (savedAt <= 0 || minutes < 0) return "";
+        return " · آخر تحديث للقائمة " + (minutes < 2 ? "الآن" : minutes < 120 ? "قبل " + minutes + " دقيقة" : "قبل " + minutes / 60 + " ساعة. افتح STAR NET لتتحدث");
     }
 
     private View device(JSONObject device) {
