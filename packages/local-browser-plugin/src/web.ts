@@ -357,6 +357,14 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     throw this.unavailable("Reading a picture's text requires the native Android app.");
   }
 
+  async whatsappShots(): Promise<{ answer: Record<string, unknown> }> {
+    return { answer: { error: "no phone" } };
+  }
+
+  async askPhotoAccess(): Promise<void> {
+    return;
+  }
+
   async downloadAppUpdate(): Promise<{ status: "installing" | "needsPermission" }> {
     throw this.unavailable("Downloading the app update requires the native Android app.");
   }

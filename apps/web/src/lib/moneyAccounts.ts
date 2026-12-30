@@ -155,6 +155,14 @@ export function toAccountAmount(displayAmount: number, unit: AccountDisplayUnit)
   return displayAmount / unit.perCurrencyUnit;
 }
 
+/** His own receiving numbers (public: on every statement) - money sent to another number is not his. */
+export const OWN_NUMBERS = ["22227268", "74646158"];
+
+/** Those and every number written on his accounts in «حسابي». */
+export function myMoneyNumbers(book: AccountsBook): string[] {
+  return Array.from(new Set([...OWN_NUMBERS, ...book.accounts.map((a) => a.number ?? "").filter(Boolean)]));
+}
+
 /** The operator's own apps and wallets (KAST is the card, tracked on its own). */
 export const DEFAULT_ACCOUNTS: Omit<AccountInput, "openingBalance" | "openingDate">[] = [
   { name: "بنكيلي", icon: "🟢", currencyCode: "MRU", method: "bankily", number: "22227268" },

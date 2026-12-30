@@ -63,6 +63,8 @@ function failure(err: unknown): string {
 export async function askClaudeJson<T>(input: {
   system: string;
   user: string;
+  /** Pictures shown before the words, each with its name (JPEG, base64). */
+  images?: { name: string; jpegBase64: string }[];
   schema: Record<string, unknown>;
   keys: readonly string[];
   effort?: "low" | "medium" | "high";
@@ -96,7 +98,20 @@ export async function askClaudeJson<T>(input: {
       betas: [FALLBACK_BETA],
       fallbacks: "default",
       system: input.system,
-      messages: [{ role: "user", content: input.user }],
+      messages: [
+        {
+          role: "user",
+          content: input.images?.length
+            ? [
+                ...input.images.flatMap((i) => [
+                  { type: "text" as const, text: i.name },
+                  { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: i.jpegBase64 } },
+                ]),
+                { type: "text" as const, text: input.user },
+              ]
+            : input.user,
+        },
+      ],
       output_config: { effort: input.effort ?? "medium", format: { type: "json_schema", schema: input.schema } },
     });
     if (message.stop_reason === "refusal") return { ok: false, message: "رفض Claude هذا الطلب" };

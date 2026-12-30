@@ -39,6 +39,9 @@ export function claimLinkOwner(me: LinkRunner, now: number): boolean {
 /** 🔄 The reps' sync has its own lock (a rep's phone has no team link to keep the team's one fresh) - same rule. */
 export const REP_SYNC_OWNER_KEY = "starnet.repSyncOwner";
 
+/** 📥 «لقطات التحويل»: one page reads WhatsApp's pictures at a time (lib/waReceiptsRun.ts). */
+export const SHOTS_OWNER_KEY = "starnet.waShotsOwner";
+
 export function claimOwner(key: string, me: LinkRunner, now: number): boolean {
   try {
     const stored = readLinkOwner(window.localStorage.getItem(key));

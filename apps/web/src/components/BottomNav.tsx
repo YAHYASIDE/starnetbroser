@@ -137,6 +137,8 @@ function bottomMoreItems(inApp: boolean): MoreItem[] {
     // 🎓 his Nov 21 2026 ask: where he teaches the WhatsApp agent
     { label: "🎓 تدريب الوكيل", icon: "chat", color: "#7c3aed", tint: "#efe7ff", href: "/agent" },
     { label: "التذكيرات", icon: "bell", color: "#f0455f", tint: "#ffd9df", href: "/reminders" },
+    // 📥 his Dec 30 2026 ask: every transfer screenshot of his WhatsApp, checked
+    { label: "📥 لقطات التحويل", icon: "card", color: "#0891b2", tint: "#dbf3f9", href: "/transfers" },
     { label: "دفعة سريعة", icon: "coins", color: "#0e9f6e", tint: "#dcf5ea", href: "/tools#pay" },
     { label: "خطة اليوم", icon: "tools", color: "#0e9f6e", tint: "#dcf5ea", href: "/tools#today" },
     { label: "💳 البطاقة", icon: "card", color: "#1668e3", tint: "#d6e3fb", href: "/starlink" },

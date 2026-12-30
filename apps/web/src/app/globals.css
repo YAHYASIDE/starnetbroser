@@ -22713,3 +22713,58 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .klas-teach button { flex: none; width: auto; margin: 0; }
 .klas-ring { position: fixed; z-index: 1490; border: 3px solid var(--orange); border-radius: 14px; pointer-events: none; animation: klas-pulse 0.5s ease-in-out infinite; }
 @media (prefers-reduced-motion: reduce) { .klas-face.is-busy, .klas-ring { animation: none; } }
+
+/* 📥 لقطات التحويل */
+.shots-page { display: grid; gap: 10px; align-content: start; }
+.shots-page > *, .shots-page .mailbox-tabs { margin-block: 0; }
+.shots-page p { margin: 0; line-height: 1.6; }
+.shots-state { display: grid; gap: 8px; padding: 14px; border: 1px solid var(--border); border-radius: var(--radius-lg); background: var(--surface); }
+.shots-state.is-on { border-color: var(--green); }
+.shots-state p { color: var(--text-muted); font-size: 0.88rem; }
+.shots-state button { margin: 0; }
+.shots-state-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shots-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.shot-row {
+  display: grid;
+  gap: 4px;
+  width: 100%;
+  min-height: 60px;
+  padding: 10px 14px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.shot-top { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shot-top strong { font-size: 1.08rem; }
+.shot-status { flex: none; padding: 3px 10px; border-radius: 999px; background: var(--gray-bg); font-size: 0.8rem; font-weight: 700; }
+.shot-sub { color: var(--text-muted); font-size: 0.82rem; }
+.shot-why { font-size: 0.86rem; }
+.shot-row.is-paid .shot-status, .shot-row.is-good .shot-status { background: var(--green-bg); color: var(--green); }
+.shot-row.is-doubt .shot-status, .shot-row.is-dup .shot-status { background: var(--orange-bg); color: var(--orange); }
+.shot-row.is-fake .shot-status { background: var(--red-bg); color: var(--red); }
+.shot-row.is-fake { border-color: var(--red); }
+.shot-row.is-dup, .shot-row.is-doubt { border-color: var(--orange); }
+.shots-training { padding: 10px 14px; border: 1px solid var(--border); border-radius: var(--radius-md); }
+.shots-training summary { min-height: 32px; font-weight: 700; }
+.shots-training ul { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
+.shots-training small { display: block; color: var(--text-muted); }
+.shot-sheet { display: grid; gap: 10px; }
+.shot-sheet button { margin: 0; }
+.shot-verdict { display: grid; gap: 4px; padding: 14px; border-radius: var(--radius-md); background: var(--surface-alt); text-align: center; overflow-wrap: anywhere; }
+.shot-verdict.is-paid, .shot-verdict.is-good { background: var(--green-bg); }
+.shot-verdict.is-doubt, .shot-verdict.is-dup { background: var(--orange-bg); }
+.shot-verdict.is-fake { background: var(--red-bg); }
+.shot-amount { font-size: 1.5rem; font-weight: 800; }
+.shot-verdict ul { margin: 0; padding: 0; list-style: none; font-size: 0.9rem; line-height: 1.6; }
+.shot-facts { display: grid; gap: 0; margin: 0; }
+.shot-facts div { display: flex; justify-content: space-between; gap: 12px; padding: 8px 2px; border-bottom: 1px solid var(--border); }
+.shot-facts dt { flex: none; color: var(--text-muted); }
+.shot-facts dd { margin: 0; text-align: end; overflow-wrap: anywhere; }
+.shot-marks { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.shot-marks .is-picked { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); }
+.shot-bank { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.shot-picture { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); }

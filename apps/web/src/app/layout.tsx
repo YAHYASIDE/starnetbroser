@@ -37,6 +37,7 @@ import { RepCopyAutoRunner } from "@/components/RepCopyAutoRunner";
 import { RepAutoStatementRunner } from "@/components/RepAutoStatementRunner";
 import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
+import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
 import { KlasDock } from "@/components/KlasDock";
 import { DeskSidebar, DeskKeys } from "@/components/DeskSidebar";
@@ -95,6 +96,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
               {/* ⏰ a reminder written on another phone gets its alarm here with the app closed */}
               <ReminderAlarmRunner />
+              {/* 📥 the transfer screenshots WhatsApp saved, with the app closed */}
+              <BackgroundPart part="link" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
             </>
           }
         >
@@ -143,6 +146,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BackgroundPart part="receipts" runner="receipts">
           <ReceiptReaderRunner />
         </BackgroundPart>
+        <BackgroundPart part="receipts" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
         <BackgroundPart part="browser" runner="browser">
           <BrowserActionsRunner />
         </BackgroundPart>

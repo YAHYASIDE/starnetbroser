@@ -549,6 +549,24 @@ public class LocalBrowserPlugin extends Plugin {
             });
     }
 
+    /** 📥 «لقطات التحويل»: WhatsApp's pictures on this phone (WhatsAppShots.run) - resolves {answer}, never rejects. */
+    @PluginMethod
+    public void whatsappShots(PluginCall call) {
+        WhatsAppShots.run(getContext(), call.getString("op", ""), call.getString("arg", ""), answer -> {
+            JSObject ret = new JSObject();
+            ret.put("answer", answer);
+            call.resolve(ret);
+        });
+    }
+
+    /** 📥 Asks for Android's «الصور» permission; read `status` again when he comes back. */
+    @PluginMethod
+    public void askPhotoAccess(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) activity.runOnUiThread(() -> WhatsAppShots.ask(activity));
+        call.resolve();
+    }
+
     /** The page a 📌 shortcut opened the app on (once), or null. */
     @PluginMethod
     public void takeShortcutRoute(PluginCall call) {

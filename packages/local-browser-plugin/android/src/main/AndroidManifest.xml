@@ -33,6 +33,11 @@
     <!-- 🆕 «تحديث جديد»: the app downloads its own APK and opens Android's installer
          (AppUpdateInstaller) - the phone still asks him to confirm the install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 📥 «لقطات التحويل»: reads the transfer screenshots WhatsApp saved on this phone (WhatsAppShots) - asked
+         only when he turns it on. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Lets the file chooser find the camera app (package visibility, Android 11+). -->
     <queries>

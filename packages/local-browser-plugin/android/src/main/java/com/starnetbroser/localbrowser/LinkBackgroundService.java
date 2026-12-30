@@ -218,6 +218,15 @@ public class LinkBackgroundService extends Service {
             main.post(() -> LinkBackgroundService.this.sessions(op, arg, ticket));
         }
 
+        /** 📥 «لقطات التحويل» with the app closed (WhatsAppShots.run); the answer comes as window.__starnetShots(ticket, answer). */
+        @JavascriptInterface
+        public void shots(String op, String arg, int ticket) {
+            WhatsAppShots.run(LinkBackgroundService.this, op, arg, answer -> main.post(() -> {
+                if (webView == null) return;
+                webView.evaluateJavascript("window.__starnetShots&&window.__starnetShots(" + ticket + "," + LoginAutofill.literal(answer.toString()) + ")", null);
+            }));
+        }
+
         /** 🔑 The sign-in run and the devices it just signed in (SignInRunStore). */
         @JavascriptInterface
         public String signInRun() {

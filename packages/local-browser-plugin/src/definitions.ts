@@ -575,6 +575,10 @@ export interface LocalBrowserPlugin {
 
   /** 📷 «البحث بصورة»: the text of a picture (data URL), read on the phone (ML Kit, offline). */
   readImageText(options: { dataUrl: string }): Promise<{ text: string }>;
+  /** 📥 «لقطات التحويل»: WhatsApp's received pictures on this phone (WhatsAppShots.java) - op: status | list | read | image | notices. */
+  whatsappShots(options: { op: string; arg?: string }): Promise<{ answer: Record<string, unknown> }>;
+  /** 📥 Android's «الصور» permission; ask `status` again when he comes back. */
+  askPhotoAccess(): Promise<void>;
 
   /** 🆕 Downloads the update APK inside the app and opens Android's installer ("needsPermission":
    * Android's «السماح من هذا المصدر» page was opened - tap again after allowing). */

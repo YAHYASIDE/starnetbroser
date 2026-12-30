@@ -36,7 +36,7 @@ export const MIRROR_LIMIT = 2_500_000;
  * Read / written by the plain scripts that run before the app (app/layout.tsx: the theme, the Windows sidebar, the
  * safe mode's open counter) - they see only localStorage, so these stay there alone (tiny phone settings).
  */
-export const NATIVE_ONLY = ["starnet.theme", "starnet.deskSidebar", "starnet.boots", "starnet.safeMode", "starnet.safeAllowed", "starnet.safeAsk", "starnet.safeAuto", "starnet.splashShown", "starnet.linkBgWrote", "starnet.linkOwner", "starnet.repSyncOwner"];
+export const NATIVE_ONLY = ["starnet.theme", "starnet.deskSidebar", "starnet.boots", "starnet.safeMode", "starnet.safeAllowed", "starnet.safeAsk", "starnet.safeAuto", "starnet.splashShown", "starnet.linkBgWrote", "starnet.linkOwner", "starnet.repSyncOwner", "starnet.waShotsOwner"];
 
 /** The background page's own journal: each page notes only its own saves. */
 export const DIRTY_BG_KEY = "starnet.bigDirty.bg";

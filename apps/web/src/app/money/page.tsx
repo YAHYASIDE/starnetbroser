@@ -97,6 +97,8 @@ import {
   transferCashEntry,
   deleteMoneyAccount,
   loadAccountsBook,
+  myMoneyNumbers,
+  OWN_NUMBERS,
   saveAccountsBook,
   seedDefaultAccounts,
   setOpeningBalance,
@@ -131,8 +133,6 @@ const TAB_KEY = "starnet.moneyTab";
 /** Which sections of the page are open (a per-phone convenience, not backed up). */
 // "2": his Oct 22 2026 layout opens new sections - the old saved choice doesn't carry over.
 const SECTIONS_KEY = "starnet.moneySections2";
-/** His public numbers (business.md) - money between his own apps on them is a transfer. */
-const OWN_NUMBERS = ["22227268", "74646158"];
 
 function mru(value: number): string {
   return `${value < 0 ? "-" : ""}${formatAmount(Math.round(Math.abs(value)))}`;
@@ -291,7 +291,7 @@ export default function MoneyPage() {
     setWipeUndo(loadWipeUndo(window.localStorage));
     setCashResetOn(hasCashReset(loadCashEntries()));
     setCardResetOn(hasCardReset(loadCardTopUps()));
-    const ownNumbers = Array.from(new Set([...OWN_NUMBERS, ...readyBook.accounts.map((a) => a.number ?? "").filter(Boolean)]));
+    const ownNumbers = myMoneyNumbers(readyBook);
     ownNumbersRef.current = ownNumbers;
     const readNotices = () => {
       void drainBankNotices(ownNumbers).then((result) => {
@@ -1270,6 +1270,7 @@ export default function MoneyPage() {
 
       {/* 📩 the bank notices: a small button at the very bottom (his choice). */}
       <div className="money-bank-bottom">
+          <Link href="/transfers" className="bank-inbox-open">📥 لقطات التحويل من واتساب</Link>
           <BankInboxCard
           pending={pending.length}
           enabled={notifEnabled}
