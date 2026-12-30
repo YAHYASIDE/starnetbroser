@@ -13,7 +13,12 @@ const dirty = new Set<string>();
 let all = true;
 let lastFullAt = 0;
 
+/** How many writes this page saw to each store: a cheap «did any of these change?» (lib/moneyLineRun.ts). */
+const writes = new Map<string, number>();
+export const writeCount = (keys: readonly string[]): number => keys.reduce((n, k) => n + (writes.get(k) ?? 0), 0);
+
 export function markDirty(key: string): void {
+  writes.set(key, (writes.get(key) ?? 0) + 1);
   dirty.add(key);
 }
 

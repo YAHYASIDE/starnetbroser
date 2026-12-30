@@ -57,6 +57,7 @@ final class BankNoticeStore {
         JSONArray kept = new JSONArray();
         for (int i = Math.max(0, all.length() - MAX); i < all.length(); i++) kept.put(all.opt(i));
         prefs(context).edit().putString(KEY, kept.toString()).commit();
+        LinkBackgroundService.bankNews();
     }
 
     /** The app saved these - drop them here. */

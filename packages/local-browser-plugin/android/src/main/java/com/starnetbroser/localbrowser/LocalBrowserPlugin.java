@@ -559,6 +559,16 @@ public class LocalBrowserPlugin extends Plugin {
         });
     }
 
+    /** 📌 «خط الرصيد» on the screen's edge and in the fixed notification (MoneyLineService.apply). */
+    @PluginMethod
+    public void moneyLine(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(MoneyLineService.apply(getContext(), call.getString("arg", ""))));
+        } catch (org.json.JSONException e) {
+            call.reject("failed");
+        }
+    }
+
     /** 📥 Asks for Android's «الصور» permission; read `status` again when he comes back. */
     @PluginMethod
     public void askPhotoAccess(PluginCall call) {
@@ -582,6 +592,7 @@ public class LocalBrowserPlugin extends Plugin {
         super.handleOnResume();
         TelegramReplyService.appVisible = true;
         LinkBackgroundService.appFront = true;
+        MoneyLineService.appFront(true);
     }
 
     @Override
@@ -589,6 +600,7 @@ public class LocalBrowserPlugin extends Plugin {
         super.handleOnPause();
         TelegramReplyService.appVisible = false;
         LinkBackgroundService.appFront = false;
+        MoneyLineService.appFront(false);
     }
 
     /** Google Drive (drive.file) access token for the off-phone backup - see DriveAuthorizer.

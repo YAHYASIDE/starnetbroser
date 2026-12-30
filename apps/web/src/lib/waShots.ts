@@ -6,7 +6,9 @@
 
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import type { RawBankNotice } from "./bankNotices";
+import type { CardDeposit } from "./kastCards";
 import { isRunningInAndroidApp } from "./localBrowser";
+import type { LineRow } from "./moneyLine";
 import type { ShotText } from "./waReceipts";
 
 export interface ReaderState {
@@ -32,6 +34,7 @@ export interface ShotFile {
 type Answer = Record<string, unknown> & { error?: string };
 interface Bridge {
   shots?(op: string, arg: string, ticket: number): void;
+  moneyLine?(arg: string): string;
 }
 
 const bridge = (): Bridge | null => (typeof window === "undefined" ? null : ((window as unknown as { StarnetLinkBg?: Bridge }).StarnetLinkBg ?? null));
@@ -105,9 +108,10 @@ export async function shotPicture(id: number, max = 1100): Promise<string | null
   return typeof a.data === "string" ? a.data : null;
 }
 
-export async function bankWaiting(): Promise<{ notices: RawBankNotice[]; reader: ReaderState } | null> {
+/** What waits on the phone for «حسابي»: the banks' notifications, and the KAST card's (`card`). */
+export async function bankWaiting(): Promise<{ notices: RawBankNotice[]; card?: Omit<CardDeposit, "status">[]; reader: ReaderState } | null> {
   const a = await ask("notices");
-  return a.error ? null : (a as unknown as { notices: RawBankNotice[]; reader: ReaderState });
+  return a.error ? null : (a as unknown as { notices: RawBankNotice[]; card?: Omit<CardDeposit, "status">[]; reader: ReaderState });
 }
 
 export async function askPhotoAccess(): Promise<void> {
@@ -115,5 +119,25 @@ export async function askPhotoAccess(): Promise<void> {
     if (isRunningInAndroidApp()) await LocalBrowser.askPhotoAccess();
   } catch {
     // an older build
+  }
+}
+
+export interface LineState {
+  /** «الظهور فوق التطبيقات» is allowed. */
+  canOverlay: boolean;
+  /** The app may show notifications. */
+  canNotify: boolean;
+  running: boolean;
+}
+
+/** 📌 «خط الرصيد» (native MoneyLineService.java): shows these rows, or stops it (both false). Null = not on a phone, or an older build. */
+export async function showMoneyLine(input: { line: boolean; notice: boolean; rows: LineRow[] } | null): Promise<LineState | null> {
+  const arg = input ? JSON.stringify(input) : "";
+  try {
+    if (typeof bridge()?.moneyLine === "function") return JSON.parse(bridge()!.moneyLine!(arg)) as LineState;
+    if (!isRunningInAndroidApp()) return null;
+    return (await LocalBrowser.moneyLine({ arg })) as LineState;
+  } catch {
+    return null;
   }
 }

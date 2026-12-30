@@ -22768,3 +22768,20 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .shot-marks .is-picked { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); }
 .shot-bank { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .shot-picture { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); }
+
+/* 📌 «رصيدي على الشاشة» (Dec 30 2026). */
+.money-line-open { min-height: 44px; margin: 8px 0; font-weight: 700; }
+.money-line-sheet { display: grid; gap: 8px; }
+.money-line-sheet > button { margin: 0; }
+.money-line-sheet .toggle-switch-row { min-height: 44px; margin: 0; }
+.money-line-title { margin: 8px 0 0; font-size: 0.9rem; color: var(--text-muted); }
+.money-line-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; }
+.money-line-list li { display: flex; align-items: center; gap: 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); }
+.money-line-list li.is-on { padding: 6px 12px; border-color: var(--brand); }
+.money-line-name { flex: 1; min-width: 0; overflow-wrap: anywhere; font-weight: 700; text-align: start; }
+.money-line-amount { flex: none; display: grid; justify-items: end; max-width: 55%; }
+.money-line-amount small { color: var(--orange); font-size: 0.74rem; }
+.money-line-btn { flex: none; width: 40px; height: 40px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-alt); color: var(--text); font: inherit; }
+.money-line-btn:disabled { opacity: 0.35; }
+.money-line-add { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; background: none; color: var(--text); font: inherit; }
+.money-line-add:disabled { opacity: 0.5; }

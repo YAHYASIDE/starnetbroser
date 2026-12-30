@@ -361,6 +361,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { answer: { error: "no phone" } };
   }
 
+  async moneyLine(): Promise<{ canOverlay: boolean; canNotify: boolean; running: boolean }> {
+    return { canOverlay: false, canNotify: false, running: false };
+  }
+
   async askPhotoAccess(): Promise<void> {
     return;
   }

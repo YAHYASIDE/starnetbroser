@@ -37,6 +37,7 @@ import { RepCopyAutoRunner } from "@/components/RepCopyAutoRunner";
 import { RepAutoStatementRunner } from "@/components/RepAutoStatementRunner";
 import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
+import { MoneyLineRunner } from "@/components/MoneyLineRunner";
 import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
 import { KlasDock } from "@/components/KlasDock";
@@ -98,6 +99,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <ReminderAlarmRunner />
               {/* 📥 the transfer screenshots WhatsApp saved, with the app closed */}
               <BackgroundPart part="link" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
+              {/* 📌 «خط الرصيد» follows the bank and his writes with the app closed */}
+              <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
             </>
           }
         >
@@ -147,6 +150,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
           <ReceiptReaderRunner />
         </BackgroundPart>
         <BackgroundPart part="receipts" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
+        <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
         <BackgroundPart part="browser" runner="browser">
           <BrowserActionsRunner />
         </BackgroundPart>

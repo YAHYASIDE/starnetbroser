@@ -1,0 +1,160 @@
+"use client";
+
+import { useCallback, useEffect, useState } from "react";
+import { DATA_RELOAD_EVENT } from "@/lib/dataReload";
+import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBackground";
+import { applyLinkBackground } from "@/lib/linkBackgroundNative";
+import { isRunningInAndroidApp, notificationReaderStatus, openKastNotificationAccess, openNotificationSettings, openOverlaySettings } from "@/lib/localBrowser";
+import { firstPicks, LINE_MOST, lineRows, type LineRow, type MoneyLineSettings } from "@/lib/moneyLine";
+import { loadLineSettings, readLineChoices, refreshMoneyLine, saveLineSettings } from "@/lib/moneyLineRun";
+import type { LineState } from "@/lib/waShots";
+import { PartySheet } from "./AccountsSection";
+
+function Switch({ on, label, onChange }: { on: boolean; label: string; onChange: (next: boolean) => void }) {
+  return (
+    <label className="toggle-switch-row">
+      <span>{label}</span>
+      <span className={`toggle-switch${on ? " toggle-switch-on" : ""}`}>
+        <input type="checkbox" checked={on} onChange={(e) => onChange(e.target.checked)} />
+        <span className="toggle-switch-thumb" />
+      </span>
+    </label>
+  );
+}
+
+function Amount({ row }: { row: LineRow }) {
+  return (
+    <span className="money-line-amount">
+      <b>
+        <bdi dir="ltr">{row.text}</bdi> {row.unit}
+      </b>
+      {row.open && (
+        <small>
+          منها <bdi dir="ltr">{row.open}</bdi> لم تؤكدها
+        </small>
+      )}
+      {row.untyped && <small>لم تكتب رصيده الحقيقي</small>}
+    </span>
+  );
+}
+
+/** 📌 «خط الرصيد»: what shows on the screen's edge and in the fixed notification (his Dec 30 2026 ask). Logic: lib/moneyLine.ts. */
+export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
+  const [s, setS] = useState<MoneyLineSettings | null>(null);
+  const [choices, setChoices] = useState<LineRow[] | null>(null);
+  const [state, setState] = useState<LineState | null>(null);
+  const [reader, setReader] = useState<boolean | null>(null);
+  const native = isRunningInAndroidApp();
+
+  const look = useCallback(async () => {
+    const saved = loadLineSettings();
+    const since = saved?.since ?? new Date().toISOString();
+    const all = await readLineChoices(since);
+    setChoices(all);
+    setS(saved ?? { line: false, notice: false, picks: firstPicks(all), since });
+    setReader((await notificationReaderStatus())?.enabled ?? null);
+    if (!saved) return;
+    const now = await refreshMoneyLine(true);
+    if (now) setState(now);
+  }, []);
+
+  useEffect(() => {
+    void look();
+    // back from Android's permission page
+    const again = () => document.visibilityState === "visible" && void look();
+    document.addEventListener("visibilitychange", again);
+    window.addEventListener(DATA_RELOAD_EVENT, again);
+    return () => {
+      document.removeEventListener("visibilitychange", again);
+      window.removeEventListener(DATA_RELOAD_EVENT, again);
+    };
+  }, [look]);
+
+  function change(next: MoneyLineSettings) {
+    const wasOff = !s?.line && !s?.notice;
+    const on = next.line || next.notice;
+    // off for a while: what the bank said meanwhile he already saw in «حسابي»
+    const kept = on && wasOff ? { ...next, since: new Date().toISOString() } : next;
+    setS(kept);
+    saveLineSettings(kept);
+    if (on && !loadLinkBackgroundWanted()) saveLinkBackgroundWanted(true);
+    if (on && wasOff) void applyLinkBackground();
+    void refreshMoneyLine(true).then((now) => now && setState(now));
+  }
+
+  if (!s || !choices) {
+    return (
+      <PartySheet title="📌 رصيدي على الشاشة" onClose={onClose}>
+        <p className="settings-hint">⏳ أحسب الأرصدة…</p>
+      </PartySheet>
+    );
+  }
+
+  const shown = lineRows(choices, s.picks);
+  const rest = choices.filter((c) => !s.picks.includes(c.id));
+  const picked = shown.map((r) => r.id);
+  const full = picked.length >= LINE_MOST;
+  const move = (i: number) => change({ ...s, picks: picked.map((p, k) => (k === i - 1 ? picked[i]! : k === i ? picked[i - 1]! : p)) });
+
+  return (
+    <PartySheet title="📌 رصيدي على الشاشة" onClose={onClose}>
+      <div className="money-line-sheet">
+        {!native && <p className="settings-hint">الخط والإشعار يعملان على الهاتف فقط.</p>}
+        <Switch on={s.line} label="خط على يمين الشاشة، فوق كل التطبيقات" onChange={(line) => change({ ...s, line })} />
+        {s.line && state && !state.canOverlay && (
+          <button type="button" className="dialog-primary" onClick={() => void openOverlaySettings()}>
+            اسمح لـ STAR NET بالظهور فوق التطبيقات
+          </button>
+        )}
+        <Switch on={s.notice} label="الأرصدة في إشعار ثابت" onChange={(notice) => change({ ...s, notice })} />
+        {s.notice && state && !state.canNotify && (
+          <button type="button" className="dialog-primary" onClick={() => void openNotificationSettings()}>
+            اسمح بإشعارات STAR NET
+          </button>
+        )}
+        {(s.line || s.notice) && reader === false && (
+          <button type="button" className="dialog-secondary" onClick={() => void openKastNotificationAccess()}>
+            🏦 اسمح بقراءة إشعارات البنك (ليتغيّر الرقم فورًا)
+          </button>
+        )}
+
+        <h3 className="money-line-title">يظهر بهذا الترتيب</h3>
+        {shown.length === 0 && <p className="settings-hint">اختر حسابًا من القائمة أدناه.</p>}
+        <ul className="money-line-list">
+          {shown.map((r, i) => (
+            <li key={r.id} className="is-on">
+              <span className="money-line-name">{r.name}</span>
+              <Amount row={r} />
+              <button type="button" className="money-line-btn" aria-label={`ارفع ${r.name}`} disabled={i === 0} onClick={() => move(i)}>
+                ▲
+              </button>
+              <button type="button" className="money-line-btn" aria-label={`أخفِ ${r.name}`} onClick={() => change({ ...s, picks: picked.filter((p) => p !== r.id) })}>
+                ✕
+              </button>
+            </li>
+          ))}
+        </ul>
+
+        {rest.length > 0 && (
+          <>
+            <h3 className="money-line-title">{full ? `الخط يتسع لـ ${LINE_MOST} فقط` : "أضف حسابًا"}</h3>
+            <ul className="money-line-list">
+              {rest.map((r) => (
+                <li key={r.id}>
+                  <button type="button" className="money-line-add" disabled={full} onClick={() => change({ ...s, picks: [...picked, r.id] })}>
+                    <span className="money-line-name">➕ {r.name}</span>
+                    <Amount row={r} />
+                  </button>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+
+        <p className="settings-hint">
+          على الخط: ضغطة تخفي الأرقام أو تظهرها، والسحب يحرّكه، والضغط الطويل يفتح «حسابي». الرقم الأصفر مع النقطة • فيه عملية قالها البنك ولم تؤكدها في «حسابي» بعد.
+        </p>
+      </div>
+    </PartySheet>
+  );
+}

@@ -257,7 +257,7 @@ final class WhatsAppShots {
     /** The bank notifications still waiting for «حسابي» (read only: «حسابي» takes them as before), and how the reader is. */
     private static JSONObject notices(Context context) throws JSONException {
         KastNotificationListener.rescan(context);
-        return new JSONObject().put("notices", BankNoticeStore.pending(context)).put("reader", reader(context));
+        return new JSONObject().put("notices", BankNoticeStore.pending(context)).put("card", KastWatch.pendingDeposits(context)).put("reader", reader(context));
     }
 
     // ---- who sent it (from WhatsApp's own notification - KastNotificationListener) ----

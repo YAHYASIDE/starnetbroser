@@ -51,6 +51,20 @@ public class LinkBackgroundService extends Service {
 
     private Handler main;
     private WebView webView;
+    private static volatile LinkBackgroundService live;
+
+    /** 📌 A bank's or the card's notification was kept: the background page moves «خط الرصيد» now, not at its next look. Any thread. */
+    static void bankNews() {
+        bankNews(0);
+    }
+
+    static void bankNews(long afterMs) {
+        final LinkBackgroundService service = live;
+        if (service == null || service.main == null) return;
+        service.main.postDelayed(() -> {
+            if (service.webView != null) service.webView.evaluateJavascript("window.dispatchEvent(new Event('starnet:bank-news'))", null);
+        }, afterMs);
+    }
 
     public static void start(Context context) {
         try {
@@ -73,6 +87,7 @@ public class LinkBackgroundService extends Service {
         super.onCreate();
         main = new Handler(Looper.getMainLooper());
         running = true;
+        live = this;
     }
 
     @Override
@@ -218,6 +233,12 @@ public class LinkBackgroundService extends Service {
             main.post(() -> LinkBackgroundService.this.sessions(op, arg, ticket));
         }
 
+        /** 📌 «خط الرصيد» (MoneyLineService.apply), answered at once. */
+        @JavascriptInterface
+        public String moneyLine(String arg) {
+            return MoneyLineService.apply(LinkBackgroundService.this, arg).toString();
+        }
+
         /** 📥 «لقطات التحويل» with the app closed (WhatsAppShots.run); the answer comes as window.__starnetShots(ticket, answer). */
         @JavascriptInterface
         public void shots(String op, String arg, int ticket) {
@@ -262,6 +283,7 @@ public class LinkBackgroundService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        live = null;
         if (webView != null) {
             webView.destroy();
             webView = null;

@@ -577,6 +577,8 @@ export interface LocalBrowserPlugin {
   readImageText(options: { dataUrl: string }): Promise<{ text: string }>;
   /** 📥 «لقطات التحويل»: WhatsApp's received pictures on this phone (WhatsAppShots.java) - op: status | list | read | image | notices. */
   whatsappShots(options: { op: string; arg?: string }): Promise<{ answer: Record<string, unknown> }>;
+  /** 📌 «خط الرصيد»: {line, notice, rows} as JSON, "" = stop it. */
+  moneyLine(options: { arg: string }): Promise<{ canOverlay: boolean; canNotify: boolean; running: boolean }>;
   /** 📥 Android's «الصور» permission; ask `status` again when he comes back. */
   askPhotoAccess(): Promise<void>;
 
