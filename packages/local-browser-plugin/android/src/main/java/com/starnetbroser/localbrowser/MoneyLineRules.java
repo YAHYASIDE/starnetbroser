@@ -50,6 +50,42 @@ final class MoneyLineRules {
         return (by > 0 ? "▲ " : "▼ ") + plain(Math.abs(by));
     }
 
+    /** How many of the block's pieces go under each other before a second column starts. */
+    static int perColumn(int pieces, int each, int room) {
+        if (each <= 0 || pieces <= 1) return Math.max(1, pieces);
+        int fit = Math.max(1, room / each);
+        if (fit >= pieces) return pieces;
+        int columns = (pieces + fit - 1) / fit;
+        return (pieces + columns - 1) / columns;
+    }
+
+    /** Words as they are compared: the letters he may write either way are one (homeInsights.ts normalizeSearchText). */
+    static String plainWords(String text) {
+        StringBuilder out = new StringBuilder();
+        for (char c : (text == null ? "" : text).toLowerCase(Locale.ROOT).toCharArray()) {
+            if ((c >= '\u064B' && c <= '\u0652') || c == '\u0640' || (c >= '\u2066' && c <= '\u2069') || c == '\u200E' || c == '\u200F') continue;
+            if (c == 'أ' || c == 'إ' || c == 'آ' || c == 'ٱ') out.append('ا');
+            else if (c == 'ى') out.append('ي');
+            else if (c == 'ة') out.append('ه');
+            else if (c >= '\u0660' && c <= '\u0669') out.append((char) ('0' + c - '\u0660'));
+            else out.append(c);
+        }
+        return out.toString().trim();
+    }
+
+    /** Every word he wrote is somewhere in it («plainWords» of it). */
+    static boolean matches(String query, String plain) {
+        String q = plainWords(query);
+        if (q.length() < 2) return false;
+        String digits = q.replaceAll("[\\s+-]", "");
+        if (digits.length() >= 4 && digits.matches("[0-9]+")) {
+            // a phone number, with or without 222: its last 8 digits are kept
+            return plain.contains(digits.length() > 8 ? digits.substring(digits.length() - 8) : digits);
+        }
+        for (String word : q.split("\\s+")) if (!plain.contains(word)) return false;
+        return true;
+    }
+
     /** What he typed, Arabic digits too; NaN when it is not a number. */
     static double number(String typed) {
         StringBuilder out = new StringBuilder();

@@ -10,6 +10,7 @@ import { loadAccountsBook } from "@/lib/moneyAccounts";
 import { loadRates } from "@/lib/myMoneyData";
 import { firstPicks, LINE_MOST, lineRows, lineTotal, type LineRow, type MoneyLineSettings } from "@/lib/moneyLine";
 import { forgetFailedOp, loadFailedOps, loadLineSettings, readLineChoices, refreshMoneyLine, saveLineSettings, type FailedOp } from "@/lib/moneyLineRun";
+import { refreshScreenIndex } from "@/lib/screenIndexRun";
 import { askMoneyLine, type LineState } from "@/lib/waShots";
 import { PartySheet } from "./AccountsSection";
 
@@ -25,7 +26,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
   );
 }
 
-const ACT_NAMES = { out: "مصروف", in: "دخل", move: "نقل", usdt: "شراء USDT", topup: "شحن البطاقة" } as const;
+const ACT_NAMES = { out: "مصروف", in: "دخل", client: "دفعة زبون", move: "نقل", usdt: "شراء USDT", topup: "شحن البطاقة" } as const;
 
 function Steps({ label, names, value, onPick }: { label: string; names: [string, string, string]; value: 1 | 2 | 3; onPick: (v: 1 | 2 | 3) => void }) {
   return (
@@ -99,7 +100,11 @@ export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
     saveLineSettings(kept);
     if (on && !loadLinkBackgroundWanted()) saveLinkBackgroundWanted(true);
     if (on && wasOff) void applyLinkBackground();
-    void refreshMoneyLine(true).then((now) => now && setState(now));
+    void refreshMoneyLine(true).then((now) => {
+      if (now) setState(now);
+      // «دفعة زبون» on the screen searches his customers with the app closed
+      if (on && wasOff) void refreshScreenIndex(true);
+    });
   }
 
   if (!s || !choices) {
@@ -121,7 +126,7 @@ export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
     <PartySheet title="📌 رصيدي على الشاشة" onClose={onClose}>
       <div className="money-line-sheet">
         {!native && <p className="settings-hint">الأيقونات والإشعار يعملان على الهاتف فقط.</p>}
-        <Switch on={s.line} label="أيقونة لكل حساب، فوق كل التطبيقات" onChange={(line) => change({ ...s, line })} />
+        <Switch on={s.line} label="أيقونات حساباتك معًا، فوق كل التطبيقات" onChange={(line) => change({ ...s, line })} />
         {s.line && state && !state.canOverlay && (
           <button type="button" className="dialog-primary" onClick={() => void openOverlaySettings()}>
             اسمح لـ STAR NET بالظهور فوق التطبيقات
@@ -218,7 +223,7 @@ export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
         )}
 
         <p className="settings-hint">
-          اسحب كل أيقونة إلى أي مكان. ضغطة عليها تفتح نافذة صغيرة: مصروف، دخل، نقل بين حساباتك، شراء USDT، شحن البطاقة. الضغط الطويل يخفي الأيقونات كلها وتبقى نقطة واحدة ترجعها. ضغطة على المجموع تعرض من أين جاء، بأسعار صفحة «العملات». النقطة الصفراء • على الرقم = عملية قالها البنك ولم تُسجَّل بعد.
+          الأيقونات كتلة واحدة: اسحبها من أي مكان فيها وتتحرك كلها معًا. اضغط أيقونة لتكتب عملية على حسابها، أو «＋» لتختار الحساب: مصروف، دخل، دفعة زبون، نقل، شراء USDT، شحن البطاقة. كل هذا على الشاشة دون فتح التطبيق. الضغط الطويل يخفيها وتبقى نقطة واحدة ترجعها. ضغطة على المجموع تعرض من أين جاء، بأسعار صفحة «العملات». النقطة الصفراء • على الرقم = عملية قالها البنك ولم تُسجَّل بعد.
         </p>
       </div>
     </PartySheet>

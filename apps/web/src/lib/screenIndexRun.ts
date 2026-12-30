@@ -1,5 +1,5 @@
 /**
- * 👁 Hands the phone the list «كلاص» searches (lib/screenIndex.ts) - only while his floating button is on, only when a device, a customer, a rep or
+ * 👁 Hands the phone the list «كلاص» searches (lib/screenIndex.ts), and «دفعة زبون» of the bank icons - only while one of them is on, only when a device, a customer, a rep or
  * an operation changed, and never on a rep's phone.
  */
 
@@ -17,7 +17,7 @@ const STORES = ["starnet_demo_accounts_v1", "starnet_clients_v1", "starnet_repre
 
 type Bridge = { klasScreen?: (arg: string) => string };
 
-/** "" = is the button wanted? Else the list, kept beside it. Null = not on a phone, or an older build. */
+/** "" = is the list wanted? Else the list, kept beside it. Null = not on a phone, or an older build. */
 async function ask(arg: string): Promise<{ on: boolean } | null> {
   try {
     const bridge = (window as unknown as { StarnetLinkBg?: Bridge }).StarnetLinkBg;

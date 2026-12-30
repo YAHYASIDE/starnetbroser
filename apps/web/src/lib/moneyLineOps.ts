@@ -1,20 +1,27 @@
 /**
  * ➕ An operation written on «خط الرصيد»'s small window, over any app (his Dec 30 2026 ask: «إمكانية إضافة عملية منهم على الشاشة، وشراء usd لمحفظة
  * بينانس من بنكيلي وسداد ومقابلها كم استلمت من usdt»). The phone keeps it in a line (MoneyLineService.java) until a page of the app writes it here -
- * as the very record he would type in «حسابي»: an expense, an income, a transfer, «شراء عملة», a card top-up. Reviewable and deletable there.
+ * as the very record he would type in the app: an expense, an income, a transfer, «شراء عملة», a card top-up, a customer's payment on his device.
+ * Reviewable and deletable there.
  *
  * Never twice: the record carries the operation's own id, so an operation handed over again finds itself. A notification he used to fill the
  * amount is marked done in «عمليات البنوك», so it is not asked about again.
  */
 
+import type { StarlinkAccountSummary } from "@starnet/shared";
 import { decideSuggestion, ingestBankNotices, loadBankInbox, saveBankInbox, type RawBankNotice } from "./bankNotices";
 import { loadCashEntries, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
+import { saveClientDevicePayment } from "./clientDevicePaymentSave";
+import { getCurrency, loadCurrencyStore } from "./currencyStore";
+import { customerSifaRateForForm } from "./customerSifaRate";
 import { loadExpenseTree } from "./expenseTreeStore";
 import { createExchange, loadExchanges, saveExchanges } from "./exchanges";
+import { loadLedgerStore, type LedgerByAccount, type LedgerCurrency, type PaymentMethod } from "./ledgerStore";
 import { loadCardDeposits, mergeCardDeposits, saveCardDeposits, setDepositStatus, type CardDeposit } from "./kastCards";
 import { accountDisplayUnit, addAccountTransfer, cardFromBinance, isBinanceAccount, loadAccountsBook, myMoneyNumbers, saveAccountsBook, toAccountAmount, transferCashEntry, type AccountsBook } from "./moneyAccounts";
 import type { ActKind } from "./moneyLine";
 import { CASH_PLACE } from "./moneyMovements";
+import { mruQuoteFor } from "./partyNet";
 import { addIncome, loadIncome, loadIncomeCategories, saveIncome, syncIncomeCash } from "./myMoney";
 import { addPersonalExpense, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
 import { loadCardTopUps, recordCardTopUp, saveCardTopUps } from "./starlinkDebt";
@@ -29,6 +36,7 @@ export interface QuickOp {
   /** In the unit he reads (فرانك for أورانج and نيتا). */
   amount?: number;
   cat?: string;
+  /** The place the money went to; for «دفعة زبون» the device it is on. */
   to?: string;
   note?: string;
   /** USDT: what he paid from each bank, and what came. */
@@ -38,7 +46,17 @@ export interface QuickOp {
   said?: string[];
 }
 
-export type OpResult = { ok: true; text: string } | { ok: false; text: string };
+/** What a customer's payment was, for the same Telegram message the app sends. */
+export interface PaidOp {
+  deviceId: string;
+  amount: number;
+  currency: LedgerCurrency;
+  method: PaymentMethod;
+  date: string;
+  ledger: LedgerByAccount;
+}
+
+export type OpResult = { ok: true; text: string; paid?: PaidOp } | { ok: false; text: string };
 
 const round = (v: number) => Math.round(v * 100) / 100;
 const good = (v: number | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1e12;
@@ -73,8 +91,8 @@ function postCash(id: string, entries: CreateCashEntryInput[]): string | null {
   return null;
 }
 
-/** Writes one operation. Safe to call again with the same one. */
-export function saveQuickOp(op: QuickOp): OpResult {
+/** Writes one operation. Safe to call again with the same one. `devices`: needed for «دفعة زبون» only. */
+export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = []): OpResult {
   const [place, currency] = op.pick.split("|") as [string, string];
   const book = loadAccountsBook();
   const now = new Date(op.at);
@@ -122,6 +140,22 @@ export function saveQuickOp(op: QuickOp): OpResult {
     if (isCash) saveCashEntries(syncIncomeCash(loadCashEntries(), income, loadIncomeCategories()));
     saveIncome(named(made.list, made.income, op.id));
     return { ok: true, text: "➕ دخل" };
+  }
+
+  if (op.act === "client") {
+    const method = isCash ? "cash" : account!.method;
+    if (!method) return fail("هذا الحساب غير مربوط بطريقة دفع للزبائن");
+    const device = devices.find((d) => d.id === op.to && !d.deletedAt);
+    if (!device) return fail("الجهاز لم يعد موجودًا");
+    const rate = currency === "SIFA" ? customerSifaRateForForm(mruQuoteFor("SIFA", getCurrency(loadCurrencyStore(), "SIFA")?.rateFromUsd, getCurrency(loadCurrencyStore(), "MRU")?.rateFromUsd)?.mru) : undefined;
+    const made = saveClientDevicePayment(
+      loadLedgerStore(),
+      { id: device.id, name: device.name, email: device.expectedEmail || device.starlinkAccountEmail || undefined },
+      { amount, currencyCode: currency, date, note, paymentMethod: method, cashMoved: isCash, entryId: op.id, ...(rate ? { sifaMruPer1000: rate } : {}) },
+    );
+    if (!made.ok) return fail(made.message);
+    const text = `👤 دفعة زبون: ${device.name}`;
+    return made.alreadyRecorded ? { ok: true, text } : { ok: true, text, paid: { deviceId: device.id, amount, currency: currency as LedgerCurrency, method, date, ledger: made.ledgerStore } };
   }
 
   // move
@@ -182,6 +216,6 @@ export function answerNotices(said: string[], outcome: string, waiting: { notice
 /** What the phone handed over, checked. */
 export function cleanOps(v: unknown): QuickOp[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "move", "usdt", "topup"].includes(o.act));
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "move", "usdt", "topup"].includes(o.act));
 }
 

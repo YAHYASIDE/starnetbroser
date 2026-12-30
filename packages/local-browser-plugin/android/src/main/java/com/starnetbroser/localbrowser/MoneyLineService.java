@@ -41,7 +41,8 @@ import org.json.JSONObject;
 /**
  * 📌 «خط الرصيد» (his Dec 30 2026 asks): a very small coloured, see-through icon for each of his places, over every app, and one fixed
  * notification. The numbers come ready from the app or its background page (lib/moneyLineRun.ts → apply); they are only shown here, never
- * counted. A drag moves an icon anywhere, a tap opens its small window (MoneyPanel), a long press hides them all behind one dot. What he writes
+ * counted. They are one block (his «يكونون كلهم معًا في مكان واحد»): a drag moves it anywhere, a tap on an icon opens its small window (MoneyPanel),
+ * «＋» the same window with the place still to choose, a long press hides the block behind one dot. What he writes
  * in the window waits here (`ops`) until a page of the app wrote it into «حسابي» - kept over a restart, handed to one page at a time.
  * They step aside while STAR NET itself is on the screen. The lock screen never shows the amounts, nor a screenshot (FLAG_SECURE, his choice in
  * the settings). Nothing is logged.
@@ -54,10 +55,12 @@ public class MoneyLineService extends Service {
     private static final String KEY_STATE = "state";
     private static final String KEY_FOLDED = "folded";
     private static final String KEY_OPS = "ops";
-    /** `x_<id>` / `y_<id>`: where he put an icon, as a part of the free room (a turned screen keeps it). */
+    /** `x_block` / `y_block`: where he put them, as a part of the free room (a turned screen keeps it). */
     private static final String KEY_X = "x_";
     private static final String KEY_Y = "y_";
+    private static final String BLOCK = "block";
     private static final String DOT = "dot";
+    private static final String ADD = "add";
     private static final String ACTION_FOLD = "com.starnetbroser.localbrowser.MONEY_FOLD";
     /** An operation handed to a page that died comes back after this long (it finds itself if it was written). */
     private static final long LEASE_MS = 30_000L;
@@ -69,8 +72,8 @@ public class MoneyLineService extends Service {
 
     private final Handler main = new Handler(Looper.getMainLooper());
     private WindowManager windows;
-    /** On the screen now, by place (or DOT). */
-    private final Map<String, Icon> icons = new HashMap<>();
+    /** On the screen now, or null. */
+    private Block block;
     private View panel;
     private List<MoneyLineRules.Row> rows = new ArrayList<>();
     private Map<String, Double> moved = new HashMap<>();
@@ -82,7 +85,7 @@ public class MoneyLineService extends Service {
     // ---- from the app ----
 
     /** `arg` = {line, notice, size, glass, secure, rows, outCats, inCats, usdt}; "" = stop; {do:"take"} = hand over what he wrote; {do:"done",
-     * results} = these are written; {do:"reset"} = the icons back to the edge. Answers {canOverlay, canNotify, running, ops}. Any thread. */
+     * results} = these are written; {do:"reset"} = the block back to the edge. Answers {canOverlay, canNotify, running, ops}. Any thread. */
     static JSONObject apply(Context context, String arg) {
         Context app = context.getApplicationContext();
         JSONObject out = new JSONObject();
@@ -91,6 +94,7 @@ public class MoneyLineService extends Service {
             String what = ask == null ? "" : ask.optString("do");
             if (ask == null) {
                 prefs(app).edit().remove(KEY_STATE).apply();
+                if (!FloatingAssistantService.isWanted(app)) DeviceIndex.clear(app);
                 app.stopService(new Intent(app, MoneyLineService.class));
             } else if ("take".equals(what)) {
                 out.put("ops", take(app, System.currentTimeMillis()));
@@ -178,6 +182,11 @@ public class MoneyLineService extends Service {
         } catch (RuntimeException notAllowedNow) {
             // Android refuses a start from the background right now - the next app open starts it
         }
+    }
+
+    /** He has it on: his customers' list (DeviceIndex) is kept for «دفعة زبون». */
+    static boolean isWanted(Context context) {
+        return prefs(context).contains(KEY_STATE);
     }
 
     /** STAR NET came to the front / left it. */
@@ -349,44 +358,38 @@ public class MoneyLineService extends Service {
     }
 
     private void removeIcons() {
-        for (Icon icon : icons.values()) drop(icon.view);
-        icons.clear();
+        if (block != null) {
+            main.removeCallbacks(block.hold);
+            drop(block.view);
+        }
+        block = null;
     }
 
     private static int overlayType() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.O ? WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY : WindowManager.LayoutParams.TYPE_PHONE;
     }
 
-    /** What is on the screen = what is chosen; an icon already there is only refilled, so it never blinks or jumps. */
+    /** What is on the screen = what is chosen: one block, only refilled while it is there, so it never blinks or jumps. */
     private void draw() {
         JSONObject state = state();
         if (appFront || rows.isEmpty() || !state.optBoolean("line") || !FloatingAssistantService.canOverlay(this)) {
             removeIcons();
             return;
         }
-        List<String> wanted = new ArrayList<>();
-        if (folded()) wanted.add(DOT);
-        else for (MoneyLineRules.Row row : rows) wanted.add(row.id);
-        for (String id : new ArrayList<>(icons.keySet())) if (!wanted.contains(id)) drop(icons.remove(id).view);
-        for (int i = 0; i < wanted.size(); i++) {
-            String id = wanted.get(i);
-            Icon icon = icons.get(id);
-            boolean fresh = icon == null;
-            if (fresh) icon = new Icon(id, i);
-            fill(icon.view, DOT.equals(id) ? null : rowJson(state, id), DOT.equals(id) ? null : rows.get(i), moved.get(id), state);
-            icon.place();
-            boolean secure = state.optBoolean("secure", true) && !DOT.equals(id);
-            int flags = secure ? icon.params.flags | WindowManager.LayoutParams.FLAG_SECURE : icon.params.flags & ~WindowManager.LayoutParams.FLAG_SECURE;
-            icon.params.flags = flags;
-            try {
-                if (fresh) {
-                    windows().addView(icon.view, icon.params);
-                    icons.put(id, icon);
-                } else windows().updateViewLayout(icon.view, icon.params);
-            } catch (RuntimeException refused) {
-                // the permission was taken back meanwhile
-                return;
-            }
+        boolean fresh = block == null;
+        if (fresh) block = new Block();
+        boolean dot = folded();
+        block.fill(state, dot);
+        block.place();
+        // only the dot has nothing to hide
+        boolean secure = state.optBoolean("secure", true) && !dot;
+        block.params.flags = secure ? block.params.flags | WindowManager.LayoutParams.FLAG_SECURE : block.params.flags & ~WindowManager.LayoutParams.FLAG_SECURE;
+        try {
+            if (fresh) windows().addView(block.view, block.params);
+            else windows().updateViewLayout(block.view, block.params);
+        } catch (RuntimeException refused) {
+            // the permission was taken back meanwhile
+            if (fresh) block = null;
         }
     }
 
@@ -400,7 +403,7 @@ public class MoneyLineService extends Service {
     }
 
     /** One icon: its short name over its number, on its own colour; the dot when all are hidden. Its colour lets the app behind show. */
-    static void fill(LinearLayout box, JSONObject json, MoneyLineRules.Row row, Double by, JSONObject state) {
+    static void fillIcon(LinearLayout box, JSONObject json, MoneyLineRules.Row row, Double by, JSONObject state) {
         Context context = box.getContext();
         float d = context.getResources().getDisplayMetrics().density;
         int size = Math.max(1, Math.min(3, state.optInt("size", 1)));
@@ -454,6 +457,22 @@ public class MoneyLineService extends Service {
         box.setContentDescription(row.name + " " + row.text + " " + row.unit);
     }
 
+    /** «＋»: write an operation on any of them. */
+    private static View addButton(Context context, JSONObject state) {
+        float d = context.getResources().getDisplayMetrics().density;
+        int size = Math.max(1, Math.min(3, state.optInt("size", 1)));
+        TextView add = words(context, "＋", size == 1 ? 16f : size == 2 ? 19f : 23f, d);
+        add.setTypeface(Typeface.DEFAULT_BOLD);
+        int up = Math.round(4 * d);
+        add.setPadding(0, up, 0, up);
+        GradientDrawable back = new GradientDrawable();
+        back.setColor(Color.parseColor("#D92F7BF5"));
+        back.setCornerRadius((size == 1 ? 8 : size == 2 ? 10 : 12) * d);
+        add.setBackground(back);
+        add.setContentDescription("أضف عملية");
+        return add;
+    }
+
     private static TextView words(Context context, CharSequence text, float size, float d) {
         TextView t = new TextView(context);
         t.setText(text);
@@ -467,10 +486,8 @@ public class MoneyLineService extends Service {
         return t;
     }
 
-    /** One window on the screen. */
-    private final class Icon implements View.OnTouchListener {
-        final String id;
-        final int order;
+    /** All of them together (his «يكونون معًا كلهم في مكان واحد»): one window, moved as one; the total and «＋» close it. */
+    private final class Block implements View.OnTouchListener {
         final LinearLayout view = new LinearLayout(MoneyLineService.this);
         final WindowManager.LayoutParams params = new WindowManager.LayoutParams(
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -478,6 +495,9 @@ public class MoneyLineService extends Service {
             overlayType(),
             WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE,
             PixelFormat.TRANSLUCENT);
+        /** What each piece opens: a place's id, ADD, or DOT. */
+        private final Map<View, String> pieces = new HashMap<>();
+        private String touched = "";
         private int startX;
         private int startY;
         private float touchX;
@@ -490,28 +510,103 @@ public class MoneyLineService extends Service {
             show();
         };
 
-        Icon(String id, int order) {
-            this.id = id;
-            this.order = order;
+        Block() {
+            view.setOrientation(LinearLayout.HORIZONTAL);
+            view.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            view.setGravity(Gravity.TOP);
             view.setOnTouchListener(this);
             params.gravity = Gravity.TOP | Gravity.LEFT;
         }
 
-        /** Where he put it; first time: under each other on the right edge. */
+        private int screenW() {
+            return getResources().getDisplayMetrics().widthPixels;
+        }
+
+        private int screenH() {
+            return getResources().getDisplayMetrics().heightPixels;
+        }
+
+        void fill(JSONObject state, boolean dot) {
+            view.removeAllViews();
+            pieces.clear();
+            if (dot) {
+                LinearLayout one = new LinearLayout(MoneyLineService.this);
+                fillIcon(one, null, null, null, state);
+                pieces.put(one, DOT);
+                view.addView(one);
+                return;
+            }
+            List<View> all = new ArrayList<>();
+            int tallest = 0;
+            for (MoneyLineRules.Row row : rows) {
+                LinearLayout one = new LinearLayout(MoneyLineService.this);
+                fillIcon(one, rowJson(state, row.id), row, moved.get(row.id), state);
+                pieces.put(one, row.id);
+                all.add(one);
+            }
+            View add = addButton(MoneyLineService.this, state);
+            pieces.put(add, ADD);
+            all.add(add);
+            for (View one : all) {
+                one.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
+                tallest = Math.max(tallest, one.getMeasuredHeight());
+            }
+            // a phone lying on its side: beside each other when one column is taller than the screen
+            int perColumn = MoneyLineRules.perColumn(all.size(), tallest + dp(2), screenH() - dp(48));
+            LinearLayout column = null;
+            for (int i = 0; i < all.size(); i++) {
+                if (i % perColumn == 0) {
+                    column = new LinearLayout(MoneyLineService.this);
+                    column.setOrientation(LinearLayout.VERTICAL);
+                    LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                    if (i > 0) at.setMarginEnd(0);
+                    if (i > 0) at.setMarginStart(dp(2));
+                    view.addView(column, at);
+                }
+                // one width for all: a block, not pieces
+                LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+                if (i % perColumn > 0) at.topMargin = dp(2);
+                column.addView(all.get(i), at);
+            }
+        }
+
+        /** Where he put it; first time: on the right edge. */
         void place() {
             if (dragging) return;
             view.measure(View.MeasureSpec.UNSPECIFIED, View.MeasureSpec.UNSPECIFIED);
-            int w = getResources().getDisplayMetrics().widthPixels;
-            int h = getResources().getDisplayMetrics().heightPixels;
             SharedPreferences p = prefs(MoneyLineService.this);
-            params.x = MoneyLineRules.spot(p.getFloat(KEY_X + id, 1f), w, view.getMeasuredWidth());
-            params.y = p.contains(KEY_Y + id) ? MoneyLineRules.spot(p.getFloat(KEY_Y + id, 0f), h, view.getMeasuredHeight()) : dp(120) + order * (view.getMeasuredHeight() + dp(4));
+            params.x = MoneyLineRules.spot(p.getFloat(KEY_X + BLOCK, 1f), screenW(), view.getMeasuredWidth());
+            params.y = p.contains(KEY_Y + BLOCK) ? MoneyLineRules.spot(p.getFloat(KEY_Y + BLOCK, 0f), screenH(), view.getMeasuredHeight()) : Math.max(0, Math.min(dp(120), screenH() - view.getMeasuredHeight()));
+        }
+
+        /** The piece under the finger; between two of them, the nearest. */
+        private String under(float x, float y) {
+            String best = "";
+            float least = Float.MAX_VALUE;
+            for (Map.Entry<View, String> e : pieces.entrySet()) {
+                View v = e.getKey();
+                float left = v.getLeft();
+                float top = v.getTop();
+                if (v.getParent() != view) {
+                    left += ((View) v.getParent()).getLeft();
+                    top += ((View) v.getParent()).getTop();
+                }
+                float dx = Math.max(0, Math.max(left - x, x - left - v.getWidth()));
+                float dy = Math.max(0, Math.max(top - y, y - top - v.getHeight()));
+                if (dx + dy < least) {
+                    least = dx + dy;
+                    best = e.getValue();
+                }
+            }
+            return best;
         }
 
         @Override
         public boolean onTouch(View v, MotionEvent event) {
             switch (event.getActionMasked()) {
                 case MotionEvent.ACTION_DOWN:
+                    // now, not when he lifts: new numbers may refill the block meanwhile
+                    touched = under(event.getX(), event.getY());
                     startX = params.x;
                     startY = params.y;
                     touchX = event.getRawX();
@@ -527,11 +622,9 @@ public class MoneyLineService extends Service {
                         dragging = true;
                         main.removeCallbacks(hold);
                     }
-                    if (dragging && icons.get(id) == this) {
-                        int w = getResources().getDisplayMetrics().widthPixels;
-                        int h = getResources().getDisplayMetrics().heightPixels;
-                        params.x = Math.max(0, Math.min(Math.max(0, w - view.getWidth()), startX + Math.round(dx)));
-                        params.y = Math.max(0, Math.min(Math.max(0, h - view.getHeight()), startY + Math.round(dy)));
+                    if (dragging && block == this) {
+                        params.x = Math.max(0, Math.min(Math.max(0, screenW() - view.getWidth()), startX + Math.round(dx)));
+                        params.y = Math.max(0, Math.min(Math.max(0, screenH() - view.getHeight()), startY + Math.round(dy)));
                         windows().updateViewLayout(view, params);
                     }
                     return true;
@@ -540,14 +633,14 @@ public class MoneyLineService extends Service {
                     if (dragging) {
                         dragging = false;
                         prefs(MoneyLineService.this).edit()
-                            .putFloat(KEY_X + id, MoneyLineRules.kept(params.x, getResources().getDisplayMetrics().widthPixels, view.getWidth()))
-                            .putFloat(KEY_Y + id, MoneyLineRules.kept(params.y, getResources().getDisplayMetrics().heightPixels, view.getHeight()))
+                            .putFloat(KEY_X + BLOCK, MoneyLineRules.kept(params.x, screenW(), view.getWidth()))
+                            .putFloat(KEY_Y + BLOCK, MoneyLineRules.kept(params.y, screenH(), view.getHeight()))
                             .apply();
                     } else if (!held) {
-                        if (DOT.equals(id)) {
+                        if (DOT.equals(touched)) {
                             fold(false);
                             show();
-                        } else openPanel(id);
+                        } else if (!touched.isEmpty()) openPanel(ADD.equals(touched) ? "" : touched);
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -567,14 +660,16 @@ public class MoneyLineService extends Service {
         panel = null;
     }
 
+    /** `id` "" = «＋»: he chooses the place in the window. */
     private void openPanel(String id) {
         closePanel();
         final JSONObject state = state();
         JSONObject row = rowJson(state, id);
-        if (row == null) return;
+        if (row == null && !id.isEmpty()) return;
+        JSONArray people = DeviceIndex.load(this);
         // the app's own theme: the text fields and their marks are drawn with it
         Context themed = new android.view.ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault);
-        View view = new MoneyPanel(themed, state, row, new MoneyPanel.Listener() {
+        View view = new MoneyPanel(themed, state, row, people, new MoneyPanel.Listener() {
             @Override
             public void onSave(JSONObject op, String said) {
                 keep(MoneyLineService.this, op);
