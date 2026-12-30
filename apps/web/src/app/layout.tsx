@@ -37,7 +37,11 @@ import { RepCopyAutoRunner } from "@/components/RepCopyAutoRunner";
 import { RepAutoStatementRunner } from "@/components/RepAutoStatementRunner";
 import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
+import { MoneyLineRunner } from "@/components/MoneyLineRunner";
+import { ScreenIndexRunner } from "@/components/ScreenIndexRunner";
+import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
+import { KlasDock } from "@/components/KlasDock";
 import { DeskSidebar, DeskKeys } from "@/components/DeskSidebar";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { BigStorageGate } from "@/components/BigStorageGate";
@@ -94,6 +98,12 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
               {/* ⏰ a reminder written on another phone gets its alarm here with the app closed */}
               <ReminderAlarmRunner />
+              {/* 📥 the transfer screenshots WhatsApp saved, with the app closed */}
+              <BackgroundPart part="link" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
+              {/* 📌 «خط الرصيد» follows the bank and his writes with the app closed */}
+              <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
+              {/* 👁 the devices «كلاص» finds on the screen */}
+              <BackgroundPart part="link" runner="screenIndex"><ScreenIndexRunner /></BackgroundPart>
             </>
           }
         >
@@ -105,6 +115,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <RouteRepair />
             <BottomNav />
             <DeskSidebar />
+            {/* 🎙️ «كلاص» over any page: it stays while the page under it changes */}
+            <ErrorBoundary quiet name="klas"><KlasDock /></ErrorBoundary>
             <DeskKeys />
             <ErrorBoundary quiet name="whatsNewTour"><WhatsNewTour /></ErrorBoundary>
             {/* ⏱️ each runner starts on its own, a few seconds after the one before (lib/backgroundParts.ts RUNNER_START_MS) */}
@@ -140,6 +152,9 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BackgroundPart part="receipts" runner="receipts">
           <ReceiptReaderRunner />
         </BackgroundPart>
+        <BackgroundPart part="receipts" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
+        <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
+        <BackgroundPart part="link" runner="screenIndex"><ScreenIndexRunner /></BackgroundPart>
         <BackgroundPart part="browser" runner="browser">
           <BrowserActionsRunner />
         </BackgroundPart>

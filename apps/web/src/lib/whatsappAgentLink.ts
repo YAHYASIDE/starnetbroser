@@ -8,7 +8,12 @@
  */
 
 import { LocalBrowser } from "@starnet/local-browser-plugin";
-import { askClaudeJson, hasClaudeKey, loadClaudeKey } from "./claudeClient";
+import { hasClaudeKey, loadClaudeKey } from "./claudeKey";
+
+/** ⚡ The Claude SDK loads only when Claude is really asked - this runs on every page (his Dec 30 2026 «التطبيق بطيء جدًا»). */
+async function askClaudeJson<T>(input: Parameters<typeof import("./claudeClient").askClaudeJson>[0]) {
+  return (await import("./claudeClient")).askClaudeJson<T>(input);
+}
 import { addSpend, allRead, asksAboutDevice, costOf, devicesToRefresh, newResults, NO_SPEND, REFRESH_WAIT_MS, type AgentSpend } from "./agentRefresh";
 import { listPendingAccountSyncs, startBackgroundSync } from "./localBrowser";
 import { applyPendingSyncs, type PendingSyncLike } from "./starlinkSync";

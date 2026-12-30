@@ -260,6 +260,12 @@ export function parseBankNotice(raw: Pick<RawBankNotice, "app" | "title" | "text
   return unknownOrIgnore(text, txId);
 }
 
+/** A raw notification read as the bank wrote it (its own amount, no ×10), with the app it really is from. */
+export function appFromNotice(raw: RawBankNotice, ownNumbers: string[]): ParsedNotice & { app: string } {
+  const app = noticeApp(raw);
+  return { ...parseBankNotice({ ...raw, app }, ownNumbers), app };
+}
+
 // ---- the suggestions waiting in «حسابي» ----
 
 export interface NoticeCopy {

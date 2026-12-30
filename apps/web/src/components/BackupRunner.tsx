@@ -8,7 +8,7 @@ import { loadDemoAccounts } from "@/lib/demoAccountStore";
 import { getAutoBackupLastRun, getAutoBackupPassword, isAutoBackupDue } from "@/lib/autoBackup";
 import { runAutoBackup } from "@/lib/autoBackupRunner";
 import { runDriveBackup } from "@/lib/driveBackupRunner";
-import { getDriveLastUpload, isDriveLinked, isDriveUploadDue } from "@/lib/driveBackup";
+import { getDriveEmail, getDriveLastUpload, isDriveLinked, isDriveUploadDue } from "@/lib/driveBackup";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { lowNetOn } from "@/lib/lowNet";
 import { isRunning } from "@/lib/singleFlight";
@@ -50,7 +50,7 @@ export function BackupRunner() {
           passwordSet: Boolean(getAutoBackupPassword()),
           dailyDue: isAutoBackupDue(getAutoBackupLastRun().date, today),
           driveLinked: isDriveLinked(),
-          driveDue: isDriveUploadDue(getDriveLastUpload()),
+          driveDue: isDriveUploadDue(getDriveLastUpload(), new Date(now), getDriveEmail()),
           busy: isRunning("auto-backup") || isRunning("drive-backup"),
           lowNet: lowNetOn(),
           dailyNotBefore: notBefore.daily,

@@ -15,7 +15,7 @@ import { deleteChatMedia, getChatMedia } from "@/lib/chatMediaStore";
 import { deleteProof, getProof } from "@/lib/paymentProofStore";
 import { ChatImageEditor } from "@/components/ChatImageEditor";
 import { ChatOpCard } from "@/components/ChatOpCard";
-import { AssistantChat } from "@/components/AssistantChat";
+import { openKlas } from "@/lib/klasOpen";
 import { opStatusOf } from "@/lib/chatOps";
 import { CHAT_FILTERS, CHAT_PREFS_EVENT, chatRows, EMPTY_PREFS, loadChatListPrefs, saveChatListPrefs, togglePref, type ChatFilter, type ChatListPrefs } from "@/lib/chatList";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
@@ -167,7 +167,6 @@ export default function ChatPage() {
 
   const target = targets.find((t) => t.conv === open) ?? null;
 
-  if (open === "assistant" && !rep) return <AssistantChat onBack={() => setOpen(null)} />;
 
   if (target) {
     return (
@@ -196,7 +195,7 @@ export default function ChatPage() {
       {!rep && (
         <ul className="chat-list chat-list-assistant">
           <li>
-            <button type="button" className="chat-list-item" data-tour="chat-assistant" onClick={() => setOpen("assistant")}>
+            <button type="button" className="chat-list-item" data-tour="chat-assistant" onClick={openKlas}>
               <span className="chat-avatar" aria-hidden="true">
                 🎙️
               </span>

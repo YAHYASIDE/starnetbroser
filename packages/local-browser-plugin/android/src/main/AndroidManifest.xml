@@ -33,6 +33,11 @@
     <!-- 🆕 «تحديث جديد»: the app downloads its own APK and opens Android's installer
          (AppUpdateInstaller) - the phone still asks him to confirm the install. -->
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
+    <!-- 📥 «لقطات التحويل»: reads the transfer screenshots WhatsApp saved on this phone (WhatsAppShots) - asked
+         only when he turns it on. -->
+    <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE" android:maxSdkVersion="32" />
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <!-- Lets the file chooser find the camera app (package visibility, Android 11+). -->
     <queries>
@@ -175,6 +180,16 @@
             <property
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="Shows the operator's floating assistant button over other apps while he uses it" />
+        </service>
+
+        <!-- 📌 MoneyLineService: «خط الرصيد» on the screen's edge and its fixed notification (his Dec 30 2026 ask). -->
+        <service
+            android:name="com.starnetbroser.localbrowser.MoneyLineService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Shows the operator's own balances on the edge of the screen and in a permanent notification while he turned it on" />
         </service>
 
         <service

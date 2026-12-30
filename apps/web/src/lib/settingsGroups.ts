@@ -19,7 +19,7 @@ export interface SettingsGroup {
 }
 
 export const SETTINGS_GROUPS: SettingsGroup[] = [
-  { id: "general", icon: "🎨", title: "عام", short: "عام", subtitle: "المظهر، العملة، بيانات النشاط", tone: "brand", anchors: ["general"] },
+  { id: "general", icon: "🎨", title: "عام", short: "عام", subtitle: "المظهر، العملة، بيانات النشاط", tone: "brand", anchors: ["shortcuts", "general"] },
   { id: "alerts", icon: "🔔", title: "التذكيرات", short: "التذكيرات", subtitle: "الصباح، المساء، الإشعارات", tone: "yellow", anchors: ["alerts"] },
   // 🔄 Every kind of sync in one place (his Oct 17 2026 ask «كل أنواع المزامنة في الإعدادات في مكان اسمه المزامنة التلقائية»).
   { id: "sync", icon: "🔄", title: "المزامنة التلقائية", short: "المزامنة", subtitle: "ستارلينك، الخلفية، المندوبون", tone: "brand", anchors: ["sync", "scheduled-syncs", "auto-sync", "background-sync", "live-sync"] },
@@ -82,7 +82,7 @@ export interface SettingsItem {
 
 export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: "whats-new", group: "general", icon: "🆕", title: "ما الجديد", summary: "جولة تشرح ما تغيّر في كل تحديث", keywords: ["جديد", "تحديث", "جولة", "شرح", "تغيير"] },
-  { id: "shortcuts", group: "general", icon: "📌", title: "اختصارات على شاشة الهاتف", summary: "ثبّت أي صفحة على الشاشة الرئيسية", keywords: ["اختصار", "تثبيت", "شاشة"] },
+  { id: "shortcuts", group: "general", icon: "📌", title: "على شاشة الهاتف", summary: "زر «كلاص» العائم · تثبيت أي صفحة", keywords: ["اختصار", "تثبيت", "شاشة", "كلاص", "زر عائم", "نسخ"] },
   { id: "passwords", group: "general", icon: "🔑", title: "كلمات المرور المستعملة", summary: "كل كلمات مرور الأجهزة مع النسخ", keywords: ["كلمة سر", "كلمات السر", "باسورد", "password", "مرور"] },
   { id: "gmail-codes", group: "general", icon: "📨", title: "بريد الرموز (Gmail)", summary: "رموز مايكروسوفت تُكتب وحدها", keywords: ["gmail", "جيميل", "رمز", "كود", "outlook", "مايكروسوفت"] },
   { id: "mail-domain", group: "general", icon: "📮", title: "بريد على نطاقي", summary: "عناوين الأجهزة على نطاقك تصل إلى Gmail", keywords: ["نطاق", "دومين", "domain", "بريد", "إيميل", "اوتلوك", "إنشاء حساب"] },

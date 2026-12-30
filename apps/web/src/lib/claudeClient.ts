@@ -44,6 +44,8 @@ function failure(err: unknown): string {
 export async function askClaudeJson<T>(input: {
   system: string;
   user: string;
+  /** Pictures shown before the words, each with its name (JPEG, base64). */
+  images?: { name: string; jpegBase64: string }[];
   schema: Record<string, unknown>;
   keys: readonly string[];
   effort?: "low" | "medium" | "high";
@@ -77,7 +79,20 @@ export async function askClaudeJson<T>(input: {
       betas: [FALLBACK_BETA],
       fallbacks: "default",
       system: input.system,
-      messages: [{ role: "user", content: input.user }],
+      messages: [
+        {
+          role: "user",
+          content: input.images?.length
+            ? [
+                ...input.images.flatMap((i) => [
+                  { type: "text" as const, text: i.name },
+                  { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: i.jpegBase64 } },
+                ]),
+                { type: "text" as const, text: input.user },
+              ]
+            : input.user,
+        },
+      ],
       output_config: { effort: input.effort ?? "medium", format: { type: "json_schema", schema: input.schema } },
     });
     if (message.stop_reason === "refusal") return { ok: false, message: "رفض Claude هذا الطلب" };
@@ -114,49 +129,49 @@ export interface AssistantTool {
   run: (input: Record<string, unknown>) => Promise<ToolAnswer> | ToolAnswer;
 }
 
-
-
 /** 🤖 The assistant: the conversation so far + read-only tools over the app's data; the final answer's text. */
 export async function askAssistant(
   system: string,
   history: { role: "user" | "assistant"; text: string }[],
   tools: AssistantTool[],
-  options: { maxIterations?: number; effort?: "low" | "medium" | "high"; onTool?: (name: string) => void } = {},
+  options: { maxIterations?: number; effort?: "low" | "medium" | "high"; signal?: AbortSignal } = {},
 ): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
-    const runner = client().beta.messages.toolRunner({
-      model: CLAUDE_MODEL,
-      max_tokens: 16000,
-      betas: [FALLBACK_BETA],
-      fallbacks: "default",
-      max_iterations: options.maxIterations ?? 8,
-      // ⚡ the same words (knowledge, tools, the conversation so far) are read from the cache on each step, not again
-      cache_control: { type: "ephemeral" },
-      system,
-      output_config: { effort: options.effort ?? "medium" },
-      tools: tools.map((t) =>
-        betaTool({
-          name: t.name,
-          description: t.description,
-          inputSchema: t.schema,
-          run: async (args) => {
-            options.onTool?.(t.name);
-            try {
-              const answer = await t.run((args ?? {}) as Record<string, unknown>);
-              if (typeof answer === "string") return answer;
-              return [
-                { type: "text" as const, text: answer.caption },
-                { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: answer.jpegBase64 } },
-              ];
-            } catch {
-              return "تعذّر قراءة هذه البيانات.";
-            }
-          },
-        }),
-      ),
-      messages: history.map((m) => ({ role: m.role, content: m.text })),
-    });
+    const runner = client().beta.messages.toolRunner(
+      {
+        // the tools and what it knows are the same from one step to the next: read again at a tenth of the price
+        cache_control: { type: "ephemeral" },
+        model: CLAUDE_MODEL,
+        max_tokens: 16000,
+        betas: [FALLBACK_BETA],
+        fallbacks: "default",
+        max_iterations: options.maxIterations ?? 8,
+        system,
+        output_config: { effort: options.effort ?? "medium" },
+        tools: tools.map((t) =>
+          betaTool({
+            name: t.name,
+            description: t.description,
+            inputSchema: t.schema,
+            run: async (args) => {
+              try {
+                const answer = await t.run((args ?? {}) as Record<string, unknown>);
+                if (typeof answer === "string") return answer;
+                return [
+                  { type: "text" as const, text: answer.caption },
+                  { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: answer.jpegBase64 } },
+                ];
+              } catch {
+                return "تعذّر قراءة هذه البيانات.";
+              }
+            },
+          }),
+        ),
+        messages: history.map((m) => ({ role: m.role, content: m.text })),
+      },
+      { signal: options.signal },
+    );
     const final = await runner.runUntilDone();
     if (final.stop_reason === "refusal") return { ok: false, message: "رفض Claude هذا الطلب" };
     const text = final.content
@@ -164,8 +179,9 @@ export async function askAssistant(
       .map((b) => (b.type === "text" ? b.text : ""))
       .join("\n")
       .trim();
-    return text ? { ok: true, value: text } : { ok: false, message: "لم يصل جواب - أعد السؤال" };
+    return text ? { ok: true, value: text } : { ok: false, message: final.stop_reason === "tool_use" ? "خطوات كثيرة - توقفت هنا. قل «أكمل» لأتابع" : "لم يصل جواب - أعد السؤال" };
   } catch (err) {
+    if (options.signal?.aborted) return { ok: false, message: "أوقفته" };
     return { ok: false, message: failure(err) };
   }
 }

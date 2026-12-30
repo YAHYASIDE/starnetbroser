@@ -161,7 +161,28 @@ describe("isDriveUploadDue", () => {
   });
 });
 
-import { driveBackupAlert } from "./driveBackup";
+import { driveBackupAlert, driveCopyElsewhere, wrongDriveAccount } from "./driveBackup";
+
+describe("🔎 whose Drive the copy is in (Dec 29 2026: his own Drive got nothing since Oct 1, and the app said «رُفعت»)", () => {
+  const now = new Date(2026, 11, 29, 13, 0);
+  const at = new Date(2026, 11, 29, 12, 14).toISOString();
+  it("a copy not known to be in the linked account does not count: another goes up at once", () => {
+    expect(isDriveUploadDue({ at, ok: true }, now, "me@gmail.com")).toBe(true);
+    expect(isDriveUploadDue({ at, ok: true, account: "shop@gmail.com" }, now, "me@gmail.com")).toBe(true);
+    expect(isDriveUploadDue({ at, ok: true, account: "Me@gmail.com" }, now, "me@gmail.com")).toBe(false);
+    // the account was never told (Drive did not say): as before
+    expect(isDriveUploadDue({ at, ok: true }, now, null)).toBe(false);
+    expect(driveCopyElsewhere(null, "me@gmail.com")).toBe(false);
+    expect(driveBackupAlert({ at, ok: true }, at, true, now, "me@gmail.com")).toEqual({ kind: "elsewhere" });
+    expect(driveBackupAlert({ at, ok: true, account: "me@gmail.com" }, at, true, now, "me@gmail.com")).toEqual({ kind: "none" });
+  });
+  it("another account answers: said by name; the same one, or no answer, is no reason to stop", () => {
+    expect(wrongDriveAccount("me@gmail.com", "shop@gmail.com")).toContain("shop@gmail.com");
+    expect(wrongDriveAccount("me@gmail.com", "ME@gmail.com")).toBeNull();
+    expect(wrongDriveAccount("me@gmail.com", null)).toBeNull();
+    expect(wrongDriveAccount(null, "shop@gmail.com")).toBeNull();
+  });
+});
 
 describe("driveBackupAlert (his Dec 2 2026 «تنبيه إذا فشلت»)", () => {
   const now = new Date("2026-12-02T12:00:00Z");

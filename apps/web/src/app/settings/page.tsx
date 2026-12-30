@@ -358,7 +358,7 @@ export default function SettingsPage() {
         {group === "general" && (
           <>
       <SettingsFold id="whats-new"><WhatsNewSection /></SettingsFold>
-      <SettingsFold id="shortcuts"><PhoneShortcutsSection /><FloatingAssistantSection /></SettingsFold>
+      <SettingsFold id="shortcuts"><FloatingAssistantSection /><PhoneShortcutsSection /></SettingsFold>
       <UsedPasswordsSection />
       <SettingsFold id="gmail-codes"><GmailCodesSection /></SettingsFold>
       <SettingsFold id="mail-domain"><MailDomainSection /></SettingsFold>
@@ -1131,7 +1131,7 @@ function DriveSection() {
     const outcome = await runDriveBackup(accounts, true);
     setBusy(null);
     refresh();
-    setMessage(outcome.status === "uploaded" ? `✓ رُفعت النسخة إلى Google Drive (مجلد STARNET)` : outcome.status === "failed" ? outcome.message : null);
+    setMessage(outcome.status === "uploaded" ? `✓ رُفعت النسخة إلى Google Drive${getDriveEmail() ? ` في حساب ${getDriveEmail()}` : ""} (مجلد STARNET)` : outcome.status === "failed" ? outcome.message : null);
   }
 
   async function link() {
@@ -1157,7 +1157,7 @@ function DriveSection() {
 
   const lastAt = last ? formatLocalDateTime(new Date(last.at)) : null;
   const okAt = lastOk ? formatLocalDateTime(new Date(lastOk)) : null;
-  const alert = driveBackupAlert(last, lastOk, linked);
+  const alert = driveBackupAlert(last, lastOk, linked, new Date(), email);
 
   return (
     <section className="section" id="drive">
@@ -1185,6 +1185,7 @@ function DriveSection() {
             </p>
           )}
           {alert.kind === "failed" && <p className="account-card-alert">⛔ النسخة إلى Drive فشلت - {alert.message}. اضغط «رفع الآن» بعد إصلاح السبب.</p>}
+          {alert.kind === "elsewhere" && <p className="account-card-alert">⚠️ النسخة السابقة قد تكون ذهبت إلى حساب Google آخر على هاتفك. تُرفع نسخة جديدة إلى هذا الحساب وحدها، أو اضغط «رفع الآن».</p>}
           {alert.kind === "stale" && (
             <p className="account-card-alert">
               ⛔ {alert.days === null ? "لم تُرفع نسخة إلى Drive بعد" : `لم تُرفع نسخة إلى Drive منذ ${alert.days} يوم`} - اضغط «رفع الآن».

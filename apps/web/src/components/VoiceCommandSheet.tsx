@@ -13,12 +13,11 @@ import type { KlasTurn } from "@/components/KlasPanel";
 import { hasClaudeKey } from "@/lib/claudeKey";
 
 // ⚡ loaded only when shown: they bring the Claude SDK (his Dec 30 2026 «التطبيق بطيء جدًا» - it was in the home screen's code)
-const AssistantChat = dynamic(() => import("@/components/AssistantChat").then((m) => m.AssistantChat), { ssr: false });
 const ClaudeSection = dynamic(() => import("@/components/ClaudeSection").then((m) => m.ClaudeSection), { ssr: false });
 const KlasPanel = dynamic(() => import("@/components/KlasPanel").then((m) => m.KlasPanel), { ssr: false });
 const KlasMemoryList = dynamic(() => import("@/components/KlasPanel").then((m) => m.KlasMemoryList), { ssr: false });
-import { screenOf } from "@/lib/klasScreen";
 import { loadSkills, matchSkill, wantsKlas } from "@/lib/klasMemory";
+import { requestDataReload } from "@/lib/dataReload";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";
 import { RecipeConfirm } from "@/components/RecipeConfirm";
 
@@ -46,7 +45,7 @@ type Stage =
  * understand becomes «ماذا تقصد؟» with the closest places, his pick is remembered once confirmed, and «🧠 ما تعلّمته» lists and
  * forgets them; «آخر كود» and «تقرير اليوم» show inside the sheet (components/AssistantViews.tsx). No AI service.
  */
-export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
+export function VoiceCommandSheet({ onClose, onKey }: { onClose: () => void; onKey?: () => void }) {
   const router = useRouter();
   const pathname = usePathname();
   const [stage, setStage] = useState<Stage>({ kind: "idle" });
@@ -56,15 +55,13 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
   const [learned, setLearned] = useState<LearnedPhrases>(() => loadLearned());
   const [learnedOpen, setLearnedOpen] = useState(false);
   const [chat, setChat] = useState<KlasTurn[]>([]);
-  // with his Claude key «كلاص» is one free conversation with the model (his Dec 29 2026 «لا أريد شيئًا مرسومًا»)
-  const [withKey, setWithKey] = useState(() => hasClaudeKey());
-  // 👁️ the page under the sheet, as he sees it, read before the chat covers it
-  const [screen] = useState(() => (typeof document === "undefined" ? null : screenOf(pathname ?? "", document.querySelector("main")?.innerText ?? "")));
+  // once his Claude key is in, «كلاص» is one free conversation (components/KlasDock.tsx opens it in place of this sheet)
+  const [keyOpen, setKeyOpen] = useState(false);
   // «كلاص» changed records: the open page reloads them when the sheet closes (it holds its own copy)
   const changedRef = useRef(false);
   const close = () => {
     onClose();
-    if (changedRef.current) window.setTimeout(() => window.location.reload(), 50);
+    if (changedRef.current) requestDataReload();
   };
   const listeningRef = useRef(false);
 
@@ -164,14 +161,13 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
     if (text) preview(text);
   }
 
-  if (withKey) return <AssistantChat onBack={close} onChanged={() => (changedRef.current = true)} screen={screen} />;
   if (recipe) return <RecipeConfirm recipe={recipe} onClose={close} onStarted={close} />;
 
   const listening = stage.kind === "listening";
   const canListen = isRunningInAndroidApp() && onDevice !== false;
 
   return (
-    <div className="party-sheet-backdrop" role="presentation" onClick={close}>
+    <div className="party-sheet-backdrop" role="presentation" data-klas onClick={close}>
       <div className="party-sheet" role="dialog" aria-modal="true" aria-label="كلاص" onClick={(e) => e.stopPropagation()}>
         <div className="party-sheet-head">
           <strong>🎙️ كلاص</strong>
@@ -182,9 +178,15 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
 
         <div className="klas-needs-key">
           <p>
-            <strong>🧠 ليفهم كلاص أي كلام تقوله وينفّذه</strong> يحتاج مفتاح Claude (مرة واحدة). بدونه يفهم أوامر قليلة محددة فقط.
+            <strong>🧠 ليرى صفحتك ويضغط عنك ويتعلّم</strong> يحتاج مفتاح Claude مرة واحدة. بدونه يفهم الأوامر أدناه فقط.
           </p>
-          <ClaudeSection onSaved={() => setWithKey(true)} />
+          {keyOpen ? (
+            <ClaudeSection onSaved={onKey} />
+          ) : (
+            <button type="button" className="dialog-primary" onClick={() => setKeyOpen(true)}>
+              🔑 ضع المفتاح
+            </button>
+          )}
         </div>
 
         <p className="sync-choice-hint" aria-live="polite">
@@ -318,7 +320,15 @@ export function VoiceCommandSheet({ onClose }: { onClose: () => void }) {
             اعرض الأمر
           </button>
         </form>
-        <p className="sync-choice-hint">أمثلة: {VOICE_EXAMPLES}. أو أي أمر: «سجّل دفعة 5000 أوقية من محمد»، «اكتب لسالم أن اشتراكه ينتهي غدًا».</p>
+        {stage.kind === "idle" && (
+          <div className="klas-chips">
+            {VOICE_EXAMPLES.split("،").map((e) => (
+              <button key={e} type="button" className="klas-chip" onClick={() => preview(e.trim())}>
+                {e.trim()}
+              </button>
+            ))}
+          </div>
+        )}
         <KlasMemoryList onChanged={() => (changedRef.current = true)} />
 
         {learnedList(learned).length > 0 && (

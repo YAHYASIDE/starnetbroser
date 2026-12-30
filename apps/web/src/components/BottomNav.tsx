@@ -5,6 +5,7 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HomeAction, homeActionHref, REMINDER_COUNT_EVENT } from "@/lib/homeActions";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
+import { openKlas } from "@/lib/klasOpen";
 import { isRepAllowedPath, isRepWorkspace, repCan, REP_SENDER_EVENT } from "@/lib/repMode";
 import { repLinkOn } from "@/lib/repLinkState";
 import { withoutBottomDuplicates } from "@/lib/moreMenu";
@@ -56,6 +57,8 @@ export function BottomNav() {
 
   function runAction(action: HomeAction) {
     setSheetOpen(false);
+    // 🎙️ over the page he is on, never by going to the home page first: it must see what he sees
+    if (action === "voice") return openKlas();
     if (pathname === "/") window.dispatchEvent(new CustomEvent(HOME_ACTION_EVENT, { detail: action }));
     else router.push(homeActionHref(action));
   }
@@ -134,6 +137,8 @@ function bottomMoreItems(inApp: boolean): MoreItem[] {
     // 🎓 his Nov 21 2026 ask: where he teaches the WhatsApp agent
     { label: "🎓 تدريب الوكيل", icon: "chat", color: "#7c3aed", tint: "#efe7ff", href: "/agent" },
     { label: "التذكيرات", icon: "bell", color: "#f0455f", tint: "#ffd9df", href: "/reminders" },
+    // 📥 his Dec 30 2026 ask: every transfer screenshot of his WhatsApp, checked
+    { label: "📥 لقطات التحويل", icon: "card", color: "#0891b2", tint: "#dbf3f9", href: "/transfers" },
     { label: "دفعة سريعة", icon: "coins", color: "#0e9f6e", tint: "#dcf5ea", href: "/tools#pay" },
     { label: "خطة اليوم", icon: "tools", color: "#0e9f6e", tint: "#dcf5ea", href: "/tools#today" },
     { label: "💳 البطاقة", icon: "card", color: "#1668e3", tint: "#d6e3fb", href: "/starlink" },

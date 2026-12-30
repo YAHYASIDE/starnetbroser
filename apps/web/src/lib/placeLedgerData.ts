@@ -27,7 +27,7 @@ import { loadCardTopUps } from "./starlinkDebt";
 import { loadSupplierStore } from "./supplierStore";
 
 /** Every money movement, from storage (the same records «حسابي» adds up). */
-function loadMovements(devices: StarlinkAccountSummary[], book: AccountsBook): Movement[] {
+export function loadMovements(devices: StarlinkAccountSummary[], book: AccountsBook): Movement[] {
   const clients = loadClientStore();
   const suppliers = loadSupplierStore();
   const reps = loadRepresentativeStore();

@@ -1,0 +1,505 @@
+package com.starnetbroser.localbrowser;
+
+import android.content.Context;
+import android.graphics.Color;
+import android.graphics.Typeface;
+import android.graphics.drawable.GradientDrawable;
+import android.text.Editable;
+import android.text.InputType;
+import android.text.TextWatcher;
+import android.text.method.DigitsKeyListener;
+import android.view.Gravity;
+import android.view.KeyEvent;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.EditText;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * ➕ The small window one icon of «خط الرصيد» opens over any app (his Dec 30 2026 ask): an expense, an income, a transfer, «شراء USDT» from بنكيلي and
+ * سداد with what came in return, a card top-up. It only collects what he types into one operation (lib/moneyLineOps.ts writes it); what can be
+ * chosen comes ready from the app (lib/moneyLine.ts `lineForm`). It sits at the top so the keyboard never covers it.
+ */
+final class MoneyPanel {
+
+    interface Listener {
+        void onSave(JSONObject op, String said);
+
+        void onHideAll();
+
+        void onOpenApp();
+
+        void onClose();
+    }
+
+    private static final int CARD = Color.parseColor("#F20F1630");
+    private static final int FIELD = Color.parseColor("#1B2547");
+    private static final int LINE = Color.parseColor("#33406B");
+    private static final int DIM = Color.parseColor("#A9B5D3");
+    private static final int BLUE = Color.parseColor("#2F7BF5");
+    private static final int RED = Color.parseColor("#FF6B81");
+
+    private final Context context;
+    private final JSONObject state;
+    private final JSONObject row;
+    private final JSONObject form;
+    private final Listener listener;
+    private final float density;
+
+    private LinearLayout tabs;
+    private LinearLayout body;
+    private TextView error;
+    private String act = "";
+    private String cat = "";
+    private String to = "";
+    private String toName = "";
+    private EditText amount;
+    private EditText received;
+    private EditText note;
+    private final List<EditText> paid = new ArrayList<>();
+    private final List<JSONObject> paidFrom = new ArrayList<>();
+    /** The notifications the amounts were taken from, by field. */
+    private final List<Object[]> taken = new ArrayList<>();
+
+    MoneyPanel(Context context, JSONObject state, JSONObject row, Listener listener) {
+        this.context = context;
+        this.state = state;
+        this.row = row;
+        JSONObject f = row.optJSONObject("form");
+        this.form = f == null ? new JSONObject() : f;
+        this.listener = listener;
+        this.density = context.getResources().getDisplayMetrics().density;
+    }
+
+    private int dp(float v) {
+        return Math.round(v * density);
+    }
+
+    /** The whole window: a tap beside the card closes it while nothing is typed. */
+    View content() {
+        FrameLayout root = new FrameLayout(context) {
+            @Override
+            public boolean dispatchKeyEvent(KeyEvent event) {
+                if (event.getKeyCode() == KeyEvent.KEYCODE_BACK && event.getAction() == KeyEvent.ACTION_UP) {
+                    listener.onClose();
+                    return true;
+                }
+                return super.dispatchKeyEvent(event);
+            }
+        };
+        root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        root.setOnClickListener(v -> {
+            if (!typed()) listener.onClose();
+        });
+        LinearLayout card = column();
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(box(CARD, dp(18), color()));
+        card.setClickable(true);
+
+        LinearLayout head = line();
+        TextView name = text(row.optString("name"), 16, Color.WHITE, true);
+        head.addView(name, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        head.addView(text("\u2066" + row.optString("text") + "\u2069 " + row.optString("unit"), 16, Color.WHITE, true));
+        TextView close = text("✕", 17, DIM, true);
+        close.setGravity(Gravity.CENTER);
+        close.setContentDescription("إغلاق");
+        close.setOnClickListener(v -> listener.onClose());
+        head.addView(close, new LinearLayout.LayoutParams(dp(44), dp(40)));
+        card.addView(head);
+
+        tabs = line();
+        card.addView(scroll(tabs), wide(dp(4)));
+        body = column();
+        card.addView(body, wide(dp(6)));
+        error = text("", 13, RED, true);
+        error.setVisibility(View.GONE);
+        card.addView(error, wide(dp(6)));
+
+        LinearLayout foot = line();
+        foot.addView(link("🙈 أخفِ الأيقونات", v -> listener.onHideAll()), new LinearLayout.LayoutParams(0, dp(40), 1));
+        foot.addView(link("↗️ افتح «حسابي»", v -> listener.onOpenApp()), new LinearLayout.LayoutParams(0, dp(40), 1));
+        card.addView(foot, wide(dp(4)));
+
+        ScrollView page = new ScrollView(context);
+        page.setVerticalScrollBarEnabled(false);
+        page.addView(card);
+        int width = Math.min(context.getResources().getDisplayMetrics().widthPixels - dp(16), dp(400));
+        FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
+        at.topMargin = dp(36);
+        root.addView(page, at);
+
+        JSONArray acts = form.optJSONArray("acts");
+        JSONArray lines = form.optJSONArray("lines");
+        if (lines != null) for (int i = 0; i < lines.length(); i++) body.addView(text("\u200F" + lines.optString(i), 15, Color.WHITE, false), wide(dp(6)));
+        else if (acts == null || acts.length() == 0) body.addView(text("لا توجد عملية تُكتب من هنا. افتح «حسابي».", 14, DIM, false));
+        else pick(acts.optString(0));
+        return root;
+    }
+
+    private boolean typed() {
+        if (amount != null && amount.length() > 0) return true;
+        if (received != null && received.length() > 0) return true;
+        for (EditText e : paid) if (e.length() > 0) return true;
+        return false;
+    }
+
+    private int color() {
+        try {
+            return Color.parseColor(row.optString("color", "#1668E3"));
+        } catch (IllegalArgumentException e) {
+            return BLUE;
+        }
+    }
+
+    private static String actName(String a) {
+        switch (a) {
+            case "out": return "➖ مصروف";
+            case "in": return "➕ دخل";
+            case "move": return "🔁 نقل";
+            case "usdt": return "💱 شراء USDT";
+            default: return "💳 شحن البطاقة";
+        }
+    }
+
+    // ---- one kind of operation ----
+
+    private void pick(String next) {
+        act = next;
+        cat = "";
+        to = "";
+        amount = null;
+        received = null;
+        note = null;
+        paid.clear();
+        paidFrom.clear();
+        taken.clear();
+        say("");
+        tabs.removeAllViews();
+        JSONArray acts = form.optJSONArray("acts");
+        for (int i = 0; acts != null && i < acts.length(); i++) {
+            final String a = acts.optString(i);
+            tabs.addView(chip(actName(a), a.equals(act), v -> pick(a)), gap());
+        }
+        body.removeAllViews();
+        switch (act) {
+            case "usdt":
+                usdt();
+                break;
+            case "topup":
+                topup();
+                break;
+            case "move":
+                amount = field("المبلغ (" + row.optString("unit") + ")", said(form.optJSONArray("said"), "out"));
+                choices("إلى أين؟", form.optJSONArray("to"), true);
+                noteField();
+                save("🔁 سجّل النقل");
+                break;
+            default:
+                boolean out = "out".equals(act);
+                amount = field("المبلغ (" + row.optString("unit") + ")", said(form.optJSONArray("said"), act));
+                choices(out ? "نوع المصروف" : "نوع الدخل", state.optJSONArray(out ? "outCats" : "inCats"), false);
+                if (!out) body.addView(text("مال من زبون أو مندوب؟ سجّله من «حسابي»، ليُحسب عليه.", 12, DIM, false), wide(dp(4)));
+                noteField();
+                save(out ? "➖ سجّل المصروف" : "➕ سجّل الدخل");
+        }
+    }
+
+    private void usdt() {
+        JSONObject u = state.optJSONObject("usdt");
+        JSONArray from = u == null ? null : u.optJSONArray("from");
+        if (from == null) {
+            body.addView(text("أضف «محفظة بينانس» وبنكيلي أو سداد في «حسابي» أولًا.", 14, DIM, false));
+            return;
+        }
+        final TextView rate = text("", 14, Color.parseColor("#FFD666"), true);
+        final double average = u.optDouble("average", Double.NaN);
+        TextWatcher count = watch(() -> {
+            double sum = 0;
+            for (EditText e : paid) {
+                double v = MoneyLineRules.number(e.getText().toString());
+                if (v > 0) sum += v;
+            }
+            rate.setText(MoneyLineRules.usdtRate(sum, received == null ? Double.NaN : MoneyLineRules.number(received.getText().toString()), average));
+        });
+        for (int i = 0; i < from.length(); i++) {
+            JSONObject a = from.optJSONObject(i);
+            if (a == null) continue;
+            EditText e = field("دفعت من " + a.optString("name") + " (أوقية)", said(a.optJSONArray("said"), "out"));
+            paid.add(e);
+            paidFrom.add(a);
+            e.addTextChangedListener(count);
+        }
+        received = field("استلمت في 🔶 بينانس (USDT)", said(u.optJSONArray("said"), "in"));
+        received.addTextChangedListener(count);
+        body.addView(rate, wide(dp(6)));
+        save("💱 سجّل الشراء");
+    }
+
+    private void topup() {
+        amount = field("خرج من بينانس ($)", said(form.optJSONArray("said"), "in"));
+        final TextView gets = text("", 14, Color.parseColor("#FFD666"), true);
+        amount.addTextChangedListener(watch(() -> {
+            double v = MoneyLineRules.number(amount.getText().toString());
+            gets.setText(v > 0.01 ? "يصل البطاقة \u2066" + MoneyLineRules.plain(v - 0.01) + "\u2069 $" : "");
+        }));
+        body.addView(gets, wide(dp(6)));
+        save("💳 سجّل الشحن");
+    }
+
+    private void noteField() {
+        note = input("ملاحظة (اختياري)");
+        note.setInputType(InputType.TYPE_CLASS_TEXT);
+        note.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        body.addView(note, wideTall());
+    }
+
+    private void save(String label) {
+        TextView b = text(label, 16, Color.WHITE, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(box(BLUE, dp(12), 0));
+        b.setOnClickListener(v -> done());
+        LinearLayout.LayoutParams at = wide(dp(10));
+        at.height = dp(48);
+        body.addView(b, at);
+    }
+
+    private void done() {
+        try {
+            JSONObject op = new JSONObject().put("id", "quick-" + UUID.randomUUID()).put("at", System.currentTimeMillis()).put("act", act).put("pick", row.optString("id"));
+            String said;
+            if ("usdt".equals(act)) {
+                JSONArray list = new JSONArray();
+                double sum = 0;
+                for (int i = 0; i < paid.size(); i++) {
+                    if (paid.get(i).length() == 0) continue;
+                    double v = MoneyLineRules.number(paid.get(i).getText().toString());
+                    if (Double.isNaN(v)) {
+                        say("المبلغ المدفوع غير صحيح");
+                        return;
+                    }
+                    sum += v;
+                    list.put(new JSONObject().put("place", paidFrom.get(i).optString("id")).put("amount", v));
+                }
+                double got = MoneyLineRules.number(received.getText().toString());
+                if (sum <= 0) {
+                    say("اكتب كم دفعت");
+                    return;
+                }
+                if (Double.isNaN(got)) {
+                    say("اكتب كم استلمت من USDT");
+                    return;
+                }
+                op.put("paid", list).put("received", got);
+                said = "شراء \u2066" + MoneyLineRules.plain(got) + "\u2069 USDT بـ \u2066" + MoneyLineRules.plain(sum) + "\u2069 أوقية";
+            } else {
+                double v = MoneyLineRules.number(amount.getText().toString());
+                if (Double.isNaN(v) || ("topup".equals(act) && v <= 0.01)) {
+                    say("اكتب المبلغ");
+                    return;
+                }
+                if ("move".equals(act) && to.isEmpty()) {
+                    say("اختر الحساب الذي ذهب إليه المال");
+                    return;
+                }
+                op.put("amount", v);
+                if (!cat.isEmpty()) op.put("cat", cat);
+                if (!to.isEmpty()) op.put("to", to);
+                if (note != null && note.length() > 0) op.put("note", note.getText().toString().trim());
+                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : " إلى " + toName);
+            }
+            JSONArray from = new JSONArray();
+            for (Object[] t : taken) if (((EditText) t[0]).getText().toString().equals(t[2])) from.put(t[1]);
+            op.put("said", from);
+            listener.onSave(op, said);
+        } catch (JSONException impossible) {
+            say("تعذّر الحفظ");
+        }
+    }
+
+    private void say(String words) {
+        error.setText(words);
+        error.setVisibility(words.isEmpty() ? View.GONE : View.VISIBLE);
+    }
+
+    // ---- pieces ----
+
+    private static List<JSONObject> said(JSONArray all, String dir) {
+        List<JSONObject> out = new ArrayList<>();
+        for (int i = 0; all != null && i < all.length(); i++) {
+            JSONObject s = all.optJSONObject(i);
+            if (s != null && dir.equals(s.optString("dir"))) out.add(s);
+        }
+        return out;
+    }
+
+    /** A number field, with what the bank said under it: one tap fills it. */
+    private EditText field(String label, List<JSONObject> bank) {
+        body.addView(text(label, 13, DIM, true), wide(dp(8)));
+        final EditText e = input("0");
+        e.setKeyListener(DigitsKeyListener.getInstance("0123456789.,٠١٢٣٤٥٦٧٨٩٫"));
+        e.setRawInputType(InputType.TYPE_CLASS_NUMBER | InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        e.setGravity(Gravity.CENTER);
+        e.setTextSize(20);
+        e.setTypeface(Typeface.DEFAULT_BOLD);
+        body.addView(e, wideTall());
+        if (!bank.isEmpty()) {
+            LinearLayout chips = line();
+            for (JSONObject s : bank) {
+                chips.addView(chip("🏦 " + s.optString("text"), false, v -> {
+                    String filled = MoneyLineRules.plain(s.optDouble("amount", 0)).replace(",", "");
+                    for (int i = taken.size() - 1; i >= 0; i--) if (taken.get(i)[0] == e) taken.remove(i);
+                    taken.add(new Object[] {e, s.optString("id"), filled});
+                    e.setText(filled);
+                    e.setSelection(filled.length());
+                }), gap());
+            }
+            body.addView(scroll(chips), wide(dp(4)));
+        }
+        return e;
+    }
+
+    private void choices(String label, JSONArray all, boolean where) {
+        if (all == null || all.length() == 0) return;
+        body.addView(text(label, 13, DIM, true), wide(dp(8)));
+        final LinearLayout chips = line();
+        final Runnable[] draw = new Runnable[1];
+        draw[0] = () -> {
+            chips.removeAllViews();
+            for (int i = 0; i < all.length(); i++) {
+                final JSONObject c = all.optJSONObject(i);
+                if (c == null) continue;
+                final String id = c.optString("id");
+                boolean on = id.equals(where ? to : cat);
+                chips.addView(chip(c.optString("name"), on, v -> {
+                    if (where) {
+                        to = id;
+                        toName = c.optString("name");
+                        say("");
+                    } else {
+                        cat = id;
+                    }
+                    draw[0].run();
+                }), gap());
+            }
+        };
+        if (!where) {
+            // «أخرى» comes first and is taken unless he picks another
+            cat = all.optJSONObject(0) == null ? "" : all.optJSONObject(0).optString("id");
+        }
+        draw[0].run();
+        body.addView(scroll(chips), wide(dp(4)));
+    }
+
+    private EditText input(String hint) {
+        EditText e = new EditText(context);
+        e.setHint(hint);
+        e.setHintTextColor(Color.parseColor("#66769C"));
+        e.setTextColor(Color.WHITE);
+        e.setTextSize(15);
+        e.setSingleLine(true);
+        e.setPadding(dp(12), 0, dp(12), 0);
+        e.setBackground(box(FIELD, dp(12), LINE));
+        return e;
+    }
+
+    private static TextWatcher watch(Runnable then) {
+        return new TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(Editable s) {
+                then.run();
+            }
+        };
+    }
+
+    private TextView chip(String words, boolean on, View.OnClickListener tap) {
+        TextView t = text(words, 14, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER);
+        t.setSingleLine(true);
+        t.setPadding(dp(8), 0, dp(8), 0);
+        t.setMinHeight(dp(40));
+        t.setSelected(on);
+        t.setBackground(box(on ? color() : FIELD, dp(20), on ? Color.WHITE : LINE));
+        t.setOnClickListener(tap);
+        return t;
+    }
+
+    private TextView link(String words, View.OnClickListener tap) {
+        TextView t = text(words, 13, DIM, true);
+        t.setGravity(Gravity.CENTER);
+        t.setOnClickListener(tap);
+        return t;
+    }
+
+    private HorizontalScrollView scroll(View inside) {
+        HorizontalScrollView s = new HorizontalScrollView(context);
+        s.setHorizontalScrollBarEnabled(false);
+        s.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        s.addView(inside);
+        return s;
+    }
+
+    private LinearLayout column() {
+        LinearLayout l = new LinearLayout(context);
+        l.setOrientation(LinearLayout.VERTICAL);
+        l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        return l;
+    }
+
+    private LinearLayout line() {
+        LinearLayout l = new LinearLayout(context);
+        l.setGravity(Gravity.CENTER_VERTICAL);
+        l.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        return l;
+    }
+
+    private TextView text(String words, float size, int color, boolean bold) {
+        TextView t = new TextView(context);
+        t.setText(words);
+        t.setTextSize(size);
+        t.setTextColor(color);
+        if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
+        return t;
+    }
+
+    private static GradientDrawable box(int fill, int radius, int stroke) {
+        GradientDrawable d = new GradientDrawable();
+        d.setColor(fill);
+        d.setCornerRadius(radius);
+        if (stroke != 0) d.setStroke(2, stroke);
+        return d;
+    }
+
+    private static LinearLayout.LayoutParams wide(int top) {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        p.topMargin = top;
+        return p;
+    }
+
+    private LinearLayout.LayoutParams wideTall() {
+        LinearLayout.LayoutParams p = wide(dp(4));
+        p.height = dp(46);
+        return p;
+    }
+
+    private LinearLayout.LayoutParams gap() {
+        LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(40));
+        p.setMarginEnd(dp(6));
+        return p;
+    }
+}

@@ -1,8 +1,10 @@
 package com.starnetbroser.localbrowser;
 
+import android.accounts.AccountManager;
 import android.app.Activity;
 import android.app.PendingIntent;
 import android.content.Context;
+import android.content.Intent;
 import androidx.activity.result.ActivityResult;
 import androidx.activity.result.ActivityResultLauncher;
 import androidx.activity.result.IntentSenderRequest;
@@ -43,8 +45,15 @@ final class DriveAuthorizer {
         void onError(String message, String code);
     }
 
+    /** The account he picked, null when he closed the list. */
+    private interface AccountCallback {
+        void onAccount(String email);
+    }
+
     private ActivityResultLauncher<IntentSenderRequest> consentLauncher;
+    private ActivityResultLauncher<Intent> accountLauncher;
     private TokenCallback pending;
+    private AccountCallback pendingAccount;
 
     /** Must run while the Activity is being created (Plugin#load) - an ActivityResultLauncher can't
      * be registered once it has started. */
@@ -57,13 +66,48 @@ final class DriveAuthorizer {
                 new ActivityResultContracts.StartIntentSenderForResult(),
                 result -> onConsentResult(activity, result)
             );
+            accountLauncher = ((AppCompatActivity) activity).registerForActivityResult(
+                new ActivityResultContracts.StartActivityForResult(),
+                this::onAccountResult
+            );
         } catch (IllegalStateException ex) {
             consentLauncher = null;
+            accountLauncher = null;
         }
     }
 
-    void authorize(Activity activity, PluginCall call, boolean interactive) {
-        authorize(activity, DRIVE_FILE_SCOPE, null, interactive, "يلزم ربط Google Drive من الإعدادات", forCall(call));
+    /** Drive's token, always for a NAMED account: with none named Google hands out the account this app last used - after «بريد الرموز» was
+     * linked, the shop's Gmail - and the backups go to its Drive. No name yet = he picks the account (never silently). */
+    void authorizeDrive(Activity activity, PluginCall call, String account, boolean interactive) {
+        String consent = "يلزم ربط Google Drive من الإعدادات";
+        if (account != null && !account.trim().isEmpty()) {
+            authorize(activity, DRIVE_FILE_SCOPE, account, interactive, consent, forCall(call, account.trim()));
+            return;
+        }
+        if (!interactive || accountLauncher == null) {
+            call.reject(consent, ERROR_CONSENT_REQUIRED);
+            return;
+        }
+        if (pendingAccount != null) pendingAccount.onAccount(null);
+        pendingAccount = picked -> {
+            if (picked == null || picked.isEmpty()) call.reject("لم تختر حساب Google", ERROR_CANCELLED);
+            else authorize(activity, DRIVE_FILE_SCOPE, picked, true, consent, forCall(call, picked));
+        };
+        activity.runOnUiThread(() -> accountLauncher.launch(chooseAccountIntent()));
+    }
+
+    /** Android's own list of the Google accounts on this phone (shown even when there is one). The older form: it works on every version. */
+    @SuppressWarnings("deprecation")
+    private static Intent chooseAccountIntent() {
+        return AccountManager.newChooseAccountIntent(null, null, new String[] { "com.google" }, true, null, null, null, null);
+    }
+
+    private void onAccountResult(ActivityResult result) {
+        AccountCallback callback = pendingAccount;
+        pendingAccount = null;
+        if (callback == null) return;
+        Intent data = result.getResultCode() == Activity.RESULT_OK ? result.getData() : null;
+        callback.onAccount(data == null ? null : data.getStringExtra(AccountManager.KEY_ACCOUNT_NAME));
     }
 
     /** A token for `scope` (Drive's, or 📨 Gmail's read-only one), for `accountEmail` when given
@@ -128,12 +172,13 @@ final class DriveAuthorizer {
             .addOnFailureListener(error -> callback.onError("تعذر الاتصال بحساب Google: " + error.getMessage(), ERROR_FAILED));
     }
 
-    private static TokenCallback forCall(PluginCall call) {
+    private static TokenCallback forCall(PluginCall call, String account) {
         return new TokenCallback() {
             @Override
             public void onToken(String token) {
                 JSObject ret = new JSObject();
                 ret.put("accessToken", token);
+                ret.put("account", account);
                 call.resolve(ret);
             }
 

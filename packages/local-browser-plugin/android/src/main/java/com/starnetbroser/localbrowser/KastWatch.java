@@ -76,6 +76,7 @@ final class KastWatch {
         d.put("at", m.at);
         all.put(d);
         prefs(context).edit().putString(KEY_DEPOSITS, all.toString()).commit();
+        LinkBackgroundService.bankNews();
     }
 
     /** Seen the same kind/amount/card in the last hours (from the other source, or repeated)? Records it. */

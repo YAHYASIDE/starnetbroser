@@ -4388,6 +4388,21 @@ is never pressed while a field is empty - it refills and saves on the next try (
   `/?pay=ID&amount=&cur=`; **saved only by his «سجّل الدفعة»**). Order: taught words → pages → questions → page with a slip →
   «ماذا تقصد؟». Answers only read; a line opens its place. «على» is never dropped as filler (folded it is the name «علي»).
 
+## 👁 «كلاص» العائم يقرأ الشاشة (Dec 30 2026)
+
+طلبه: «أضف زرًا فوق الشاشة ولنسمّه كلاص… يرى الشاشة ويأخذ الإيميل أو الكود أو أي اسم في الشاشة ورقم الهاتف، لا يأخذ الكلام في المحادثة… مع زر نسخ
+سريع. 2: أي إيميل ظاهر أو kit أو sn يبحث عنه إن كان جهازًا مثبتًا في STAR NET ويريني زر افتح الجهاز… أو معلومات الجهاز مثل بطاقة الزبون».
+
+- هو الزر العائم القديم نفسه (`FloatingAssistantService`): دائرة صغيرة شفافة «كلاص»، تُسحب ويُحفظ مكانها، وتعود وحدها بعد إعادة التشغيل والتحديث.
+  أثناء وصفة تعمل يوقفها، وأثناء التعليم ينهيه، كما كان. «🎙️» في نافذته يفتح المحادثة مع كلاص.
+- **يقرأ عند الضغط فقط**، نص الشاشة نفسه (خدمة إمكانية الوصول، بلا أخطاء حروف)، وإن لم يجد شيئًا أو ضغط «📷 صورة» يقرأ صورة الشاشة على الهاتف
+  (أندرويد 11+، حروف لاتينية وأرقام). لا يُرسل شيء ولا يُحفظ شيء، ولا تُقرأ خانات كلمات السر ولا لوحة المفاتيح.
+- ما يُؤخذ (`ScreenRead.java` + اختباراتها): إيميل، KIT، SN ورقم الحساب، هاتف (8 أرقام أو برمز دولة)، كود وحده أو بجانب كلمة «رمز/كود»، واسم شخص
+  **بجانب** واحد منها فقط. الجمل والأوقات والتواريخ والمبالغ تُترك. الأحدث (الأسفل) أولًا، و«انسخ الكل» بترتيب الكتابة.
+- الأجهزة: قائمة صغيرة في مجلد التطبيق الخاص (`DeviceIndex`، يبنيها `lib/screenIndex.ts` كلما تغيّر جهاز أو زبون أو عملية) فيعمل البحث والتطبيق مغلق.
+  **لا كلمات سر فيها**، وتُمحى حين يوقف الزر. كل جهاز بسطور بطاقته و«🌐 افتح الجهاز» (متصفحه، `/?open=`) و«🗂️ بطاقته». غير الموجود: «ليس في STAR NET».
+- زبائن المندوب المخفيون يبقون مخفيين فيها. الزر لا يظهر في إعدادات هاتف المندوب.
+
 ## 🎙️ «كلاص» - his agent (Dec 29 2026)
 
 His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمرًا وينفذه بدون أي شيء ويكتبه وحتى يستطيع إرساله على الواتساب أو
@@ -4425,13 +4440,26 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
   `read_lessons`, `look_at_step` hands Claude the step's JPEG); and sees the STAR NET page under 🎙️ (`lib/klasScreen.ts`:
   the page's words, never /mailboxes or /settings, keys masked).
 - **«تطبيق بطيء جدًا» (Dec 30 2026).** He said all three are slow: Klas's replies, opening/moving in the app, the
-  Starlink browser/sync. Done: Klas runs at **effort low** with at most 10 steps, **prompt caching** on (the knowledge,
-  tools and conversation are read from the cache on each step), and shows what it is doing («يقرأ بياناتك…» from
-  `TOOL_WORDS` in AssistantChat). The home screen no longer carries the Claude SDK or its dialogs: `lib/claudeKey.ts`
-  holds the key check apart from the SDK, and VoiceCommandSheet + the home dialogs/sheets load with `next/dynamic`
-  (warmed in idle time, `warmHomeSheets`) - home first load 771 kB → 607 kB. The lesson script reads nothing on a tap
+  Starlink browser/sync. Done: Klas runs at **effort low**, **prompt caching** on (the knowledge, tools and conversation
+  are read from the cache on each step), and each data tool shows what it is doing as the step («يقرأ بياناتك…» from
+  `TOOL_WORDS` in AssistantChat). No page carries the Claude SDK unless it uses it: `lib/claudeKey.ts` holds the key
+  check apart from the SDK; KlasDock, VoiceCommandSheet and the home dialogs/sheets load with `next/dynamic` (home's
+  warmed in idle time, `warmHomeSheets`); the WhatsApp agent and receipts runners import the SDK only when they ask
+  Claude - home first load 771 kB → 607 kB, the SDK now only on /settings, /agent, /transfers. The lesson script reads nothing on a tap
   unless recording. **Not changed on purpose:** the sync's waits and the gap between devices (Starlink's 429 and the
   settle rules that fixed real misreads), and images in the hidden sync (its taps find the icon rail by size).
+
+- **«لا يستطيع حتى رؤية الشاشة، ألا يتعلم شيئًا، قبيح جدًا ولا يمكن النقر على أي شيء» (Dec 29 2026).** All true: 🎙️ first went
+  to the home page (so it saw only that), it had no way to press, «سأفتحها» opened nothing, and nothing it learned showed. Now
+  (replaces `klasScreen.ts` and the full-page chat): `components/KlasDock.tsx` in the layout, opened by `openKlas()` over ANY
+  page and kept while pages change; every message carries the LIVE page (`lib/klasPage.ts`: words + numbered buttons/boxes,
+  top sheet first; never /mailboxes or /settings, password boxes, card numbers, codes); `lib/klasHands.ts` = `look_at_screen`,
+  `press`, `fill`, `go_to`, one act at a time, the window folded to a line meanwhile, «⏹ أوقفه» stops it.
+  **By itself, except** what can't be undone or spends real money (`asksFirst`: delete, unlink, restore, stop, buy, send to
+  all) - «نعم، اضغطه / لا». Learning: `starnet.klasWays` (phone-only) - `save_way` after a job done by hand, and
+  «🎓 شاهدني وتعلّم» (`lib/klasWatch.ts`: names of what he pressed, never what he typed; ⭐ his own way wins). All listed in 🧠
+  with «انسَه». Any new element that must stay out of its sight: `data-klas`.
+- Not done: it does not see or press inside the Starlink browser (native window) - only his lessons there.
 
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 
@@ -5049,6 +5077,43 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
 - **ما يصل إلى المندوب لم يتغير**: بلا ثمن البضاعة، وما قبضه من مبيعات المتجر وعمولته يبقيان في كشفه وتطبيقه كما كانا. فقد يختلف كشفه عن «ما عليه» عند المسؤول بقدرهما.
 - «حسابي» (لك عند المندوبين) والتقارير يجمعان الحسابين، لأنهما مال له عندهم.
 - التصفير يبدأ الحسابين معًا؛ البضاعة التي ما زالت عنده تفتح حساب المتجر.
+
+## 📌 خط الرصيد على الشاشة (Dec 30 2026)
+
+طلبه: «خط في يمين الشاشة ثابت أو كإشعار، أضيف المبلغ الذي عندي في البطاقة أو في البنك أو حساب أريد، ويتم ينقص ويزيد ويظهر لي في الخط، لا أحتاج إلى رجوع إلى التطبيق كل وقت».
+
+- **اختياراته:** الخط والإشعار الثابت معًا (كل واحد يُطفأ وحده)؛ الرقم من «حسابي» **ومن إشعار البنك فورًا**، بعلامة حتى يؤكد العملية في «حسابي».
+- **أين:** «حسابي» ← «📌 أظهر رصيدي على الشاشة دائمًا». يختار حتى 7 حسابات ويرتبها. للمسؤول فقط، والاختيار لكل هاتف وحده (`starnet.moneyLine`، ليس في النسخة).
+- **القاعدة:** لا يُسجَّل شيء وحده. الرقم = رصيد المكان + ما قاله البنك أو بطاقة KAST ولم يدخل الدفتر بعد. كل عملة وحدها.
+- **لا تُحسب مرتين:** الإشعار يسقط إذا أكّده أو رفضه، أو كتب نفس المبلغ في نفس المكان بيده (البنك: من 10 دقائق قبله؛ البطاقة: من 12 ساعة قبلها، لأنه يسجّل التجديد قبل الدفع أحيانًا)، أو صحّح الرصيد بعده. وما قبل تشغيل الخط لا يُضاف: الرصيد الذي رآه في «حسابي» وقتها هو البداية.
+- إشعار لم يُفهم اتجاهه لا يغيّر الرقم. حساب لم يُكتب رصيده الحقيقي يقال عنه ذلك.
+- **صار أيقونات (طلبه في نفس اليوم):** «اجعله يتسع لـ7، كل بنك في أيقونة ملونة صغيرة جدًا وشفافة، ويمكن نقلها إلى أي مكان، وإضافة عملية منها على الشاشة، وشراء usd لمحفظة بينانس من بنكيلي وسداد ومقابلها كم استلمت من usdt». لكل مكان أيقونة وحدها (حتى 7)، تُسحب إلى أي مكان ويُحفظ مكانها. الحجم والشفافية 3 درجات.
+- **ضغطة على الأيقونة = نافذة صغيرة:** مصروف، دخل، نقل بين حساباته، شراء USDT (من بنكيلي أو سداد أو الاثنين معًا، مع السعر ومتوسطه)، شحن البطاقة من بينانس (−0.01 $). ما قاله البنك ولم يُسجَّل يظهر زرًا يملأ المبلغ، وتُغلق عمليته في «عمليات البنوك» بعد التسجيل. **مال الزبون أو المندوب لا يُكتب منها** (يُسجَّل من «حسابي» ليُحسب عليه).
+- **التسجيل:** نفس سجلات «حسابي» تمامًا، تُراجع وتُحذف منه. رقم العملية هو رقم السجل فلا تُكتب مرتين. الشراء من حسابين = سجلان، والدولار يُقسم بنسبة ما دُفع. ما لا يُكتب يبقى في «📌» مع السبب ولا يضيع.
+- **«لا تجعل الخط يظهر لباقي المشرفين ولا الأجهزة»:** هاتفه الرئيسي وحده (أو هاتف بلا فريق)، حتى الزر في «حسابي» (`lineAllowed`).
+- **«إذا أخذت لقطة شاشة لا تظهر المبالغ»:** الأيقونات والنافذة محمية من اللقطة، ويمكن إطفاء ذلك. بعض الهواتف ترفض اللقطة كلها بدل إخفاء الأيقونات. الإشعار الثابت ليس محميًا (أندرويد لا يسمح).
+- **«أضف تحتهم المجموع بالأوقية»:** مجموع الأيقونات الظاهرة بأسعار صفحة «العملات». طلب صريح للتحويل، للعرض فقط. عملة بلا سعر تُسمّى («مجموع ناقص») ولا تُخمَّن. ضغطة عليه تعرض من أين جاء.
+- الضغط الطويل يخفي الكل وتبقى نقطة ترجعها (وكذلك من الإشعار). تختفي داخل STAR NET نفسه. شاشة القفل لا تعرض المبالغ.
+- تشغيله يشغّل «العمل في الخلفية» (الرقم يُحسب في صفحة الخلفية والتطبيق مغلق). المنطق `lib/moneyLine.ts`، القراءة `lib/moneyLineRun.ts`، كتابة العمليات `lib/moneyLineOps.ts`، الأصلي `MoneyLineService.java` و`MoneyPanel.java`.
+
+## 📥 لقطات التحويل من واتساب (Dec 30 2026)
+
+طلبه: «أداة تأخذ كل لقطات إرسال الأموال التي تأتيني على الواتساب وتحللها مثل التي عند المندوبين، تعرف رقم العملية، إن كان جاءنا سابقًا تنبهني عليه، وأريد تدريبه لاكتشاف لقطات البنك المزوّرة».
+
+- **اختياراته:** تلقائيًا فقط (لا زر مشاركة)؛ تطبيقات البنك على نفس هاتف الواتساب؛ الهاتف يفحص أولًا وClaude للمشكوك فيها فقط؛ **تنبيه فقط** (لا تسجيل ولا اقتراح دفعة).
+- **أين:** `/transfers` من «المزيد» ومن أسفل «حسابي». للمسؤول فقط، ممنوعة على المندوب.
+- **القاعدة:** لا يقال «وصل المال» إلا بإشعار البنك (نفس رقم العملية، أو نفس المبلغ في وقته، والإشعار الواحد للقطة واحدة). ولا يقال «مزوّرة» إلا بحقيقة: البنك ذكر مبلغًا آخر لنفس الرقم («لا تطابق البنك»)، أو علّمها هو. الباقي «مشكوك فيها» مع السبب.
+- **صمت البنك** لا يصير شكًا إلا بعد 15 دقيقة، وعلى الهاتف الذي تصل إليه إشعارات هذه العملة، وقارئ الإشعارات يعمل.
+- **المكررة:** نفس رقم العملية، أو نفس الصورة، أو رقم موجود في طلب مندوب أو طلب زبون. أرقام واتساب لا تُكتب في سجل المندوبين (حتى لا تقفل طلبًا صحيحًا). الرسالة نفسها على هاتفين للفريق لقطة واحدة.
+- **التعلّم** لكل بنك بعد 8 لقطات سليمة على الأقل: طول الرقم، التاريخ داخله، كلمات اللقطة، حجم خط المبلغ. وصور قليلة سليمة ومزوّرة تبقى على الهاتف وحده (`lib/waShotSamples.ts`) تُعرض على Claude بجانب المشكوك فيها. 40 صورة لـ Claude في اليوم كحد أقصى.
+- أول تشغيل يقرأ آخر 7 أيام بصمت. المنطق `lib/waReceipts.ts`، الدورة `lib/waReceiptsRun.ts`، الأصلي `WhatsAppShots.java` (إذن «الصور»، قراءة فقط).
+
+## ☁️ نسخة Drive لا تظهر في حسابه (Dec 29 2026)
+
+- **سؤاله:** «هو قال ان نسخة رفعت ولكن لا تظهر هنا». مجلد STARNET في حسابه المكتوب في الإعدادات توقف عند 1 أكتوبر 22:26 UTC، وهي دقيقة صدور «بريد الرموز يطلب حساب المحل».
+- **السبب (من الكود والتواريخ، لم يُؤكَّد من Drive المحل):** رفع Drive لم يكن يسمّي الحساب، فيعطيه Google آخر حساب استعمله التطبيق.
+- **القاعدة:** كل طلب رمز من Google يسمّي حسابه (`authorizeDrive({account})`)، بلا اسم ← يختار هو من القائمة ولا يُطلب بصمت أبدًا. قبل الرفع يُسأل Drive لمن هو، ولا تُقال «رُفعت» إلا للحساب المربوط (`wrongDriveAccount`). النسخة التي لا يُعرف حسابها لا تُحسب، فتُرفع غيرها (`driveCopyElsewhere`).
+- النسخ القديمة في الحساب الآخر لا يحذفها التطبيق.
 
 ## 🗂️ تعطّل هاتف المندوب: لا يضيع شيء (Dec 28 2026)
 

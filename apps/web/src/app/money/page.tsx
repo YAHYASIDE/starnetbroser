@@ -54,6 +54,8 @@ import { lastSeenText, readerProblem, type ReaderStatus } from "@/lib/notificati
 import { listRepresentatives, loadRepresentativeStore } from "@/lib/repStore";
 import { listSuppliers, loadSupplierStore } from "@/lib/supplierStore";
 import { PartySheet } from "@/components/AccountsSection";
+import { MoneyLineSheet } from "@/components/MoneyLineSheet";
+import { lineAllowed } from "@/lib/moneyLineRun";
 import { PersonalExpensesTab } from "@/components/PersonalExpensesTab";
 import { computeCashBalanceByCurrency, hasCashReset, listStandaloneCashEntries, loadCashEntries, recordCashEntry, removeLinkedCashEntries, resetCashToZero, saveCashEntries, undoCashReset } from "@/lib/cashStore";
 import { formatAmount } from "@/lib/formatAmount";
@@ -97,6 +99,8 @@ import {
   transferCashEntry,
   deleteMoneyAccount,
   loadAccountsBook,
+  myMoneyNumbers,
+  OWN_NUMBERS,
   saveAccountsBook,
   seedDefaultAccounts,
   setOpeningBalance,
@@ -131,8 +135,6 @@ const TAB_KEY = "starnet.moneyTab";
 /** Which sections of the page are open (a per-phone convenience, not backed up). */
 // "2": his Oct 22 2026 layout opens new sections - the old saved choice doesn't carry over.
 const SECTIONS_KEY = "starnet.moneySections2";
-/** His public numbers (business.md) - money between his own apps on them is a transfer. */
-const OWN_NUMBERS = ["22227268", "74646158"];
 
 function mru(value: number): string {
   return `${value < 0 ? "-" : ""}${formatAmount(Math.round(Math.abs(value)))}`;
@@ -186,6 +188,10 @@ export default function MoneyPage() {
   const [remittances, setRemittances] = useState<RemittanceList>([]);
   const [exchanges, setExchanges] = useState<ExchangeList>([]);
   const exchangeCosts = useMemo(() => averageCosts(exchanges, today()), [exchanges]);
+  const [lineOpen, setLineOpen] = useState(false);
+  // 📌 his own phone only (lib/moneyLineRun.ts)
+  const [lineShown, setLineShown] = useState(false);
+  useEffect(() => setLineShown(lineAllowed()), []);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [picked, setPicked] = useState<BankSuggestion | null>(null);
   const [reader, setReader] = useState<ReaderStatus | null>(null);
@@ -291,7 +297,7 @@ export default function MoneyPage() {
     setWipeUndo(loadWipeUndo(window.localStorage));
     setCashResetOn(hasCashReset(loadCashEntries()));
     setCardResetOn(hasCardReset(loadCardTopUps()));
-    const ownNumbers = Array.from(new Set([...OWN_NUMBERS, ...readyBook.accounts.map((a) => a.number ?? "").filter(Boolean)]));
+    const ownNumbers = myMoneyNumbers(readyBook);
     ownNumbersRef.current = ownNumbers;
     const readNotices = () => {
       void drainBankNotices(ownNumbers).then((result) => {
@@ -902,6 +908,11 @@ export default function MoneyPage() {
       <MoneySearchBox text={searchText} onText={setSearchText} hits={searchHits} onPick={pickHit} />
 
       <SummaryCards summary={summary} onOpenSection={openSummary} />
+      {lineShown && <button type="button" className="bank-inbox-open money-line-open" data-tour="money-line" onClick={() => setLineOpen(true)}>
+        📌 أظهر رصيدي على الشاشة دائمًا
+        <strong>‹</strong>
+      </button>}
+      {lineOpen && <MoneyLineSheet onClose={() => setLineOpen(false)} />}
       {missing.length > 0 && (
         <p className="settings-hint">
           لم تُحتسب مبالغ بعملات بلا سعر: {missing.join("، ")} - <Link href="/currencies">سجّل أسعارها</Link>.
@@ -1270,6 +1281,7 @@ export default function MoneyPage() {
 
       {/* 📩 the bank notices: a small button at the very bottom (his choice). */}
       <div className="money-bank-bottom">
+          <Link href="/transfers" className="bank-inbox-open">📥 لقطات التحويل من واتساب</Link>
           <BankInboxCard
           pending={pending.length}
           enabled={notifEnabled}

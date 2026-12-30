@@ -549,6 +549,44 @@ public class LocalBrowserPlugin extends Plugin {
             });
     }
 
+    /** 📥 «لقطات التحويل»: WhatsApp's pictures on this phone (WhatsAppShots.run) - resolves {answer}, never rejects. */
+    @PluginMethod
+    public void whatsappShots(PluginCall call) {
+        WhatsAppShots.run(getContext(), call.getString("op", ""), call.getString("arg", ""), answer -> {
+            JSObject ret = new JSObject();
+            ret.put("answer", answer);
+            call.resolve(ret);
+        });
+    }
+
+    /** 📌 «خط الرصيد» on the screen's edge and in the fixed notification (MoneyLineService.apply). */
+    @PluginMethod
+    public void moneyLine(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(MoneyLineService.apply(getContext(), call.getString("arg", ""))));
+        } catch (org.json.JSONException e) {
+            call.reject("failed");
+        }
+    }
+
+    /** 👁 «كلاص»: is the floating button on, and the devices it searches (FloatingAssistantService.apply). */
+    @PluginMethod
+    public void klasScreen(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(FloatingAssistantService.apply(getContext(), call.getString("arg", ""))));
+        } catch (org.json.JSONException e) {
+            call.reject("failed");
+        }
+    }
+
+    /** 📥 Asks for Android's «الصور» permission; read `status` again when he comes back. */
+    @PluginMethod
+    public void askPhotoAccess(PluginCall call) {
+        Activity activity = getActivity();
+        if (activity != null) activity.runOnUiThread(() -> WhatsAppShots.ask(activity));
+        call.resolve();
+    }
+
     /** The page a 📌 shortcut opened the app on (once), or null. */
     @PluginMethod
     public void takeShortcutRoute(PluginCall call) {
@@ -564,6 +602,7 @@ public class LocalBrowserPlugin extends Plugin {
         super.handleOnResume();
         TelegramReplyService.appVisible = true;
         LinkBackgroundService.appFront = true;
+        MoneyLineService.appFront(true);
     }
 
     @Override
@@ -571,6 +610,7 @@ public class LocalBrowserPlugin extends Plugin {
         super.handleOnPause();
         TelegramReplyService.appVisible = false;
         LinkBackgroundService.appFront = false;
+        MoneyLineService.appFront(false);
     }
 
     /** Google Drive (drive.file) access token for the off-phone backup - see DriveAuthorizer.
@@ -578,7 +618,7 @@ public class LocalBrowserPlugin extends Plugin {
      * instead (used by the automatic daily upload). */
     @PluginMethod
     public void authorizeDrive(PluginCall call) {
-        driveAuthorizer.authorize(getActivity(), call, call.getBoolean("interactive", true));
+        driveAuthorizer.authorizeDrive(getActivity(), call, call.getString("account", ""), call.getBoolean("interactive", true));
     }
 
     /** 📨 «بريد الرموز»: links the shop's Gmail (read-only) once - the Google screen lets the
@@ -2740,6 +2780,7 @@ public class LocalBrowserPlugin extends Plugin {
             call.resolve(ret);
             return;
         }
+        FloatingAssistantService.want(context, true);
         Intent intent = new Intent(context, FloatingAssistantService.class);
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             context.startForegroundService(intent);
@@ -2753,6 +2794,7 @@ public class LocalBrowserPlugin extends Plugin {
     /** 🎙️ Removes the floating button. */
     @PluginMethod
     public void assistantStop(PluginCall call) {
+        FloatingAssistantService.want(getContext(), false);
         getContext().stopService(new Intent(getContext(), FloatingAssistantService.class));
         call.resolve();
     }

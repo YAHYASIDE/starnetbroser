@@ -113,7 +113,7 @@ export function permissionChanges(before: Set<string>, after: Set<string>): { ad
  * 🔒 Pages NO rep ever opens, whatever the list says (his Dec 20 2026 final decision): reports, the store, Starlink / the card,
  * «حسابي», the archive, the trash, the agent's training. An old copy that still lists them changes nothing.
  */
-export const REP_FORBIDDEN_PATHS = ["/reports", "/store", "/starlink", "/money", "/archive", "/trash", "/agent"];
+export const REP_FORBIDDEN_PATHS = ["/reports", "/store", "/starlink", "/money", "/archive", "/trash", "/agent", "/transfers"];
 
 /** The pages these permissions open (never a forbidden one). */
 export function allowedPaths(perms: Set<string>): string[] {

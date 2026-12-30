@@ -1,0 +1,166 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { loadCashEntries } from "./cashStore";
+import { loadExchanges } from "./exchanges";
+import { loadCardDeposits } from "./kastCards";
+import { loadBankInbox, pendingSuggestions } from "./bankNotices";
+import type { MoneyAccount } from "./moneyAccounts";
+import { answerNotices, cleanOps, saveQuickOp, shareReceived, type QuickOp } from "./moneyLineOps";
+import { lineAllowed, readLineChoices, usualChoices } from "./moneyLineRun";
+import { LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
+import { loadIncome } from "./myMoney";
+import { loadPersonalExpenses } from "./personalExpenses";
+import { loadCardTopUps } from "./starlinkDebt";
+import { loadPlaceBalances } from "./placeLedgerData";
+
+const AT = Date.parse("2026-12-30T12:00:00Z");
+const account = (id: string, name: string, icon: string, currencyCode: string, method: string | undefined, openingBalance: number): MoneyAccount => ({ id, name, icon, currencyCode, method: method as MoneyAccount["method"], openingBalance, openingDate: "2026-12-01", createdAt: "2026-12-01T00:00:00Z" });
+const book = { seeded: true, seededCashSifa: true, adjustments: [], accounts: [account("b", "بنكيلي", "🟢", "MRU", "bankily", 100_000), account("s", "سداد", "🟣", "MRU", "sedad", 50_000), account("n", "محفظة بينانس", "🔶", "USD", undefined, 500), account("o", "أورانج", "🟠", "SIFA", "orange", 1000)] };
+const op = (o: Partial<QuickOp>): QuickOp => ({ id: "quick-0001", at: AT, act: "out", pick: "b|MRU", amount: 500, ...o });
+const now = () => loadPlaceBalances([]);
+
+beforeEach(() => {
+  const m = new Map<string, string>([["starnet_money_accounts_v1", JSON.stringify(book)]]);
+  const localStorage = { getItem: (k: string) => m.get(k) ?? null, setItem: (k: string, v: string) => void m.set(k, v), removeItem: (k: string) => void m.delete(k), key: (i: number) => [...m.keys()][i] ?? null, get length() { return m.size; } };
+  vi.stubGlobal("localStorage", localStorage);
+  vi.stubGlobal("window", { localStorage, dispatchEvent: () => true, addEventListener: () => {}, location: { pathname: "/" } });
+});
+afterEach(() => vi.unstubAllGlobals());
+
+describe("➕ an operation written on the screen is the record he would type", () => {
+  it("an expense leaves its bank, once - however many times it is handed over", () => {
+    expect(saveQuickOp(op({ note: " قهوة " })).ok).toBe(true);
+    expect(saveQuickOp(op({ note: " قهوة " })).ok).toBe(true);
+    expect(loadPersonalExpenses()).toHaveLength(1);
+    expect(loadPersonalExpenses()[0]).toMatchObject({ id: "quick-0001", accountId: "b", note: "قهوة", categoryId: "other" });
+    expect(now().b!.MRU).toBe(99_500);
+  });
+  it("from الكاش: the cash entry goes with it", () => {
+    saveQuickOp(op({ pick: "cash|MRU" }));
+    saveQuickOp(op({ id: "quick-0002", act: "in", pick: "cash|MRU", amount: 80 }));
+    expect(loadCashEntries().map((e) => [e.kind, e.amount, e.sourceId])).toEqual([["out", 500, "quick-0001"], ["in", 80, "quick-0002"]]);
+    expect(now().cash!.MRU).toBe(-420);
+  });
+  it("أورانج is written in فرانك and kept in سيفا", () => {
+    saveQuickOp(op({ act: "in", pick: "o|SIFA", amount: 1000 }));
+    expect(loadIncome()[0]!.amount).toBe(200);
+    expect(now().o!.SIFA).toBe(1200);
+  });
+  it("a transfer moves the money, to a bank or to الكاش", () => {
+    saveQuickOp(op({ act: "move", to: "s", amount: 1000 }));
+    saveQuickOp(op({ id: "quick-0002", act: "move", to: "cash", amount: 300 }));
+    saveQuickOp(op({ id: "quick-0002", act: "move", to: "cash", amount: 300 }));
+    const b = now();
+    expect([b.b!.MRU, b.s!.MRU, b.cash!.MRU]).toEqual([98_700, 51_000, 300]);
+    expect(loadCashEntries()).toHaveLength(1);
+  });
+  it("never between two currencies, to nowhere, or with no amount", () => {
+    expect(saveQuickOp(op({ act: "move", to: "n" })).ok).toBe(false);
+    expect(saveQuickOp(op({ act: "move", to: "gone" })).ok).toBe(false);
+    expect(saveQuickOp(op({ pick: "gone|MRU" })).ok).toBe(false);
+    for (const amount of [undefined, 0, -5, Number.NaN]) expect(saveQuickOp(op({ amount })).ok).toBe(false);
+    expect(now().b!.MRU).toBe(100_000);
+  });
+  it("the card's top-up from بينانس loses 0.01", () => {
+    saveQuickOp(op({ act: "topup", pick: "card|USD", amount: 50 }));
+    saveQuickOp(op({ act: "topup", pick: "card|USD", amount: 50 }));
+    expect(loadCardTopUps()).toHaveLength(1);
+    expect(now().card!.USD).toBe(49.99);
+    expect(now().n!.USD).toBe(450);
+  });
+});
+
+describe("💱 شراء USDT", () => {
+  it("from one bank", () => {
+    expect(saveQuickOp(op({ act: "usdt", amount: undefined, paid: [{ place: "b", amount: 43_000 }, { place: "s", amount: 0 }], received: 100 })).ok).toBe(true);
+    expect(loadExchanges()).toHaveLength(1);
+    expect([now().b!.MRU, now().s!.MRU, now().n!.USD]).toEqual([57_000, 50_000, 600]);
+  });
+  it("from both together: the dollars are shared, and add up exactly", () => {
+    const both = op({ act: "usdt", amount: undefined, paid: [{ place: "b", amount: 30_000 }, { place: "s", amount: 13_000 }], received: 99.99 });
+    saveQuickOp(both);
+    saveQuickOp(both);
+    expect(loadExchanges().map((e) => e.received)).toEqual([69.76, 30.23]);
+    expect(now().n!.USD).toBe(599.99);
+  });
+  it("shares always add up", () => {
+    expect(shareReceived([1, 1, 1], 10)).toEqual([3.33, 3.33, 3.34]);
+  });
+  it("says what is missing", () => {
+    expect(saveQuickOp(op({ act: "usdt", paid: [], received: 5 }))).toEqual({ ok: false, text: "اكتب كم دفعت" });
+    expect(saveQuickOp(op({ act: "usdt", paid: [{ place: "b", amount: 5 }] })).ok).toBe(false);
+    expect(loadExchanges()).toHaveLength(0);
+  });
+});
+
+describe("the bank's notification he filled it from", () => {
+  const notice = { id: "bankily|1|x", app: "bankily" as const, title: "Transfert d'argent", text: "Montant : 4500 MRU\nBeneficiaire : DEMO NAME,20000002\nID de transaction : 14261230000000011", at: AT };
+  it("is answered in «عمليات البنوك», and the number holds it once", async () => {
+    const since = "2026-12-30T00:00:00Z";
+    answerNotices([notice.id], "➖ مصروف", { notices: [notice], card: [{ id: "k1", kind: "received", amountUsd: 9, sender: "", at: AT }] });
+    expect(pendingSuggestions(loadBankInbox())).toHaveLength(0);
+    expect(loadBankInbox().suggestions[0]).toMatchObject({ status: "done", outcome: "➖ مصروف" });
+    expect(loadCardDeposits()).toHaveLength(0); // not his answer: left where it was
+    saveQuickOp(op({ amount: 45_000 }));
+    expect((await readLineChoices(since)).find((r) => r.id === "b|MRU")?.value).toBe(55_000);
+  });
+  it("the card's deposit too", () => {
+    answerNotices(["k1"], "x", { notices: [], card: [{ id: "k1", kind: "received", amountUsd: 9, sender: "", at: AT }] });
+    expect(loadCardDeposits()[0]!.status).toBe("recorded");
+  });
+});
+
+describe("what each icon offers", () => {
+  const input = { book, movements: [], moves: [{ id: "a", place: "b", currency: "MRU", signed: -36_000, at: AT, who: "DEMO" }, { id: "c", place: "n", currency: "USD", signed: 84, at: AT }, { id: "f", place: "o", currency: "SIFA", signed: 200, at: AT }] };
+  it("by place", () => {
+    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "in", "move", "usdt"]);
+    expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "in", "move"]);
+    expect(lineForm(input, "card|USD").acts).toEqual(["topup"]);
+    expect(lineForm(input, "b|MRU").to.map((t) => t.id)).toEqual(["cash", "s"]);
+    expect(lineForm(input, "b|MRU").said[0]).toMatchObject({ id: "a", dir: "out", amount: 36_000 });
+    expect(lineForm(input, "o|SIFA").said[0]!.amount).toBe(1000);
+  });
+  it("USDT: his two banks, what left them, what came", () => {
+    const u = usdtForm(input, 430.456)!;
+    expect(u.from.map((f) => [f.id, f.said.length])).toEqual([["b", 1], ["s", 0]]);
+    expect(u.said[0]!.amount).toBe(84);
+    expect(u.average).toBe(430.46);
+    expect(usdtForm({ ...input, book: { ...book, accounts: book.accounts.filter((a) => a.id !== "n") } }, 1)).toBeNull();
+  });
+  it("seven places, each its colour, short numbers", () => {
+    expect(LINE_MOST).toBe(7);
+    expect(placeColor("🟢", "b")).not.toBe(placeColor("🟣", "s"));
+    expect(placeColor("🏠", "x")).toMatch(/^#/);
+    expect([shortAmount(-25290.47), shortAmount(550.21), shortAmount(903240)]).toEqual(["-25,290", "550.21", "903,240"]);
+    expect(["محفظة بينانس", "بطاقة KAST", "أورانج موني (مالي)", "كاش سيفا", "الكاش", "بنكيلي"].map(shortName)).toEqual(["بينانس", "KAST", "أورانج", "كاش سيفا", "الكاش", "بنكيلي"]);
+  });
+  it("the total in أوقية: each currency by its rate, فرانك by its سيفا, and a missing rate is said", () => {
+    const rows = lineChoices({ ...input, moves: [] }).filter((r) => r.id !== "cash|MRU" && r.id !== "card|USD");
+    // 100,000 + 50,000 + 500 $ × 40 + 1000 سيفا ÷ 500 × 40
+    const t = lineTotal(rows, book, { MRU: 40, SIFA: 500 })!;
+    expect(t.row).toMatchObject({ value: 170_080, text: "170,080", tag: "المجموع", unit: "أوقية" });
+    expect(t.lines.find((l) => l.includes("أورانج"))).toContain("80");
+    const short = lineTotal(rows, book, { MRU: 40 })!;
+    expect(short.row).toMatchObject({ value: 170_000, tag: "مجموع ناقص" });
+    expect(short.lines.join()).toContain("لا سعر صرف");
+    expect(lineTotal(rows.slice(0, 1), book, { MRU: 40 })).toBeNull();
+  });
+  it("«أخرى» first, then what he uses", () => {
+    const all = ["food", "car", "other"].map((id) => ({ id, name: id }));
+    expect(usualChoices(all, [{ categoryId: "car", createdAt: new Date(AT).toISOString() }], AT).map((c) => c.id)).toEqual(["other", "car", "food"]);
+  });
+  it("only well-made operations are taken from the phone", () => {
+    expect(cleanOps([op({}), { id: "x" }, null, op({ act: "steal" as QuickOp["act"] })])).toHaveLength(1);
+    expect(cleanOps("x")).toEqual([]);
+  });
+});
+
+describe("his phone only", () => {
+  it("a phone in no team, or the team's main one - never another member's", () => {
+    expect(lineAllowed()).toBe(true);
+    const link = (memberId: string) => window.localStorage.setItem("starnet.deviceLink", JSON.stringify({ apiKey: "demo", projectId: "demo", spaceId: "demo", key: "demo", memberId }));
+    link("phone");
+    expect(lineAllowed()).toBe(true);
+    link("m2");
+    expect(lineAllowed()).toBe(false);
+  });
+});

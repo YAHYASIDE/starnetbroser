@@ -24,13 +24,16 @@ import {
   driveBackupFileName,
   pruneDriveBackups,
   driveAccountEmail,
+  driveCopyElsewhere,
   ensureDriveFolder,
+  getDriveEmail,
   getDriveLastUpload,
   isDriveLinked,
   isDriveUploadDue,
   listDriveBackups,
   recordDriveUpload,
   setDriveLinked,
+  wrongDriveAccount,
 } from "./driveBackup";
 import { exportAccountSessions, isRunningInAndroidApp } from "./localBrowser";
 import { Directory, Encoding, Filesystem } from "@capacitor/filesystem";
@@ -67,16 +70,22 @@ function authMessage(err: unknown): string {
   return message || "تعذر الاتصال بحساب Google";
 }
 
-async function accessToken(interactive: boolean): Promise<string> {
-  const { accessToken } = await LocalBrowser.authorizeDrive({ interactive });
-  return accessToken;
+/** The account he picked on a phone that is not linked (a restore: the list of copies, then the download - asked once). */
+let picked: string | null = null;
+
+/** A token for the linked account BY NAME: unnamed, Google gives the account this app last used (the shop's Gmail since «بريد الرموز»). */
+async function accessToken(interactive: boolean, choose = false): Promise<string> {
+  const account = choose ? null : (getDriveEmail() ?? picked);
+  const got = await LocalBrowser.authorizeDrive({ interactive, ...(account ? { account } : {}) });
+  if (!account) picked = got.account ?? null;
+  return got.accessToken;
 }
 
 /** Runs `fn` with a Drive token; a token Drive rejects (401) is dropped and retried once. */
-async function withDrive<T>(interactive: boolean, fn: (token: string) => Promise<T>): Promise<T> {
+async function withDrive<T>(interactive: boolean, fn: (token: string) => Promise<T>, choose = false): Promise<T> {
   let token: string;
   try {
-    token = await accessToken(interactive);
+    token = await accessToken(interactive, choose);
   } catch (err) {
     throw new Error(authMessage(err));
   }
@@ -128,10 +137,16 @@ function failure(err: unknown): { ok: false; message: string } {
 export async function linkGoogleDrive(): Promise<DriveResult<string | null>> {
   if (!isRunningInAndroidApp()) return { ok: false, message: "ربط Google Drive يعمل داخل تطبيق Android فقط" };
   try {
-    const email = await withDrive(true, async (token) => {
-      await ensureDriveFolder(nativeHttp, token);
-      return driveAccountEmail(nativeHttp, token);
-    });
+    // he picks the account himself, whatever was linked before
+    const email = await withDrive(
+      true,
+      async (token) => {
+        const mail = await driveAccountEmail(nativeHttp, token);
+        await ensureDriveFolder(nativeHttp, token);
+        return mail ?? picked;
+      },
+      true,
+    );
     setDriveLinked(email);
     return { ok: true, value: email };
   } catch (err) {
@@ -172,7 +187,7 @@ export function runDriveBackup(accounts: StarlinkAccountSummary[], force = false
 
 async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boolean): Promise<DriveBackupOutcome> {
   if (!isRunningInAndroidApp() || !isDriveLinked()) return { status: "skipped" };
-  if (!force && !isDriveUploadDue(getDriveLastUpload())) return { status: "skipped" };
+  if (!force && !isDriveUploadDue(getDriveLastUpload(), new Date(), getDriveEmail())) return { status: "skipped" };
   // 📶 weak internet (his button): the hourly upload waits - «رفع الآن» still works
   if (!force && lowNetOn()) return { status: "skipped" };
   const password = getAutoBackupPassword();
@@ -185,7 +200,7 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
   const pace = force ? pagePace() : userPace();
   // 🔎 6-hourly and only if the data changed since the last good upload (the fingerprint is taken BEFORE the build and kept only after the upload succeeds)
   const fingerprint = await dataFingerprint(window.localStorage, [JSON.stringify(accounts)], pace);
-  if (!force && fingerprint === getDriveDataHash()) return { status: "unchanged" };
+  if (!force && fingerprint === getDriveDataHash() && !driveCopyElsewhere(getDriveLastUpload(), getDriveEmail())) return { status: "unchanged" };
   reportBackupProgress("sessions", 0, true);
   try {
     // 🤝 the daily copy is the same file: a copy built in the last minutes (or being built now) is taken, not built again
@@ -199,13 +214,18 @@ async function runDriveBackupOnce(accounts: StarlinkAccountSummary[], force: boo
     await writeCacheFile(CACHE_PART, created.fileContents, pace.pause);
     reportBackupProgress("cache", 1);
     const file = await withDrive(force, async (token) => {
+      // 🔎 whose Drive is it? «رُفعت» is said only about the account the settings name
+      const actual = await driveAccountEmail(nativeHttp, token);
+      const wrong = wrongDriveAccount(getDriveEmail(), actual);
+      if (wrong) throw new Error(wrong);
+      if (!getDriveEmail() && (actual ?? picked)) setDriveLinked(actual ?? picked);
       const folderId = await ensureDriveFolder(nativeHttp, token);
       const uploaded = await uploadFromCache(token, folderId, driveBackupFileName(new Date()));
       await pruneDriveBackups(nativeHttp, token, folderId);
       return uploaded;
     });
     await Filesystem.deleteFile({ path: CACHE_PART, directory: Directory.Cache }).catch(() => undefined);
-    recordDriveUpload({ at: new Date().toISOString(), ok: true, fileName: file.name });
+    recordDriveUpload({ at: new Date().toISOString(), ok: true, fileName: file.name, ...(getDriveEmail() ? { account: getDriveEmail()! } : {}) });
     setDriveDataHash(fingerprint);
     return { status: "uploaded", fileName: file.name };
   } catch (err) {

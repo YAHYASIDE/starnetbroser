@@ -265,6 +265,8 @@ public class KastNotificationListener extends NotificationListenerService {
         synchronized (WHATSAPP_SEEN) {
             if (!WHATSAPP_SEEN.add(id)) return;
         }
+        // 📥 a picture came: who sent it (WhatsAppShots puts his name on the transfer screenshot)
+        if (WhatsAppShotRules.isPhotoMessage(text)) WhatsAppShots.noteSender(getApplicationContext(), title, phone, at);
         // 🔁 never twice, even after a restart re-posts the notifications (his Nov 21 2026 brief)
         if (!WhatsAppStore.firstTime(getApplicationContext(), id)) return;
         final String name = title;

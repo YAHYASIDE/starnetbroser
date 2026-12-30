@@ -97,7 +97,7 @@ export const BACKGROUND_PARTS: { id: string; label: string }[] = [
   { id: "chat", label: "💬 الدردشة والمكالمات" },
   { id: "whatsapp", label: "💬 واتساب (الإيميلات والوكيل)" },
   { id: "reps", label: "🤝 نسخ المندوبين وكشوفهم التلقائية وتحذيراتهم" },
-  { id: "receipts", label: "🧾 قارئ الإيصالات" },
+  { id: "receipts", label: "🧾 قارئ الإيصالات ولقطات التحويل" },
   { id: "browser", label: "🌐 أعمال متصفحات الأجهزة" },
 ];
 
@@ -124,6 +124,9 @@ export const RUNNER_START_MS = {
   repFlag: 55000,
   receipts: 60000,
   browser: 65000,
+  waReceipts: 70000,
+  moneyLine: 74000,
+  screenIndex: 80000,
 } as const;
 
 export type RunnerName = keyof typeof RUNNER_START_MS;

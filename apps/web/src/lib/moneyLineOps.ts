@@ -1,0 +1,187 @@
+/**
+ * ➕ An operation written on «خط الرصيد»'s small window, over any app (his Dec 30 2026 ask: «إمكانية إضافة عملية منهم على الشاشة، وشراء usd لمحفظة
+ * بينانس من بنكيلي وسداد ومقابلها كم استلمت من usdt»). The phone keeps it in a line (MoneyLineService.java) until a page of the app writes it here -
+ * as the very record he would type in «حسابي»: an expense, an income, a transfer, «شراء عملة», a card top-up. Reviewable and deletable there.
+ *
+ * Never twice: the record carries the operation's own id, so an operation handed over again finds itself. A notification he used to fill the
+ * amount is marked done in «عمليات البنوك», so it is not asked about again.
+ */
+
+import { decideSuggestion, ingestBankNotices, loadBankInbox, saveBankInbox, type RawBankNotice } from "./bankNotices";
+import { loadCashEntries, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
+import { loadExpenseTree } from "./expenseTreeStore";
+import { createExchange, loadExchanges, saveExchanges } from "./exchanges";
+import { loadCardDeposits, mergeCardDeposits, saveCardDeposits, setDepositStatus, type CardDeposit } from "./kastCards";
+import { accountDisplayUnit, addAccountTransfer, cardFromBinance, isBinanceAccount, loadAccountsBook, myMoneyNumbers, saveAccountsBook, toAccountAmount, transferCashEntry, type AccountsBook } from "./moneyAccounts";
+import type { ActKind } from "./moneyLine";
+import { CASH_PLACE } from "./moneyMovements";
+import { addIncome, loadIncome, loadIncomeCategories, saveIncome, syncIncomeCash } from "./myMoney";
+import { addPersonalExpense, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
+import { loadCardTopUps, recordCardTopUp, saveCardTopUps } from "./starlinkDebt";
+
+export interface QuickOp {
+  id: string;
+  /** ms - when he pressed «سجّل». */
+  at: number;
+  act: ActKind;
+  /** `<place>|<currency>` of the icon it was opened from. */
+  pick: string;
+  /** In the unit he reads (فرانك for أورانج and نيتا). */
+  amount?: number;
+  cat?: string;
+  to?: string;
+  note?: string;
+  /** USDT: what he paid from each bank, and what came. */
+  paid?: { place: string; amount: number }[];
+  received?: number;
+  /** The notifications he took the amounts from. */
+  said?: string[];
+}
+
+export type OpResult = { ok: true; text: string } | { ok: false; text: string };
+
+const round = (v: number) => Math.round(v * 100) / 100;
+const good = (v: number | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1e12;
+
+function dayOf(at: number): string {
+  const d = new Date(at);
+  return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+}
+
+/** One received amount over what was paid from each bank, by its share; the parts always add up to it. */
+export function shareReceived(paid: number[], received: number): number[] {
+  const total = paid.reduce((s, v) => s + v, 0);
+  let left = received;
+  return paid.map((v, i) => {
+    const part = i === paid.length - 1 ? round(left) : round((received * v) / total);
+    left -= part;
+    return part;
+  });
+}
+
+/** The record under the operation's own id. */
+const named = <T extends { id: string }>(list: T[], made: T, id: string): T[] => list.map((x) => (x.id === made.id ? { ...x, id } : x));
+
+function postCash(id: string, entries: CreateCashEntryInput[]): string | null {
+  let cash = removeLinkedCashEntries(loadCashEntries(), id);
+  for (const e of entries) {
+    const posted = recordCashEntry(cash, { ...e, sourceId: id });
+    if (!posted.ok) return posted.message;
+    cash = posted.entries;
+  }
+  saveCashEntries(cash);
+  return null;
+}
+
+/** Writes one operation. Safe to call again with the same one. */
+export function saveQuickOp(op: QuickOp): OpResult {
+  const [place, currency] = op.pick.split("|") as [string, string];
+  const book = loadAccountsBook();
+  const now = new Date(op.at);
+  const date = dayOf(op.at);
+  const note = op.note?.trim() || undefined;
+  const account = book.accounts.find((a) => a.id === place);
+  const isCash = place === CASH_PLACE;
+  const fail = (text: string): OpResult => ({ ok: false, text });
+
+  if (op.act === "usdt") return saveUsdt(op, book, date, now, note);
+  if (!good(op.amount)) return fail("المبلغ غير صحيح");
+
+  if (op.act === "topup") {
+    const binance = book.accounts.find(isBinanceAccount);
+    if (!binance) return fail("لا توجد محفظة بينانس في «حسابي»");
+    const list = loadCardTopUps();
+    if (list.some((t) => t.id === op.id)) return { ok: true, text: "مسجّلة" };
+    const made = recordCardTopUp(list, { amountUsd: cardFromBinance(op.amount), paidAmount: round(op.amount), paidCurrency: "USD", date, note, via: "account", accountId: binance.id });
+    if (!made.ok) return fail(made.message);
+    saveCardTopUps(made.list.map((t) => (t.id === made.topUp.id ? { ...t, id: op.id, createdAt: now.toISOString() } : t)));
+    return { ok: true, text: `💳 شحن البطاقة ${made.topUp.amountUsd} $` };
+  }
+
+  if (!isCash && !account) return fail("هذا الحساب لم يعد موجودًا في «حسابي»");
+  const unit = account && currency === account.currencyCode ? accountDisplayUnit(account) : null;
+  const amount = unit ? toAccountAmount(op.amount, unit) : round(op.amount);
+  const where = isCash ? {} : { accountId: place };
+
+  if (op.act === "out") {
+    const list = loadPersonalExpenses();
+    if (list.some((e) => e.id === op.id)) return { ok: true, text: "مسجّلة" };
+    const made = addPersonalExpense(list, { categoryId: op.cat || "other", amount, currencyCode: currency, date, note, fromCash: isCash, ...where }, now);
+    if (!made.ok) return fail(made.message);
+    const expense = { ...made.expense, id: op.id };
+    if (isCash) saveCashEntries(syncExpenseCash(loadCashEntries(), expense, loadExpenseTree()));
+    savePersonalExpenses(named(made.list, made.expense, op.id));
+    return { ok: true, text: "➖ مصروف" };
+  }
+  if (op.act === "in") {
+    const list = loadIncome();
+    if (list.some((e) => e.id === op.id)) return { ok: true, text: "مسجّلة" };
+    const made = addIncome(list, { categoryId: op.cat || "other", amount, currencyCode: currency, date, note, toCash: isCash, ...where }, now);
+    if (!made.ok) return fail(made.message);
+    const income = { ...made.income, id: op.id };
+    if (isCash) saveCashEntries(syncIncomeCash(loadCashEntries(), income, loadIncomeCategories()));
+    saveIncome(named(made.list, made.income, op.id));
+    return { ok: true, text: "➕ دخل" };
+  }
+
+  // move
+  const other = book.accounts.find((a) => a.id === op.to);
+  if (op.to !== CASH_PLACE && !other) return fail("اختر الحساب الذي ذهب إليه المال");
+  if (other && other.currencyCode !== currency) return fail("العملتان مختلفتان");
+  if (book.transfers?.some((t) => t.id === op.id)) return { ok: true, text: "مسجّلة" };
+  const made = addAccountTransfer(book, { fromAccountId: place, toAccountId: op.to!, amount, currencyCode: currency, date, note }, now);
+  if (!made.ok) return fail(made.message);
+  const transfer = { ...made.transfer, id: op.id };
+  const cash = transferCashEntry(transfer, (isCash ? other : account)?.name ?? "");
+  const refused = cash ? postCash(op.id, [cash]) : null;
+  if (refused) return fail(refused);
+  saveAccountsBook({ ...made.book, transfers: named(made.book.transfers ?? [], made.transfer, op.id) });
+  return { ok: true, text: `🔁 تحويل إلى ${other?.name ?? "الكاش"}` };
+}
+
+/** «شراء USDT»: one «شراء عملة» for each bank he paid from, the dollars shared by what each paid. */
+function saveUsdt(op: QuickOp, book: AccountsBook, date: string, now: Date, note: string | undefined): OpResult {
+  const binance = book.accounts.find(isBinanceAccount);
+  if (!binance) return { ok: false, text: "لا توجد محفظة بينانس في «حسابي»" };
+  const paid = (op.paid ?? []).filter((p) => good(p.amount));
+  if (paid.length === 0) return { ok: false, text: "اكتب كم دفعت" };
+  if (!good(op.received)) return { ok: false, text: "اكتب كم استلمت من USDT" };
+  if (paid.some((p) => !book.accounts.some((a) => a.id === p.place && a.currencyCode === "MRU"))) return { ok: false, text: "حساب الدفع لم يعد موجودًا في «حسابي»" };
+  const shares = shareReceived(paid.map((p) => p.amount), round(op.received));
+  if (shares.some((s) => !(s > 0))) return { ok: false, text: "المبلغ المستلم صغير جدًا" };
+  let list = loadExchanges();
+  for (const [i, p] of paid.entries()) {
+    const id = `${op.id}-${i + 1}`;
+    if (list.some((e) => e.id === id)) continue;
+    const made = createExchange(list, { date, fromAccountId: p.place, fromCurrency: "MRU", paid: p.amount, toAccountId: binance.id, toCurrency: "USD", received: shares[i]!, note: [note, paid.length > 1 ? "شراء واحد من حسابين" : ""].filter(Boolean).join(" · ") || undefined }, now);
+    if (!made.ok) return { ok: false, text: made.message };
+    list = named(made.list, made.exchange, id);
+  }
+  // no الكاش side here: both ends are accounts
+  saveExchanges(list);
+  return { ok: true, text: `💱 شراء ${round(op.received)} USDT` };
+}
+
+/** The notifications he filled the amounts from are answered: «عمليات البنوك» does not ask about them again. */
+export function answerNotices(said: string[], outcome: string, waiting: { notices: RawBankNotice[]; card?: Omit<CardDeposit, "status">[] } | null): void {
+  if (said.length === 0) return;
+  const has = (id: string) => said.includes(id);
+  const notices = waiting?.notices ?? [];
+  let inbox = ingestBankNotices(loadBankInbox(), notices, myMoneyNumbers(loadAccountsBook())).inbox;
+  if (inbox.suggestions.some((s) => has(s.id) && s.status === "pending")) {
+    for (const s of inbox.suggestions) if (has(s.id) && s.status === "pending") inbox = decideSuggestion(inbox, s.id, "done", outcome);
+    saveBankInbox(inbox);
+  }
+  let card = mergeCardDeposits(loadCardDeposits(), waiting?.card ?? []);
+  if (card.some((d) => has(d.id) && d.status === "pending")) {
+    for (const d of card) if (has(d.id) && d.status === "pending") card = setDepositStatus(card, d.id, "recorded");
+    saveCardDeposits(card);
+  }
+}
+
+/** What the phone handed over, checked. */
+export function cleanOps(v: unknown): QuickOp[] {
+  if (!Array.isArray(v)) return [];
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "move", "usdt", "topup"].includes(o.act));
+}
+

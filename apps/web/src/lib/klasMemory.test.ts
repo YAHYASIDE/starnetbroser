@@ -55,3 +55,22 @@ describe("an order to do something goes to «كلاص», a question does not", (
     expect(wantsKlas("سجلات")).toBe(false);
   });
 });
+
+import { addWay, forgetWay } from "./klasMemory";
+import { klasSystem, withScreen } from "./klasKnowledge";
+
+describe("🧠 how a job is done", () => {
+  const at = new Date("2026-12-29T10:00:00Z");
+  it("kept once per job; what he showed himself is not replaced by what it worked out alone; and it goes with every message", () => {
+    let list = addWay([], "إضافة زبون", ["👆 إضافة زبون", " ", "✍️ الاسم"], false, at);
+    list = addWay(list, "اضافة زبون", ["📄 /clients", "👆 إضافة زبون"], true, at);
+    expect(list).toHaveLength(1);
+    expect(list[0]).toMatchObject({ shown: true, steps: ["📄 /clients", "👆 إضافة زبون"] });
+    expect(addWay(list, "إضافة زبون", ["👆 غيره"], false, at)).toBe(list);
+    expect(addWay(list, " ", ["👆 غيره"])).toBe(list);
+    const system = klasSystem([], "2026-12-29", list);
+    expect(system).toContain("★ اضافة زبون: 📄 /clients ← 👆 إضافة زبون");
+    expect(withScreen("سجّل", "صفحة /")).toContain("<his_screen_now>");
+    expect(forgetWay(list, list[0]!.id)).toEqual([]);
+  });
+});
