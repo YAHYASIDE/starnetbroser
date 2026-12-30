@@ -1206,6 +1206,16 @@ export async function kastNotificationsEnabled(): Promise<boolean | null> {
   }
 }
 
+/** ⏯️ Whether the KAST app's notifications are read on this phone; `on` changes it. Null off the phone or on an older build. */
+export async function kastReading(on?: boolean): Promise<boolean | null> {
+  if (!isRunningInAndroidApp()) return null;
+  try {
+    return (await LocalBrowser.kastReading(on === undefined ? {} : { on })).on;
+  } catch {
+    return null;
+  }
+}
+
 /** 🔔 The notification reader: access on, and really bound right now (null off the phone). */
 export async function notificationReaderStatus(): Promise<NotificationReaderStatus | null> {
   if (!isRunningInAndroidApp()) return null;

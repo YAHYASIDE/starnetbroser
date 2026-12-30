@@ -5,7 +5,7 @@ import { francBadge, francToSifa, isFrancAccount, sifaToFranc } from "@/lib/payC
 import { ChangeEvent, FormEvent, Fragment, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
 import { takePayTarget } from "@/lib/payDeepLink";
-import { confirmClosedMonthChange, ledgerEntryMonthDates } from "@/lib/monthClosing";
+import { confirmClosedMonthChange, ledgerEntryMonthDates, monthLabel } from "@/lib/monthClosing";
 import { loadAllocationStore, removeAllocationsForEntryFromStore, saveAllocationStore } from "@/lib/paymentAllocationStore";
 import {
   buildPreviousDebtPayment,
@@ -20,6 +20,8 @@ import {
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { buildCardStatementFor, cardDeviceRows, groupDevicesByCard, type CardDeviceGroups, type CardStatement } from "@/lib/cardDevices";
 import { debtRepId, isStarlinkTab, splitDebtsByRep, splitPreviousByRep, STARLINK_TABS, type StarlinkTab } from "@/lib/starlinkTabs";
+import { CardCorrectForm, CardOperations, FoldGroup } from "@/components/CardOperations";
+import { byMonth } from "@/lib/cardOps";
 import { DateInput } from "@/components/DateInput";
 import { PartySheet } from "@/components/AccountsSection";
 import { deviceMatchesQuery } from "@/lib/homeInsights";
@@ -50,12 +52,16 @@ import {
   addPaymentCard,
   type CardDeposit,
   depositLabel,
+  ignoreNotices,
+  lastIgnored,
   loadCardDeposits,
   loadPaymentCards,
+  noticesOlderThan,
   type PaymentCardList,
   pendingCardDeposits,
   pendingCardSpends,
   removePaymentCard,
+  restoreNotices,
   debtUsdToday,
   spendCandidates,
   rankAllSpend,
@@ -63,7 +69,7 @@ import {
   savePaymentCards,
   setDepositStatus,
 } from "@/lib/kastCards";
-import { drainKastDeposits, kastNotificationsEnabled, openKastNotificationAccess, pushFillCards } from "@/lib/localBrowser";
+import { drainKastDeposits, kastNotificationsEnabled, kastReading, openKastNotificationAccess, pushFillCards } from "@/lib/localBrowser";
 import { DEFAULT_TAX_ID, loadCardFillBook, maskedNumber, removeCardFill, saveCardFillBook, setCardFill, validateCardFill, type CardFillBook, type CardFillData, type CardFillInput } from "@/lib/cardFill";
 import { getRepresentative, loadRepresentativeStore, RepresentativeStore } from "@/lib/repStore";
 import {
@@ -71,9 +77,11 @@ import {
   CardMoveVia,
   CardPayment,
   cardShortfallForSuspended,
+  type CardStatementRow,
   CardTopUp,
   CardTopUpInput,
   CardTopUpList,
+  correctCardBalance,
   deleteCardTopUp,
   editCardTopUp,
   editSettlement,
@@ -131,7 +139,7 @@ export default function StarlinkPage() {
   // 💰 «حسابي»'s bank/wallet accounts - a card charge/withdraw can move one of them (its balance follows).
   const [moneyAccounts, setMoneyAccounts] = useState<MoneyAccount[]>([]);
   const [selected, setSelected] = useState<Set<string>>(new Set());
-  const [sheet, setSheet] = useState<"pay" | "topup" | "withdraw" | "prevpay" | "edittopup" | "editpay" | null>(null);
+  const [sheet, setSheet] = useState<"pay" | "topup" | "withdraw" | "prevpay" | "edittopup" | "editpay" | "correct" | null>(null);
   const [editTopUp, setEditTopUp] = useState<CardTopUp | null>(null);
   const [editPayment, setEditPayment] = useState<CardPayment | null>(null);
   const [previousDebts, setPreviousDebts] = useState<PreviousDebtList>([]);
@@ -148,6 +156,9 @@ export default function StarlinkPage() {
   /** «✏️ جهاز آخر»: the KAST payment whose device he is choosing by hand. */
   const [pickFor, setPickFor] = useState<CardDeposit | null>(null);
   const [kastNotifications, setKastNotifications] = useState<boolean | null>(null);
+  // ⏯️ his switch «قراءة إشعارات KAST» on this phone (null = not on a phone, or an older build)
+  const [kastOn, setKastOn] = useState<boolean | null>(null);
+  const [allSuspended, setAllSuspended] = useState(false);
   // 🛰️ Four icons at the top instead of one long page (his Oct 2026 ask): one section at a time.
   const [tab, setTab] = useState<StarlinkTab>(() => {
     try {
@@ -181,6 +192,7 @@ export default function StarlinkPage() {
       if (added.length) setDeposits(loadCardDeposits());
     });
     void kastNotificationsEnabled().then(setKastNotifications);
+    void kastReading().then(setKastOn);
     if (isDemoMode()) {
       setAccounts(loadDemoAccounts(demoAccounts));
       return;
@@ -222,6 +234,7 @@ export default function StarlinkPage() {
   const totalDebt = totalOpenDebtUsd(debts) + totalPreviousDebtUsd(openPrevious);
   const suspended = useMemo(() => listSuspendedWithDebt(accounts, debts, openPrevious), [accounts, debts, openPrevious]);
   const card = useMemo(() => buildCardStatement(topUps, listCardPayments(ledgerStore)), [topUps, ledgerStore]);
+  const cardMinus = card.balanceUsd < -0.005; // a real card never is: payments were written, top-ups were not
   const cardGroups = useMemo(() => groupDevicesByCard(accounts, paymentCards), [accounts, paymentCards]);
   const suspendedShortfall = cardShortfallForSuspended(suspended, card.balanceUsd);
   const selectedDebts = debts.filter((d) => selected.has(d.entry.id));
@@ -290,11 +303,146 @@ export default function StarlinkPage() {
     );
   };
 
-  const pendingNotices = pendingCardSpends(deposits).length + pendingCardDeposits(deposits).length;
+  /** One operation of the KAST card. */
+  const cardRow = (row: CardStatementRow) => (
+    <li key={`${row.type}-${row.id}`} className={`sl-row sl-card-row sl-card-${row.type}`}>
+      <div className="sl-row-main">
+        {row.type === "topup" ? (
+          (() => {
+            const t = row.topUp;
+            const out = t.direction === "out";
+            const via = t.via ?? "cash";
+            const acc = via === "account" ? moneyAccounts.find((a) => a.id === t.accountId) : undefined;
+            const place = via === "loss" ? "خسارة (مال ضائع)" : via === "account" ? `${acc?.icon ? `${acc.icon} ` : ""}${acc?.name ?? "تطبيق"}` : "الكاش";
+            if (via === "reset") {
+              return (
+                <>
+                  <strong>{t.fix ? "✏️ تصحيح الرصيد" : "🔄 تصفير الرصيد"}</strong>
+                  <span>{t.fix ? "حسب ما ظهر في تطبيق KAST - ليس مصروفًا" : "البداية من جديد - تصحيح، ليس مصروفًا"}</span>
+                </>
+              );
+            }
+            return (
+              <>
+                <strong>{out ? "💵 سحب رصيد" : "⬆️ شحن البطاقة"}</strong>
+                <span>
+                  {via === "loss" ? (
+                    <>خسارة (مال ضائع){t.note ? ` · ${t.note}` : ""}</>
+                  ) : (
+                    <>
+                      {out ? "إلى" : "من"} {place} <bdi dir="ltr">{formatAmount(t.paidAmount)}</bdi>{" "}
+                      {LEDGER_CURRENCY_LABELS[t.paidCurrency as LedgerCurrency] ?? t.paidCurrency}
+                      {isFrancAccount(acc) && <span className="franc-badge"> ({francBadge({ currencyCode: t.paidCurrency, amount: t.paidAmount }, true)})</span>}
+                      {t.note ? ` · ${t.note}` : ""}
+                    </>
+                  )}
+                </span>
+              </>
+            );
+          })()
+        ) : (
+          <>
+            <strong>⬇️ تسديد {account(row.payment.accountId)?.name ?? "جهاز"}</strong>
+            <span>{getClient(clientStore, account(row.payment.accountId)?.clientId)?.name ?? ""}</span>
+          </>
+        )}
+        <span className="sl-meta">
+          <bdi dir="ltr">{row.date}</bdi> · الرصيد بعدها <bdi dir="ltr">{usd(row.balanceAfter)}</bdi>
+        </span>
+      </div>
+      <div className="sl-row-side">
+        <strong dir="ltr" className={row.amountUsd >= 0 ? "sl-in" : "sl-out"}>
+          {row.amountUsd >= 0 ? "+" : "-"}
+          {formatAmount(Math.abs(row.amountUsd))} $
+        </strong>
+        {row.type === "topup" && row.topUp.fix && (
+          <button type="button" className="text-action sl-delete" onClick={() => removeTopUp(row.topUp)}>
+            حذف
+          </button>
+        )}
+        {!(row.type === "topup" && row.topUp.via === "reset") && (
+          <button
+            type="button"
+            className="text-action sl-edit"
+            onClick={() => (row.type === "topup" ? openEditTopUp(row.topUp) : openEditPayment(row.payment))}
+          >
+            تعديل
+          </button>
+        )}
+      </div>
+    </li>
+  );
+
+  /** 🔔 A Starlink payment KAST told about: whose D it paid. */
+  const spendRow = (s: CardDeposit) => {
+    const likely = spendCandidates(s.amountUsd, debts, currencyStore, { last4: s.cardLast4, of: (d) => account(d.accountId)?.paymentCardLast4 });
+    const exact = likely.some((c) => c.exact);
+    return (
+      <li key={s.id} className="sl-row kast-deposit-row kast-spend-row">
+        <div className="sl-row-main">
+          <strong>💳 {depositLabel(s)}</strong>
+          <span>
+            من إشعار KAST{s.at ? ` · ${new Date(s.at).toLocaleDateString("en-GB")}` : ""} -{" "}
+            {exact ? "سدّد D الجهاز الذي دُفع له:" : likely.length ? "لا يوجد D بنفس المبلغ - الأقرب:" : "لا يوجد D مفتوح قريب من هذا المبلغ"}
+          </span>
+        </div>
+        <div className="kast-deposit-actions">
+          {likely.map(({ debt: d, usd: dUsd, exact: isExact }) => {
+            const cost = d.entry.starlinkCost;
+            const foreign = cost?.currencyCode && cost.currencyCode !== "USD" && cost.amount ? cost : undefined;
+            return (
+              <button
+                key={d.entry.id}
+                type="button"
+                className={isExact ? "dialog-primary" : "dialog-secondary"}
+                onClick={() => {
+                  openPay([d]);
+                  setSpendToRecord(s);
+                }}
+              >
+                سدّد {account(d.accountId)?.name ?? "جهاز"} (
+                {foreign ? (
+                  <>
+                    <bdi dir="ltr">{formatAmount(foreign.amount!)}</bdi> {foreign.currencyCode} ≈ <bdi dir="ltr">{usd(dUsd)}</bdi>
+                  </>
+                ) : (
+                  <bdi dir="ltr">{usd(dUsd)}</bdi>
+                )}
+                )
+              </button>
+            );
+          })}
+          <button type="button" className="dialog-secondary" onClick={() => setPickFor(s)}>
+            ✏️ جهاز آخر
+          </button>
+          <button type="button" className="text-action" onClick={() => ignore([s])}>تجاهل</button>
+        </div>
+      </li>
+    );
+  };
+  /** 🔔 Dollars that reached KAST. */
+  const depositRow = (d: CardDeposit) => (
+    <li key={d.id} className="sl-row kast-deposit-row">
+      <div className="sl-row-main">
+        <strong>💵 {depositLabel(d)}</strong>
+        <span>من بريد KAST{d.at ? ` · ${new Date(d.at).toLocaleDateString("en-GB")}` : ""} - لم يُسجَّل بعد</span>
+      </div>
+      <div className="kast-deposit-actions">
+        <button type="button" className="dialog-primary" onClick={() => recordDeposit(d)}>سجّل شحناً</button>
+        <button type="button" className="text-action" onClick={() => ignore([d])}>تجاهل</button>
+      </div>
+    </li>
+  );
+
+  const spends = pendingCardSpends(deposits);
+  const received = pendingCardDeposits(deposits);
+  const pendingNotices = spends.length + received.length;
+  const oldNotices = noticesOlderThan(deposits, 30);
+  const ignoredLast = lastIgnored(deposits);
   const tabCount: Record<StarlinkTab, number> = {
     devices: allSplit.mine.length + allPrevSplit.mine.length,
     reps: debts.length - allSplit.mine.length + allPrevRepCount,
-    cards: paymentCards.length,
+    cards: 0, // 💳 how many cards he has isn't something waiting - it's written on their list
     notices: pendingNotices,
   };
   const toggleAll = (list: OpenShipmentDebt[]) =>
@@ -487,6 +635,39 @@ export default function StarlinkPage() {
     setDeposits(next);
   }
 
+  /** «تجاهل» one or many - they only leave the list (no balance, no record), and «↩️» brings them back. */
+  function ignore(list: CardDeposit[]) {
+    if (list.length === 0) return;
+    if (list.length > 1 && !window.confirm(`تجاهل ${list.length} إشعارًا من KAST؟ تختفي من القائمة فقط: لا تُحذف عملية ولا يتغير حساب جهاز أو زبون. وترجع بزر «تراجع».`)) return;
+    const next = ignoreNotices(loadCardDeposits(), list.map((d) => d.id));
+    saveCardDeposits(next);
+    setDeposits(next);
+  }
+
+  function bringBack(list: CardDeposit[]) {
+    const next = restoreNotices(loadCardDeposits(), list.map((d) => d.id));
+    saveCardDeposits(next);
+    setDeposits(next);
+  }
+
+  async function switchKast(on: boolean) {
+    const now = await kastReading(on);
+    if (now !== null) setKastOn(now);
+    setToast(now === null ? "تعذّر التغيير على هذا الهاتف" : now ? "✓ قراءة إشعارات KAST تعمل" : "✓ توقفت قراءة إشعارات KAST. البنوك والواتساب كما هي");
+  }
+
+  function correctCard(actualUsd: number): string | null {
+    const date = todayInput();
+    if (!confirmClosedMonthChange([date])) return "لم يُحفظ (الشهر مُقفل)";
+    const result = correctCardBalance(topUps, card.balanceUsd, actualUsd, date);
+    if (!result.ok) return result.message;
+    setTopUps(result.list);
+    saveCardTopUps(result.list);
+    setSheet(null);
+    setToast(`✓ رصيد بطاقة KAST الآن ${usd(actualUsd)}`);
+    return null;
+  }
+
   function recordDeposit(deposit: CardDeposit) {
     setDepositToRecord(deposit);
     setSheet("topup");
@@ -524,7 +705,7 @@ export default function StarlinkPage() {
 
   function removeTopUp(topUp: CardTopUp) {
     const isWithdraw = topUp.direction === "out";
-    if (!window.confirm(isWithdraw ? "حذف عملية السحب هذه؟ يُحذف أثرها من الكاش/التطبيق أيضًا." : "حذف عملية الشحن هذه؟ يُحذف قيدها من الكاش أيضًا.")) return;
+    if (!window.confirm(topUp.fix ? "حذف تصحيح الرصيد هذا؟ يرجع الرصيد كما كان قبله." : isWithdraw ? "حذف عملية السحب هذه؟ يُحذف أثرها من الكاش/التطبيق أيضًا." : "حذف عملية الشحن هذه؟ يُحذف قيدها من الكاش أيضًا.")) return;
     if (!confirmClosedMonthChange([topUp.date])) return;
     const next = deleteCardTopUp(topUps, topUp.id);
     setTopUps(next);
@@ -622,23 +803,23 @@ export default function StarlinkPage() {
             {debts.length} D منك{openPrevious.length > 0 ? ` · ${openPrevious.length} دين سابق` : ""}
           </small>
         </div>
-        <div className={`sl-summary-item sl-summary-card${card.balanceUsd < totalDebt ? " sl-summary-short" : ""}`}>
-          <span>💳 رصيد بطاقة كاش</span>
+        <div className={`sl-summary-item sl-summary-card${card.balanceUsd < totalDebt ? " sl-summary-short" : ""}${cardMinus ? " sl-summary-minus" : ""}`}>
+          <span>💳 رصيد بطاقة KAST</span>
           <strong dir="ltr">{usd(card.balanceUsd)}</strong>
-          <small>{card.balanceUsd < totalDebt ? `ينقصها ${usd(totalDebt - card.balanceUsd)} لتسديد الكل` : "يكفي لتسديد الكل"}</small>
+          <small>{cardMinus ? "رصيد غير حقيقي - صحّحه من «💳 البطاقات»" : card.balanceUsd < totalDebt ? `ينقصها ${usd(totalDebt - card.balanceUsd)} لتسديد الكل` : "يكفي لتسديد الكل"}</small>
         </div>
       </section>
 
       {suspended.length > 0 && (
         <section className="section sl-alert">
-          <h2 className="sl-title">⚠️ أجهزة توقفت وعليها D - ادفع لستارلينك الآن</h2>
+          <h2 className="sl-title">⚠️ أجهزة توقفت وعليها D ({suspended.length}) - ادفع لستارلينك الآن</h2>
           {suspendedShortfall > 0 && (
             <p className="sl-card-short">
               💳 رصيد البطاقة لا يكفي لها - ينقصها <bdi dir="ltr">{usd(suspendedShortfall)}</bdi>. اشحنها من أيقونة «💳 البطاقات».
             </p>
           )}
           <ul className="sl-list">
-            {suspended.map((s) => (
+            {(allSuspended ? suspended : suspended.slice(0, 3)).map((s) => (
               <li key={s.account.id} className="sl-row sl-row-alert">
                 <div className="sl-row-main">
                   <strong>{s.account.name}</strong>
@@ -657,6 +838,11 @@ export default function StarlinkPage() {
               </li>
             ))}
           </ul>
+          {suspended.length > 3 && (
+            <button type="button" className="text-action card-fold-more" onClick={() => setAllSuspended(!allSuspended)}>
+              {allSuspended ? "طيّ القائمة ▴" : `عرض الباقي (${suspended.length - 3}) ▾`}
+            </button>
+          )}
         </section>
       )}
 
@@ -748,88 +934,35 @@ export default function StarlinkPage() {
       )}
 
       {tab === "cards" && (
-      <section className="section">
-        <div className="sl-head" data-tour="card-section">
-          <h2 className="sl-title">💳 بطاقة كاش</h2>
-          <div className="sl-card-actions">
+        <section className="section">
+          <div className="sl-head" data-tour="card-section">
+            <h2 className="sl-title">💳 بطاقة KAST</h2>
+            <button type="button" className="text-action" onClick={() => setSheet("correct")}>
+              ✏️ صحّح الرصيد
+            </button>
+          </div>
+          <p className="settings-hint">دولارات KAST وحدها، وليست «الكاش»: كل شحن يزيدها، وكل تسديد لستارلينك ينقصها.</p>
+          {cardMinus && (
+            <p className="sl-card-short">⚠️ الرصيد تحت الصفر، وهذا لا يحدث في بطاقة: سُجّلت تسديدات أكثر من الشحن. اضغط «✏️ صحّح الرصيد» واكتب ما يظهر في KAST.</p>
+          )}
+          <div className="sl-card-actions card-main-actions">
             <button type="button" className="btn-icon" onClick={() => setSheet("topup")}>
-              + شحن البطاقة
+              ⬆️ شحن البطاقة
             </button>
             <button type="button" className="btn-icon sl-withdraw-btn" onClick={() => setSheet("withdraw")}>
               💵 سحب رصيد
             </button>
           </div>
-        </div>
-        {card.rows.length === 0 ? (
-          <p className="empty-state">لا توجد حركات بعد. سجّل «شحن البطاقة» عندما تضع فيها مالًا.</p>
-        ) : (
-          <ul className="sl-list">
-            {card.rows.map((row) => (
-              <li key={`${row.type}-${row.id}`} className={`sl-row sl-card-row sl-card-${row.type}`}>
-                <div className="sl-row-main">
-                  {row.type === "topup" ? (
-                    (() => {
-                      const t = row.topUp;
-                      const out = t.direction === "out";
-                      const via = t.via ?? "cash";
-                      const acc = via === "account" ? moneyAccounts.find((a) => a.id === t.accountId) : undefined;
-                      const place = via === "loss" ? "خسارة (مال ضائع)" : via === "account" ? `${acc?.icon ? `${acc.icon} ` : ""}${acc?.name ?? "تطبيق"}` : "الكاش";
-                      if (via === "reset") {
-                        return (
-                          <>
-                            <strong>🔄 تصفير الرصيد</strong>
-                            <span>البداية من جديد - تصحيح، ليس مصروفًا</span>
-                          </>
-                        );
-                      }
-                      return (
-                        <>
-                          <strong>{out ? "💵 سحب رصيد" : "⬆️ شحن البطاقة"}</strong>
-                          <span>
-                            {via === "loss" ? (
-                              <>خسارة (مال ضائع){t.note ? ` · ${t.note}` : ""}</>
-                            ) : (
-                              <>
-                                {out ? "إلى" : "من"} {place} <bdi dir="ltr">{formatAmount(t.paidAmount)}</bdi>{" "}
-                                {LEDGER_CURRENCY_LABELS[t.paidCurrency as LedgerCurrency] ?? t.paidCurrency}
-                                {isFrancAccount(acc) && <span className="franc-badge"> ({francBadge({ currencyCode: t.paidCurrency, amount: t.paidAmount }, true)})</span>}
-                                {t.note ? ` · ${t.note}` : ""}
-                              </>
-                            )}
-                          </span>
-                        </>
-                      );
-                    })()
-                  ) : (
-                    <>
-                      <strong>⬇️ تسديد {account(row.payment.accountId)?.name ?? "جهاز"}</strong>
-                      <span>{getClient(clientStore, account(row.payment.accountId)?.clientId)?.name ?? ""}</span>
-                    </>
-                  )}
-                  <span className="sl-meta">
-                    <bdi dir="ltr">{row.date}</bdi> · الرصيد بعدها <bdi dir="ltr">{usd(row.balanceAfter)}</bdi>
-                  </span>
-                </div>
-                <div className="sl-row-side">
-                  <strong dir="ltr" className={row.amountUsd >= 0 ? "sl-in" : "sl-out"}>
-                    {row.amountUsd >= 0 ? "+" : "-"}
-                    {formatAmount(Math.abs(row.amountUsd))} $
-                  </strong>
-                  {!(row.type === "topup" && row.topUp.via === "reset") && (
-                    <button
-                      type="button"
-                      className="text-action sl-edit"
-                      onClick={() => (row.type === "topup" ? openEditTopUp(row.topUp) : openEditPayment(row.payment))}
-                    >
-                      تعديل
-                    </button>
-                  )}
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
-      </section>
+          <CardOperations
+            rows={card.rows}
+            textsOf={(r) => {
+              if (r.type === "topup") return [r.topUp.note, moneyAccounts.find((a) => a.id === r.topUp.accountId)?.name];
+              const acc = account(r.payment.accountId);
+              return [acc?.name, acc?.expectedEmail, getClient(clientStore, acc?.clientId)?.name];
+            }}
+            row={cardRow}
+          />
+        </section>
       )}
 
       {tab === "cards" && (
@@ -845,73 +978,68 @@ export default function StarlinkPage() {
         onRemoveDetails={(card) => {
           if (window.confirm(`حذف بيانات التعبئة للبطاقة ${card.name} •${card.last4}؟ تبقى البطاقة في القائمة.`)) storeFillBook(removeCardFill(fillBook, card.id));
         }}
-        notifications={kastNotifications}
-        onEnableNotifications={() => {
-          void openKastNotificationAccess();
-          // Back from Android's screen: read the switch again.
-          window.setTimeout(() => void kastNotificationsEnabled().then(setKastNotifications), 4000);
-        }}
       />
       )}
 
       {tab === "notices" && (
         <section className="section">
-          <div className="sl-head">
-            <h2 className="sl-title">🔔 إشعارات كاست - دخل وسحب</h2>
+          <div className="sl-head" data-tour="kast-notices">
+            <h2 className="sl-title">🔔 إشعارات KAST ({pendingNotices})</h2>
           </div>
-          {pendingNotices === 0 && (
-            <p className="empty-state">لا إشعارات KAST تنتظر. كل دفعة من البطاقة (سحب) أو شحن لها (دخل) يصل إشعارها يظهر هنا لتسجّله.</p>
+          {kastNotifications === false && (
+            <div className="kast-notify-status">
+              <span>الدفعات الناجحة تظهر فقط في إشعارات تطبيق KAST. فعّل «الوصول إلى الإشعارات» لـ STAR NET.</span>
+              <button
+                type="button"
+                className="dialog-primary"
+                onClick={() => {
+                  void openKastNotificationAccess();
+                  // Back from Android's screen: read the switch again.
+                  window.setTimeout(() => void kastNotificationsEnabled().then(setKastNotifications), 4000);
+                }}
+              >
+                تفعيل
+              </button>
+            </div>
           )}
-        {pendingCardSpends(deposits).length > 0 && (
-          <ul className="sl-list kast-deposits">
-            {pendingCardSpends(deposits).map((s) => {
-              const likely = spendCandidates(s.amountUsd, debts, currencyStore, { last4: s.cardLast4, of: (d) => account(d.accountId)?.paymentCardLast4 });
-              const exact = likely.some((c) => c.exact);
-              return (
-                <li key={s.id} className="sl-row kast-deposit-row kast-spend-row">
-                  <div className="sl-row-main">
-                    <strong>💳 {depositLabel(s)}</strong>
-                    <span>
-                      من إشعار KAST{s.at ? ` · ${new Date(s.at).toLocaleDateString("en-GB")}` : ""} -{" "}
-                      {exact ? "سدّد D الجهاز الذي دُفع له:" : likely.length ? "لا يوجد D بنفس المبلغ - الأقرب:" : "لا يوجد D مفتوح قريب من هذا المبلغ"}
-                    </span>
-                  </div>
-                  <div className="kast-deposit-actions">
-                    {likely.map(({ debt: d, usd: dUsd, exact: isExact }) => {
-                      const cost = d.entry.starlinkCost;
-                      const foreign = cost?.currencyCode && cost.currencyCode !== "USD" && cost.amount ? cost : undefined;
-                      return (
-                        <button
-                          key={d.entry.id}
-                          type="button"
-                          className={isExact ? "dialog-primary" : "dialog-secondary"}
-                          onClick={() => {
-                            openPay([d]);
-                            setSpendToRecord(s);
-                          }}
-                        >
-                          سدّد {account(d.accountId)?.name ?? "جهاز"} (
-                          {foreign ? (
-                            <>
-                              <bdi dir="ltr">{formatAmount(foreign.amount!)}</bdi> {foreign.currencyCode} ≈ <bdi dir="ltr">{usd(dUsd)}</bdi>
-                            </>
-                          ) : (
-                            <bdi dir="ltr">{usd(dUsd)}</bdi>
-                          )}
-                          )
-                        </button>
-                      );
-                    })}
-                    <button type="button" className="dialog-secondary" onClick={() => setPickFor(s)}>
-                      ✏️ جهاز آخر
-                    </button>
-                    <button type="button" className="text-action" onClick={() => updateDeposit(s.id, "dismissed")}>تجاهل</button>
-                  </div>
-                </li>
-              );
-            })}
-          </ul>
-        )}
+          {kastNotifications && kastOn !== null && (
+            <div className={`kast-notify-status${kastOn ? " is-on" : ""}`}>
+              <span>
+                {kastOn
+                  ? "✓ تُقرأ إشعارات KAST: كل دفعة أو شحن يظهر هنا لتسجّله."
+                  : "⏸️ متوقفة: لا تُضاف هنا عملية جديدة. البنوك والواتساب تُقرأ كالعادة، وتنبيه رفض الدفع من بريد KAST يبقى."}
+              </span>
+              <button type="button" className={kastOn ? "dialog-secondary" : "dialog-primary"} onClick={() => void switchKast(!kastOn)}>
+                {kastOn ? "⏸️ أوقف القراءة" : "▶️ شغّل القراءة"}
+              </button>
+            </div>
+          )}
+          {pendingNotices > 1 && (
+            <div className="sl-card-actions card-main-actions">
+              {oldNotices.length > 0 && oldNotices.length < pendingNotices && (
+                <button type="button" className="btn-icon" onClick={() => ignore(oldNotices)}>
+                  تجاهل الأقدم من شهر ({oldNotices.length})
+                </button>
+              )}
+              <button type="button" className="btn-icon sl-withdraw-btn" onClick={() => ignore([...spends, ...received])}>
+                تجاهل الكل ({pendingNotices})
+              </button>
+            </div>
+          )}
+          {ignoredLast.length > 0 && (
+            <button type="button" className="text-action card-fold-more" onClick={() => bringBack(ignoredLast)}>
+              ↩️ تراجع: أرجع آخر ما تجاهلته ({ignoredLast.length})
+            </button>
+          )}
+          {pendingNotices === 0 && <p className="empty-state">لا إشعارات KAST تنتظر.</p>}
+          {spends.length > 0 && <h3 className="sl-title card-group-title">⬇️ دفعات خرجت من البطاقة ({spends.length})</h3>}
+          {byMonth(spends).map((g, i) => (
+            <FoldGroup key={`s-${g.month}`} title={g.month ? monthLabel(g.month) : "بلا تاريخ"} sub={<bdi dir="ltr">{usd(g.items.reduce((n, d) => n + d.amountUsd, 0))}</bdi>} items={g.items} startOpen={i === 0 && pendingNotices <= 10} row={spendRow} listClass="kast-deposits" />
+          ))}
+          {received.length > 0 && <h3 className="sl-title card-group-title">⬆️ أموال وصلت إلى البطاقة ({received.length})</h3>}
+          {byMonth(received).map((g, i) => (
+            <FoldGroup key={`r-${g.month}`} title={g.month ? monthLabel(g.month) : "بلا تاريخ"} sub={<bdi dir="ltr">{usd(g.items.reduce((n, d) => n + d.amountUsd, 0))}</bdi>} items={g.items} startOpen={i === 0 && pendingNotices <= 10} row={depositRow} listClass="kast-deposits" />
+          ))}
         {pickFor && (
           <SpendPickerSheet
             spend={pickFor}
@@ -928,23 +1056,13 @@ export default function StarlinkPage() {
             onClose={() => setPickFor(null)}
           />
         )}
-        {pendingCardDeposits(deposits).length > 0 && (
-          <ul className="sl-list kast-deposits">
-            {pendingCardDeposits(deposits).map((d) => (
-              <li key={d.id} className="sl-row kast-deposit-row">
-                <div className="sl-row-main">
-                  <strong>💵 {depositLabel(d)}</strong>
-                  <span>من بريد KAST{d.at ? ` · ${new Date(d.at).toLocaleDateString("en-GB")}` : ""} - لم يُسجَّل بعد</span>
-                </div>
-                <div className="kast-deposit-actions">
-                  <button type="button" className="dialog-primary" onClick={() => recordDeposit(d)}>سجّل شحناً</button>
-                  <button type="button" className="text-action" onClick={() => updateDeposit(d.id, "dismissed")}>تجاهل</button>
-                </div>
-              </li>
-            ))}
-          </ul>
-        )}
         </section>
+      )}
+
+      {sheet === "correct" && (
+        <PartySheet title="✏️ صحّح رصيد بطاقة KAST" onClose={() => setSheet(null)}>
+          <CardCorrectForm balanceUsd={card.balanceUsd} onSave={correctCard} onCancel={() => setSheet(null)} />
+        </PartySheet>
       )}
 
       {sheet === "pay" && (
@@ -994,7 +1112,13 @@ export default function StarlinkPage() {
       )}
 
       {sheet === "topup" && (
-        <PartySheet title="شحن بطاقة كاش" onClose={() => setSheet(null)}>
+        <PartySheet
+          title="شحن بطاقة KAST"
+          onClose={() => {
+            setDepositToRecord(null); // closed with ✕: the next «شحن» must not carry this notice
+            setSheet(null);
+          }}
+        >
           <MovementForm
             direction="in"
             mruRate={mruRate}
@@ -1235,7 +1359,7 @@ function PayForm({
       </label>
       <label className="ledger-d-toggle party-cash-toggle">
         <input type="checkbox" checked={fromCard} onChange={(e) => setFromCard(e.target.checked)} />
-        <span>💳 من بطاقة كاش (الرصيد بعدها {usd(cardBalance - (fromCard ? total : 0))})</span>
+        <span>💳 من بطاقة KAST (الرصيد بعدها {usd(cardBalance - (fromCard ? total : 0))})</span>
       </label>
       {fromCard && cardBalance < total && <p className="account-card-alert">رصيد البطاقة لا يكفي - سجّل شحن البطاقة أولًا، أو تابع ويصبح رصيدها سالبًا.</p>}
       <p className="settings-hint">تزول D عن {items.length === 1 ? "الجهاز" : "هذه الأجهزة"}، وينزل الربح وحصة المندوب بتاريخ الدفع.</p>
@@ -1355,7 +1479,7 @@ function PreviousPayForm({
       </label>
       <label className="ledger-d-toggle party-cash-toggle">
         <input type="checkbox" checked={fromCard} onChange={(e) => setFromCard(e.target.checked)} />
-        <span>💳 من بطاقة كاش (الرصيد بعدها {usd(cardBalance - (fromCard ? paid : 0))})</span>
+        <span>💳 من بطاقة KAST (الرصيد بعدها {usd(cardBalance - (fromCard ? paid : 0))})</span>
       </label>
       <p className="settings-hint">يُسجَّل المبلغ دينًا على الزبون في كشف الجهاز، والفرق بينه وبين ما دفعته (إن وجد) ربح لك بتاريخ الدفع.</p>
       {error && <p className="account-card-alert">{error}</p>}
@@ -1678,7 +1802,7 @@ function SettlementEditForm({
       </label>
       <label className="ledger-d-toggle party-cash-toggle">
         <input type="checkbox" checked={fromCard} onChange={(e) => setFromCard(e.target.checked)} />
-        <span>💳 دُفع من بطاقة كاش</span>
+        <span>💳 دُفع من بطاقة KAST</span>
       </label>
       {!fromCard && <p className="settings-hint">بدون البطاقة يرجع المبلغ إلى رصيدها ويختفي التسديد من هذه القائمة.</p>}
       {error && <div className="account-card-alert ledger-form-error">{error}</div>}
@@ -1709,8 +1833,6 @@ function PaymentCardsSection({
   onRemove,
   onSaveDetails,
   onRemoveDetails,
-  notifications,
-  onEnableNotifications,
 }: {
   cards: PaymentCardList;
   /** Each card's devices, devices on an unregistered card, devices whose card isn't known. */
@@ -1722,9 +1844,6 @@ function PaymentCardsSection({
   onRemove: (id: string) => void;
   onSaveDetails: (card: PaymentCardList[number], input: CardFillInput) => string | null;
   onRemoveDetails: (card: PaymentCardList[number]) => void;
-  /** «Notification access» on (KAST payments read), off, or null off the phone. */
-  notifications: boolean | null;
-  onEnableNotifications: () => void;
 }) {
   const [last4, setLast4] = useState("");
   const [name, setName] = useState("");
@@ -1734,6 +1853,8 @@ function PaymentCardsSection({
   const [showUnregistered, setShowUnregistered] = useState(false);
   // 📡 The card whose devices are open (email + the day each one renews = when the card is charged).
   const [openCard, setOpenCard] = useState<string | null>(null);
+  const [listOpen, setListOpen] = useState(false);
+  const [adding, setAdding] = useState(false);
 
   function submit(event: FormEvent) {
     event.preventDefault();
@@ -1742,36 +1863,33 @@ function PaymentCardsSection({
     if (!problem) {
       setLast4("");
       setName("");
+      setAdding(false);
+      setListOpen(true);
     }
   }
 
   return (
     <section className="section">
       <div className="sl-head">
-        <h2 className="sl-title">💳 بطاقاتي (KAST)</h2>
+        <button type="button" className="sl-collapse" aria-expanded={listOpen} onClick={() => setListOpen(!listOpen)}>
+          <h2 className="sl-title">🗂️ بطاقاتي عند KAST</h2>
+          <span className="sl-collapse-count">{cards.length}</span>
+          <span className="sl-collapse-chevron" aria-hidden="true">{listOpen ? "▴" : "▾"}</span>
+        </button>
+        <button type="button" className="text-action" onClick={() => setAdding(!adding)}>
+          {adding ? "إلغاء" : "+ بطاقة"}
+        </button>
       </div>
-      <p className="settings-hint">
-        عند رفض دفع Starlink يصلك تنبيه في تيليغرام مع الجهاز الأرجح (من المبلغ، وأجهزة البطاقة أولاً). اختر بطاقة كل جهاز من نافذة تعديله.
-      </p>
-      {notifications !== null && (
-        <div className={`kast-notify-status${notifications ? " is-on" : ""}`}>
-          {notifications ? (
-            <span>🔔 قراءة إشعارات KAST مفعّلة ✓ - الدفعات الناجحة تظهر أعلاه لتسدّد D جهازها</span>
-          ) : (
-            <>
-              <span>🔔 الدفعات الناجحة تظهر فقط في إشعارات تطبيق KAST - فعّل «الوصول إلى الإشعارات» لـ STAR NET</span>
-              <button type="button" className="dialog-primary" onClick={onEnableNotifications}>
-                تفعيل
-              </button>
-            </>
-          )}
-        </div>
+      {listOpen && (
+        <p className="settings-hint">
+          عند رفض دفع Starlink يصلك تنبيه في تيليغرام مع الجهاز الأرجح (من المبلغ، وأجهزة البطاقة أولاً). اختر بطاقة كل جهاز من نافذة تعديله.
+        </p>
       )}
-      {cards.length > 0 && (
+      {listOpen && cards.length > 0 && (
         <ul className="sl-list">
           {cards.map((card) => (
             <Fragment key={card.id}>
-            <li className="sl-row">
+            <li className="sl-row kast-card-row">
               <div className="sl-row-main">
                 <strong>{card.name}</strong>
                 <span>
@@ -1830,16 +1948,18 @@ function PaymentCardsSection({
           ⚠️ {groups.unregistered.length} {groups.unregistered.length === 1 ? "جهاز يُدفع ببطاقة غير مسجّلة" : "أجهزة تُدفع ببطاقات غير مسجّلة"} عندك - اضغط لتراها
         </button>
       )}
-      {cards.length > 0 && groups.unknown > 0 && (
+      {listOpen && cards.length > 0 && groups.unknown > 0 && (
         <p className="settings-hint">{groups.unknown} جهاز لم تُعرف بطاقته بعد - تُقرأ من صفحة الفوترة عند المزامنة.</p>
       )}
+      {adding && (
       <form className="kast-card-form" onSubmit={submit}>
         <input dir="ltr" inputMode="numeric" maxLength={4} placeholder="آخر 4 أرقام" value={last4} onChange={(e) => setLast4(e.target.value.replace(/\D/g, ""))} />
         <input placeholder="اسم البطاقة (اختياري)" value={name} onChange={(e) => setName(e.target.value)} />
         <button type="submit" className="dialog-primary">+ إضافة</button>
       </form>
+      )}
       {error && <div className="account-card-alert">{error}</div>}
-      {cards.length > 0 && (
+      {listOpen && cards.length > 0 && (
         <p className="settings-hint">
           💳 أكمل بيانات البطاقة (الرقم، الاسم، التاريخ، الرمز، العنوان، رقم الهوية/الجواز) مرة واحدة: في متصفح أي جهاز، عند الضغط على خانة البطاقة في صفحة الدفع - أو زر 💳 في الأعلى - تختار البطاقة فتُملأ الخانات وحدها. تبقى في هاتفك ونسختك الاحتياطية فقط.
         </p>

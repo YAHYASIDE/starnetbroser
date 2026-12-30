@@ -33,6 +33,12 @@ final class KastMail {
 
     enum Kind { DECLINED, RECEIVED, SPENT }
 
+    /** «إيقاف قراءة إشعارات KAST» (his Dec 30 2026 ask): with it off, payments and dollars received are not kept; a refusal
+     * from the mail still warns him (a device could stop). */
+    static boolean kept(Kind kind, boolean reading) {
+        return reading || kind == Kind.DECLINED;
+    }
+
     static final class Message {
         final String id;
         final long at;

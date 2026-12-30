@@ -41,8 +41,9 @@ import org.json.JSONObject;
 /**
  * 📌 «خط الرصيد» (his Dec 30 2026 asks): a very small coloured, see-through icon for each of his places, over every app, and one fixed
  * notification. The numbers come ready from the app or its background page (lib/moneyLineRun.ts → apply); they are only shown here, never
- * counted. They are one block (his «يكونون كلهم معًا في مكان واحد»): a drag moves it anywhere, a tap on an icon opens its small window (MoneyPanel),
- * «＋» the same window with the place still to choose, a long press hides the block behind one dot. What he writes
+ * counted. They are one block (his «يكونون كلهم معًا في مكان واحد»): a drag moves it anywhere. The amounts are always hidden (his «دائمًا تختفي…
+ * لمدة 10 ثوانٍ فقط»): a tap shows them all for ten seconds, and a tap on an icon meanwhile opens its small window (MoneyPanel);
+ * «＋» opens it at once with the place still to choose, a long press hides the block behind one dot. What he writes
  * in the window waits here (`ops`) until a page of the app wrote it into «حسابي» - kept over a restart, handed to one page at a time.
  * They step aside while STAR NET itself is on the screen. The lock screen never shows the amounts. Never FLAG_SECURE
  * on a window over the apps: his phone then refuses every screenshot, of any app. Nothing is logged.
@@ -66,6 +67,8 @@ public class MoneyLineService extends Service {
     private static final long LEASE_MS = 30_000L;
     /** How long a change stays marked. */
     private static final long MOVED_MS = 12_000L;
+    /** How long a tap shows the amounts. */
+    static final long PEEK_MS = 10_000L;
 
     private static volatile MoneyLineService live;
     private static volatile boolean appFront;
@@ -77,6 +80,12 @@ public class MoneyLineService extends Service {
     private View panel;
     private List<MoneyLineRules.Row> rows = new ArrayList<>();
     private Map<String, Double> moved = new HashMap<>();
+    /** The amounts are on the icons now (a tap, for PEEK_MS). */
+    private boolean peek;
+    private final Runnable cover = () -> {
+        peek = false;
+        draw();
+    };
     private final Runnable calm = () -> {
         moved = new HashMap<>();
         draw();
@@ -374,6 +383,7 @@ public class MoneyLineService extends Service {
         JSONObject state = state();
         if (appFront || rows.isEmpty() || !state.optBoolean("line") || !FloatingAssistantService.canOverlay(this)) {
             removeIcons();
+            peek = false;
             return;
         }
         boolean fresh = block == null;
@@ -399,8 +409,16 @@ public class MoneyLineService extends Service {
         return null;
     }
 
-    /** One icon: its short name over its number, on its own colour; the dot when all are hidden. Its colour lets the app behind show. */
-    static void fillIcon(LinearLayout box, JSONObject json, MoneyLineRules.Row row, Double by, JSONObject state) {
+    private void peek() {
+        peek = true;
+        main.removeCallbacks(cover);
+        main.postDelayed(cover, PEEK_MS);
+        draw();
+    }
+
+    /** One icon: its short name - over its number only while `amounts` - on its own colour; the dot when all are hidden. Its colour lets the
+     * app behind show. A place that just moved has a green or red edge, never its amount unasked. */
+    static void fillIcon(LinearLayout box, JSONObject json, MoneyLineRules.Row row, Double by, JSONObject state, boolean amounts) {
         Context context = box.getContext();
         float d = context.getResources().getDisplayMetrics().density;
         int size = Math.max(1, Math.min(3, state.optInt("size", 1)));
@@ -441,17 +459,31 @@ public class MoneyLineService extends Service {
         box.setPadding(side, up, side, up);
         float number = size == 1 ? 10f : size == 2 ? 12f : 15f;
         String name = json.optString("tag", row.name);
+        if (!amounts) {
+            SpannableStringBuilder only = new SpannableStringBuilder(name);
+            waiting(only, row);
+            TextView label = words(context, only, number, d);
+            label.setTypeface(Typeface.DEFAULT_BOLD);
+            label.setPadding(0, up, 0, up);
+            box.addView(label);
+            box.setContentDescription(row.name + " - اضغط ليظهر الرصيد");
+            return;
+        }
         box.addView(words(context, by == null ? name : MoneyLineRules.movedText(by), number * 0.72f, d));
         String unit = "$".equals(row.unit) ? "$" : "";
         SpannableStringBuilder line = new SpannableStringBuilder("\u2066" + json.optString("short", row.text) + unit + "\u2069");
-        if (!row.open.isEmpty()) {
-            line.append(" •");
-            line.setSpan(new ForegroundColorSpan(YELLOW), line.length() - 1, line.length(), 0);
-        }
+        waiting(line, row);
         TextView value = words(context, line, number, d);
         value.setTypeface(Typeface.DEFAULT_BOLD);
         box.addView(value);
         box.setContentDescription(row.name + " " + row.text + " " + row.unit);
+    }
+
+    /** The yellow dot: the bank said something he has not written yet. */
+    private static void waiting(SpannableStringBuilder line, MoneyLineRules.Row row) {
+        if (row.open.isEmpty()) return;
+        line.append(" •");
+        line.setSpan(new ForegroundColorSpan(YELLOW), line.length() - 1, line.length(), 0);
     }
 
     /** «＋»: write an operation on any of them. */
@@ -503,6 +535,7 @@ public class MoneyLineService extends Service {
         private boolean held;
         private final Runnable hold = () -> {
             held = true;
+            peek = false;
             fold(!folded());
             show();
         };
@@ -528,7 +561,7 @@ public class MoneyLineService extends Service {
             pieces.clear();
             if (dot) {
                 LinearLayout one = new LinearLayout(MoneyLineService.this);
-                fillIcon(one, null, null, null, state);
+                fillIcon(one, null, null, null, state, false);
                 pieces.put(one, DOT);
                 view.addView(one);
                 return;
@@ -537,7 +570,7 @@ public class MoneyLineService extends Service {
             int tallest = 0;
             for (MoneyLineRules.Row row : rows) {
                 LinearLayout one = new LinearLayout(MoneyLineService.this);
-                fillIcon(one, rowJson(state, row.id), row, moved.get(row.id), state);
+                fillIcon(one, rowJson(state, row.id), row, moved.get(row.id), state, peek);
                 pieces.put(one, row.id);
                 all.add(one);
             }
@@ -637,7 +670,9 @@ public class MoneyLineService extends Service {
                         if (DOT.equals(touched)) {
                             fold(false);
                             show();
-                        } else if (!touched.isEmpty()) openPanel(ADD.equals(touched) ? "" : touched);
+                        } else if (ADD.equals(touched)) openPanel("");
+                        else if (!touched.isEmpty() && !peek) peek();
+                        else if (!touched.isEmpty()) openPanel(touched);
                     }
                     return true;
                 case MotionEvent.ACTION_CANCEL:
@@ -679,6 +714,7 @@ public class MoneyLineService extends Service {
             @Override
             public void onHideAll() {
                 closePanel();
+                peek = false;
                 fold(true);
                 show();
             }

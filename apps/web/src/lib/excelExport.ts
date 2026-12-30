@@ -68,7 +68,7 @@ export function buildBusinessWorkbook(input: BusinessExportInput): XlsxSheet[] {
     ["ربح متوقع (D)", round(input.totals.expectedMru, 0), "أوقية - لم تُدفع لستارلينك بعد"],
     ["على الزبائن لي", round(input.totals.debtorsMru, 0), "≈ أوقية بسعر اليوم"],
     ["عليّ لستارلينك", round(input.totals.starlinkUsd), "دولار - D منّي + ديون سابقة"],
-    ["رصيد بطاقة كاش", round(input.totals.cardUsd), "دولار"],
+    ["رصيد بطاقة KAST", round(input.totals.cardUsd), "دولار"],
   ];
 
   const profitRows: XlsxCell[][] = [

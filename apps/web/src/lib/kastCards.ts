@@ -121,6 +121,8 @@ export interface CardDeposit {
   /** ms */
   at: number;
   status: "pending" | "recorded" | "dismissed";
+  /** When it was ignored (ISO) - those ignored together share it, so they come back together. */
+  ignoredAt?: string;
 }
 
 export const loadCardDeposits = (): CardDeposit[] => load<CardDeposit>(DEPOSITS_KEY);
@@ -253,6 +255,34 @@ export function rankAllSpend<T extends SpendDebtCost>(
 
 export function setDepositStatus(list: CardDeposit[], id: string, status: CardDeposit["status"]): CardDeposit[] {
   return list.map((d) => (d.id === id ? { ...d, status } : d));
+}
+
+/** «تجاهل الكل»: these pending notices leave the list together. No balance and no record moves. */
+export function ignoreNotices(list: CardDeposit[], ids: Iterable<string>, now = new Date()): CardDeposit[] {
+  const wanted = new Set(ids);
+  const ignoredAt = now.toISOString();
+  return list.map((d) => (wanted.has(d.id) && d.status === "pending" ? { ...d, status: "dismissed" as const, ignoredAt } : d));
+}
+
+/** The pending notices older than `days`. */
+export function noticesOlderThan(list: CardDeposit[], days: number, now = Date.now()): CardDeposit[] {
+  return list.filter((d) => d.status === "pending" && d.at < now - days * 86_400_000);
+}
+
+/** «↩️ تراجع»: the last ones ignored together, for a week. */
+export function lastIgnored(list: CardDeposit[], now = Date.now()): CardDeposit[] {
+  const last = list.reduce((max, d) => (d.status === "dismissed" && d.ignoredAt && d.ignoredAt > max ? d.ignoredAt : max), "");
+  if (!last || Date.parse(last) < now - 7 * 86_400_000) return [];
+  return list.filter((d) => d.status === "dismissed" && d.ignoredAt === last);
+}
+
+export function restoreNotices(list: CardDeposit[], ids: Iterable<string>): CardDeposit[] {
+  const wanted = new Set(ids);
+  return list.map((d) => {
+    if (!wanted.has(d.id) || d.status !== "dismissed") return d;
+    const { ignoredAt: _ignoredAt, ...rest } = d;
+    return { ...rest, status: "pending" as const };
+  });
 }
 
 /** «وصل 18.30$ من demo-sender» / «دُفع 116.56$ لـ Starlink» */

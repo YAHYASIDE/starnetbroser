@@ -33,7 +33,7 @@ const SOURCE_LABELS: Record<CashSourceKind, string> = {
   "party-balance": "رصيد زبون/مورد",
   "rep-settlement": "تسوية مندوب",
   closing: "إغلاق يومي",
-  "card-topup": "شحن بطاقة كاش",
+  "card-topup": "شحن بطاقة KAST",
   "personal-expense": "مصروف شخصي",
   "personal-income": "دخل شخصي",
   "personal-debt": "دين شخصي",

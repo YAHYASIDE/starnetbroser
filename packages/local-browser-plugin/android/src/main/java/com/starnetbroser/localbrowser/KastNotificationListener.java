@@ -640,6 +640,7 @@ public class KastNotificationListener extends NotificationListenerService {
     }
 
     private void handleKast(StatusBarNotification sbn) {
+        if (!KastWatch.reading(this)) return; // he stopped it - the banks and WhatsApp are still read
         String[] tt = titleAndText(sbn);
         if (tt == null) return;
         final KastMail.Message m = KastMail.fromNotification(tt[0], tt[1], sbn.getPostTime());

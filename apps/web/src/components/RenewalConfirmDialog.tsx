@@ -173,7 +173,7 @@ export function RenewalConfirmDialog({ account, openDebtUsd, openDebtCount, onCo
           {(settlesDebt || (plan && autoShipment && !costPending)) && (
             <label className="ledger-d-toggle form-wide">
               <input type="checkbox" checked={fromCard} onChange={(e) => setFromCard(e.target.checked)} />
-              <span>💳 دُفعت من بطاقة كاش</span>
+              <span>💳 دُفعت من بطاقة KAST</span>
             </label>
           )}
 

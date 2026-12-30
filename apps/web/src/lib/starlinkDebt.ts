@@ -217,6 +217,8 @@ export interface CardTopUp {
   via?: CardMoveVia;
   /** The bank/wallet (moneyAccounts) when via === "account" - its balance follows the movement. */
   accountId?: string;
+  /** ✏️ «صحّح الرصيد» (via "reset"): his own correction, deleted by itself - the undo of «البداية من جديد» leaves it. */
+  fix?: true;
 }
 
 /** Signed card-balance delta of one movement: a top-up adds, a withdrawal subtracts. */
@@ -355,11 +357,22 @@ export function zeroCardBalance(list: CardTopUpList, balanceUsd: number, date: s
 }
 
 export function undoCardReset(list: CardTopUpList): CardTopUpList {
-  return list.filter((t) => t.via !== "reset");
+  return list.filter((t) => t.via !== "reset" || t.fix);
 }
 
 export function hasCardReset(list: CardTopUpList): boolean {
-  return list.some((t) => t.via === "reset");
+  return list.some((t) => t.via === "reset" && !t.fix);
+}
+
+/** ✏️ «صحّح الرصيد» (his Dec 30 2026 card, at thousands below zero): one correction by the difference, so the card shows what
+ * the KAST app shows. No cash, no account, not a مصروف. */
+export function correctCardBalance(list: CardTopUpList, balanceUsd: number, actualUsd: number, date: string): { ok: true; list: CardTopUpList } | { ok: false; message: string } {
+  if (!Number.isFinite(actualUsd) || actualUsd < 0) return { ok: false, message: "اكتب الرصيد كما يظهر في تطبيق KAST" };
+  const diff = Math.round((actualUsd - balanceUsd) * 100) / 100;
+  if (Math.abs(diff) < 0.005) return { ok: false, message: "الرصيد صحيح كما هو" };
+  const result = recordCardTopUp(list, { amountUsd: Math.abs(diff), paidAmount: 0, paidCurrency: "USD", date, note: "تصحيح الرصيد", ...(diff < 0 ? { direction: "out" as const } : {}), via: "reset" });
+  if (!result.ok) return result;
+  return { ok: true, list: result.list.map((t) => (t.id === result.topUp.id ? { ...t, fix: true as const } : t)) };
 }
 
 export function removeCardTopUpCash(cash: CashEntryList, topUpId: string): CashEntryList {

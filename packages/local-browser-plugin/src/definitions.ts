@@ -958,6 +958,9 @@ export interface LocalBrowserPlugin {
   /** Whether STAR NET may read notifications («Notification access») - for the KAST app's own. */
   kastNotificationsStatus(): Promise<NotificationReaderStatus>;
 
+  /** ⏯️ Whether the KAST app's notifications are read on this phone; `on` changes it. The banks and WhatsApp stay as they are. */
+  kastReading(options: { on?: boolean }): Promise<{ on: boolean }>;
+
   /** 🔄 Turns the notification reader off and on (some phones never bind it again after an
    * update), then reports after ~3 s. */
   restartNotificationReader(): Promise<NotificationReaderStatus>;

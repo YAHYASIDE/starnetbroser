@@ -13,7 +13,7 @@ export const STARLINK_TABS: { id: StarlinkTab; icon: string; label: string }[] =
   { id: "devices", icon: "📋", label: "أجهزتي" },
   { id: "reps", icon: "🤝", label: "المناديب" },
   { id: "cards", icon: "💳", label: "البطاقات" },
-  { id: "notices", icon: "🔔", label: "إشعارات كاست" },
+  { id: "notices", icon: "🔔", label: "إشعارات KAST" },
 ];
 
 export function isStarlinkTab(value: unknown): value is StarlinkTab {

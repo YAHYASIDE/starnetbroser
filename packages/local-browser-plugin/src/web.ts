@@ -546,6 +546,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { enabled: false };
   }
 
+  async kastReading(_options: { on?: boolean }): Promise<{ on: boolean }> {
+    throw this.unavailable(WEB_UNSUPPORTED_MESSAGE);
+  }
+
   async restartNotificationReader(): Promise<NotificationReaderStatus> {
     return { enabled: false };
   }

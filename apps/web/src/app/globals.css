@@ -22791,3 +22791,107 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .money-line-failed { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--orange); border-radius: var(--radius-md); background: var(--orange-bg); }
 .money-line-failed > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .money-line-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--brand); border-radius: var(--radius-md); font-weight: 700; }
+
+/* 🧾 the KAST card's operations and notices, folded by month (CardOperations.tsx) */
+.card-main-actions {
+  justify-content: stretch;
+  margin-bottom: 12px;
+}
+.card-main-actions > button {
+  flex: 1 1 130px;
+  min-height: 42px;
+}
+.sl-summary-minus strong {
+  color: var(--red);
+}
+.card-ops-head {
+  margin-top: 4px;
+}
+.card-ops-filters {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 8px 0;
+}
+.card-ops-filters button {
+  min-height: 34px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  font-size: 0.78rem;
+}
+.card-ops-filters button.is-on {
+  border-color: var(--brand);
+  background: var(--brand);
+  color: var(--brand-contrast);
+}
+.card-group-title {
+  margin: 14px 0 8px;
+  font-size: 0.9rem;
+}
+.card-fold {
+  margin-bottom: 8px;
+}
+.card-fold-head {
+  display: grid;
+  gap: 2px;
+  width: 100%;
+  min-height: 48px;
+  padding: 8px 12px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius-md);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.card-fold-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.card-fold-title small {
+  padding: 0 8px;
+  border-radius: 999px;
+  background: var(--surface-alt);
+  color: var(--text-muted);
+  font-size: 0.74rem;
+}
+.card-fold-title i {
+  margin-inline-start: auto;
+  color: var(--text-muted);
+  font-style: normal;
+}
+.card-fold-sub {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 2px 12px;
+  color: var(--text-muted);
+  font-size: 0.76rem;
+}
+.card-fold .sl-list {
+  margin: 6px 0 0;
+}
+.card-fold-more {
+  display: block;
+  width: 100%;
+  min-height: 38px;
+  margin-bottom: 6px;
+}
+[data-tour="card-ops"] > .search-input {
+  width: 100%;
+}
+.kast-card-row {
+  flex-wrap: wrap;
+  gap: 6px;
+}
+.kast-card-row > .sl-row-main {
+  flex: 1 1 100%;
+}
+.kast-card-row > .text-action {
+  flex: 1 1 auto;
+}

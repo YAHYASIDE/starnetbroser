@@ -32,12 +32,22 @@ final class KastWatch {
     private static final String KEY_STARTED = "started";
     private static final String KEY_DEPOSITS = "deposits";
     private static final String KEY_RECENT = "recent";
+    private static final String KEY_READING = "reading";
     /** The same event from the mail and from the notification (or a repeated notification) counts once. */
     private static final long SAME_EVENT_MS = 3 * 60 * 60 * 1000L;
     private static final int MAX_SEEN = 300;
 
     private static SharedPreferences prefs(Context context) {
         return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    /** Whether the KAST app's notifications are read (his switch in «إشعارات KAST», on this phone; on until he stops it). */
+    static boolean reading(Context context) {
+        return prefs(context).getBoolean(KEY_READING, true);
+    }
+
+    static void setReading(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_READING, on).commit();
     }
 
     static void setDevices(Context context, String json) {
@@ -115,7 +125,7 @@ final class KastWatch {
     /** One KAST event (from the mail or the app's notification): a refusal → Telegram; a payment
      * or dollars received → waits for the app. Blocking (network) - never on the main thread. */
     static void handle(Context context, KastMail.Message m) throws IOException, JSONException, TelegramClient.TelegramError {
-        if (m == null || repeated(context, m)) return;
+        if (m == null || !KastMail.kept(m.kind, reading(context)) || repeated(context, m)) return;
         if (m.kind == KastMail.Kind.DECLINED) {
             if (!TelegramStore.isConfigured(context)) return;
             List<KastMatch.Device> devices = KastMatch.parseDevices(prefs(context).getString(KEY_DEVICES, "[]"));

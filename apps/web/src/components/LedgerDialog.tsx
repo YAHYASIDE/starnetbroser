@@ -988,7 +988,7 @@ export function LedgerDialog({
                     setPayFromCard(true);
                   }}
                 >
-                  💳 دفعتها الآن من بطاقة كاش
+                  💳 دفعتها الآن من بطاقة KAST
                 </button>
                 <button
                   type="button"

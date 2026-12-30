@@ -135,4 +135,12 @@ public class KastMailTest {
         assertEquals(a.id, b.id);
         assertFalse(a.id.equals(c.id));
     }
+
+    @Test
+    public void whenHeStopsItOnlyARefusalIsKept() {
+        for (KastMail.Kind kind : KastMail.Kind.values()) assertTrue(KastMail.kept(kind, true));
+        assertTrue(KastMail.kept(KastMail.Kind.DECLINED, false));
+        assertFalse(KastMail.kept(KastMail.Kind.SPENT, false));
+        assertFalse(KastMail.kept(KastMail.Kind.RECEIVED, false));
+    }
 }

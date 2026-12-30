@@ -1245,6 +1245,16 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** ⏯️ «قراءة إشعارات KAST»: {on} sets it, nothing only asks. The banks and WhatsApp are never touched by it. */
+    @PluginMethod
+    public void kastReading(PluginCall call) {
+        Boolean on = call.getBoolean("on");
+        if (on != null) KastWatch.setReading(getContext(), on);
+        JSObject ret = new JSObject();
+        ret.put("on", KastWatch.reading(getContext()));
+        call.resolve(ret);
+    }
+
     /** 🔄 «أعد تشغيل القارئ»: turns the notification reader off and on, then says after 3 s
      * whether Android bound it again. */
     @PluginMethod

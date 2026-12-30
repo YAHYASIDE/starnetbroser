@@ -18,6 +18,7 @@ import {
   settleShipments,
   totalOpenDebtUsd,
   zeroCardBalance,
+  correctCardBalance,
   undoCardReset,
   hasCardReset,
 } from "./starlinkDebt";
@@ -324,5 +325,35 @@ describe("🧾 a D's details on the pay sheet (his Nov 1 2026 ask)", () => {
     expect(dPayDetails(ars).profitUsd).toBeUndefined();
     const usdSale = { accountId: "a", entry: entry({ currency: "USD", amount: 15, saleRate: undefined }), costUsd: 11.34 };
     expect(dPayDetails(usdSale).profitUsd).toBe(3.66);
+  });
+});
+
+describe("✏️ «صحّح الرصيد» on the KAST card", () => {
+  const top = recordCardTopUp([], { amountUsd: 100, paidAmount: 100, paidCurrency: "USD", date: "2026-10-01" });
+  if (!top.ok) throw new Error(top.message);
+
+  it("one correction makes the card show what KAST shows, from below or above zero, without touching cash or accounts", () => {
+    const up = correctCardBalance(top.list, -900.5, 250, "2026-10-05");
+    if (!up.ok) throw new Error(up.message);
+    const fix = up.list.at(-1)!;
+    expect(fix).toMatchObject({ via: "reset", fix: true, amountUsd: 1150.5, paidAmount: 0 });
+    expect(postCardTopUpToCash([], fix)).toHaveLength(0);
+    expect(cardMovementFlows([fix])).toEqual([]);
+    const down = correctCardBalance(top.list, 100, 40, "2026-10-05");
+    if (!down.ok) throw new Error(down.message);
+    expect(buildCardStatement(down.list, []).balanceUsd).toBeCloseTo(40);
+  });
+
+  it("is not «البداية من جديد»: its undo leaves the correction", () => {
+    const fixed = correctCardBalance(top.list, 100, 40, "2026-10-05");
+    if (!fixed.ok) throw new Error(fixed.message);
+    expect(hasCardReset(fixed.list)).toBe(false);
+    expect(undoCardReset(zeroCardBalance(fixed.list, 40, "2026-10-06"))).toEqual(fixed.list);
+  });
+
+  it("refuses a negative or unreadable number, and a balance already right", () => {
+    expect(correctCardBalance(top.list, 100, -1, "2026-10-05").ok).toBe(false);
+    expect(correctCardBalance(top.list, 100, NaN, "2026-10-05").ok).toBe(false);
+    expect(correctCardBalance(top.list, 100, 100, "2026-10-05").ok).toBe(false);
   });
 });

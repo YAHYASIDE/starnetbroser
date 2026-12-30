@@ -4,6 +4,10 @@ import type { LedgerEntry } from "./ledgerStore";
 import type { CurrencyStore } from "./currencyStore";
 import {
   addPaymentCard,
+  ignoreNotices,
+  lastIgnored,
+  noticesOlderThan,
+  restoreNotices,
   cardLabel,
   depositLabel,
   expectedStarlinkUsd,
@@ -115,5 +119,33 @@ describe("Starlink payments from the KAST notification", () => {
     expect(spendCandidates(45.74, debts, {}, { last4: "5678", of }).map((c) => [c.debt.id, c.exact])).toEqual([["other", true]]);
     // Card 1234 paying 50 → only its device, even though the others are close too.
     expect(spendCandidates(49.5, debts, {}, { last4: "1234", of }).map((c) => c.debt.id)).toEqual(["same"]);
+  });
+});
+
+describe("🔔 «تجاهل الكل» and its undo", () => {
+  const now = new Date("2026-12-30T12:00:00Z");
+  const day = 86_400_000;
+  const make = (id: string, daysAgo: number) => ({ id, kind: "spent" as const, amountUsd: 50, sender: "", at: now.getTime() - daysAgo * day });
+  const list = setDepositStatus(mergeCardDeposits([], [make("a", 60), make("b", 40), make("c", 2), make("d", 70)]), "d", "recorded");
+
+  it("ignores the pending ones asked for, never a recorded one, and brings back the last batch only", () => {
+    expect(noticesOlderThan(list, 30, now.getTime()).map((d) => d.id)).toEqual(["a", "b"]);
+    const first = ignoreNotices(list, ["a"], new Date(now.getTime() - 5000));
+    const all = ignoreNotices(first, ["a", "b", "c", "d"], now);
+    expect(pendingCardSpends(all)).toEqual([]);
+    expect(all.find((d) => d.id === "d")!.status).toBe("recorded");
+    const last = lastIgnored(all, now.getTime());
+    expect(last.map((d) => d.id)).toEqual(["b", "c"]);
+    const back = restoreNotices(all, last.map((d) => d.id));
+    expect(pendingCardSpends(back).map((d) => d.id)).toEqual(["b", "c"]);
+    expect(back.find((d) => d.id === "b")).toEqual(list.find((d) => d.id === "b"));
+    // the same notice arriving again from the phone stays ignored
+    expect(mergeCardDeposits(all, [make("c", 2)])).toBe(all);
+  });
+
+  it("offers the undo for a week only", () => {
+    const all = ignoreNotices(list, ["c"], now);
+    expect(lastIgnored(all, now.getTime() + 8 * day)).toEqual([]);
+    expect(lastIgnored(list, now.getTime())).toEqual([]);
   });
 });

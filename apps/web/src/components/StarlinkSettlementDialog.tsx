@@ -182,7 +182,7 @@ export function StarlinkSettlementDialog({ entry, currencyStore, defaultCurrency
 
           <label className="ledger-d-toggle form-wide">
             <input type="checkbox" checked={fromCard} onChange={(e) => setFromCard(e.target.checked)} />
-            <span>💳 دُفعت من بطاقة كاش (تُخصم من رصيدها)</span>
+            <span>💳 دُفعت من بطاقة KAST (تُخصم من رصيدها)</span>
           </label>
           <p className="settings-hint form-wide">الربح وحصة المندوب يُحسبان بتاريخ هذا الدفع.</p>
 
