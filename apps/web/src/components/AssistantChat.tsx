@@ -32,6 +32,25 @@ interface AssistantTurn {
 }
 
 const KEY = "starnet.assistantChat";
+
+/** What «كلاص» is doing, in his words, while it works. */
+const TOOL_WORDS: Record<string, string> = {
+  search_devices: "يبحث في الأجهزة",
+  devices_overview: "يقرأ الأجهزة",
+  find_customer: "يبحث عن الزبون",
+  rep_statement: "يقرأ كشف المندوب",
+  records_question: "يحسب من السجلات",
+  today_report: "يقرأ تقرير اليوم",
+  record_payment: "يسجّل الدفعة",
+  add_expense: "يسجّل المصروف",
+  add_reminder: "يضيف التذكير",
+  remember_fact: "يحفظ ما قلت",
+  prepare_whatsapp: "يجهّز رسالة واتساب",
+  open_page: "يجهّز الصفحة",
+  read_data: "يقرأ بياناتك",
+  read_lessons: "يقرأ دروسك",
+  look_at_step: "ينظر في صورة الخطوة",
+};
 const KEEP = 80;
 /** How many past turns go with each message: enough to follow the conversation. */
 const HISTORY = 24;
@@ -68,6 +87,7 @@ export function AssistantChat({ onBack, onChanged, screen }: { onBack: () => voi
   const [canListen, setCanListen] = useState(false);
   const [listening, setListening] = useState(false);
   const [note, setNote] = useState<string | null>(null);
+  const [working, setWorking] = useState<string | null>(null);
   const [log, setLog] = useState<KlasAction[]>([]);
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -96,7 +116,13 @@ export function AssistantChat({ onBack, onChanged, screen }: { onBack: () => voi
     const started = new Date().toISOString();
     const effects: KlasEffects = { calls: [], changed: false };
     const tools = [...klasTools(effects), klasDataTool(), ...klasLessonTools(listLessons, lessonPicture)];
-    const r = await askAssistant(klasSystem(loadFacts(), localDay(new Date()), screen), history, tools, { maxIterations: 16 });
+    // ⚡ his «بطيء جدًا» (Dec 30 2026): low effort = fewer, grouped reads and a short answer; what it is reading shows live
+    const r = await askAssistant(klasSystem(loadFacts(), localDay(new Date()), screen), history, tools, {
+      maxIterations: 10,
+      effort: "low",
+      onTool: (name) => setWorking(TOOL_WORDS[name] ?? "يقرأ البيانات"),
+    });
+    setWorking(null);
     const actions = loadKlasLog().filter((a) => a.at >= started).map((a) => a.id);
     const answer: AssistantTurn = r.ok
       ? { role: "assistant", text: r.value, at: Date.now(), ...(actions.length ? { actions } : {}), ...(effects.whatsapp ? { whatsapp: { link: effects.whatsapp.link, to: effects.whatsapp.to } } : {}) }
@@ -177,7 +203,7 @@ export function AssistantChat({ onBack, onChanged, screen }: { onBack: () => voi
             </div>
           </div>
         ))}
-        {busy && <p className="chat-day">⏳ كلاص يفكّر ويقرأ…</p>}
+        {busy && <p className="chat-day">⏳ {working ? `${working}…` : "كلاص يفكّر…"}</p>}
         {note && <p className="chat-day">{note}</p>}
       </div>
       <form

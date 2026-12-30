@@ -13,34 +13,15 @@ import { parseJsonAnswer } from "./claudeAssist";
 import type { ToolAnswer } from "./toolAnswer";
 
 export type { ToolAnswer } from "./toolAnswer";
+import { hasClaudeKey, loadClaudeKey } from "./claudeKey";
 
-const KEY = "starnet.claudeKey";
+export { hasClaudeKey, loadClaudeKey, saveClaudeKey } from "./claudeKey";
+
 export const CLAUDE_MODEL = "claude-opus-5-5";
 /** 🤖 The WhatsApp agent's model (his Nov 21 2026 choice): Claude Haiku 5.5, about 40 times cheaper per reply. It has
  * no server-side fallback, so its requests go without that beta. */
 export const AGENT_MODEL = "claude-haiku-5-5";
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
-
-export function loadClaudeKey(): string {
-  try {
-    return window.localStorage.getItem(KEY) ?? "";
-  } catch {
-    return "";
-  }
-}
-
-export function saveClaudeKey(key: string): void {
-  try {
-    if (key.trim()) window.localStorage.setItem(KEY, key.trim());
-    else window.localStorage.removeItem(KEY);
-  } catch {
-    // storage full
-  }
-}
-
-export function hasClaudeKey(): boolean {
-  return /^sk-ant-/.test(loadClaudeKey());
-}
 
 function client(): Anthropic {
   return new Anthropic({ apiKey: loadClaudeKey(), dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 120_000 });
@@ -140,7 +121,7 @@ export async function askAssistant(
   system: string,
   history: { role: "user" | "assistant"; text: string }[],
   tools: AssistantTool[],
-  options: { maxIterations?: number; effort?: "low" | "medium" | "high" } = {},
+  options: { maxIterations?: number; effort?: "low" | "medium" | "high"; onTool?: (name: string) => void } = {},
 ): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
@@ -150,6 +131,8 @@ export async function askAssistant(
       betas: [FALLBACK_BETA],
       fallbacks: "default",
       max_iterations: options.maxIterations ?? 8,
+      // ⚡ the same words (knowledge, tools, the conversation so far) are read from the cache on each step, not again
+      cache_control: { type: "ephemeral" },
       system,
       output_config: { effort: options.effort ?? "medium" },
       tools: tools.map((t) =>
@@ -158,6 +141,7 @@ export async function askAssistant(
           description: t.description,
           inputSchema: t.schema,
           run: async (args) => {
+            options.onTool?.(t.name);
             try {
               const answer = await t.run((args ?? {}) as Record<string, unknown>);
               if (typeof answer === "string") return answer;

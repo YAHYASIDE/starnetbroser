@@ -32,12 +32,12 @@ import { DeviceStatus, StarlinkAccountSummary } from "@starnet/shared";
 import { AccountCard, AccountCardContext } from "./AccountCard";
 import { DayCircles } from "./DayCircles";
 import { ConnectionStatus } from "./ConnectionStatus";
-import { AccountDialog, AccountDialogMode } from "./AccountDialog";
+import type { AccountDialogMode } from "./AccountDialog";
 import { HomeFab } from "./HomeFab";
 import { useDeskWide } from "./useDeskWide";
 import { DeskTopBar } from "./desk/DeskTopBar";
-import { DeskDevices } from "./desk/DeskDevices";
-import { DeskDashboard, type DeskKpi } from "./desk/DeskDashboard";
+
+import type { DeskKpi } from "./desk/DeskDashboard";
 import { followUp } from "@/lib/deskDashboard";
 import { EXPIRY_FILTERS, type ExpiryFilter } from "@/lib/deskTable";
 import { loadClientCategories } from "@/lib/clientCategories";
@@ -45,12 +45,10 @@ import { HeaderMore } from "./BottomNav";
 import { pruneOrphanProofs, putProof } from "@/lib/paymentProofStore";
 import { buildAutoSyncList } from "@/lib/autoSyncList";
 import { pushScheduledSyncs, scheduleSyncRetry } from "@/lib/scheduledSyncs";
-import { LedgerDialog } from "./LedgerDialog";
-import { ClientDialog } from "./ClientDialog";
-import { ClientsOverviewDialog } from "./ClientsOverviewDialog";
+
 import { ourDebtLedgerForClients, autoMoveClientToRep, clientsBackToUs, moveClientToOwner, shipmentRepId } from "@/lib/repClients";
 import { confirmAndDeleteLedgerEntry, LedgerEntryEditor } from "./LedgerEntryEditor";
-import { DeviceStatementDialog } from "./DeviceStatementDialog";
+
 import { ToastMessage, ToastStack } from "./ToastStack";
 import { HelpHint } from "./HelpHint";
 import { daysRemainingNumber, stoppedTodayNotRenewed } from "@/lib/date";
@@ -82,8 +80,39 @@ import { teamSelf } from "@/lib/teamSelf";
 import { autoInstallWaitingRepFiles } from "@/lib/repChangesApply";
 import { announceTeamFlags } from "@/lib/alertWatchRun";
 import { doneDeviceReminder, listDeviceReminders, prefetchAppUpdate } from "@/lib/localBrowser";
-import { VoiceCommandSheet } from "@/components/VoiceCommandSheet";
-import { RecipesSheet } from "@/components/RecipesSheet";
+import dynamic from "next/dynamic";
+// ⚡ 🎙️ «كلاص» loads when opened, not with the home screen (his Dec 30 2026 «التطبيق بطيء جدًا»)
+const VoiceCommandSheet = dynamic(() => import("@/components/VoiceCommandSheet").then((m) => m.VoiceCommandSheet), { ssr: false });
+// ⚡ the dialogs and sheets open on a tap: their code is not in the home screen's first load. `warmHomeSheets` fetches it
+// once the screen is up and idle, so the first tap still opens at once.
+let homeSheetsWarm = false;
+function warmHomeSheets(): void {
+  if (homeSheetsWarm) return;
+  homeSheetsWarm = true;
+  const load = () => {
+    void import("./AccountDialog");
+    void import("./LedgerDialog");
+    void import("./ClientDialog");
+    void import("./DeviceStatementDialog");
+    void import("@/components/ClientSearchSheet");
+    void import("./DayActionsSheet");
+  };
+  const idle = (window as unknown as { requestIdleCallback?: (cb: () => void, o?: { timeout: number }) => void }).requestIdleCallback;
+  if (idle) idle(load, { timeout: 4000 });
+  else window.setTimeout(load, 1500);
+}
+const AccountDialog = dynamic(() => import("./AccountDialog").then((m) => m.AccountDialog), { ssr: false });
+const DeskDevices = dynamic(() => import("./desk/DeskDevices").then((m) => m.DeskDevices), { ssr: false });
+const DeskDashboard = dynamic(() => import("./desk/DeskDashboard").then((m) => m.DeskDashboard), { ssr: false });
+const LedgerDialog = dynamic(() => import("./LedgerDialog").then((m) => m.LedgerDialog), { ssr: false });
+const ClientDialog = dynamic(() => import("./ClientDialog").then((m) => m.ClientDialog), { ssr: false });
+const ClientsOverviewDialog = dynamic(() => import("./ClientsOverviewDialog").then((m) => m.ClientsOverviewDialog), { ssr: false });
+const DeviceStatementDialog = dynamic(() => import("./DeviceStatementDialog").then((m) => m.DeviceStatementDialog), { ssr: false });
+const RecipesSheet = dynamic(() => import("@/components/RecipesSheet").then((m) => m.RecipesSheet), { ssr: false });
+const DayActionsSheet = dynamic(() => import("./DayActionsSheet").then((m) => m.DayActionsSheet), { ssr: false });
+const TravelCheckSheet = dynamic(() => import("./TravelCheckSheet").then((m) => m.TravelCheckSheet), { ssr: false });
+const ClientSearchSheet = dynamic(() => import("@/components/ClientSearchSheet").then((m) => m.ClientSearchSheet), { ssr: false });
+
 import { HOME_ACTION_EVENT, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
@@ -232,8 +261,7 @@ import {
 } from "@/lib/localBrowser";
 import { SyncChoiceSheet, SyncQueueBar } from "./SyncNowSheet";
 import { devicesLeftAfterRateLimit, loadSyncQueue, localToday, nextQueuedAccount, pickSyncAccounts, queueProgressLabel, saveSyncQueue, startSyncQueue, syncedOnlyByCommand, syncQueueFor, type SyncWindow } from "@/lib/syncQueue";
-import { DayActionsSheet } from "./DayActionsSheet";
-import { TravelCheckSheet } from "./TravelCheckSheet";
+
 import { NotificationsBell } from "./NotificationsBell";
 import { hiddenRepIds, isHiddenRepDevice, repContact, visibleClients } from "@/lib/repSeparation";
 import { absorbTravelResults, applyTravelFee, buildTravelCheckReport, isTravelVerified, loadTravelBgRun, markTravelDone, needsTravelRegistration, saveTravelBgRun, setTravelPrice, travelDoneRepMessage, travelEarnings, travelUncheckedCount, type TravelBgRun } from "@/lib/travelRegistration";
@@ -269,7 +297,7 @@ import {
   type RingQuestion,
 } from "@/lib/deviceRings";
 import { RingActionsSheet } from "@/components/RingActionsSheet";
-import { ClientSearchSheet } from "@/components/ClientSearchSheet";
+
 import { SyncRunLine } from "@/components/SyncRunLine";
 import { endRun, isRunOver, loadSyncRun, saveSyncRun, startRun, withChanges, withCurrent, withOutcomes, type SyncRun } from "@/lib/syncRun";
 import { changesTo, serviceBubbles } from "@/lib/serviceBubbles";
@@ -467,6 +495,7 @@ export function HomeView({
   const [deskInit, setDeskInit] = useState<{ id?: string; exp?: ExpiryFilter }>({});
   // 📧 Devices whose mailbox is signed in on this phone - their «البريد» button turns mint green.
   const [mailSignedIds, setMailSignedIds] = useState<Set<string>>(() => new Set());
+  useEffect(() => warmHomeSheets(), []);
   useEffect(() => {
     let alive = true;
     const refresh = () => {
@@ -2731,7 +2760,6 @@ export function HomeView({
     return { total: activeAccounts.length, online, expiringSoon, expired, suspended, faulty };
   }, [activeAccounts]);
 
-
   // 🔴🟡🆕 his Nov 7 2026 big icons (lib/homeTiles.ts)
   const flagged = useMemo(() => flaggedDevices(ownerFlags), [ownerFlags]);
   const lastAdded = useMemo(
@@ -3006,7 +3034,6 @@ export function HomeView({
       }),
     [query, clients, supplierStore, representatives, storeItems],
   );
-
 
   // 🏠 The rep's list: a tile's devices (a search or a day reaches all of them), the nearest end first.
   const { stored: repInboxStored } = useRepInbox();

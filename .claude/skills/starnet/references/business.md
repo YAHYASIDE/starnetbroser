@@ -4424,6 +4424,14 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
   «كلاص» reads lessons (`listLessons` / `lessonPicture` plugin methods, `LessonFiles.java`; `lib/klasLessons.ts`:
   `read_lessons`, `look_at_step` hands Claude the step's JPEG); and sees the STAR NET page under 🎙️ (`lib/klasScreen.ts`:
   the page's words, never /mailboxes or /settings, keys masked).
+- **«تطبيق بطيء جدًا» (Dec 30 2026).** He said all three are slow: Klas's replies, opening/moving in the app, the
+  Starlink browser/sync. Done: Klas runs at **effort low** with at most 10 steps, **prompt caching** on (the knowledge,
+  tools and conversation are read from the cache on each step), and shows what it is doing («يقرأ بياناتك…» from
+  `TOOL_WORDS` in AssistantChat). The home screen no longer carries the Claude SDK or its dialogs: `lib/claudeKey.ts`
+  holds the key check apart from the SDK, and VoiceCommandSheet + the home dialogs/sheets load with `next/dynamic`
+  (warmed in idle time, `warmHomeSheets`) - home first load 771 kB → 607 kB. The lesson script reads nothing on a tap
+  unless recording. **Not changed on purpose:** the sync's waits and the gap between devices (Starlink's 429 and the
+  settle rules that fixed real misreads), and images in the hidden sync (its taps find the icon rail by size).
 
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 

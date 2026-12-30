@@ -8,10 +8,15 @@ import { describeVoiceCommand, openCommand, VOICE_EXAMPLES, VOICE_TARGETS, voice
 import { forgetPhrase, learnedList, learnPhrase, loadLearned, matchLoosely, saveLearned, suggestTargets, understandExactly, type LearnedPhrases } from "@/lib/voiceLearning";
 import { parseIntent, type AssistantIntent } from "@/lib/assistantIntents";
 import { AssistantAnswerView, AssistantCodesView, AssistantReportView } from "@/components/AssistantViews";
-import { KlasMemoryList, KlasPanel, type KlasTurn } from "@/components/KlasPanel";
-import { hasClaudeKey } from "@/lib/claudeClient";
-import { AssistantChat } from "@/components/AssistantChat";
-import { ClaudeSection } from "@/components/ClaudeSection";
+import dynamic from "next/dynamic";
+import type { KlasTurn } from "@/components/KlasPanel";
+import { hasClaudeKey } from "@/lib/claudeKey";
+
+// ⚡ loaded only when shown: they bring the Claude SDK (his Dec 30 2026 «التطبيق بطيء جدًا» - it was in the home screen's code)
+const AssistantChat = dynamic(() => import("@/components/AssistantChat").then((m) => m.AssistantChat), { ssr: false });
+const ClaudeSection = dynamic(() => import("@/components/ClaudeSection").then((m) => m.ClaudeSection), { ssr: false });
+const KlasPanel = dynamic(() => import("@/components/KlasPanel").then((m) => m.KlasPanel), { ssr: false });
+const KlasMemoryList = dynamic(() => import("@/components/KlasPanel").then((m) => m.KlasMemoryList), { ssr: false });
 import { screenOf } from "@/lib/klasScreen";
 import { loadSkills, matchSkill, wantsKlas } from "@/lib/klasMemory";
 import { AssistantRecipe, loadRecipes, recipeForCommand } from "@/lib/assistantRecipes";

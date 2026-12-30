@@ -89,7 +89,8 @@ interface Command {
     (event) => {
       const target = event.target as Element | null;
       if (!target || !event.isTrusted) return;
-      record(tapStep(target, window));
+      // ⚡ nothing is read from the page unless he is recording or being guided (his «بطيء جدًا», Dec 30 2026)
+      if (recording) record(tapStep(target, window));
       if (guided?.kind === "tap") onDone(target);
     },
     true,
@@ -99,8 +100,7 @@ interface Command {
     (event) => {
       const target = event.target as Element | null;
       if (!target || !event.isTrusted) return;
-      if (target instanceof HTMLSelectElement) record(chooseStep(target, window));
-      else record(typeStep(target, window));
+      if (recording) record(target instanceof HTMLSelectElement ? chooseStep(target, window) : typeStep(target, window));
       if (guided && guided.kind !== "tap") onDone(target);
     },
     true,

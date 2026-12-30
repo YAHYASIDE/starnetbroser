@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { setWhatsappAnswerOn, whatsappAnswerOn } from "@/lib/whatsappLink";
-import { hasClaudeKey } from "@/lib/claudeClient";
+import { hasClaudeKey } from "@/lib/claudeKey";
 import { WaCloudSection } from "@/components/WaCloudSection";
 import { requestBatteryUnrestricted } from "@/lib/telegram";
 import { agentNumberKeys, agentSeenLines, type AgentSeen, type AgentSettings } from "@/lib/whatsappAgent";

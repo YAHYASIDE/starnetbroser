@@ -34,7 +34,7 @@ vi.mock("@/components/AssistantViews", () => ({
 vi.mock("@/lib/assistantIntents", async () => await import("../lib/assistantIntents"));
 // «كلاص»: no Claude key in these tests unless one says so; its panel is a marker carrying the command
 let claudeKey = false;
-vi.mock("@/lib/claudeClient", () => ({ hasClaudeKey: () => claudeKey }));
+vi.mock("@/lib/claudeKey", () => ({ hasClaudeKey: () => claudeKey }));
 vi.mock("@/lib/klasMemory", async () => await import("../lib/klasMemory"));
 vi.mock("@/components/AssistantChat", () => ({ AssistantChat: () => createElement("div", { "data-chat": "klas" }) }));
 vi.mock("@/components/ClaudeSection", () => ({ ClaudeSection: () => createElement("div", { "data-key-form": "" }) }));
