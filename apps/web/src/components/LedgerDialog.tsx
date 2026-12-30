@@ -73,7 +73,8 @@ import { loadExpectedCurrency } from "@/lib/partyCurrencyData";
 import { awaitingCost, parseBillAmount } from "@/lib/awaitingBill";
 import { CurrencyBadge, CurrencyBanner, useCurrencyGuard } from "./CurrencyGuard";
 import { isPlainAdjustment, ledgerAmountError, LEDGER_MODES, modeKind, noCost, showsCost, type LedgerMode, type LedgerTarget } from "@/lib/ledgerModes";
-import { fitPayMethod, methodLabel, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
+import { FRANC_PER_SIFA } from "@/lib/moneyAccounts";
+import { fitPayMethod, isFrancMethod, methodLabel, PAY_CURRENCIES, PAY_CURRENCY_LABELS, payMethodsFor, toLedgerPayment, type PayCurrency } from "@/lib/payCurrency";
 import { AuthorMark } from "./AuthorMark";
 
 /** One other device linked to the same customer - siblings, never the account currently open in
@@ -127,6 +128,9 @@ interface Props {
   /** 🎙️ The assistant's «دفعة 5000 من محمد»: the amount (and currency) already typed - still saved only by «حفظ». */
   initialAmount?: number;
   initialCurrency?: LedgerCurrency;
+  /** 🧾 From a receipt checked on «كلاص»: how it was paid, and its transaction number (written on the payment). */
+  initialMethod?: PaymentMethod;
+  initialReceiptRef?: string;
   /** What Starlink sync read about this device - picks the Starlink cost's country/currency/amount. */
   starlinkInfo?: { serviceCountry?: string; currency?: string; balanceDue?: string };
   /** 🚫 This device has no customer (and isn't a rep's who keeps his customers): no «عليه» until one is linked (his
@@ -187,6 +191,8 @@ export function LedgerDialog({
   initialKind = "debit",
   initialAmount,
   initialCurrency: prefilledCurrency,
+  initialMethod,
+  initialReceiptRef,
   starlinkInfo,
   needsClient = false,
   clients = [],
@@ -223,9 +229,11 @@ export function LedgerDialog({
   // he switched currencies back and forth).
   const initialCurrency: LedgerCurrency = prefilledCurrency ?? planSaleCurrency ?? expectedCurrency?.currency ?? "MRU";
   const [currency, setCurrency] = useState<LedgerCurrency>(initialCurrency);
+  const startsFranc = initialKind === "credit" && initialCurrency === "SIFA" && isFrancMethod(initialMethod);
+  const [receiptRef, setReceiptRef] = useState(initialReceiptRef ?? "");
   const [amount, setAmount] = useState(
     initialAmount && initialAmount > 0
-      ? String(initialAmount)
+      ? String(startsFranc ? initialAmount * FRANC_PER_SIFA : initialAmount)
       : renewalPlan && planSaleCurrency && initialKind === "debit"
         ? String(renewalPlan.saleAmount)
         : "",
@@ -234,9 +242,9 @@ export function LedgerDialog({
   // Prefilled from the device's own already-known email when available - still a plain field the
   // operator can freely clear or change per entry, never locked to it.
   const [email, setEmail] = useState(accountEmail ?? "");
-  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>("cash");
+  const [paymentMethod, setPaymentMethod] = useState<PaymentMethod>(initialMethod ?? "cash");
   // 🟠 «له» typed in فرانك (أورانج / نيتا) - stored as سيفا ÷5 (payCurrency.ts).
-  const [francPay, setFrancPay] = useState(false);
+  const [francPay, setFrancPay] = useState(startsFranc);
   const [date, setDate] = useState(todayDateInputValue());
   const [formError, setFormError] = useState<string | null>(null);
   // 💰 The screen closes only once the money records are written (his Dec 12 2026 «تأكيد الكتابة قبل إغلاق الشاشة»).
@@ -598,6 +606,7 @@ export function LedgerDialog({
         delete entry.starlinkCost;
       }
       if (mode === "travel") entry.purpose = "travel";
+      if (receiptRef && kind === "credit" && !plain) entry.receiptRef = receiptRef;
       if (sifaMru.ok && sifaMru.value !== undefined) entry.sifaMruPer1000 = sifaMru.value;
 
       setAmount("");
@@ -1085,6 +1094,16 @@ export function LedgerDialog({
               ))}
             </select>
           )}
+          {kind === "credit" && !plain && receiptRef && (
+            <div className="ledger-proof-field">
+              <span>
+                🧾 إيصال رقم <bdi dir="ltr">{receiptRef}</bdi>
+              </span>
+              <button type="button" className="text-action" onClick={() => setReceiptRef("")}>
+                إزالة
+              </button>
+            </div>
+          )}
           {kind === "credit" && !plain && (
             <div className="ledger-proof-field">
               {proofDraft ? (
@@ -1330,12 +1349,17 @@ export function LedgerDialog({
           currency={pendingPayment.currency}
           devices={devicesForAllocation(pendingPayment.amount, pendingPayment.currency)}
           initialDeviceId={accountId}
-          onCancel={() => setPendingPayment(null)}
+          onCancel={() => {
+            // 🧾 the receipt's amount comes back beside its number
+            if (pendingPayment.receiptRef) setAmount(String(pendingPayment.amount * (francPay ? FRANC_PER_SIFA : 1)));
+            setPendingPayment(null);
+          }}
           onConfirm={(plan: AllocationPlanItem[]) => {
             const newAllocations = plan.map((item) =>
               createAllocation(pendingPayment.id, item.shipmentEntryId, item.amount, pendingPayment.currency),
             );
             onChange([...entries, pendingPayment]);
+            setReceiptRef("");
             onAddAllocations(newAllocations);
             if (proofDraft) void saveProof(pendingPayment.id, proofDraft);
             setProofDraft(null);

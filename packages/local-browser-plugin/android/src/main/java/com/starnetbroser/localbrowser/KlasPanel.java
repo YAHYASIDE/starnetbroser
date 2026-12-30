@@ -31,6 +31,9 @@ final class KlasPanel {
 
         void onPhoto();
 
+        /** 🧾 Check the receipt on the screen (again). */
+        void onReceipt();
+
         void onTurnOn();
 
         void onAppInfo();
@@ -44,6 +47,8 @@ final class KlasPanel {
     private static final int DIM = Color.parseColor("#A9B5D3");
     private static final int BLUE = Color.parseColor("#2F7BF5");
     private static final int GREEN = Color.parseColor("#1E9E5A");
+    private static final int RED = Color.parseColor("#C62F3E");
+    private static final int ORANGE = Color.parseColor("#B8650A");
 
     private final Context context;
     private final Listener listener;
@@ -57,6 +62,10 @@ final class KlasPanel {
     private boolean photo;
     private boolean off;
     private String busy;
+    private ReceiptRead.Receipt receipt;
+    private ReceiptRead.Verdict verdict;
+    private ReceiptDesk.Known known;
+    private boolean inTouch;
 
     KlasPanel(Context context, Listener listener) {
         this.context = context;
@@ -80,6 +89,15 @@ final class KlasPanel {
         this.items = items;
         this.found = found;
         this.photo = photo;
+        return this;
+    }
+
+    /** 🧾 The receipt on the screen. `inTouch`: the background page runs, so the team hears of it now. */
+    KlasPanel receipt(ReceiptRead.Receipt receipt, ReceiptRead.Verdict verdict, ReceiptDesk.Known known, boolean inTouch) {
+        this.receipt = receipt;
+        this.verdict = verdict;
+        this.known = known;
+        this.inTouch = inTouch;
         return this;
     }
 
@@ -132,12 +150,18 @@ final class KlasPanel {
     private void draw() {
         tabs.removeAllViews();
         body.removeAllViews();
+        if (receipt != null) {
+            tabs.addView(text("🧾 فحص الإيصال", 16, Color.WHITE, true), gap());
+            receipt();
+            return;
+        }
         boolean ready = busy == null && !off;
         int devices = found == null ? 0 : found.devices.size();
         if (ready) {
             tabs.addView(chip("النصوص " + (items == null ? 0 : items.size()), !devicesShown, BLUE, v -> turn(false)), gap());
             tabs.addView(chip("الأجهزة " + devices, devicesShown, devices > 0 ? GREEN : BLUE, v -> turn(true)), gap());
             if (ScreenPhoto.can()) tabs.addView(chip("📷 صورة", false, BLUE, v -> listener.onPhoto()), gap());
+            tabs.addView(chip("🧾 إيصال", false, BLUE, v -> listener.onReceipt()), gap());
         }
         TextView talk = chip(ready ? "🎙️" : "🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice"));
         talk.setContentDescription("كلّم كلاص");
@@ -146,6 +170,84 @@ final class KlasPanel {
         else if (off) turnedOff();
         else if (devicesShown) devices();
         else texts();
+    }
+
+    // ---- 🧾 the receipt ----
+
+    private void receipt() {
+        if (receipt.many) {
+            banner("❔ أكثر من إيصال في الشاشة", FIELD, "افتح إيصالًا واحدًا كبيرًا، ثم أعد الفحص.");
+            again();
+            return;
+        }
+        if (receipt.ref == null) {
+            banner("❔ لم أقرأ رقم العملية", FIELD, "افتح صورة الإيصال كبيرة وواضحة، ثم أعد الفحص.");
+            again();
+            return;
+        }
+        boolean fake = ReceiptRead.FAKE.equals(verdict.level);
+        String no = "\nانظر في بنكيلي قبل أن ترفضه: قد يخطئ الهاتف في قراءة رقم.";
+        String why = android.text.TextUtils.join("\n", verdict.why);
+        String warned = ReceiptRead.WARN.equals(verdict.level) || fake ? "\n⚠️ " + why : "";
+        if (fake) banner("🔴 غالبًا مزوّر", RED, why + no);
+        else if (known.bankAmount > 0) banner("🔴 لا يطابق البنك", RED, "البنك يقول " + money(known.bankAmount, receipt.unit) + " لنفس رقم العملية");
+        else if (known.used != null) banner("🔁 مستعمل من قبل", RED, known.used + (known.checked == null ? "" : "\n" + known.checked) + warned);
+        else if (known.checked != null) banner("🔁 فُحص من قبل", ORANGE, known.checked + "\nلم تُسجَّل به دفعة في STAR NET" + warned);
+        else if (known.twin != null) banner("🟠 يشبه إيصالًا آخر", ORANGE, "رقمه في نفس الثانية مع إيصال آخر: " + known.twin + warned);
+        else if (ReceiptRead.WARN.equals(verdict.level)) banner("🟠 انتبه قبل أن تقبله", ORANGE, why);
+        else if (ReceiptRead.OK.equals(verdict.level)) banner("✅ سليم، ولم يُفحص من قبل", GREEN, why);
+        else banner("ℹ️ لم يُفحص من قبل", BLUE, why);
+        if (fake && known.used != null) body.addView(text("🔁 " + known.used, 14, Color.WHITE, true), wide(6));
+        else if (fake && known.checked != null) body.addView(text("🔁 " + known.checked, 14, Color.WHITE, true), wide(6));
+
+        LinearLayout facts = column();
+        facts.setBackground(box(FIELD, 14, LINE));
+        facts.setPadding(dp(12), dp(8), dp(12), dp(10));
+        facts.addView(text(receipt.amount > 0 ? money(receipt.amount, receipt.unit) : "المبلغ غير مقروء", 20, Color.WHITE, true));
+        String bank = ReceiptRead.bankLabel(receipt.bank);
+        if (!bank.isEmpty()) facts.addView(text("🏦 " + bank, 14, Color.WHITE, false), wide(3));
+        facts.addView(text("🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (receipt.on != null) facts.addView(text("📅 \u2066" + receipt.on.replace('T', ' ') + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (receipt.to != null) facts.addView(text("👤 المستلم \u2066" + receipt.to + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (known.came != null) facts.addView(text("📥 " + known.came, 14, Color.WHITE, false), wide(3));
+        body.addView(facts, wide(8));
+
+        if (known.bank != null && known.bankAmount == 0) body.addView(text("🏦 " + known.bank, 14, Color.parseColor("#7BE0A6"), true), wide(8));
+        else if (!fake) body.addView(text("وصول المال يثبته إشعار البنك، لا الصورة.", 13, DIM, false), wide(8));
+        if (!fake && known.bankAmount == 0 && known.used == null) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt))), high(8));
+        again();
+        body.addView(text(team(), 12, DIM, false), wide(8));
+    }
+
+    /** The app opens on the customers with the amount ready (app/transfers). */
+    static String payRoute(ReceiptRead.Receipt r) {
+        return "/transfers?pay=" + android.net.Uri.encode(r.ref) + "&bank=" + r.bank + (r.amount > 0 ? "&amount=" + MoneyLineRules.plain(r.amount).replace(",", "") + "&unit=" + r.unit : "");
+    }
+
+    private static String money(double amount, String unit) {
+        return "\u2066" + MoneyLineRules.plain(amount) + "\u2069 " + ("CFA".equals(unit) ? "فرانك" : "أوقية");
+    }
+
+    private void again() {
+        body.addView(wideButton("🔄 أعد الفحص", FIELD, v -> listener.onReceipt()), high(8));
+    }
+
+    private void banner(String title, int color, String why) {
+        LinearLayout b = column();
+        b.setBackground(box(color, 14, color == FIELD ? LINE : color));
+        b.setPadding(dp(12), dp(10), dp(12), dp(10));
+        b.addView(text(title, 18, Color.WHITE, true));
+        if (!why.isEmpty()) b.addView(text(why, 14, Color.WHITE, false), wide(4));
+        body.addView(b, wide(4));
+    }
+
+    /** What «not checked before» is worth: how fresh the team's news are. */
+    private String team() {
+        if (!known.listed) return "⚠️ فحوص الفريق لم تصل إلى الزر بعد. افتح STAR NET مرة واحدة وانتظر دقيقتين.";
+        String told = inTouch ? "" : "\nافتح STAR NET ليصل هذا الفحص إلى الفريق.";
+        if (known.synced <= 0) return "حُفظ هذا الفحص." + told;
+        long minutes = Math.max(0, (System.currentTimeMillis() - known.synced) / 60_000);
+        return "آخر أخبار من الفريق " + (minutes < 2 ? "الآن" : minutes < 120 ? "قبل " + minutes + " دقيقة" : "قبل " + minutes / 60 + " ساعة. فحص زميل بعدها لا يظهر هنا") + told;
     }
 
     private void turn(boolean toDevices) {

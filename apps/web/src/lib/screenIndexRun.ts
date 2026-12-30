@@ -17,11 +17,19 @@ const STORES = ["starnet_demo_accounts_v1", "starnet_clients_v1", "starnet_repre
 
 type Bridge = { klasScreen?: (arg: string) => string };
 
+export interface KlasAnswer {
+  on: boolean;
+  saved?: boolean;
+  /** 🧾 The receipts' side (lib/receiptChecksRun.ts): is their list on the phone, and what was checked and not kept yet. */
+  have?: boolean;
+  checks?: unknown;
+}
+
 /** "" = is the list wanted? Else the list, kept beside it. Null = not on a phone, or an older build. */
-async function ask(arg: string): Promise<{ on: boolean; saved?: boolean } | null> {
+export async function askKlas(arg: string): Promise<KlasAnswer | null> {
   try {
     const bridge = (window as unknown as { StarnetLinkBg?: Bridge }).StarnetLinkBg;
-    if (typeof bridge?.klasScreen === "function") return JSON.parse(bridge.klasScreen(arg)) as { on: boolean; saved?: boolean };
+    if (typeof bridge?.klasScreen === "function") return JSON.parse(bridge.klasScreen(arg)) as KlasAnswer;
     if (!isRunningInAndroidApp()) return null;
     return await LocalBrowser.klasScreen({ arg });
   } catch {
@@ -38,11 +46,11 @@ const AGAIN_MS = 60 * 60_000;
 export async function refreshScreenIndex(force = false): Promise<boolean> {
   const count = writeCount(STORES);
   if (!force && count === sent && Date.now() - sentAt < AGAIN_MS) return false;
-  if (isRepWorkspace() || !(await ask(""))?.on) return false;
+  if (isRepWorkspace() || !(await askKlas(""))?.on) return false;
   const accounts = await loadAccounts();
   // not loaded (signed out, no network): the list it has stays
   if (accounts.length === 0) return false;
-  const ok = await ask(JSON.stringify(buildScreenIndex(accounts, loadClientStore(), loadRepresentativeStore(), loadLedgerStore())));
+  const ok = await askKlas(JSON.stringify(buildScreenIndex(accounts, loadClientStore(), loadRepresentativeStore(), loadLedgerStore())));
   // the phone could not keep it (full): tried again on the next turn
   if (!ok || ok.saved === false) return false;
   sent = count;

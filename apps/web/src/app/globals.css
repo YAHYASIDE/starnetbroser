@@ -22753,6 +22753,8 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .shots-training ul { display: grid; gap: 8px; margin: 6px 0 0; padding: 0; list-style: none; }
 .shots-training small { display: block; color: var(--text-muted); }
 .shot-sheet { display: grid; gap: 10px; }
+.receipt-check-open { display: grid; gap: 6px; padding: 10px 4px 2px; font-size: 0.9rem; overflow-wrap: anywhere; }
+.receipt-check-open p { margin: 0; line-height: 1.6; }
 .shot-sheet button { margin: 0; }
 .shot-verdict { display: grid; gap: 4px; padding: 14px; border-radius: var(--radius-md); background: var(--surface-alt); text-align: center; overflow-wrap: anywhere; }
 .shot-verdict.is-paid, .shot-verdict.is-good { background: var(--green-bg); }

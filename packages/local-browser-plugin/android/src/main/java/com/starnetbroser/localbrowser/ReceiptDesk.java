@@ -1,0 +1,211 @@
+package com.starnetbroser.localbrowser;
+
+import android.content.Context;
+import android.content.SharedPreferences;
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.IOException;
+import java.nio.charset.StandardCharsets;
+import java.text.SimpleDateFormat;
+import java.util.ArrayList;
+import java.util.Date;
+import java.util.List;
+import java.util.Locale;
+import java.util.TimeZone;
+import java.util.UUID;
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+/**
+ * 🧾 The transaction numbers the team already knows, so a receipt is answered with STAR NET closed (lib/receiptChecksRun.ts writes them): who checked it,
+ * whether a payment was recorded with it, whether the bank spoke of it. What is checked here waits in a line until a page of the app keeps it for the team.
+ */
+final class ReceiptDesk {
+
+    private static final String FILE = "klas_receipts.json";
+    private static final String PREFS = "starnet_klas_receipts";
+    private static final String KEY_WAITING = "waiting";
+    private static final String KEY_SYNCED = "synced";
+    private static final int MOST_WAITING = 300;
+
+    private ReceiptDesk() {}
+
+    /** What is known of one receipt. */
+    static final class Known {
+        /** A payment was recorded with it, or a rep's / a customer's request used it. */
+        String used;
+        /** It was checked before (or came twice on WhatsApp). */
+        String checked;
+        /** Another number, made in the very same second. */
+        String twin;
+        /** Only told: how it came on WhatsApp. */
+        String came;
+        String bank;
+        /** The bank gave another amount for this number. */
+        double bankAmount;
+        /** The list has come from the app. */
+        boolean listed;
+        /** When this phone last heard from the team (ms; 0 = in no team, or not told). */
+        long synced;
+    }
+
+    private static SharedPreferences prefs(Context context) {
+        return context.getSharedPreferences(PREFS, Context.MODE_PRIVATE);
+    }
+
+    private static File file(Context context) {
+        return new File(context.getNoBackupFilesDir(), FILE);
+    }
+
+    static String key(String ref) {
+        return ref == null ? "" : ref.replaceAll("[\\s\\-_.#/\\\\]+", "").toUpperCase(Locale.ROOT);
+    }
+
+    // ---- the app's side ----
+
+    /** `ask` = {synced, done: [ids kept], known: {mine, list}} - each optional. Answers what waits here, and whether the list is here. */
+    static synchronized void apply(Context context, JSONObject ask, JSONObject answer) throws JSONException {
+        if (ask.has("synced")) prefs(context).edit().putLong(KEY_SYNCED, ask.optLong("synced")).apply();
+        JSONArray done = ask.optJSONArray("done");
+        if (done != null && done.length() > 0) {
+            JSONArray left = new JSONArray();
+            JSONArray all = waiting(context);
+            for (int i = 0; i < all.length(); i++) {
+                boolean kept = false;
+                for (int k = 0; k < done.length(); k++) kept |= all.getJSONObject(i).optString("id").equals(done.optString(k));
+                if (!kept) left.put(all.getJSONObject(i));
+            }
+            prefs(context).edit().putString(KEY_WAITING, left.toString()).commit();
+        }
+        JSONObject known = ask.optJSONObject("known");
+        if (known != null) answer.put("saved", save(context, known.toString()));
+        answer.put("have", file(context).exists());
+        answer.put("checks", waiting(context));
+    }
+
+    private static boolean save(Context context, String json) {
+        try {
+            File next = new File(context.getNoBackupFilesDir(), FILE + ".new");
+            try (FileOutputStream out = new FileOutputStream(next)) {
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+            }
+            return next.renameTo(file(context));
+        } catch (IOException e) {
+            return false;
+        }
+    }
+
+    /** The button is off: the list goes. What was checked and not kept yet stays for the app. */
+    static synchronized void clear(Context context) {
+        File f = file(context);
+        if (f.exists() && !f.delete()) f.deleteOnExit();
+    }
+
+    private static JSONObject load(Context context) {
+        try {
+            File f = file(context);
+            if (!f.exists()) return null;
+            ByteArrayOutputStream bytes = new ByteArrayOutputStream((int) f.length());
+            try (FileInputStream in = new FileInputStream(f)) {
+                byte[] part = new byte[16_384];
+                for (int n; (n = in.read(part)) > 0; ) bytes.write(part, 0, n);
+            }
+            return new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+        } catch (JSONException | IOException e) {
+            return null;
+        }
+    }
+
+    private static JSONArray waiting(Context context) {
+        try {
+            return new JSONArray(prefs(context).getString(KEY_WAITING, "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    // ---- one receipt ----
+
+    /** His numbers the money comes to (digits); empty until the app wrote them. */
+    static synchronized List<String> mine(Context context) {
+        List<String> out = new ArrayList<>();
+        JSONObject all = load(context);
+        JSONArray list = all == null ? null : all.optJSONArray("mine");
+        for (int i = 0; list != null && i < list.length(); i++) out.add(list.optString(i));
+        return out;
+    }
+
+    /** `self` = this very check's id: it is not «before». */
+    static synchronized Known look(Context context, ReceiptRead.Receipt r, String self) {
+        Known out = new Known();
+        out.synced = prefs(context).getLong(KEY_SYNCED, 0);
+        String ref = key(r.ref);
+        String second = second(ref);
+        JSONObject all = load(context);
+        out.listed = all != null;
+        JSONArray list = all == null ? null : all.optJSONArray("list");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject k = list.optJSONObject(i);
+            if (k == null) continue;
+            String its = k.optString("r");
+            String kind = k.optString("k");
+            String text = k.optString("t");
+            boolean before = "c".equals(kind) && !k.optString("i").equals(self);
+            if (its.equals(ref)) {
+                if ("p".equals(kind)) out.used = text;
+                else if ("r".equals(kind) && out.used == null) out.used = text;
+                else if (before || ("m".equals(kind) && out.checked == null)) out.checked = text;
+                else if ("w".equals(kind)) out.came = text;
+                else if ("b".equals(kind)) {
+                    out.bank = text;
+                    double a = k.optDouble("a", 0);
+                    if (a > 0 && r.amount > 0 && k.optString("u").equals(r.unit) && Math.abs(a - r.amount) >= 1) out.bankAmount = a;
+                }
+            } else if (second != null && !"b".equals(kind) && !"w".equals(kind) && second.equals(second(its))) out.twin = text;
+        }
+        JSONArray here = waiting(context);
+        for (int i = 0; i < here.length(); i++) {
+            JSONObject c = here.optJSONObject(i);
+            if (c == null || c.optString("id").equals(self)) continue;
+            String its = key(c.optString("ref"));
+            String text = "فحصته أنت · " + when(c.optLong("at")) + (ReceiptRead.FAKE.equals(c.optString("level")) ? " · وكان غالبًا مزوّرًا" : "");
+            if (its.equals(ref)) {
+                if (out.checked == null) out.checked = text;
+            } else if (second != null && second.equals(second(its)) && out.twin == null) out.twin = text;
+        }
+        return out;
+    }
+
+    /** The day and the second inside a Bankily number: two receipts never share it by chance with the same kind. */
+    private static String second(String ref) {
+        return ReceiptRead.stamp(ref) == null ? null : ref.substring(0, 14);
+    }
+
+    static String when(long at) {
+        return "\u2066" + new SimpleDateFormat("dd/MM HH:mm", Locale.US).format(new Date(at)) + "\u2069";
+    }
+
+    /** Keeps this check for the team; returns its id («» = it was known already: the first check stays the one that counts). */
+    static synchronized String keep(Context context, ReceiptRead.Receipt r, ReceiptRead.Verdict v, Known known, long now) {
+        if (r.ref == null || known.checked != null) return "";
+        JSONObject c = new JSONObject();
+        String id = UUID.randomUUID().toString();
+        try {
+            SimpleDateFormat iso = new SimpleDateFormat("yyyy-MM-dd'T'HH:mm:ss", Locale.US);
+            iso.setTimeZone(TimeZone.getTimeZone("UTC"));
+            c.put("id", id).put("at", now).put("iso", iso.format(new Date(now)) + ".000Z").put("ref", r.ref).put("bank", r.bank).put("level", v.level).put("why", new JSONArray(v.why));
+            if (r.amount > 0) c.put("amount", r.amount).put("unit", r.unit);
+            if (r.on != null) c.put("on", r.on);
+            if (r.to != null) c.put("to", r.to);
+        } catch (JSONException impossible) {
+            return "";
+        }
+        JSONArray all = waiting(context);
+        while (all.length() >= MOST_WAITING) all.remove(0);
+        prefs(context).edit().putString(KEY_WAITING, all.put(c).toString()).commit();
+        return id;
+    }
+}

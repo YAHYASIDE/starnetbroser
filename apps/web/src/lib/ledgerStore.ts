@@ -154,6 +154,8 @@ export interface LedgerEntry extends Authored {
   /** 🤲 One sum a rep handed over, split by the app over his customers' devices and his account
    * (repClientsSave.ts): every part carries the same id, so the statement shows it as ONE line. */
   handoverId?: string;
+  /** 🧾 The bank receipt's transaction number this payment was recorded from (lib/receiptChecks.ts): the same receipt is known again on every phone. */
+  receiptRef?: string;
   /** 🔒 The money-bot message this payment came from (RepRequest.botId) - recorded once. */
   botId?: string;
   /** 💱 He confirmed in the warning window that this operation really is in another currency than

@@ -24,8 +24,10 @@ import android.os.Looper;
 import android.os.SystemClock;
 import android.provider.Settings;
 import android.view.Gravity;
+import android.view.HapticFeedbackConstants;
 import android.view.MotionEvent;
 import android.view.View;
+import android.view.ViewConfiguration;
 import android.view.WindowManager;
 import android.widget.TextView;
 import android.widget.Toast;
@@ -49,6 +51,7 @@ public class FloatingAssistantService extends Service {
     private static final String PREFS = "starnet_klas";
     private static final int SIZE_DP = 46;
     private static volatile boolean running;
+    private static volatile FloatingAssistantService live;
     private final Handler main = new Handler(Looper.getMainLooper());
     private WindowManager windowManager;
     private TextView button;
@@ -69,6 +72,7 @@ public class FloatingAssistantService extends Service {
     static void want(Context context, boolean on) {
         prefs(context).edit().putBoolean("on", on).apply();
         if (!on && !MoneyLineService.isWanted(context)) DeviceIndex.clear(context);
+        if (!on) ReceiptDesk.clear(context);
     }
 
     /** After a restart or an update of the app: the button he left on comes back. */
@@ -83,6 +87,7 @@ public class FloatingAssistantService extends Service {
 
     /** The app's side (lib/screenIndexRun.ts): "" = is the list wanted (this button, or the bank icons' «دفعة زبون»); else the devices. */
     static JSONObject apply(Context context, String arg) {
+        if (arg != null && arg.startsWith("{")) return receipts(context, arg);
         boolean on = isWanted(context) || MoneyLineService.isWanted(context);
         boolean list = on && arg != null && !arg.isEmpty();
         boolean saved = list && DeviceIndex.save(context, arg);
@@ -93,6 +98,23 @@ public class FloatingAssistantService extends Service {
             answer.put("on", on);
         } catch (JSONException impossible) {
             // a boolean always goes in
+        }
+        return answer;
+    }
+
+    /** 🧾 The receipts' side (lib/receiptChecksRun.ts): the numbers the team knows come in, what was checked here goes out. */
+    private static JSONObject receipts(Context context, String arg) {
+        JSONObject answer = new JSONObject();
+        try {
+            boolean on = isWanted(context);
+            JSONObject ask = new JSONObject(arg);
+            if (!on) ask.remove("known");
+            ReceiptDesk.apply(context, ask, answer);
+            answer.put("on", on);
+            final FloatingAssistantService service = live;
+            if (service != null && ask.has("known")) service.main.post(service::receiptNews);
+        } catch (JSONException e) {
+            // an answer without «on»: the app asks again on its next turn
         }
         return answer;
     }
@@ -132,6 +154,7 @@ public class FloatingAssistantService extends Service {
         }
         button = null;
         running = false;
+        live = null;
         super.onDestroy();
     }
 
@@ -150,7 +173,7 @@ public class FloatingAssistantService extends Service {
         button.setShadowLayer(4f, 0f, 1f, Color.BLACK);
         button.setGravity(Gravity.CENTER);
         button.setIncludeFontPadding(false);
-        button.setContentDescription("كلاص: اقرأ الشاشة");
+        button.setContentDescription("كلاص: اضغط ليقرأ الشاشة، واضغط مطولًا ليفحص الإيصال");
         GradientDrawable circle = new GradientDrawable(GradientDrawable.Orientation.TL_BR, new int[] { Color.parseColor("#B32F7BF5"), Color.parseColor("#B37C3AED") });
         circle.setShape(GradientDrawable.OVAL);
         circle.setStroke(dp(1), Color.parseColor("#CCFFFFFF"));
@@ -162,6 +185,7 @@ public class FloatingAssistantService extends Service {
         button.setOnTouchListener(new DragOrTap(params));
         windowManager.addView(button, params);
         running = true;
+        live = this;
     }
 
     private static WindowManager.LayoutParams window(int width, int height, int more) {
@@ -246,6 +270,61 @@ public class FloatingAssistantService extends Service {
         }, 6000);
     }
 
+    // ---- 🧾 a long press: the bank receipt on the screen ----
+
+    /** What the open panel is about, to answer again when the team's news come. */
+    private ReceiptRead.Receipt receipt;
+    private String receiptId = "";
+    private String receiptSaid = "";
+
+    private void checkReceipt() {
+        if (AssistantAccessibilityService.isRunning() || AssistantAccessibilityService.isRecording()) return;
+        closePanel();
+        if (!AssistantAccessibilityService.isConnected()) {
+            open(new KlasPanel(this, answers).off());
+            return;
+        }
+        final int mine = ++look;
+        // without the button over the picture, or it would be read
+        button.setVisibility(View.INVISIBLE);
+        main.postDelayed(() -> AssistantAccessibilityService.readReceipt(rows -> main.post(() -> {
+            if (button == null || mine != look) return;
+            button.setVisibility(View.VISIBLE);
+            judge(rows == null ? new java.util.ArrayList<>() : rows);
+        })), 350);
+        main.postDelayed(() -> {
+            if (button != null) button.setVisibility(View.VISIBLE);
+        }, 6000);
+    }
+
+    private void judge(List<String> rows) {
+        long now = System.currentTimeMillis();
+        ReceiptRead.Receipt r = ReceiptRead.parse(rows, now);
+        receiptId = "";
+        if (!r.many && r.ref != null) {
+            receiptId = ReceiptDesk.keep(this, r, ReceiptRead.judge(r, ReceiptDesk.mine(this), now), ReceiptDesk.look(this, r, ""), now);
+            if (!receiptId.isEmpty()) LinkBackgroundService.receiptChecked();
+        }
+        showReceipt(r, ReceiptDesk.look(this, r, receiptId), now);
+    }
+
+    private void showReceipt(ReceiptRead.Receipt r, ReceiptDesk.Known known, long now) {
+        open(new KlasPanel(this, answers).receipt(r, ReceiptRead.judge(r, ReceiptDesk.mine(this), now), known, LinkBackgroundService.isRunning()));
+        receipt = r;
+        receiptSaid = said(known);
+    }
+
+    private static String said(ReceiptDesk.Known k) {
+        return k.used + "|" + k.checked + "|" + k.twin + "|" + k.bank + "|" + k.bankAmount;
+    }
+
+    /** The team's news came while the answer is on the screen: another phone may have checked it a moment ago. */
+    private void receiptNews() {
+        if (panel == null || receipt == null) return;
+        ReceiptDesk.Known known = ReceiptDesk.look(this, receipt, receiptId);
+        if (!said(known).equals(receiptSaid)) showReceipt(receipt, known, System.currentTimeMillis());
+    }
+
     private void open(KlasPanel next) {
         closePanel();
         android.util.DisplayMetrics m = getResources().getDisplayMetrics();
@@ -266,6 +345,7 @@ public class FloatingAssistantService extends Service {
             // already gone
         }
         panel = null;
+        receipt = null;
     }
 
     private final KlasPanel.Listener answers = new KlasPanel.Listener() {
@@ -284,6 +364,11 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onPhoto() {
             photo();
+        }
+
+        @Override
+        public void onReceipt() {
+            checkReceipt();
         }
 
         @Override
@@ -336,7 +421,7 @@ public class FloatingAssistantService extends Service {
         Notification notification = new NotificationCompat.Builder(this, CHANNEL_ID)
                 .setSmallIcon(android.R.drawable.ic_btn_speak_now)
                 .setContentTitle("👁 كلاص يعمل")
-                .setContentText("اضغط زره ليقرأ الشاشة التي أمامك")
+                .setContentText("اضغط زره ليقرأ الشاشة، واضغطه مطولًا ليفحص الإيصال")
                 .setPriority(NotificationCompat.PRIORITY_MIN)
                 .setOngoing(true)
                 .setContentIntent(pending)
@@ -352,13 +437,20 @@ public class FloatingAssistantService extends Service {
         return Math.round(value * getResources().getDisplayMetrics().density);
     }
 
-    /** A drag moves the button, and it is kept there; a short touch without movement is a tap. */
+    /** A drag moves the button, and it is kept there; a short touch without movement is a tap; a long one checks the receipt on the screen. */
     private final class DragOrTap implements View.OnTouchListener {
         private final WindowManager.LayoutParams params;
         private int startX, startY;
         private float touchX, touchY;
         private boolean moved;
+        private boolean held;
         private static final int SLOP_DP = 8;
+        private final Runnable hold = () -> {
+            if (button == null) return;
+            held = true;
+            button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            checkReceipt();
+        };
 
         DragOrTap(WindowManager.LayoutParams params) {
             this.params = params;
@@ -373,18 +465,30 @@ public class FloatingAssistantService extends Service {
                     touchX = event.getRawX();
                     touchY = event.getRawY();
                     moved = false;
+                    held = false;
+                    main.removeCallbacks(hold);
+                    main.postDelayed(hold, ViewConfiguration.getLongPressTimeout() + 150L);
                     return true;
                 case MotionEvent.ACTION_MOVE:
                     float dx = event.getRawX() - touchX;
                     float dy = event.getRawY() - touchY;
-                    if (Math.abs(dx) > dp(SLOP_DP) || Math.abs(dy) > dp(SLOP_DP)) moved = true;
+                    if (held) return true;
+                    if (!moved && (Math.abs(dx) > dp(SLOP_DP) || Math.abs(dy) > dp(SLOP_DP))) {
+                        moved = true;
+                        main.removeCallbacks(hold);
+                    }
                     if (moved) {
                         params.x = startX + Math.round(dx);
                         params.y = startY + Math.round(dy);
                         windowManager.updateViewLayout(view, params);
                     }
                     return true;
+                case MotionEvent.ACTION_CANCEL:
+                    main.removeCallbacks(hold);
+                    return true;
                 case MotionEvent.ACTION_UP:
+                    main.removeCallbacks(hold);
+                    if (held) return true;
                     if (!moved) {
                         tapped();
                         return true;

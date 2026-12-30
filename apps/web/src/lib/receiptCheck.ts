@@ -26,10 +26,10 @@ export interface ReceiptRead {
 
 /** The transaction ID's labels: Bankily's «معرف المعاملة» / «ID Trs» / «ID de transaction» (his Nov 2026 report: the
  * beneficiary's account was read as the reference instead). */
-const REF_LABEL = /(r[ée]f[ée]rence|reference|\br[ée]f\b\.?|transaction\s*id|id\s*(de\s*)?(la\s*)?transaction|\bid\s*trs\b|n[°o]\s*(de\s*)?(la\s*)?transaction|txn\s*id|المرجع|رقم\s*العملية|رقم\s*المعاملة|معرف\s*(ال)?معاملة)/i;
-const ID_LABEL = /(\bid\s*trs\b|id\s*(de\s*)?(la\s*)?transaction|transaction\s*id|معرف\s*(ال)?معاملة)/i;
-/** The receiver's line: «Bénéficiaire», «المستفيد», «لصالح». Its number is never the reference. */
-const BENEFICIARY_LABEL = /(b[ée]n[ée]ficiaire|المستفيد|لصالح)/i;
+const REF_LABEL = /(r[ée]f[ée]rence|reference|\br[ée]f\b\.?|transaction\s*id|id\s*(de\s*)?(la\s*)?transaction|\bid\s*trs\b|\btrs\s*id\b|n[°o]\s*(de\s*)?(la\s*)?transaction|txn\s*id|المرجع|رقم\s*العملية|رقم\s*المعاملة|معرف\s*(ال)?معاملة)/i;
+const ID_LABEL = /(\bid\s*trs\b|\btrs\s*id\b|id\s*(de\s*)?(la\s*)?transaction|transaction\s*id|معرف\s*(ال)?معاملة)/i;
+/** The receiver's line: «Bénéficiaire», «Receveur», «المستفيد», «لصالح». Its number is never the reference. */
+const BENEFICIARY_LABEL = /(b[ée]n[ée]ficiaire|receveur|المستفيد|لصالح)/i;
 const AMOUNT_LABEL = /(montant|amount|المبلغ|somme)/i;
 const UNIT = "(F\\s?CFA|CFA|XOF|MRU|MRO|UM|أوقية)";
 const AMOUNT_RE = new RegExp(`(\\d{1,3}(?:[ \\u00a0\\u202f.,]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?\\s*${UNIT}`, "gi");
@@ -150,6 +150,12 @@ function readDate(text: string): string | undefined {
   if (dmy) {
     const [, d, mo, y, h, mi] = dmy;
     if (Number(mo) >= 1 && Number(mo) <= 12 && Number(d) >= 1 && Number(d) <= 31) return `${y}-${pad(Number(mo))}-${pad(Number(d))}${time(h, mi)}`;
+  }
+  // «30-12-26 11:20:09» (Bankily): a short year only beside a time
+  const short = text.match(/(?<!\d)(\d{1,2})[/.\-](\d{1,2})[/.\-](\d{2})\s+(\d{1,2}):(\d{2})/);
+  if (short) {
+    const [, d, mo, y, h, mi] = short;
+    if (Number(mo) >= 1 && Number(mo) <= 12 && Number(d) >= 1 && Number(d) <= 31) return `20${y}-${pad(Number(mo))}-${pad(Number(d))}${time(h, mi)}`;
   }
   const ymd = text.match(/\b(20\d{2})[/.\-](\d{1,2})[/.\-](\d{1,2})(?:[ T]+(\d{1,2}):(\d{2}))?/);
   if (ymd) {

@@ -27,6 +27,11 @@ final class ScreenPhoto {
         void tell(List<String> lines);
     }
 
+    /** What the reader found, as the caller wants it. */
+    private interface Shape {
+        List<String> of(Text result);
+    }
+
     private static final ExecutorService WORK = Executors.newSingleThreadExecutor();
 
     private ScreenPhoto() {}
@@ -36,6 +41,15 @@ final class ScreenPhoto {
     }
 
     static void read(AccessibilityService service, Done done) {
+        read(service, ScreenPhoto::lines, done);
+    }
+
+    /** 🧾 The rows of the page, a label beside its value (ReceiptRead). */
+    static void readRows(AccessibilityService service, Done done) {
+        read(service, ScreenPhoto::rows, done);
+    }
+
+    private static void read(AccessibilityService service, Shape shape, Done done) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             done.tell(null);
             return;
@@ -52,7 +66,7 @@ final class ScreenPhoto {
                         picture = null;
                     }
                     if (picture == null) done.tell(null);
-                    else words(picture, done);
+                    else words(picture, shape, done);
                 }
 
                 @Override
@@ -65,13 +79,13 @@ final class ScreenPhoto {
         }
     }
 
-    private static void words(Bitmap picture, Done done) {
+    private static void words(Bitmap picture, Shape shape, Done done) {
         final TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         recognizer
             .process(InputImage.fromBitmap(picture, 0))
             .addOnSuccessListener(WORK, result -> {
                 recognizer.close();
-                done.tell(lines(result));
+                done.tell(shape.of(result));
             })
             .addOnFailureListener(WORK, e -> {
                 recognizer.close();
@@ -86,6 +100,17 @@ final class ScreenPhoto {
         List<String> out = new ArrayList<>();
         for (Text.Line line : all) out.add(line.getText());
         return out;
+    }
+
+    private static List<String> rows(Text result) {
+        List<ReceiptRead.Box> boxes = new ArrayList<>();
+        for (Text.TextBlock block : result.getTextBlocks()) {
+            for (Text.Line line : block.getLines()) {
+                Rect box = line.getBoundingBox();
+                if (box != null) boxes.add(new ReceiptRead.Box(line.getText(), box.left, box.top, box.height()));
+            }
+        }
+        return ReceiptRead.rows(boxes);
     }
 
     private static int top(Text.Line line) {

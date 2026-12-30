@@ -163,6 +163,19 @@ public class AssistantAccessibilityService extends AccessibilityService {
         else ScreenPhoto.read(service, done::tell);
     }
 
+    /** 🧾 The rows of the receipt on the screen: from its picture, and from the page's own text when there is no number in the picture (a bank's app). */
+    static void readReceipt(Words done) {
+        AssistantAccessibilityService service = connected;
+        if (service == null) {
+            done.tell(null);
+            return;
+        }
+        ScreenPhoto.readRows(service, rows -> {
+            if (rows != null && ReceiptRead.parse(rows, System.currentTimeMillis()).ref != null) done.tell(rows);
+            else readScreen(words -> done.tell(words != null && ReceiptRead.parse(words, System.currentTimeMillis()).ref != null ? words : rows));
+        });
+    }
+
     private static final int MAX_NODES = 4000;
     private static final long MAX_READ_MS = 2500;
 

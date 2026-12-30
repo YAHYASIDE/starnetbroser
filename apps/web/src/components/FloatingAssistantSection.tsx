@@ -82,6 +82,7 @@ export function FloatingAssistantSection() {
         اضغطه فوق أي تطبيق: يعطيك الإيميل والكود والاسم والرقم الظاهرة للنسخ، ويريك جهازها إن كان في STAR NET. يقرأ عندما تضغط فقط، ولا يرسل ما يقرؤه. اسحبه إلى
         أي مكان.
       </p>
+      <p className="settings-hint">🧾 واضغطه مطولًا فوق إيصال بنكي: يفحص رقمه وتاريخه، ويقول لك إن فحصه أحد الفريق من قبل. نتائجه في «📥 لقطات التحويل».</p>
       <button type="button" className="text-action" onClick={() => router.push("/?action=recipes")}>
         📝 وصفاتي
       </button>

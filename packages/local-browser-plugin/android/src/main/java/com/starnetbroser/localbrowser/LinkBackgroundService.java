@@ -58,11 +58,20 @@ public class LinkBackgroundService extends Service {
         bankNews(0);
     }
 
+    /** 🧾 A receipt was just checked on «كلاص»: the background page tells the team now (components/ReceiptChecksRunner.tsx). Any thread. */
+    static void receiptChecked() {
+        tellPage("starnet:receipt-checked", 0);
+    }
+
     static void bankNews(long afterMs) {
+        tellPage("starnet:bank-news", afterMs);
+    }
+
+    private static void tellPage(String event, long afterMs) {
         final LinkBackgroundService service = live;
         if (service == null || service.main == null) return;
         service.main.postDelayed(() -> {
-            if (service.webView != null) service.webView.evaluateJavascript("window.dispatchEvent(new Event('starnet:bank-news'))", null);
+            if (service.webView != null) service.webView.evaluateJavascript("window.dispatchEvent(new Event('" + event + "'))", null);
         }, afterMs);
     }
 

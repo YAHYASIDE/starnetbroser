@@ -5,6 +5,8 @@
  * it navigates to "/?action=..." and HomeView runs the action once on arrival.
  */
 
+import { PAYMENT_METHODS, type PaymentMethod } from "./ledgerStore";
+
 export type HomeAction = "add-account" | "sync" | "clients" | "voice" | "recipes";
 
 const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients", "voice", "recipes"];
@@ -13,22 +15,30 @@ const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients", "voice", "
 export function homePaymentHref(accountId: string, prefill?: PaymentPrefill): string {
   const base = `/?pay=${encodeURIComponent(accountId)}`;
   if (!prefill) return base;
-  return `${base}&amount=${encodeURIComponent(String(prefill.amount))}${prefill.currency ? `&cur=${encodeURIComponent(prefill.currency)}` : ""}`;
+  const more = [["cur", prefill.currency], ["by", prefill.method], ["ref", prefill.ref]] as const;
+  // 🧾 a receipt whose amount was not read still carries its number
+  return `${base}${prefill.amount > 0 ? `&amount=${encodeURIComponent(String(prefill.amount))}` : ""}${more.map(([k, v]) => (v ? `&${k}=${encodeURIComponent(v)}` : "")).join("")}`;
 }
 
 /** 🎙️ The assistant's «دفعة 5000 من محمد»: the payment form opens with the amount (and currency) typed - he still checks
  * it and presses «حفظ» himself; nothing is saved by the link. */
 export interface PaymentPrefill {
+  /** 0 = not known (a receipt whose amount was not read). */
   amount: number;
   currency?: "MRU" | "USD" | "SIFA";
+  /** 🧾 From a checked receipt: how it was paid, and its transaction number (kept on the payment). */
+  method?: PaymentMethod;
+  ref?: string;
 }
 
 export function parseHomePaymentPrefill(search: string): PaymentPrefill | null {
   const params = new URLSearchParams(search);
   const amount = Number(params.get("amount"));
-  if (!Number.isFinite(amount) || amount <= 0) return null;
+  if (!Number.isFinite(amount) || amount < 0 || (amount === 0 && !params.get("ref"))) return null;
   const cur = params.get("cur");
-  return { amount, currency: cur === "MRU" || cur === "USD" || cur === "SIFA" ? cur : undefined };
+  const by = PAYMENT_METHODS.find((m) => m === params.get("by"));
+  const ref = params.get("ref")?.trim();
+  return { amount, currency: cur === "MRU" || cur === "USD" || cur === "SIFA" ? cur : undefined, ...(by ? { method: by } : {}), ...(ref ? { ref } : {}) };
 }
 
 export function parseHomePayment(search: string): string | null {

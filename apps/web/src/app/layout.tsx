@@ -39,6 +39,7 @@ import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
 import { MoneyLineRunner } from "@/components/MoneyLineRunner";
 import { ScreenIndexRunner } from "@/components/ScreenIndexRunner";
+import { ReceiptChecksRunner } from "@/components/ReceiptChecksRunner";
 import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
 import { KlasDock } from "@/components/KlasDock";
@@ -104,6 +105,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
               {/* 👁 the devices «كلاص» finds on the screen */}
               <BackgroundPart part="link" runner="screenIndex"><ScreenIndexRunner /></BackgroundPart>
+              {/* 🧾 the receipts checked on «كلاص» reach the team at once */}
+              <BackgroundPart part="link" runner="receiptChecks"><ReceiptChecksRunner /></BackgroundPart>
             </>
           }
         >
@@ -155,6 +158,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BackgroundPart part="receipts" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
         <BackgroundPart part="link" runner="moneyLine"><MoneyLineRunner /></BackgroundPart>
         <BackgroundPart part="link" runner="screenIndex"><ScreenIndexRunner /></BackgroundPart>
+        <BackgroundPart part="link" runner="receiptChecks"><ReceiptChecksRunner /></BackgroundPart>
         <BackgroundPart part="browser" runner="browser">
           <BrowserActionsRunner />
         </BackgroundPart>

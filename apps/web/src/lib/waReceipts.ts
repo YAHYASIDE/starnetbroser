@@ -11,6 +11,7 @@
  * phones of the team is known on both). Reading: lib/waReceiptsRun.ts. A rep's phone never has this page nor this data.
  */
 
+import { refAgainstDate, refDay } from "./bankilyRef";
 import { appFromNotice, type RawBankNotice } from "./bankNotices";
 import { formatAmount } from "./formatAmount";
 import { checkReceiptBeneficiary, digitsOnly, parseReceipt, receiptDateLabel, type ReceiptRead, type ReceiptRegistry } from "./receiptCheck";
@@ -114,7 +115,8 @@ export function rowsOf(lines: ShotText["lines"]): string {
 }
 
 export function bankOf(text: string): string {
-  return BANKS.find(([re]) => re.test(text))?.[1] ?? "other";
+  // «Trs ID» is Bankily's own word: its receipt does not always say its name
+  return /\btrs\s*id\b|\bid\s*trs\b/i.test(text) ? "bankily" : (BANKS.find(([re]) => re.test(text))?.[1] ?? "other");
 }
 
 /** Is it a transfer receipt? "maybe" = figures of one, but no word of it (an Arabic page: its letters are not read). */
@@ -435,12 +437,15 @@ export function shapeSigns(r: WaReceipt, lesson: BankLesson | undefined): { text
     if (made - came > 26 * HOUR) out.push({ text: `تاريخها في المستقبل: ${receiptDateLabel(r.on)}`, strong: true });
     else if (came - made > 36 * HOUR) out.push({ text: `تاريخها قديم: ${receiptDateLabel(r.on)}`, strong: true });
   }
+  // 🔢 Bankily's number carries its own day (his Dec 30 2026 find): known from the first receipt
+  const inside = r.bank === "bankily" && usable(r.ref) && !r.guess ? refAgainstDate(normalizeRef(r.ref), r.on) : "unknown";
+  if (inside === "day") out.push({ text: `رقم العملية يقول ${refDay(normalizeRef(r.ref!))}، واللقطة تقول ${r.on!.slice(2, 10)}`, strong: true });
   if (!lesson) return out;
   const bank = SHOT_BANK_LABELS[r.bank] ?? "البنك";
   if (usable(r.ref) && !r.guess) {
     const ref = normalizeRef(r.ref);
     if (lesson.refLength && ref.length !== lesson.refLength) out.push({ text: `رقم العملية ${ref.length} خانة، وأرقام ${bank} ${lesson.refLength}`, strong: true });
-    else if (lesson.dayAt !== undefined && r.on && ref.slice(lesson.dayAt, lesson.dayAt + 6) !== yymmdd(r.on)) out.push({ text: "التاريخ داخل رقم العملية غير التاريخ المكتوب", strong: true });
+    else if (inside === "unknown" && lesson.dayAt !== undefined && r.on && ref.slice(lesson.dayAt, lesson.dayAt + 6) !== yymmdd(r.on)) out.push({ text: "التاريخ داخل رقم العملية غير التاريخ المكتوب", strong: true });
   }
   if (r.look) {
     // the reader itself misses a word now and then

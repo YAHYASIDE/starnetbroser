@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
+import { ReceiptChecksSheet, ReceiptPaySheet } from "@/components/ReceiptChecks";
 import { SHOTS_NOW, WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { hasClaudeKey } from "@/lib/claudeClient";
 import { DATA_RELOAD_EVENT } from "@/lib/dataReload";
@@ -12,6 +13,8 @@ import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBa
 import { applyLinkBackground } from "@/lib/linkBackgroundNative";
 import { openAppDetails, openKastNotificationAccess, readImageText } from "@/lib/localBrowser";
 import { receiptDateLabel } from "@/lib/receiptCheck";
+import { firstChecks, loadReceiptChecks, parseReceiptPay, RECEIPT_CHECKS_EVENT, type ReceiptPay } from "@/lib/receiptChecks";
+import { SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
 import {
   addReceipt,
   amountText,
@@ -70,11 +73,29 @@ export default function TransfersPage() {
   const [asked, setAsked] = useState(false);
   const [note, setNote] = useState("");
   const fileRef = useRef<HTMLInputElement>(null);
+  // 🧾 what «كلاص» checked over the other apps
+  const [checks, setChecks] = useState(0);
+  const [checksOpen, setChecksOpen] = useState(false);
+  const [pay, setPay] = useState<ReceiptPay | null>(null);
 
   const load = useCallback(() => {
     setList(loadWaReceipts());
     setSettings(loadShotsSettings());
+    setChecks(firstChecks(loadReceiptChecks()).length);
     setNow(Date.now());
+  }, []);
+
+  // 💵 «سجّل دفعة زبون» on the phone's panel opens this page with the receipt
+  useEffect(() => {
+    const take = (search: string) => {
+      const asked = parseReceiptPay(search);
+      if (asked) setPay(asked);
+      return asked;
+    };
+    if (take(window.location.search)) window.history.replaceState(null, "", window.location.pathname);
+    const onRoute = (e: Event) => void take(String((e as CustomEvent<string>).detail).split("?")[1] ?? "");
+    window.addEventListener(SAME_PAGE_ROUTE_EVENT, onRoute);
+    return () => window.removeEventListener(SAME_PAGE_ROUTE_EVENT, onRoute);
   }, []);
   const look = useCallback(() => void shotsStatus().then(setStatus), []);
 
@@ -87,11 +108,13 @@ export default function TransfersPage() {
       look();
     };
     window.addEventListener(WA_RECEIPTS_EVENT, load);
+    window.addEventListener(RECEIPT_CHECKS_EVENT, load);
     window.addEventListener(DATA_RELOAD_EVENT, load);
     document.addEventListener("visibilitychange", onVisible);
     const timer = namedInterval("صفحة لقطات التحويل", () => (load(), look()), 10_000);
     return () => {
       window.removeEventListener(WA_RECEIPTS_EVENT, load);
+      window.removeEventListener(RECEIPT_CHECKS_EVENT, load);
       window.removeEventListener(DATA_RELOAD_EVENT, load);
       document.removeEventListener("visibilitychange", onVisible);
       window.clearInterval(timer);
@@ -169,6 +192,10 @@ export default function TransfersPage() {
         </Link>
         <h1 className="section-title">📥 لقطات التحويل</h1>
       </div>
+
+      <button type="button" className="dialog-secondary" data-tour="klas-receipts" onClick={() => setChecksOpen(true)}>
+        🧾 فحوص «كلاص» ({checks})
+      </button>
 
       <section className={`shots-state${on && status?.granted ? " is-on" : ""}`}>
         {!reads ? (
@@ -309,6 +336,8 @@ export default function TransfersPage() {
         {hasClaudeKey() ? " المشكوك فيها فقط تُرسل صورتها إلى Claude بمفتاحك (سنتات قليلة للصورة)." : " لفحص الصورة المشكوك فيها ضع مفتاح Claude في الإعدادات."}
       </p>
 
+      {checksOpen && !pay && <ReceiptChecksSheet onClose={() => setChecksOpen(false)} onPay={setPay} />}
+      {pay && <ReceiptPaySheet key={pay.ref} pay={pay} onClose={() => setPay(null)} />}
       {open && <ShotSheet row={open} onClose={() => setOpenId(null)} onOpen={setOpenId} onChange={load} />}
     </main>
   );

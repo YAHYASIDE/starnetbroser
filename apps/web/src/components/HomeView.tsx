@@ -4401,6 +4401,8 @@ export function HomeView({
           initialKind={ledgerForPayment ? "credit" : "debit"}
           initialAmount={ledgerForPayment ? paymentPrefill?.amount : undefined}
           initialCurrency={ledgerForPayment ? paymentPrefill?.currency : undefined}
+          initialMethod={ledgerForPayment ? paymentPrefill?.method : undefined}
+          initialReceiptRef={ledgerForPayment ? paymentPrefill?.ref : undefined}
           // 🚫 a debt is a customer's: a device with none (and not a rep's who keeps his customers) links one first
           needsClient={debtNeedsClient(ledgerAccount, representativeStore)}
           clients={clients}
