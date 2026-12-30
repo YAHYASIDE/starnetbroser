@@ -315,18 +315,33 @@ public class FloatingAssistantService extends Service {
     }
 
     private void judge(List<String> rows) {
+        check(ReceiptRead.parse(rows, System.currentTimeMillis()));
+    }
+
+    private void check(ReceiptRead.Receipt r) {
         long now = System.currentTimeMillis();
-        ReceiptRead.Receipt r = ReceiptRead.parse(rows, now);
         receiptId = "";
         if (!r.many && r.ref != null) {
-            receiptId = ReceiptDesk.keep(this, r, ReceiptRead.judge(r, ReceiptDesk.mine(this), now), ReceiptDesk.look(this, r, ""), now);
+            receiptId = keepNow(r, ReceiptDesk.look(this, r, ""), now);
             if (!receiptId.isEmpty()) LinkBackgroundService.receiptChecked();
         }
         showReceipt(r, ReceiptDesk.look(this, r, receiptId), now);
     }
 
+    private String keepNow(ReceiptRead.Receipt r, ReceiptDesk.Known known, long now) {
+        return ReceiptDesk.keep(this, r, verdict(r, known, now), known, now);
+    }
+
+    private ReceiptRead.Verdict verdict(ReceiptRead.Receipt r, ReceiptDesk.Known known, long now) {
+        ReceiptRead.Verdict v = ReceiptRead.judge(r, ReceiptDesk.mine(this), now);
+        if (known.order != null) ReceiptRead.worse(v, ReceiptRead.WARN, known.order);
+        return v;
+    }
+
     private void showReceipt(ReceiptRead.Receipt r, ReceiptDesk.Known known, long now) {
-        open(new KlasPanel(this, answers).receipt(r, ReceiptRead.judge(r, ReceiptDesk.mine(this), now), known, LinkBackgroundService.isRunning()));
+        List<ReceiptDesk.Known> ops = new java.util.ArrayList<>();
+        for (ReceiptRead.Receipt op : r.ops) ops.add(ReceiptDesk.look(this, op, ""));
+        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops));
         receipt = r;
         receiptSaid = said(known);
     }
@@ -391,6 +406,11 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onPhoto() {
             photo();
+        }
+
+        @Override
+        public void onOperation(ReceiptRead.Receipt operation) {
+            check(operation);
         }
 
         @Override

@@ -11,6 +11,7 @@ import { hasClaudeKey } from "./claudeKey";
 async function askClaudeJson<T>(input: Parameters<typeof import("./claudeClient").askClaudeJson>[0]) {
   return (await import("./claudeClient")).askClaudeJson<T>(input);
 }
+import { loadMyNumbers } from "./myNumbers";
 import { receivingNumbersOf, loadPayWays, loadUsedRefs } from "./paymentRefs";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
 import { loadReceiptRegistry } from "./receiptCheck";
@@ -28,7 +29,7 @@ export const TRANSFERS_ROUTE = "/transfers";
 export const shotsPhoneId = (): string => teamSelf()?.id ?? "phone";
 
 export function myReceivingNumbers(): string[] {
-  return [...new Set([...receivingNumbersOf(loadPayWays()), ...myMoneyNumbers(loadAccountsBook())])];
+  return [...new Set([...receivingNumbersOf(loadPayWays()), ...myMoneyNumbers(loadAccountsBook()), ...loadMyNumbers().map((n) => n.id)])];
 }
 
 export function usedElsewhereNow(): UsedElsewhere {

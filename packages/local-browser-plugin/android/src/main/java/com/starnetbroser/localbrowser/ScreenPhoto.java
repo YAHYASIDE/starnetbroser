@@ -2,6 +2,8 @@ package com.starnetbroser.localbrowser;
 
 import android.accessibilityservice.AccessibilityService;
 import android.graphics.Bitmap;
+import android.graphics.Matrix;
+import android.graphics.Point;
 import android.graphics.Rect;
 import android.hardware.HardwareBuffer;
 import android.os.Build;
@@ -77,7 +79,46 @@ final class ScreenPhoto {
 
     /** 🧾 The rows of the page, a label beside its value (ReceiptRead). */
     static void readRows(AccessibilityService service, Done done) {
-        read(service, ScreenPhoto::rows, done);
+        take(service, picture -> {
+            if (picture == null) done.tell(null);
+            else text(picture, first -> {
+                if (first == null) {
+                    done.tell(null);
+                    return;
+                }
+                List<String> rows = rows(first);
+                boolean found = number(rows);
+                int turn = ReceiptRead.turnOf(quads(first));
+                // a photo of another phone on its side: read again standing straight. Nothing found: it may lie on a side the reader did not follow
+                if (found && turn == 0) done.tell(rows);
+                else turned(picture, turn != 0 ? new int[] { turn } : new int[] { 1, 3 }, 0, rows, done);
+            });
+        });
+    }
+
+    private static boolean number(List<String> rows) {
+        return ReceiptRead.parse(rows, System.currentTimeMillis()).ref != null;
+    }
+
+    private static void turned(Bitmap picture, int[] turns, int at, List<String> rows, Done done) {
+        if (at >= turns.length) {
+            done.tell(rows);
+            return;
+        }
+        Bitmap straight;
+        try {
+            Matrix m = new Matrix();
+            m.postRotate(-90f * turns[at]);
+            straight = Bitmap.createBitmap(picture, 0, 0, picture.getWidth(), picture.getHeight(), m, true);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            done.tell(rows);
+            return;
+        }
+        text(straight, result -> {
+            List<String> again = result == null ? null : rows(result);
+            if (again != null && number(again)) done.tell(again);
+            else turned(picture, turns, at + 1, rows, done);
+        });
     }
 
     private static void read(AccessibilityService service, Shape shape, Done done) {
@@ -116,13 +157,21 @@ final class ScreenPhoto {
         }
     }
 
+    private interface Seen {
+        void tell(Text result);
+    }
+
     private static void words(Bitmap picture, Shape shape, Done done) {
+        text(picture, result -> done.tell(result == null ? null : shape.of(result)));
+    }
+
+    private static void text(Bitmap picture, Seen done) {
         final TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         recognizer
             .process(InputImage.fromBitmap(picture, 0))
             .addOnSuccessListener(WORK, result -> {
                 recognizer.close();
-                done.tell(shape.of(result));
+                done.tell(result);
             })
             .addOnFailureListener(WORK, e -> {
                 recognizer.close();
@@ -140,14 +189,21 @@ final class ScreenPhoto {
     }
 
     private static List<String> rows(Text result) {
-        List<ReceiptRead.Box> boxes = new ArrayList<>();
+        return ReceiptRead.rows(ReceiptRead.straight(quads(result)));
+    }
+
+    /** The lines with their corners, as the reader found them. */
+    static List<ReceiptRead.Quad> quads(Text result) {
+        List<ReceiptRead.Quad> out = new ArrayList<>();
         for (Text.TextBlock block : result.getTextBlocks()) {
             for (Text.Line line : block.getLines()) {
+                Point[] c = line.getCornerPoints();
                 Rect box = line.getBoundingBox();
-                if (box != null) boxes.add(new ReceiptRead.Box(line.getText(), box.left, box.top, box.height()));
+                if (c != null && c.length == 4) out.add(new ReceiptRead.Quad(line.getText(), c[0].x, c[0].y, c[1].x, c[1].y, c[3].x, c[3].y));
+                else if (box != null) out.add(new ReceiptRead.Quad(line.getText(), box.left, box.top, box.right, box.top, box.left, box.bottom));
             }
         }
-        return ReceiptRead.rows(boxes);
+        return out;
     }
 
     private static int top(Text.Line line) {

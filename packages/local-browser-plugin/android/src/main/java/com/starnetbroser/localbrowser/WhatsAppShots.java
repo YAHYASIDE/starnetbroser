@@ -9,7 +9,6 @@ import android.content.pm.PackageManager;
 import android.database.Cursor;
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
-import android.graphics.Rect;
 import android.net.Uri;
 import android.os.Build;
 import android.provider.MediaStore;
@@ -218,12 +217,10 @@ final class WhatsAppShots {
 
     private static JSONArray linesOf(Text result) throws JSONException {
         JSONArray lines = new JSONArray();
-        for (Text.TextBlock block : result.getTextBlocks()) {
-            for (Text.Line line : block.getLines()) {
-                Rect box = line.getBoundingBox();
-                if (box == null || lines.length() >= 200) continue;
-                lines.put(new JSONObject().put("t", line.getText()).put("x", box.left).put("y", box.top).put("w", box.width()).put("h", box.height()));
-            }
+        // as if the page stood straight: a photo of another phone comes on its side
+        for (ReceiptRead.Box box : ReceiptRead.straight(ScreenPhoto.quads(result))) {
+            if (lines.length() >= 200) break;
+            lines.put(new JSONObject().put("t", box.text).put("x", box.x).put("y", box.y).put("w", box.w).put("h", box.h));
         }
         return lines;
     }

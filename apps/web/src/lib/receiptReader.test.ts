@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { readPendingReceipts, receiptsToRead, type ReceiptReaderDeps } from "./receiptReader";
+import { READER_VERSION, readPendingReceipts, receiptsToRead, type ReceiptReaderDeps } from "./receiptReader";
 import type { ReceiptRegistry } from "./receiptCheck";
 import type { RepRequest, RepRequestList } from "./repRequests";
 
@@ -67,7 +67,7 @@ describe("🧾 reading the reps' receipts as they arrive", () => {
     const w = world([old], { f1: "img1" }, { img1: RECEIPT });
     expect(receiptsToRead(w.list())).toHaveLength(1);
     expect(await readPendingReceipts(w.deps)).toBe(1);
-    expect(w.list()[0]!.receipt).toMatchObject({ amount: 50000, v: 3 });
+    expect(w.list()[0]!.receipt).toMatchObject({ amount: 50000, v: READER_VERSION });
     expect(w.told).toEqual([]);
     expect(receiptsToRead(w.list())).toHaveLength(0);
   });

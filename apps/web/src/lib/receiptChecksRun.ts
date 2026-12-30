@@ -10,6 +10,7 @@ import { cfOn, loadCfState } from "./cfSync";
 import { browserLinkStorage, loadLinkConfig, loadLinkState } from "./deviceLink";
 import { loadLedgerStore } from "./ledgerStore";
 import { writeCount } from "./linkDirty";
+import { MY_NUMBERS_KEY } from "./myNumbers";
 import { digitsOnly } from "./receiptCheck";
 import { addChecks, cleanChecks, knownRefs, loadReceiptChecks, RECEIPT_CHECKS_KEY, saveReceiptChecks } from "./receiptChecks";
 import { isRepWorkspace } from "./repMode";
@@ -28,6 +29,7 @@ const STORES = [
   "starnet_bank_inbox_v1",
   "starnet_money_accounts_v1",
   "starnet_portal_pay_v1",
+  MY_NUMBERS_KEY,
 ] as const;
 
 /** When this phone last heard from the team (ms); 0 = it is in no team. */

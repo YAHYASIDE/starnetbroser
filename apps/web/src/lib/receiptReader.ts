@@ -28,7 +28,7 @@ export interface ReceiptReaderDeps {
 const MAX_TRIES = 3;
 /** Raised when the reading improves: a pending request read by an older one is read again (v2, Nov 10 2026: the
  * wallet's balance above a receipt sheet was taken for the amount). */
-export const READER_VERSION = 3;
+export const READER_VERSION = 4;
 
 /** The requests whose photo is still to read. */
 export function receiptsToRead(list: RepRequestList): RepRequest[] {

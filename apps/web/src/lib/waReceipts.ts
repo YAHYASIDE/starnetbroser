@@ -14,8 +14,9 @@
 import { refAgainstDate, refDay } from "./bankilyRef";
 import { appFromNotice, type RawBankNotice } from "./bankNotices";
 import { formatAmount } from "./formatAmount";
-import { checkReceiptBeneficiary, digitsOnly, parseReceipt, receiptDateLabel, type ReceiptRead, type ReceiptRegistry } from "./receiptCheck";
+import { checkReceiptBeneficiary, digitsOnly, parseReceipt, receiptDateLabel, receiptRows, type ReceiptRead, type ReceiptRegistry } from "./receiptCheck";
 import { normalizeRef, usedRefText, type UsedRef } from "./paymentRefs";
+import { isMyNumber, readWalletPage, sedadOutOfOrder } from "./walletPage";
 
 export const WA_RECEIPTS_KEY = "starnet_wa_receipts_v1";
 export const WA_RECEIPTS_EVENT = "starnet:wa-receipts";
@@ -116,7 +117,7 @@ export function rowsOf(lines: ShotText["lines"]): string {
 
 export function bankOf(text: string): string {
   // «Trs ID» is Bankily's own word: its receipt does not always say its name
-  return /\btrs\s*id\b|\bid\s*trs\b/i.test(text) ? "bankily" : (BANKS.find(([re]) => re.test(text))?.[1] ?? "other");
+  return /\btrs\s*id\b|\bid\s*trs\b|(?<![a-z])bkl\s*-/i.test(text) ? "bankily" : (BANKS.find(([re]) => re.test(text))?.[1] ?? "other");
 }
 
 /** Is it a transfer receipt? "maybe" = figures of one, but no word of it (an Arabic page: its letters are not read). */
@@ -150,10 +151,13 @@ function lookOf(shot: ShotText, amount: number | undefined): ShotLook {
 export function readShot(shot: ShotText, at: string, myNumbers: string[], extra: Pick<WaReceipt, "shot" | "phone" | "from" | "old"> = {}): WaReceipt | null {
   const rows = parseReceipt(rowsOf(shot.lines));
   const flat = parseReceipt(shot.text);
-  const { at: on, ...first } = { ...flat, ...rows };
+  const page = readWalletPage(receiptRows(rowsOf(shot.lines)), Date.parse(at));
+  // a photo of the bank app's list: the one operation that came to him is the receipt; none or several = only «maybe»
+  const his = page?.ops?.filter((o) => o.to && isMyNumber(o.to, myNumbers.map(digitsOnly))) ?? [];
+  const { at: on, ...first }: ReceiptRead = page?.ops ? (his.length === 1 ? { ref: his[0]!.ref, amount: his[0]!.amount, unit: his[0]!.unit, at: his[0]!.at, to: his[0]!.to } : {}) : { ...flat, ...rows };
   let ref = first.ref;
   let guess = false;
-  if (!ref) {
+  if (!ref && !page) {
     // no label was read (an Arabic page): the only long number, or the only one with the day inside it (the other is an account's)
     const mine = myNumbers.map(digitsOnly);
     const long = [...new Set(shot.text.replace(/(\d{6,})[ \t]+(\d{1,10})(?!\d)/g, "$1$2").match(/\d{12,30}/g) ?? [])].filter((n) => !mine.includes(n) && n !== digitsOnly(first.to ?? ""));
@@ -162,7 +166,7 @@ export function readShot(shot: ShotText, at: string, myNumbers: string[], extra:
     guess = Boolean(ref);
   }
   const read: ReceiptRead = { ...first, ...(ref ? { ref } : {}), ...(on ? { at: on } : {}) };
-  const kind = transferKind(shot.text, read);
+  const kind = page?.ops && his.length !== 1 ? "maybe" : transferKind(shot.text, read);
   if (kind === "no") return null;
   const said = checkReceiptBeneficiary(read, myNumbers);
   // a bank's long account number says nothing when his own long one is not written in «حسابي»
@@ -171,7 +175,7 @@ export function readShot(shot: ShotText, at: string, myNumbers: string[], extra:
     id: `${shot.hash.slice(0, 16)}-${Date.parse(at).toString(36)}`,
     at,
     hash: shot.hash,
-    bank: bankOf(shot.text),
+    bank: page?.bank ?? bankOf(shot.text),
     ...(ref ? { ref } : {}),
     ...(guess ? { guess } : {}),
     ...(read.amount ? { amount: read.amount, ...(read.unit ? { unit: read.unit } : {}) } : {}),
@@ -414,6 +418,8 @@ export interface Judge {
   fakeSenders: Set<string>;
   fakeMarks: Map<string, WaReceipt>;
   other: UsedElsewhere;
+  /** Sedad's, to compare their numbers with their times. */
+  sedad: WaReceipt[];
 }
 
 export function makeJudge(list: WaReceipt[], other: UsedElsewhere): Judge {
@@ -424,11 +430,12 @@ export function makeJudge(list: WaReceipt[], other: UsedElsewhere): Judge {
     fakeSenders: new Set(fakes.map(senderKey).filter(Boolean)),
     fakeMarks: new Map(fakes.flatMap((r) => marksOf(r).map((m) => [m, r] as const))),
     other,
+    sedad: list.filter((r) => r.bank === "sedad" && r.ref && !r.guess && r.mark !== "fake"),
   };
 }
 
 /** What looks wrong in the picture itself. `strong`: a fact of the receipt; else only a different look. */
-export function shapeSigns(r: WaReceipt, lesson: BankLesson | undefined): { text: string; strong: boolean }[] {
+export function shapeSigns(r: WaReceipt, lesson: BankLesson | undefined, other?: WaReceipt[]): { text: string; strong: boolean }[] {
   const out: { text: string; strong: boolean }[] = [];
   const came = Date.parse(r.at);
   if (r.to === "mismatch") out.push({ text: "المال أُرسل إلى رقم ليس من أرقامك", strong: true });
@@ -440,6 +447,10 @@ export function shapeSigns(r: WaReceipt, lesson: BankLesson | undefined): { text
   // 🔢 Bankily's number carries its own day (his Dec 30 2026 find): known from the first receipt
   const inside = r.bank === "bankily" && usable(r.ref) && !r.guess ? refAgainstDate(normalizeRef(r.ref), r.on) : "unknown";
   if (inside === "day") out.push({ text: `رقم العملية يقول ${refDay(normalizeRef(r.ref!))}، واللقطة تقول ${r.on!.slice(2, 10)}`, strong: true });
+  if (r.bank === "sedad" && other && r.on) {
+    const than = other.find((o) => sedadOutOfOrder({ ref: normalizeRef(r.ref ?? ""), at: r.on }, { ref: normalizeRef(o.ref ?? ""), at: o.on }));
+    if (than) out.push({ text: `أرقام سداد تكبر مع الوقت، ورقم هذه لا يناسب تاريخها بجانب لقطة يوم ${receiptDateLabel(than.on!)}`, strong: true });
+  }
   if (!lesson) return out;
   const bank = SHOT_BANK_LABELS[r.bank] ?? "البنك";
   if (usable(r.ref) && !r.guess) {
@@ -474,7 +485,7 @@ export function judge(r: WaReceipt, j: Judge): Verdict {
   }
   if (r.mark === "good") return { status: "good", reasons: ["أنت قلت إنها سليمة"] };
   if (r.maybe) return { status: "maybe", reasons: ["قد تكون لقطة تحويل، ولم يستطع الهاتف قراءتها"] };
-  const signs = shapeSigns(r, j.lessons[r.bank]);
+  const signs = shapeSigns(r, j.lessons[r.bank], j.sedad);
   if (r.paid) {
     const odd = signs.filter((s) => s.text.startsWith("وصل المبلغ")).map((s) => s.text);
     return { status: odd.length ? "doubt" : "paid", reasons: odd.length ? odd : [r.paid.by === "ref" ? "إشعار البنك وصل بنفس رقم العملية" : "إشعار البنك وصل بنفس المبلغ"] };

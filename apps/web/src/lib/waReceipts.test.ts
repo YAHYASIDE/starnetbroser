@@ -32,11 +32,40 @@ describe("📥 reading a WhatsApp picture", () => {
     expect(readShot(shot(bankilyText("14261230044522526", "4 500", "70000009")), at(0), MINE)?.to).toBe("mismatch");
   });
 
-  it("labels not read (an Arabic page): the only long number is its number, marked as a guess; two of them = none", () => {
+  it("labels not read (an Arabic page): a number with its day inside is Bankily's own; another only long number is a guess; two of them = none", () => {
     const one = readShot(shot(["Bankily", "4 500 MRU", "2026-12-30 11:58", "1426123004452252 678"].join("\n")), at(0), MINE)!;
-    expect(one).toMatchObject({ ref: "1426123004452252678", guess: true });
+    expect(one).toMatchObject({ ref: "1426123004452252678", bank: "bankily" });
+    expect(one.guess).toBeUndefined();
+    expect(readShot(shot(["Bankily", "4 500 MRU", "2026-12-30 11:58", "111222333444555666"].join("\n")), at(0), MINE)).toMatchObject({ ref: "111222333444555666", guess: true });
     const two = readShot(shot(["Bankily", "4 500 MRU", "111222333444555666", "777888999000111222"].join("\n")), at(0), MINE);
     expect(two?.ref).toBeUndefined();
+  });
+});
+
+describe("the bank apps' own pages in a picture (his Dec 31 2026 pictures)", () => {
+  const OWN = ["90000001", "22000001"];
+  it("the Arabic window: amount after its unit, the year first - and no false «forged»", () => {
+    const r = readShot(shot(["22000001", "MRU 9370", "1426122317543440001", "26-12-23", "17:54:37"].join("\n")), "2026-12-23T18:10:00.000Z", OWN)!;
+    expect(r).toMatchObject({ bank: "bankily", ref: "1426122317543440001", amount: 9370, unit: "MRU", on: "2026-12-23T17:54", to: "ok" });
+    expect(shapeSigns(r, undefined)).toEqual([]);
+  });
+
+  it("a list: the one that came to him is the receipt; none = only «maybe»", () => {
+    const list = ["BKL-Tranfsert Argent Client  Dr 2 000 MRU", "44000009 33000009  30-12-26 10:48:59", "Trs id: 0426123010485570001", "BKL-Tranfsert Argent Client  Dr 500 MRU", "44000009 22000001  30-12-26 10:33:17", "Trs id: 0526123010331650002"].join("\n");
+    expect(readShot(shot(list), at(0), OWN)).toMatchObject({ ref: "0526123010331650002", amount: 500, to: "ok" });
+    const other = readShot(shot(list), at(0), ["90000001"])!;
+    expect(other).toMatchObject({ maybe: true, bank: "bankily" });
+    expect(other.ref ?? other.amount).toBeUndefined();
+  });
+
+  it("Sedad: its number against its time, beside the others", () => {
+    const page = (ref: string, when: string) => ["SEDAD BANK", "4.320,00", "22000001", when, ref].join("\n");
+    const a = { ...readShot(shot(page("TR07000000900", "10:00:00 20-12-2026"), "a".repeat(64)), "2026-12-20T10:05:00.000Z", OWN)! };
+    expect(a).toMatchObject({ bank: "sedad", ref: "TR07000000900", amount: 4320, unit: "MRU", to: "ok", on: "2026-12-20T10:00" });
+    const b = readShot(shot(page("TR07000000100", "10:00:00 28-12-2026"), "b".repeat(64)), "2026-12-28T10:05:00.000Z", OWN)!;
+    expect(verdict([a, b], b.id).reasons.join()).toContain("تكبر مع الوقت");
+    const c = readShot(shot(page("TR07000000990", "10:00:00 28-12-2026"), "c".repeat(64)), "2026-12-28T10:05:00.000Z", OWN)!;
+    expect(verdict([a, c], c.id).status).toBe("unsure");
   });
 });
 

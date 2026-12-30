@@ -3,6 +3,7 @@
 import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
+import { MyNumbersSheet } from "@/components/MyNumbersSheet";
 import { ReceiptChecksSheet, ReceiptPaySheet } from "@/components/ReceiptChecks";
 import { SHOTS_NOW, WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { hasClaudeKey } from "@/lib/claudeClient";
@@ -12,6 +13,7 @@ import { resizeImageToDataUrl } from "@/lib/imageUtils";
 import { loadLinkBackgroundWanted, saveLinkBackgroundWanted } from "@/lib/linkBackground";
 import { applyLinkBackground } from "@/lib/linkBackgroundNative";
 import { openAppDetails, openKastNotificationAccess, readImageText } from "@/lib/localBrowser";
+import { parseMineAsk } from "@/lib/myNumbers";
 import { receiptDateLabel } from "@/lib/receiptCheck";
 import { firstChecks, loadReceiptChecks, parseReceiptPay, RECEIPT_CHECKS_EVENT, type ReceiptPay } from "@/lib/receiptChecks";
 import { SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
@@ -77,6 +79,8 @@ export default function TransfersPage() {
   const [checks, setChecks] = useState(0);
   const [checksOpen, setChecksOpen] = useState(false);
   const [pay, setPay] = useState<ReceiptPay | null>(null);
+  // 🔢 null = closed; "" = opened by hand; else the number of the receipt he checked
+  const [mine, setMine] = useState<string | null>(null);
 
   const load = useCallback(() => {
     setList(loadWaReceipts());
@@ -90,7 +94,9 @@ export default function TransfersPage() {
     const take = (search: string) => {
       const asked = parseReceiptPay(search);
       if (asked) setPay(asked);
-      return asked;
+      const number = parseMineAsk(search);
+      if (number) setMine(number);
+      return asked ?? number;
     };
     if (take(window.location.search)) window.history.replaceState(null, "", window.location.pathname);
     const onRoute = (e: Event) => void take(String((e as CustomEvent<string>).detail).split("?")[1] ?? "");
@@ -195,6 +201,9 @@ export default function TransfersPage() {
 
       <button type="button" className="dialog-secondary" data-tour="klas-receipts" onClick={() => setChecksOpen(true)}>
         🧾 فحوص «كلاص» ({checks})
+      </button>
+      <button type="button" className="dialog-secondary" data-tour="my-numbers" onClick={() => setMine("")}>
+        🔢 أرقامي وحساباتي
       </button>
 
       <section className={`shots-state${on && status?.granted ? " is-on" : ""}`}>
@@ -336,6 +345,7 @@ export default function TransfersPage() {
         {hasClaudeKey() ? " المشكوك فيها فقط تُرسل صورتها إلى Claude بمفتاحك (سنتات قليلة للصورة)." : " لفحص الصورة المشكوك فيها ضع مفتاح Claude في الإعدادات."}
       </p>
 
+      {mine !== null && <MyNumbersSheet key={mine} ask={mine || undefined} onClose={() => setMine(null)} />}
       {checksOpen && !pay && <ReceiptChecksSheet onClose={() => setChecksOpen(false)} onPay={setPay} />}
       {pay && <ReceiptPaySheet key={pay.ref} pay={pay} onClose={() => setPay(null)} />}
       {open && <ShotSheet row={open} onClose={() => setOpenId(null)} onOpen={setOpenId} onChange={load} />}

@@ -81,6 +81,14 @@ describe("what the phone is told of a number", () => {
     expect(knownRefs(input({ bank: [{ id: "n", app: "bankily", at: NOW, amount: 1500, unit: "MRU", ref: TRUE }] }))[0]).toMatchObject({ k: "b", a: 1500, u: "MRU" });
   });
 
+  it("Sedad's go with their time, to be put in order", () => {
+    const c = check({ ref: "TR07000000900", bank: "sedad", on: "2026-12-20T10:00:05" });
+    expect(knownRefs(input({ checks: [c] }))[0]!.d).toBe("2026-12-20T10:00:05");
+    expect(knownRefs(input({ checks: [{ ...c, level: "fake" }] }))[0]!.d).toBeUndefined();
+    expect(knownRefs(input({ checks: [check()] }))[0]!.d).toBeUndefined();
+    expect(knownRefs(input({ whatsapp: [wa({ ref: "TR07000000900", bank: "sedad", on: "2026-12-20T10:00" })] }))[0]!.d).toBe("2026-12-20T10:00:00");
+  });
+
   it("one WhatsApp picture is only told, the same number twice is a repeat", () => {
     expect(knownRefs(input({ whatsapp: [wa()] })).map((k) => k.k)).toEqual(["w"]);
     expect(knownRefs(input({ whatsapp: [wa({ guess: true })] }))).toEqual([]);

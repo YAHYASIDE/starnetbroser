@@ -41,11 +41,17 @@ final class ReceiptDesk {
         String checked;
         /** Another number, made in the very same second. */
         String twin;
+        /** Its number does not fit the time of the others (Sedad). */
+        String order;
         /** Only told: how it came on WhatsApp. */
         String came;
         String bank;
         /** The bank gave another amount for this number. */
         double bankAmount;
+        /** The money went to one of his numbers. */
+        boolean mine;
+        /** It left one of his numbers, or paid for phone credit: no customer's payment. */
+        boolean left;
         /** The list has come from the app. */
         boolean listed;
         /** When this phone last heard from the team (ms; 0 = in no team, or not told). */
@@ -131,8 +137,11 @@ final class ReceiptDesk {
 
     /** His numbers the money comes to (digits); empty until the app wrote them. */
     static synchronized List<String> mine(Context context) {
+        return numbers(load(context));
+    }
+
+    private static List<String> numbers(JSONObject all) {
         List<String> out = new ArrayList<>();
-        JSONObject all = load(context);
         JSONArray list = all == null ? null : all.optJSONArray("mine");
         for (int i = 0; list != null && i < list.length(); i++) out.add(list.optString(i));
         return out;
@@ -146,6 +155,9 @@ final class ReceiptDesk {
         String second = second(ref);
         JSONObject all = load(context);
         out.listed = all != null;
+        List<String> his = numbers(all);
+        out.mine = ReceiptRead.isMine(r.to, his);
+        out.left = r.credit || (!out.mine && ReceiptRead.isMine(r.from, his));
         JSONArray list = all == null ? null : all.optJSONArray("list");
         for (int i = 0; list != null && i < list.length(); i++) {
             JSONObject k = list.optJSONObject(i);
@@ -153,6 +165,7 @@ final class ReceiptDesk {
             String its = k.optString("r");
             String kind = k.optString("k");
             String text = k.optString("t");
+            if (out.order == null) out.order = ReceiptRead.outOfOrder(r.ref, r.on, its, k.has("d") ? k.optString("d") : null);
             boolean before = "c".equals(kind) && !k.optString("i").equals(self);
             if (its.equals(ref)) {
                 if ("p".equals(kind)) out.used = text;
@@ -171,6 +184,7 @@ final class ReceiptDesk {
             JSONObject c = here.optJSONObject(i);
             if (c == null || c.optString("id").equals(self)) continue;
             String its = key(c.optString("ref"));
+            if (out.order == null && !ReceiptRead.FAKE.equals(c.optString("level"))) out.order = ReceiptRead.outOfOrder(r.ref, r.on, its, c.has("on") ? c.optString("on") : null);
             String text = "فحصته أنت · " + when(c.optLong("at")) + (ReceiptRead.FAKE.equals(c.optString("level")) ? " · وكان غالبًا مزوّرًا" : "");
             if (its.equals(ref)) {
                 if (out.checked == null) out.checked = text;

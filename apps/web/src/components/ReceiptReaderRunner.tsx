@@ -5,6 +5,7 @@ import { useEffect } from "react";
 import { isRunningInAndroidApp, readImageText } from "@/lib/localBrowser";
 import { putProof } from "@/lib/paymentProofStore";
 import { loadReceiptRegistry, saveReceiptRegistry } from "@/lib/receiptCheck";
+import { loadMyNumbers } from "@/lib/myNumbers";
 import { loadPayWays, receivingNumbersOf } from "@/lib/paymentRefs";
 import { readPendingReceipts, receiptsToRead } from "@/lib/receiptReader";
 import { loadRepRequests, REP_REQUESTS_CHANGED, saveRepRequests } from "@/lib/repRequests";
@@ -46,7 +47,7 @@ export function ReceiptReaderRunner() {
             return r.ok ? r.text : null;
           },
           hash: sha256,
-          receivingNumbers: () => receivingNumbersOf(loadPayWays()),
+          receivingNumbers: () => [...receivingNumbersOf(loadPayWays()), ...loadMyNumbers().map((n) => n.id)],
           keepImage: async (id, dataUrl) => void (await putProof(requestProofKey(id), dataUrl)),
           tellRep: async (repId, text, bot) => void (await sendRepText(repId, text, undefined, bot)),
         });

@@ -11,6 +11,7 @@ import type { ReceiptRegistry } from "./receiptCheck";
 import { receiptDateLabel } from "./receiptCheck";
 import type { LedgerByAccount } from "./ledgerStore";
 import { normalizeRef, usedRefText, type UsedRef } from "./paymentRefs";
+import { SEDAD_REF_SHAPE } from "./walletPage";
 import { dayTime, firstUses, fromText, type BankMoney, type WaReceipt } from "./waReceipts";
 
 export const RECEIPT_CHECKS_KEY = "starnet_receipt_checks_v1";
@@ -118,7 +119,7 @@ export function checkedText(c: ReceiptCheck, mine: boolean): string {
 }
 
 /** What the phone keeps of a number (native ReceiptDesk.java): p a payment · r a rep's / a customer's request · c a check · m twice on WhatsApp · w once on WhatsApp ·
- * b the bank's own notification (`a` its amount). */
+ * b the bank's own notification (`a` its amount). `d` when it was made: only Sedad's, whose numbers grow with the time. */
 export interface KnownRef {
   r: string;
   k: "p" | "r" | "c" | "m" | "w" | "b";
@@ -126,6 +127,7 @@ export interface KnownRef {
   i?: string;
   a?: number;
   u?: string;
+  d?: string;
 }
 
 export interface KnownInput {
@@ -143,6 +145,9 @@ export interface KnownInput {
 
 const MOST = 6000;
 
+/** With its seconds, as the phone reads a time. */
+const madeAt = (ref: string, on: string | undefined): { d?: string } => (on && on.length >= 16 && SEDAD_REF_SHAPE.test(normalizeRef(ref)) ? { d: on.length === 16 ? `${on}:00` : on } : {});
+
 export function knownRefs(x: KnownInput): KnownRef[] {
   const out: KnownRef[] = [];
   const from = x.now - KEEP_DAYS * DAY;
@@ -153,7 +158,7 @@ export function knownRefs(x: KnownInput): KnownRef[] {
     out.push({ r: normalizeRef(key.slice(4)), k: "r", t: `موجود في طلب المندوب${name ? ` ${name}` : ""} يوم ${receiptDateLabel(use.at.slice(0, 10))}` });
   }
   for (const u of x.refs) out.push({ r: normalizeRef(u.key.split("|")[1] ?? u.ref), k: "r", t: usedRefText(u) });
-  for (const c of firstChecks(x.checks)) out.push({ r: normalizeRef(c.ref), k: "c", i: c.id, t: checkedText(c, c.phone === x.phone) });
+  for (const c of firstChecks(x.checks)) out.push({ r: normalizeRef(c.ref), k: "c", i: c.id, t: checkedText(c, c.phone === x.phone), ...(c.level === "fake" ? {} : madeAt(c.ref, c.on)) });
   const first = firstUses(x.whatsapp);
   for (const w of x.whatsapp) {
     // a number the phone only guessed is not said
@@ -161,7 +166,7 @@ export function knownRefs(x: KnownInput): KnownRef[] {
     const who = (o: WaReceipt) => `${fromText(o) ? `من «${fromText(o)}» ` : ""}\u2066${dayTime(o.at)}\u2069`;
     const before = first.get(w.id);
     if (before) out.push({ r: normalizeRef(w.ref), k: "m", t: `جاء مرتين على واتساب: ${who(before)} ثم ${who(w)}` });
-    else out.push({ r: normalizeRef(w.ref), k: "w", t: `جاء على واتساب ${who(w)}` });
+    else out.push({ r: normalizeRef(w.ref), k: "w", t: `جاء على واتساب ${who(w)}`, ...(w.mark === "fake" ? {} : madeAt(w.ref, w.on)) });
   }
   for (const b of x.bank) if (b.ref) out.push({ r: normalizeRef(b.ref), k: "b", t: "إشعار البنك وصل بنفس رقم العملية", a: b.amount, ...(b.unit ? { u: b.unit } : {}) });
   return out.filter((k) => k.r.length >= 6).slice(0, MOST);

@@ -52,7 +52,7 @@ describe("🧾 reading a transfer receipt (his Nov 7 2026 ask)", () => {
 
   it("the beneficiary check: a phone with its country code matches his 8 digits; nothing read or saved → unknown", () => {
     expect(checkReceiptBeneficiary({ to: "22222227268" }, ["22227268"])).toBe("ok");
-    expect(checkReceiptBeneficiary({ to: "22227268" }, ["22227268", "000180010221012585 8540141"])).toBe("ok");
+    expect(checkReceiptBeneficiary({ to: "22227268" }, ["22227268", "000990099921000000 7419 9"])).toBe("ok");
     expect(checkReceiptBeneficiary({ to: "70000001" }, ["22227268"])).toBe("mismatch");
     expect(checkReceiptBeneficiary({}, ["22227268"])).toBe("unknown");
     expect(checkReceiptBeneficiary({ to: "70000001" }, [])).toBe("unknown");

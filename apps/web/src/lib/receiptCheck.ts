@@ -11,6 +11,7 @@
  */
 
 import { formatAmount } from "./formatAmount";
+import { isMyNumber, readWalletPage } from "./walletPage";
 
 export interface ReceiptRead {
   /** The transfer's reference, upper case, no spaces. */
@@ -165,12 +166,27 @@ function readDate(text: string): string | undefined {
   return undefined;
 }
 
-/** What a receipt's text says (whatever could be read). */
-export function parseReceipt(text: string): ReceiptRead {
-  const lines = latinDigits(text)
+/** The text's rows, Latin digits. */
+export function receiptRows(text: string): string[] {
+  return latinDigits(text)
     .split(/\r?\n/)
     .map((l) => l.trim())
     .filter(Boolean);
+}
+
+/** What a receipt's text says (whatever could be read). Bankily and Sedad by the shape of their pages (walletPage.ts), the others by their words. */
+export function parseReceipt(text: string, now = Date.now()): ReceiptRead {
+  const lines = receiptRows(text);
+  const wallet = readWalletPage(lines, now);
+  // a list of operations: which one is meant is not known
+  if (wallet?.ops) return {};
+  const out = readByWords(lines);
+  if (!wallet) return out;
+  const { ref, amount, unit, at, to } = wallet;
+  return { ...out, ...(ref ? { ref } : {}), ...(amount ? { amount, unit } : {}), ...(at ? { at } : {}), ...(to ? { to } : {}) };
+}
+
+function readByWords(lines: string[]): ReceiptRead {
   const out: ReceiptRead = {};
   const ref = readRef(lines);
   if (ref) out.ref = ref;
@@ -190,14 +206,14 @@ export const digitsOnly = (text: string): string => latinDigits(String(text ?? "
 
 /**
  * Was the money sent to one of his numbers (his payment ways: Bankily, مصرفي's bank account, Orange…)? A phone printed with its
- * country code («22222227268») ends with his 8-digit number; a bank account must match whole. A beneficiary he doesn't know
+ * country code («22222227268») ends with his 8-digit number; a bank account must match whole, or hold his account number. A beneficiary he doesn't know
  * → «mismatch» (he asked for an alert); nothing read or no numbers saved → «unknown».
  */
 export function checkReceiptBeneficiary(read: ReceiptRead, numbers: string[]): BeneficiaryCheck {
   if (!read.to || read.to.length < 8) return "unknown";
   const mine = numbers.map(digitsOnly).filter((n) => n.length >= 8);
   if (!mine.length) return "unknown";
-  return mine.some((n) => read.to === n || read.to!.endsWith(n)) ? "ok" : "mismatch";
+  return isMyNumber(read.to, mine) ? "ok" : "mismatch";
 }
 
 /** 1 سيفا = 5 فرنك CFA (his rule). */

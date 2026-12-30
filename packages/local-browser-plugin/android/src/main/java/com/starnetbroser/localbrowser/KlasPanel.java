@@ -37,6 +37,9 @@ final class KlasPanel {
         /** 🧾 Check the receipt on the screen (again). */
         void onReceipt();
 
+        /** 🧾 One operation of a list page was chosen. */
+        void onOperation(ReceiptRead.Receipt operation);
+
         void onTurnOn();
 
         void onAppInfo();
@@ -68,6 +71,7 @@ final class KlasPanel {
     private ReceiptRead.Receipt receipt;
     private ReceiptRead.Verdict verdict;
     private ReceiptDesk.Known known;
+    private List<ReceiptDesk.Known> knownOps = new java.util.ArrayList<>();
     private boolean inTouch;
 
     KlasPanel(Context context, Listener listener) {
@@ -177,13 +181,19 @@ final class KlasPanel {
     // ---- 🧾 the receipt ----
 
     private void receipt() {
+        if (receipt.many && !receipt.ops.isEmpty()) {
+            operations();
+            return;
+        }
         if (receipt.many) {
             banner("❔ أكثر من إيصال في الشاشة", FIELD, "افتح إيصالًا واحدًا كبيرًا، ثم أعد الفحص.");
             again();
             return;
         }
         if (receipt.ref == null) {
-            banner("❔ لم أقرأ رقم العملية", FIELD, "افتح صورة الإيصال كبيرة وواضحة، ثم أعد الفحص.");
+            boolean some = receipt.amount > 0 || receipt.to != null;
+            banner(some && !verdict.why.isEmpty() ? "❔ لا رقم عملية هنا" : "❔ لم أقرأ رقم العملية", FIELD, some && !verdict.why.isEmpty() ? android.text.TextUtils.join("\n⚠️ ", verdict.why) : "افتح صورة الإيصال كبيرة وواضحة، ثم أعد الفحص.");
+            if (some) facts();
             again();
             return;
         }
@@ -202,23 +212,58 @@ final class KlasPanel {
         if (fake && known.used != null) body.addView(text("🔁 " + known.used, 14, Color.WHITE, true), wide(6));
         else if (fake && known.checked != null) body.addView(text("🔁 " + known.checked, 14, Color.WHITE, true), wide(6));
 
-        LinearLayout facts = column();
-        facts.setBackground(box(FIELD, 14, LINE));
-        facts.setPadding(dp(12), dp(8), dp(12), dp(10));
-        facts.addView(text(receipt.amount > 0 ? money(receipt.amount, receipt.unit) : "المبلغ غير مقروء", 20, Color.WHITE, true));
-        String bank = ReceiptRead.bankLabel(receipt.bank);
-        if (!bank.isEmpty()) facts.addView(text("🏦 " + bank, 14, Color.WHITE, false), wide(3));
-        facts.addView(text("🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
-        if (receipt.on != null) facts.addView(text("📅 \u2066" + receipt.on.replace('T', ' ') + "\u2069", 14, Color.WHITE, false), wide(3));
-        if (receipt.to != null) facts.addView(text("👤 المستلم \u2066" + receipt.to + "\u2069", 14, Color.WHITE, false), wide(3));
-        if (known.came != null) facts.addView(text("📥 " + known.came, 14, Color.WHITE, false), wide(3));
-        body.addView(facts, wide(8));
+        facts();
 
         if (known.bank != null && known.bankAmount == 0) body.addView(text("🏦 " + known.bank, 14, Color.parseColor("#7BE0A6"), true), wide(8));
         else if (!fake) body.addView(text("وصول المال يثبته إشعار البنك، لا الصورة.", 13, DIM, false), wide(8));
-        if (!fake && known.bankAmount == 0 && known.used == null) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt))), high(8));
+        if (receipt.to != null && !known.mine && !known.left && !fake) body.addView(wideButton("✅ هذا رقمي أو حسابي", FIELD, v -> listener.onRoute("/transfers?mine=" + receipt.to)), high(8));
+        if (!fake && known.bankAmount == 0 && known.used == null && !known.left) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt))), high(8));
         again();
         body.addView(text(team(), 12, DIM, false), wide(8));
+    }
+
+    /** What is printed on it. */
+    private void facts() {
+        LinearLayout facts = column();
+        facts.setBackground(box(FIELD, 14, LINE));
+        facts.setPadding(dp(12), dp(8), dp(12), dp(10));
+        facts.addView(text(receipt.amount > 0 ? money(receipt.amount, receipt.unit) : "⚠️ المبلغ غير مقروء", 20, Color.WHITE, true));
+        String bank = ReceiptRead.bankLabel(receipt.bank);
+        if (!bank.isEmpty()) facts.addView(text("🏦 " + bank, 14, Color.WHITE, false), wide(3));
+        if (receipt.ref != null) facts.addView(text("🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (receipt.on != null) facts.addView(text("📅 \u2066" + receipt.on.replace('T', ' ') + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (receipt.from != null) facts.addView(text("📤 المرسل \u2066" + receipt.from + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (receipt.to != null) facts.addView(text("👤 المستلم \u2066" + receipt.to + "\u2069" + (known.mine ? " · ✅ أنت" : ""), 14, Color.WHITE, false), wide(3));
+        else if (!receipt.in) facts.addView(text("👤 لم أقرأ المستلم. تأكد أنه رقمك", 14, Color.WHITE, false), wide(3));
+        if (known.came != null) facts.addView(text("📥 " + known.came, 14, Color.WHITE, false), wide(3));
+        body.addView(facts, wide(8));
+    }
+
+    /** «Notifications» and «Comptes» in the bank's app: many receipts on one page, he taps the one he means. */
+    private void operations() {
+        banner(receipt.ops.size() == 2 ? "🧾 عمليتان في الشاشة" : "🧾 " + receipt.ops.size() + (receipt.ops.size() > 10 ? " عملية" : " عمليات") + " في الشاشة", FIELD, "اضغط العملية التي تريد فحصها.");
+        for (int i = 0; i < receipt.ops.size(); i++) {
+            ReceiptRead.Receipt op = receipt.ops.get(i);
+            ReceiptDesk.Known k = i < knownOps.size() ? knownOps.get(i) : new ReceiptDesk.Known();
+            LinearLayout card = column();
+            card.setBackground(box(FIELD, 14, k.used != null ? RED : k.checked != null ? ORANGE : LINE));
+            card.setPadding(dp(12), dp(8), dp(12), dp(10));
+            String way = op.credit ? "شحن رصيد" : op.in || k.mine ? "⬇️ وصلت" : k.left ? "⬆️ خرجت" : "";
+            card.addView(text((op.amount > 0 ? money(op.amount, op.unit) : "المبلغ غير مقروء") + (way.isEmpty() ? "" : " · " + way), 16, Color.WHITE, true));
+            String who = op.in || k.mine ? op.from : op.to;
+            card.addView(text((op.on == null ? "" : "\u2066" + op.on.substring(8, 10) + "/" + op.on.substring(5, 7) + (op.on.length() > 10 ? " " + op.on.substring(11, 16) : "") + "\u2069 · ") + (who == null ? "" : (op.in || k.mine ? "من " : "إلى ") + "\u2066" + who + "\u2069"), 13, DIM, false), wide(3));
+            String before = k.used != null ? k.used : k.checked;
+            if (before != null) card.addView(text("🔁 " + before, 13, Color.WHITE, true), wide(3));
+            card.setOnClickListener(v -> listener.onOperation(op));
+            body.addView(card, wide(8));
+        }
+        again();
+    }
+
+    /** What is known of each operation of a list page, in its order. */
+    KlasPanel operationsKnown(List<ReceiptDesk.Known> list) {
+        this.knownOps = list;
+        return this;
     }
 
     /** The app opens on the customers with the amount ready (app/transfers). */
