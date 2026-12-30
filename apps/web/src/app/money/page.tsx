@@ -55,6 +55,7 @@ import { listRepresentatives, loadRepresentativeStore } from "@/lib/repStore";
 import { listSuppliers, loadSupplierStore } from "@/lib/supplierStore";
 import { PartySheet } from "@/components/AccountsSection";
 import { MoneyLineSheet } from "@/components/MoneyLineSheet";
+import { lineAllowed } from "@/lib/moneyLineRun";
 import { PersonalExpensesTab } from "@/components/PersonalExpensesTab";
 import { computeCashBalanceByCurrency, hasCashReset, listStandaloneCashEntries, loadCashEntries, recordCashEntry, removeLinkedCashEntries, resetCashToZero, saveCashEntries, undoCashReset } from "@/lib/cashStore";
 import { formatAmount } from "@/lib/formatAmount";
@@ -188,6 +189,9 @@ export default function MoneyPage() {
   const [exchanges, setExchanges] = useState<ExchangeList>([]);
   const exchangeCosts = useMemo(() => averageCosts(exchanges, today()), [exchanges]);
   const [lineOpen, setLineOpen] = useState(false);
+  // 📌 his own phone only (lib/moneyLineRun.ts)
+  const [lineShown, setLineShown] = useState(false);
+  useEffect(() => setLineShown(lineAllowed()), []);
   const [inboxOpen, setInboxOpen] = useState(false);
   const [picked, setPicked] = useState<BankSuggestion | null>(null);
   const [reader, setReader] = useState<ReaderStatus | null>(null);
@@ -904,10 +908,10 @@ export default function MoneyPage() {
       <MoneySearchBox text={searchText} onText={setSearchText} hits={searchHits} onPick={pickHit} />
 
       <SummaryCards summary={summary} onOpenSection={openSummary} />
-      <button type="button" className="bank-inbox-open money-line-open" data-tour="money-line" onClick={() => setLineOpen(true)}>
+      {lineShown && <button type="button" className="bank-inbox-open money-line-open" data-tour="money-line" onClick={() => setLineOpen(true)}>
         📌 أظهر رصيدي على الشاشة دائمًا
         <strong>‹</strong>
-      </button>
+      </button>}
       {lineOpen && <MoneyLineSheet onClose={() => setLineOpen(false)} />}
       {missing.length > 0 && (
         <p className="settings-hint">

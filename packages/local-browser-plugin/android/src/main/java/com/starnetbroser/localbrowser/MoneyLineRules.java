@@ -47,9 +47,46 @@ final class MoneyLineRules {
 
     /** «▲ 4,500» / «▼ 12.5» */
     static String movedText(double by) {
-        String n = String.format(Locale.US, "%,.2f", Math.abs(by));
-        if (n.contains(".")) n = n.replaceAll("0+$", "").replaceAll("\\.$", "");
-        return (by > 0 ? "▲ " : "▼ ") + n;
+        return (by > 0 ? "▲ " : "▼ ") + plain(Math.abs(by));
+    }
+
+    /** What he typed, Arabic digits too; NaN when it is not a number. */
+    static double number(String typed) {
+        StringBuilder out = new StringBuilder();
+        for (char c : (typed == null ? "" : typed).toCharArray()) {
+            if (c >= '\u0660' && c <= '\u0669') out.append((char) ('0' + c - '\u0660'));
+            else if (c == '\u066B') out.append('.');
+            else if (c != ',' && c != '\u066C' && c != ' ') out.append(c);
+        }
+        try {
+            double v = Double.parseDouble(out.toString());
+            return v > 0 && v < 1e12 ? v : Double.NaN;
+        } catch (NumberFormatException e) {
+            return Double.NaN;
+        }
+    }
+
+    /** «1,234.5» */
+    static String plain(double v) {
+        String n = String.format(Locale.US, "%,.2f", v);
+        return n.contains(".") ? n.replaceAll("0+$", "").replaceAll("\\.$", "") : n;
+    }
+
+    /** «1 USDT = 431.5 أوقية · متوسطك 428»; "" until both are written. */
+    static String usdtRate(double paid, double received, double average) {
+        if (!(paid > 0) || !(received > 0)) return "";
+        return "\u200F" + ltr("1 USDT") + " = " + ltr(plain(paid / received)) + " أوقية" + (average > 0 ? " · متوسطك " + ltr(plain(average)) : "");
+    }
+
+    /** A kept position (0..1 of the free room) → pixels, always whole on the screen. */
+    static int spot(float kept, int screen, int size) {
+        int room = Math.max(0, screen - size);
+        return Math.max(0, Math.min(room, Math.round(kept * room)));
+    }
+
+    static float kept(int at, int screen, int size) {
+        int room = Math.max(1, screen - size);
+        return Math.max(0f, Math.min(1f, at / (float) room));
     }
 
     private static String ltr(String text) {

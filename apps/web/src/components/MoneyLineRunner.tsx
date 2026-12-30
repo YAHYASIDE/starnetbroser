@@ -1,8 +1,9 @@
 "use client";
 
 import { useEffect } from "react";
+import { requestDataReload } from "@/lib/dataReload";
 import { appIsFrontNative, inLinkBg } from "@/lib/linkBackground";
-import { LINE_EVENT, refreshMoneyLine } from "@/lib/moneyLineRun";
+import { LINE_EVENT, refreshMoneyLine, takeQuickOps } from "@/lib/moneyLineRun";
 import { isRepWorkspace } from "@/lib/repMode";
 import { canReadShots } from "@/lib/waShots";
 import { tracked } from "@/lib/workSpans";
@@ -13,8 +14,8 @@ const CLOSED_MS = 45_000;
 /** The phone calls this the moment a bank's or the card's notification came (LinkBackgroundService.bankNews). */
 export const BANK_NEWS = "starnet:bank-news";
 
-/** 📌 Keeps «خط الرصيد» true: with the app open, and in the background page with it closed (no lock: it writes no data, and it must follow at
- * once when he leaves the app). Never on a rep's phone. */
+/** 📌 Keeps «خط الرصيد» true: with the app open, and in the background page with it closed (no lock: it must follow at once
+ * when he leaves the app; an operation written on the screen is handed by the phone to one page at a time). Never on a rep's phone. */
 export function MoneyLineRunner() {
   useEffect(() => {
     if (!canReadShots() || isRepWorkspace()) return;
@@ -28,7 +29,12 @@ export function MoneyLineRunner() {
       try {
         // what the app wrote while it was open
         if (bg) await readOtherPage(true);
-        await tracked("خط الرصيد", () => refreshMoneyLine());
+        await tracked("خط الرصيد", async () => {
+          // ➕ what he wrote on the screen, first: the numbers then hold it
+          const wrote = await takeQuickOps(() => readOtherPage(bg));
+          if (wrote > 0 && !bg) requestDataReload();
+          await refreshMoneyLine();
+        });
       } catch {
         // the next turn tries again
       } finally {

@@ -128,10 +128,15 @@ export interface LineState {
   /** The app may show notifications. */
   canNotify: boolean;
   running: boolean;
+  /** `do: "take"`: what he wrote on the screen and no page wrote down yet. */
+  ops?: unknown;
 }
 
-/** 📌 «خط الرصيد» (native MoneyLineService.java): shows these rows, or stops it (both false). Null = not on a phone, or an older build. */
-export async function showMoneyLine(input: { line: boolean; notice: boolean; rows: LineRow[] } | null): Promise<LineState | null> {
+type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; secure: boolean; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "done"; results: { id: string; ok: boolean; text: string }[] };
+
+/** 📌 «خط الرصيد» (native MoneyLineService.java): shows these rows, stops it (null), or hands over what he wrote on it. Null = not on a phone, or an
+ * older build. */
+export async function askMoneyLine(input: LineAsk | null): Promise<LineState | null> {
   const arg = input ? JSON.stringify(input) : "";
   try {
     if (typeof bridge()?.moneyLine === "function") return JSON.parse(bridge()!.moneyLine!(arg)) as LineState;

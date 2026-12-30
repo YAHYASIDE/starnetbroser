@@ -8,16 +8,17 @@
  * corrected the place's balance after it. Pure; reading and showing: lib/moneyLineRun.ts, native MoneyLineService.java.
  */
 
-import { accountForApp, noticeDay, type BankSuggestion } from "./bankNotices";
+import { accountForApp, noticeDay, partyLabel, type BankSuggestion } from "./bankNotices";
 import { cashCurrencyLabel } from "./cashCurrencies";
 import { formatAmount } from "./formatAmount";
 import type { CardDeposit } from "./kastCards";
-import { accountDisplayUnit, toDisplayAmount, type AccountsBook } from "./moneyAccounts";
+import { toMru, type RatesFromUsd } from "./reportsView";
+import { accountDisplayUnit, isBinanceAccount, toAccountAmount, toDisplayAmount, type AccountsBook } from "./moneyAccounts";
 import { CARD_PLACE, CASH_PLACE, moneyPlaces, placeBalance, type Movement } from "./moneyMovements";
 
 export const MONEY_LINE_KEY = "starnet.moneyLine";
-/** More than this hides the screen. */
-export const LINE_MOST = 5;
+/** His Dec 30 2026 «الخط يتسع لـ 7»: each place is its own small icon now. */
+export const LINE_MOST = 7;
 
 export interface MoneyLineSettings {
   /** The line on the screen's right edge / the amounts in the fixed notification. */
@@ -27,6 +28,13 @@ export interface MoneyLineSettings {
   picks: string[];
   /** Turned on at: what the bank said before is already in the balance he saw then (ISO). */
   since: string;
+  /** The icons: how big (1 = very small) and how see-through (1 = the most). */
+  size: 1 | 2 | 3;
+  glass: 1 | 2 | 3;
+  /** The amounts are kept out of screenshots (his Dec 30 2026 «إذا أخذت لقطة شاشة لا تظهر المبالغ»). */
+  secure: boolean;
+  /** Under the icons: all of them together in أوقية. */
+  total: boolean;
 }
 
 export const pickKey = (place: string, currency: string) => `${place}|${currency}`;
@@ -38,6 +46,8 @@ export interface OpenMove {
   currency: string;
   signed: number;
   at: number;
+  /** Who it was with, when the notification says it. */
+  who?: string;
 }
 
 /** What the notifications say moved, by place. A kind that is not understood is left out: its direction is unknown. */
@@ -46,7 +56,7 @@ export function openMoves(suggestions: BankSuggestion[], card: CardDeposit[], bo
   const placeOf = (app: string | undefined) => accountForApp(book.accounts, app)?.id;
   for (const s of suggestions) {
     if (s.status !== "pending" || !s.amount || !s.currencyCode) continue;
-    const add = (place: string | undefined, sign: 1 | -1) => place && out.push({ id: s.id, place, currency: s.currencyCode!, signed: sign * s.amount!, at: s.at });
+    const add = (place: string | undefined, sign: 1 | -1) => place && out.push({ id: s.id, place, currency: s.currencyCode!, signed: sign * s.amount!, at: s.at, who: s.party?.name || partyLabel(s.party) || undefined });
     if (s.kind === "transfer") {
       add(placeOf(s.fromApp), -1);
       add(placeOf(s.toApp), 1);
@@ -56,7 +66,7 @@ export function openMoves(suggestions: BankSuggestion[], card: CardDeposit[], bo
     } else if (s.kind === "out") add(placeOf(s.app), -1);
   }
   for (const d of card) {
-    if (d.status === "pending" && d.amountUsd > 0) out.push({ id: d.id, place: CARD_PLACE, currency: "USD", signed: d.kind === "spent" ? -d.amountUsd : d.amountUsd, at: d.at });
+    if (d.status === "pending" && d.amountUsd > 0) out.push({ id: d.id, place: CARD_PLACE, currency: "USD", signed: d.kind === "spent" ? -d.amountUsd : d.amountUsd, at: d.at, who: d.merchant || d.sender || undefined });
   }
   return out.sort((a, b) => a.at - b.at);
 }
@@ -94,6 +104,32 @@ export interface LineRow {
   open?: string;
   /** Its real balance was never typed in «حسابي»: the number is only what moved since. */
   untyped?: boolean;
+  /** The icon's emoji and colour. */
+  icon: string;
+  color: string;
+  /** Its shortest name. */
+  tag: string;
+}
+
+/** Each place its own colour, from its own icon; deep enough for white numbers over any app. */
+const ICON_COLORS: Record<string, string> = { "🟢": "#0E9F4A", "🔵": "#1668E3", "🟣": "#8B3DDB", "🔴": "#D92B3A", "🟤": "#8A5A3C", "🟠": "#E8710A", "🟡": "#B78900", "🔶": "#C99700", "💳": "#0B7A8F", "💵": "#2F7D32", "⚫": "#374151", "⚪": "#5B6475" };
+const OTHER_COLORS = ["#0F766E", "#BE185D", "#4F46E5", "#9A3412", "#475569"];
+
+export function placeColor(icon: string, id: string): string {
+  return ICON_COLORS[icon] ?? OTHER_COLORS[Array.from(id).reduce((n, c) => n + c.charCodeAt(0), 0) % OTHER_COLORS.length]!;
+}
+
+/** «محفظة بينانس» → «بينانس», «أورانج موني (مالي)» → «أورانج», «كاش سيفا» stays. */
+export function shortName(name: string): string {
+  const words = name.replace(/\(.*?\)/g, " ").split(/\s+/).filter(Boolean);
+  if (words.length > 1 && /^(محفظة|بطاقة|حساب|بنك)$/.test(words[0]!)) words.shift();
+  return (words[0] === "كاش" ? words.slice(0, 2).join(" ") : (words[0] ?? name)).slice(0, 10);
+}
+
+/** Whole numbers once it is in the thousands: the icon is very small. */
+export function shortAmount(value: number): string {
+  const v = Math.abs(value) >= 1000 ? Math.trunc(value) : value;
+  return `${v < 0 ? "-" : ""}${formatAmount(Math.abs(v))}`;
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -126,6 +162,9 @@ export function lineChoices(input: LineInput): LineRow[] {
         value,
         text: `${value < 0 ? "-" : ""}${formatAmount(Math.abs(value))}`,
         unit: label,
+        icon: place.icon,
+        tag: shortName(place.name),
+        color: placeColor(place.icon, place.id),
         ...(some ? { open: signedText(show(open)) } : {}),
         ...(place.balanceKnown || currency !== place.currency ? {} : { untyped: true }),
       };
@@ -136,6 +175,32 @@ export function lineChoices(input: LineInput): LineRow[] {
 /** The rows of the line, in his order; a place he deleted since is left out. */
 export function lineRows(choices: LineRow[], picks: string[]): LineRow[] {
   return picks.flatMap((id) => choices.find((c) => c.id === id) ?? []).slice(0, LINE_MOST);
+}
+
+export const TOTAL_ID = "total|MRU";
+
+/** «المجموع بالأوقية» of the icons on the screen (his Dec 30 2026 «أضف تحتهم المجموع بالأوقية»), at the rates of «العملات» now. A currency with no
+ * rate is named, never guessed. `lines`: what each one gave, for the small window. */
+export function lineTotal(rows: LineRow[], book: AccountsBook, rates: RatesFromUsd): { row: LineRow; lines: string[] } | null {
+  if (rows.length < 2) return null;
+  let sum = 0;
+  let short = false;
+  const lines = rows.map((r) => {
+    const [place, currency] = r.id.split("|") as [string, string];
+    const account = book.accounts.find((a) => a.id === place);
+    const unit = account && currency === account.currencyCode ? accountDisplayUnit(account) : null;
+    const mru = r.value === 0 ? 0 : toMru(unit ? toAccountAmount(r.value, unit) : r.value, currency, rates);
+    if (mru === undefined) {
+      short = true;
+      return `${r.name}: لم يُحسب، لا سعر صرف لعملته`;
+    }
+    sum += mru;
+    const own = currency === "MRU" ? "" : ` (\u2066${r.text}\u2069 ${r.unit})`;
+    return `${r.name}: \u2066${mru < 0 ? "-" : ""}${formatAmount(Math.abs(Math.round(mru)))}\u2069${own}`;
+  });
+  const value = Math.round(sum);
+  const text = `${value < 0 ? "-" : ""}${formatAmount(Math.abs(value))}`;
+  return { row: { id: TOTAL_ID, name: short ? "🧮 المجموع (ناقص)" : "🧮 المجموع", value, text, unit: "أوقية", icon: "🧮", tag: short ? "مجموع ناقص" : "المجموع", color: "#111827" }, lines };
 }
 
 /** First time: the card, and each bank that has something - never more than three. */
@@ -149,5 +214,89 @@ export function firstPicks(choices: LineRow[]): string[] {
 export function cleanLineSettings(v: unknown): MoneyLineSettings | null {
   const s = v as Partial<MoneyLineSettings> | null;
   if (!s || typeof s !== "object" || !Array.isArray(s.picks) || typeof s.since !== "string") return null;
-  return { line: s.line === true, notice: s.notice === true, picks: s.picks.filter((p): p is string => typeof p === "string").slice(0, LINE_MOST), since: s.since };
+  return { line: s.line === true, notice: s.notice === true, picks: s.picks.filter((p): p is string => typeof p === "string").slice(0, LINE_MOST), since: s.since, size: s.size === 2 || s.size === 3 ? s.size : 1, glass: s.glass === 2 || s.glass === 3 ? s.glass : 1, secure: s.secure !== false, total: s.total !== false };
+}
+
+// ---- ➕ the small window an icon opens: what can be written from it, ready for the phone to draw ----
+
+export type ActKind = "out" | "in" | "move" | "usdt" | "topup";
+export interface Choice {
+  id: string;
+  name: string;
+}
+/** What a bank's notification said and is not in the books: one tap fills the amount. */
+export interface Said {
+  id: string;
+  dir: "in" | "out";
+  amount: number;
+  text: string;
+}
+export interface LineForm {
+  acts: ActKind[];
+  /** «حوّلت منه إلى»: his other places in the same currency. */
+  to: Choice[];
+  said: Said[];
+  /** Only words to read (the total: from where it came). */
+  lines?: string[];
+}
+export interface UsdtForm {
+  /** Where he pays from: بنكيلي and سداد (his words), with what each said left it. */
+  from: (Choice & { said: Said[] })[];
+  /** What Binance said came in. */
+  said: Said[];
+  /** What a dollar cost him on average (أوقية), or none. */
+  average?: number;
+}
+
+const SAID_MOST = 3;
+const clock = (at: number) => {
+  const d = new Date(at);
+  return `${String(d.getHours()).padStart(2, "0")}:${String(d.getMinutes()).padStart(2, "0")}`;
+};
+
+function saidOf(input: LineInput, place: string, currency: string): Said[] {
+  const account = input.book.accounts.find((a) => a.id === place);
+  const unit = account && currency === account.currencyCode ? accountDisplayUnit(account) : null;
+  return input.moves
+    .filter((m) => m.place === place && m.currency === currency)
+    .slice(-SAID_MOST)
+    .reverse()
+    .map((m) => {
+      const amount = round(unit ? toDisplayAmount(Math.abs(m.signed), unit) : Math.abs(m.signed));
+      return { id: m.id, dir: m.signed > 0 ? ("in" as const) : ("out" as const), amount, text: `\u2066${m.signed > 0 ? "+" : "-"}${formatAmount(amount)}\u2069 · ${clock(m.at)}${m.who ? ` · ${m.who.slice(0, 18)}` : ""}` };
+    });
+}
+
+/** بنكيلي and سداد; without either, his first two أوقية banks. */
+export function usdtSources(book: AccountsBook): Choice[] {
+  const mru = book.accounts.filter((a) => a.currencyCode === "MRU" && !a.cashWallet);
+  const his = (["bankily", "sedad"] as const).flatMap((m) => mru.find((a) => a.method === m) ?? []);
+  return (his.length ? his : mru.slice(0, 2)).map((a) => ({ id: a.id, name: `${a.icon} ${a.name}` }));
+}
+
+export function lineForm(input: LineInput, pick: string): LineForm {
+  const [place, currency] = pick.split("|") as [string, string];
+  const binance = input.book.accounts.find(isBinanceAccount);
+  const said = saidOf(input, place, currency);
+  // the card's money goes only to Starlink; what he writes by hand is its top-up
+  if (place === CARD_PLACE) return { acts: binance ? ["topup"] : [], to: [], said: said.filter((x) => x.dir === "in") };
+  const acts: ActKind[] = ["out", "in"];
+  const to = moneyPlaces(input.book)
+    .filter((p) => p.id !== place && p.id !== CARD_PLACE && (p.id === CASH_PLACE || p.currency === currency))
+    .map((p) => ({ id: p.id, name: `${p.icon} ${p.name}` }));
+  if (to.length) acts.push("move");
+  if (binance && place === binance.id && currency === "USD") acts.unshift("usdt", "topup");
+  else if (binance && currency === "MRU" && usdtSources(input.book).some((a) => a.id === place)) acts.push("usdt");
+  return { acts, to, said };
+}
+
+export function usdtForm(input: LineInput, average: number | undefined): UsdtForm | null {
+  const binance = input.book.accounts.find(isBinanceAccount);
+  const from = usdtSources(input.book);
+  if (!binance || from.length === 0) return null;
+  return {
+    from: from.map((a) => ({ ...a, said: saidOf(input, a.id, "MRU").filter((x) => x.dir === "out") })),
+    said: saidOf(input, binance.id, "USD").filter((x) => x.dir === "in"),
+    ...(average ? { average: round(average) } : {}),
+  };
 }

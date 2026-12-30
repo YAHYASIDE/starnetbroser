@@ -32,6 +32,30 @@ public class MoneyLineRulesTest {
     }
 
     @Test
+    public void whatHeTypes() {
+        assertEquals(36000, MoneyLineRules.number("36,000"), 0);
+        assertEquals(12.5, MoneyLineRules.number("١٢٫٥"), 0);
+        assertTrue(Double.isNaN(MoneyLineRules.number("")));
+        assertTrue(Double.isNaN(MoneyLineRules.number("0")));
+        assertTrue(Double.isNaN(MoneyLineRules.number("1.2.3")));
+    }
+
+    @Test
+    public void theDollarsPrice() {
+        assertEquals("", MoneyLineRules.usdtRate(43000, Double.NaN, 428));
+        assertEquals("\u200F\u20661 USDT\u2069 = \u2066430\u2069 أوقية · متوسطك \u2066428.5\u2069", MoneyLineRules.usdtRate(43000, 100, 428.5));
+        assertEquals("\u200F\u20661 USDT\u2069 = \u2066430\u2069 أوقية", MoneyLineRules.usdtRate(43000, 100, Double.NaN));
+    }
+
+    @Test
+    public void anIconStaysOnTheScreen() {
+        assertEquals(900, MoneyLineRules.spot(1f, 1000, 100));
+        assertEquals(0, MoneyLineRules.spot(-3f, 1000, 100));
+        assertEquals(450, MoneyLineRules.spot(MoneyLineRules.kept(450, 1000, 100), 1000, 100));
+        assertEquals(0, MoneyLineRules.spot(1f, 50, 100));
+    }
+
+    @Test
     public void theNotification() {
         List<MoneyLineRules.Row> rows = Arrays.asList(row("a", 100, "100", "أوقية", "+20"), row("b", 5, "5", "$", null));
         assertEquals("🏦 a \u2066100\u2069 · 🏦 b \u20665\u2069 $", MoneyLineRules.shortText(rows));

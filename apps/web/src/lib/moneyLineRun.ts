@@ -3,12 +3,28 @@
  */
 
 import { ingestBankNotices, loadBankInbox } from "./bankNotices";
+import { savedToDisk } from "./bigStorage";
+import { categoryPath } from "./categoryTree";
+import { averageCost, loadExchanges } from "./exchanges";
+import { loadExpenseTree } from "./expenseTreeStore";
 import { loadCardDeposits, mergeCardDeposits } from "./kastCards";
 import { writeCount } from "./linkDirty";
-import { cleanLineSettings, lineChoices, lineRows, MONEY_LINE_KEY, notInBooks, openMoves, type LineRow, type MoneyLineSettings } from "./moneyLine";
+import { cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
+import { answerNotices, cleanOps, saveQuickOp, type QuickOp } from "./moneyLineOps";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
+import { loadRates } from "./myMoneyData";
+import { allIncomeCategories, loadIncome, loadIncomeCategories } from "./myMoney";
+import { allCategories, loadPersonalExpenses } from "./personalExpenses";
 import { loadMovements } from "./placeLedgerData";
-import { bankWaiting, showMoneyLine, type LineState } from "./waShots";
+import { isRepWorkspace } from "./repMode";
+import { teamSelf } from "./teamSelf";
+import { askMoneyLine, bankWaiting, type LineState } from "./waShots";
+
+/** His Dec 30 2026 «لا تجعل الخط يظهر لباقي المشرفين ولا الأجهزة»: his own phone only (or one in no team). */
+export function lineAllowed(): boolean {
+  const me = teamSelf();
+  return !isRepWorkspace() && (!me || me.main);
+}
 
 export const LINE_EVENT = "starnet:money-line";
 
@@ -31,15 +47,87 @@ export function saveLineSettings(s: MoneyLineSettings): void {
 
 /** Every place with its number now. The phone's waiting notifications are read, never taken: «حسابي» takes them as before. */
 export async function readLineChoices(since: string): Promise<LineRow[]> {
-  return choicesFrom(since, await bankWaiting());
+  return lineChoices(inputFrom(since, await bankWaiting()));
 }
 
-function choicesFrom(since: string, waiting: Awaited<ReturnType<typeof bankWaiting>>): LineRow[] {
+function inputFrom(since: string, waiting: Awaited<ReturnType<typeof bankWaiting>>): LineInput {
   const book = loadAccountsBook();
   const movements = loadMovements([], book);
   const inbox = ingestBankNotices(loadBankInbox(), waiting?.notices ?? [], myMoneyNumbers(book)).inbox;
   const card = mergeCardDeposits(loadCardDeposits(), waiting?.card ?? []);
-  return lineChoices({ book, movements, moves: notInBooks(openMoves(inbox.suggestions, card, book), movements, since) });
+  return { book, movements, moves: notInBooks(openMoves(inbox.suggestions, card, book), movements, since) };
+}
+
+const CATS_MOST = 6;
+const RECENT_MS = 120 * 24 * 60 * 60_000;
+
+/** The kinds he used most lately, «أخرى» first: nothing is guessed for him. */
+export function usualChoices(all: Choice[], used: { categoryId: string; createdAt: string }[], now: number): Choice[] {
+  const count = new Map<string, number>();
+  for (const u of used) if (now - Date.parse(u.createdAt) < RECENT_MS) count.set(u.categoryId, (count.get(u.categoryId) ?? 0) + 1);
+  const other = all.find((c) => c.id === "other");
+  const rest = all.filter((c) => c !== other).sort((a, b) => (count.get(b.id) ?? 0) - (count.get(a.id) ?? 0));
+  return [...(other ? [other] : []), ...rest].slice(0, CATS_MOST);
+}
+
+/** What the small windows need, beside the rows (native MoneyPanel.java draws it). */
+function forms(input: LineInput) {
+  const now = Date.now();
+  const day = new Date(now).toISOString().slice(0, 10);
+  const tree = loadExpenseTree();
+  const incomes = loadIncomeCategories();
+  const names = (list: { id: string; icon: string }[], of: typeof tree): Choice[] => list.map((c) => ({ id: c.id, name: `${c.icon} ${categoryPath(of, c.id) || "أخرى"}` }));
+  return {
+    outCats: usualChoices(names(allCategories(tree), tree), loadPersonalExpenses(), now),
+    inCats: usualChoices(names(allIncomeCategories(incomes), incomes), loadIncome(), now),
+    usdt: usdtForm(input, averageCost(loadExchanges(), "USD", day)?.mruPerUnit),
+  };
+}
+
+// ---- ➕ what he wrote on the screen ----
+
+export const LINE_FAILED_KEY = "starnet.moneyLineFailed";
+export interface FailedOp {
+  op: QuickOp;
+  why: string;
+}
+
+/** Operations that could not be written: shown to him, never dropped in silence. */
+export function loadFailedOps(): FailedOp[] {
+  try {
+    const v: unknown = JSON.parse(window.localStorage.getItem(LINE_FAILED_KEY) ?? "[]");
+    return Array.isArray(v) ? (v as FailedOp[]) : [];
+  } catch {
+    return [];
+  }
+}
+
+export function forgetFailedOp(id: string): void {
+  window.localStorage.setItem(LINE_FAILED_KEY, JSON.stringify(loadFailedOps().filter((f) => f.op.id !== id)));
+}
+
+/** Writes the operations waiting on the phone into «حسابي». `before`: read what the other page wrote first. Returns how many were written. */
+export async function takeQuickOps(before: () => Promise<void>): Promise<number> {
+  if (!lineAllowed()) return 0;
+  const ops = cleanOps((await askMoneyLine({ do: "take" }))?.ops);
+  if (ops.length === 0) return 0;
+  await before();
+  const waiting = await bankWaiting();
+  const results: { id: string; ok: boolean; text: string }[] = [];
+  for (const op of ops) {
+    let r: { ok: boolean; text: string };
+    try {
+      r = saveQuickOp(op);
+      if (r.ok) answerNotices(op.said ?? [], r.text, waiting);
+    } catch {
+      r = { ok: false, text: "تعذّر الحفظ" };
+    }
+    if (!r.ok) window.localStorage.setItem(LINE_FAILED_KEY, JSON.stringify([...loadFailedOps().filter((f) => f.op.id !== op.id), { op, why: r.text }]));
+    results.push({ id: op.id, ...r });
+  }
+  // the phone forgets them only once they are on the disk; until then they come again, and find themselves written
+  if (await savedToDisk()) await askMoneyLine({ do: "done", results });
+  return results.filter((r) => r.ok).length;
 }
 
 /** The stores a place's balance is added up from: a write to any other one (a device read, a chat) costs nothing here. */
@@ -60,6 +148,7 @@ const BOOKS = [
   "starnet_remittances_v1",
   "starnet_exchanges_v1",
   "starnet_bank_inbox_v1",
+  "starnet_currencies_v1",
 ] as const;
 
 let last = { key: "", at: 0 };
@@ -69,18 +158,23 @@ const ANYWAY_MS = 5 * 60_000;
 /** One look: nothing changed → nothing is added up. `force`: he just changed the settings. */
 export async function refreshMoneyLine(force = false): Promise<LineState | null> {
   const s = loadLineSettings();
-  if (!s || (!s.line && !s.notice)) {
-    if (!force && !last.key) return null;
-    last = { key: "", at: 0 };
-    return showMoneyLine(null);
+  if (!s || (!s.line && !s.notice) || !lineAllowed()) {
+    // told once: a team phone that had it from before loses it, and is not told again every turn
+    if (!force && (last.key === "off" || (!last.key && !(s?.line || s?.notice)))) return null;
+    last = { key: "off", at: 0 };
+    return askMoneyLine(null);
   }
   const waiting = await bankWaiting();
   const key = `${writeCount(BOOKS)}|${(waiting?.notices ?? []).map((n) => n.id).join()}|${(waiting?.card ?? []).map((d) => d.id).join()}|${JSON.stringify(s)}`;
   if (!force && key === last.key && Date.now() - last.at < ANYWAY_MS) return null;
-  const rows = lineRows(choicesFrom(s.since, waiting), s.picks);
+  const input = inputFrom(s.since, waiting);
+  const picked = lineRows(lineChoices(input), s.picks);
+  const rows = picked.map((r) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id) }));
+  const total = s.total ? lineTotal(picked, input.book, loadRates()) : null;
+  if (total) rows.push({ ...total.row, short: total.row.text, form: { acts: [], to: [], said: [], lines: total.lines } });
   // he changed the settings while this was counting: that change has its own look - an old answer must not bring the line back
   if (JSON.stringify(loadLineSettings()) !== JSON.stringify(s)) return null;
-  const state = await showMoneyLine({ line: s.line, notice: s.notice, rows });
+  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, secure: s.secure, rows, ...forms(input) });
   if (state) last = { key, at: Date.now() };
   return state;
 }

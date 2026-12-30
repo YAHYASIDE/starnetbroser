@@ -85,7 +85,7 @@ describe("خط الرصيد: the rows", () => {
   it("settings that can't be read are none", () => {
     expect(cleanLineSettings(null)).toBeNull();
     expect(cleanLineSettings({ picks: "x" })).toBeNull();
-    expect(cleanLineSettings({ line: true, picks: ["a", 3], since: "t" })).toEqual({ line: true, notice: false, picks: ["a"], since: "t" });
+    expect(cleanLineSettings({ line: true, picks: ["a", 3], since: "t" })).toEqual({ line: true, notice: false, picks: ["a"], since: "t", size: 1, glass: 1, secure: true, total: true });
   });
   it("only a write to the books counts as a change", () => {
     const before = writeCount(["starnet_t1"]);

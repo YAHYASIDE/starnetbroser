@@ -22785,3 +22785,9 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .money-line-btn:disabled { opacity: 0.35; }
 .money-line-add { display: flex; align-items: center; gap: 8px; width: 100%; min-height: 48px; padding: 6px 12px; border: 0; background: none; color: var(--text); font: inherit; }
 .money-line-add:disabled { opacity: 0.5; }
+.money-line-steps { display: grid; grid-template-columns: minmax(64px, auto) repeat(3, 1fr); align-items: center; gap: 6px; font-weight: 600; }
+.money-line-steps button { min-height: 40px; padding: 4px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-alt); color: var(--text); font: inherit; font-size: 0.86rem; }
+.money-line-steps button[aria-pressed="true"] { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); }
+.money-line-failed { display: grid; gap: 6px; padding: 10px 12px; border: 1px solid var(--orange); border-radius: var(--radius-md); background: var(--orange-bg); }
+.money-line-failed > div { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.money-line-total { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 0; padding: 10px 12px; border: 1px solid var(--brand); border-radius: var(--radius-md); font-weight: 700; }
