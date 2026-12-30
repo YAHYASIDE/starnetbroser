@@ -71,7 +71,7 @@ export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
     const since = saved?.since ?? new Date().toISOString();
     const all = await readLineChoices(since);
     setChoices(all);
-    setS(saved ?? { line: false, notice: false, picks: firstPicks(all), since, size: 1, glass: 1, secure: true, total: true });
+    setS(saved ?? { line: false, notice: false, picks: firstPicks(all), since, size: 1, glass: 1, total: true });
     setFailed(loadFailedOps());
     setReader((await notificationReaderStatus())?.enabled ?? null);
     if (!saved) return;
@@ -148,8 +148,7 @@ export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
           <>
             <Steps label="الحجم" names={["صغير جدًا", "صغير", "وسط"]} value={s.size} onPick={(size) => change({ ...s, size })} />
             <Steps label="الشفافية" names={["كثيرة", "وسط", "قليلة"]} value={s.glass} onPick={(glass) => change({ ...s, glass })} />
-            <Switch on={s.secure} label="لا تظهر المبالغ في لقطة الشاشة" onChange={(secure) => change({ ...s, secure })} />
-            {s.secure && <p className="settings-hint">بعض الهواتف ترفض اللقطة كلها ما دامت الأيقونات ظاهرة. إن حدث هذا فأخفِ الأيقونات قبل اللقطة، أو أطفئ هذا الخيار.</p>}
+            <p className="settings-hint">📸 المبالغ تظهر في لقطة الشاشة. قبل لقطة سترسلها لغيرك: اضغط الأيقونات ضغطًا طويلًا فتختفي، ثم اضغط النقطة فترجع.</p>
             <button type="button" className="dialog-secondary" onClick={() => void askMoneyLine({ do: "reset" })}>
               ↪️ أعد الأيقونات إلى يمين الشاشة
             </button>

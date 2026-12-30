@@ -44,8 +44,8 @@ import org.json.JSONObject;
  * counted. They are one block (his «يكونون كلهم معًا في مكان واحد»): a drag moves it anywhere, a tap on an icon opens its small window (MoneyPanel),
  * «＋» the same window with the place still to choose, a long press hides the block behind one dot. What he writes
  * in the window waits here (`ops`) until a page of the app wrote it into «حسابي» - kept over a restart, handed to one page at a time.
- * They step aside while STAR NET itself is on the screen. The lock screen never shows the amounts, nor a screenshot (FLAG_SECURE, his choice in
- * the settings). Nothing is logged.
+ * They step aside while STAR NET itself is on the screen. The lock screen never shows the amounts. Never FLAG_SECURE
+ * on a window over the apps: his phone then refuses every screenshot, of any app. Nothing is logged.
  */
 public class MoneyLineService extends Service {
 
@@ -84,7 +84,7 @@ public class MoneyLineService extends Service {
 
     // ---- from the app ----
 
-    /** `arg` = {line, notice, size, glass, secure, rows, outCats, inCats, usdt}; "" = stop; {do:"take"} = hand over what he wrote; {do:"done",
+    /** `arg` = {line, notice, size, glass, rows, outCats, inCats, usdt}; "" = stop; {do:"take"} = hand over what he wrote; {do:"done",
      * results} = these are written; {do:"reset"} = the block back to the edge. Answers {canOverlay, canNotify, running, ops}. Any thread. */
     static JSONObject apply(Context context, String arg) {
         Context app = context.getApplicationContext();
@@ -381,9 +381,6 @@ public class MoneyLineService extends Service {
         boolean dot = folded();
         block.fill(state, dot);
         block.place();
-        // only the dot has nothing to hide
-        boolean secure = state.optBoolean("secure", true) && !dot;
-        block.params.flags = secure ? block.params.flags | WindowManager.LayoutParams.FLAG_SECURE : block.params.flags & ~WindowManager.LayoutParams.FLAG_SECURE;
         try {
             if (fresh) windows().addView(block.view, block.params);
             else windows().updateViewLayout(block.view, block.params);
@@ -698,7 +695,7 @@ public class MoneyLineService extends Service {
                 closePanel();
             }
         }).content();
-        int flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND | (state.optBoolean("secure", true) ? WindowManager.LayoutParams.FLAG_SECURE : 0);
+        int flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
         WindowManager.LayoutParams at = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(), flags, PixelFormat.TRANSLUCENT);
         at.dimAmount = 0.35f;
         at.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;

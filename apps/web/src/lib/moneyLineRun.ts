@@ -203,7 +203,7 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
   if (total) rows.push({ ...total.row, short: total.row.text, form: { acts: [], to: [], said: [], lines: total.lines } });
   // he changed the settings while this was counting: that change has its own look - an old answer must not bring the line back
   if (JSON.stringify(loadLineSettings()) !== JSON.stringify(s)) return null;
-  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, secure: s.secure, rows, ...forms(input) });
+  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, ...forms(input) });
   if (state) last = { key, at: Date.now() };
   return state;
 }

@@ -32,8 +32,6 @@ export interface MoneyLineSettings {
   /** The icons: how big (1 = very small) and how see-through (1 = the most). */
   size: 1 | 2 | 3;
   glass: 1 | 2 | 3;
-  /** The amounts are kept out of screenshots (his Dec 30 2026 «إذا أخذت لقطة شاشة لا تظهر المبالغ»). */
-  secure: boolean;
   /** Under the icons: all of them together in أوقية. */
   total: boolean;
 }
@@ -215,7 +213,7 @@ export function firstPicks(choices: LineRow[]): string[] {
 export function cleanLineSettings(v: unknown): MoneyLineSettings | null {
   const s = v as Partial<MoneyLineSettings> | null;
   if (!s || typeof s !== "object" || !Array.isArray(s.picks) || typeof s.since !== "string") return null;
-  return { line: s.line === true, notice: s.notice === true, picks: s.picks.filter((p): p is string => typeof p === "string").slice(0, LINE_MOST), since: s.since, size: s.size === 2 || s.size === 3 ? s.size : 1, glass: s.glass === 2 || s.glass === 3 ? s.glass : 1, secure: s.secure !== false, total: s.total !== false };
+  return { line: s.line === true, notice: s.notice === true, picks: s.picks.filter((p): p is string => typeof p === "string").slice(0, LINE_MOST), since: s.since, size: s.size === 2 || s.size === 3 ? s.size : 1, glass: s.glass === 2 || s.glass === 3 ? s.glass : 1, total: s.total !== false };
 }
 
 // ---- ➕ the small window an icon opens: what can be written from it, ready for the phone to draw ----

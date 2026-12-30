@@ -132,7 +132,7 @@ export interface LineState {
   ops?: unknown;
 }
 
-type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; secure: boolean; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "done"; results: { id: string; ok: boolean; text: string }[] };
+type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "done"; results: { id: string; ok: boolean; text: string }[] };
 
 /** 📌 «خط الرصيد» (native MoneyLineService.java): shows these rows, stops it (null), or hands over what he wrote on it. Null = not on a phone, or an
  * older build. */
