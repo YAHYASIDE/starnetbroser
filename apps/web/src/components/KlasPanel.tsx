@@ -5,13 +5,14 @@ import { askAssistant, hasClaudeKey } from "@/lib/claudeClient";
 import { klasSystem } from "@/lib/klasKnowledge";
 import { learnSkill, loadFacts, loadSkills, matchSkill, saveSkills, skillFrom, usedSkill } from "@/lib/klasMemory";
 import { klasTools, runCallsLocally, type KlasEffects } from "@/lib/klasTools";
-import { loadKlasLog, undoKlasAction, type KlasAction } from "@/lib/klasLog";
+import { canUndoKlas, loadKlasLog, undoKlasAction, type KlasAction } from "@/lib/klasLog";
+import { addKlasStep, OVER_LIMIT, overKlasLimit } from "@/lib/klasSpend";
 import { localDay } from "@/lib/eveningSummary";
 
 export type KlasTurn = { role: "user" | "assistant"; text: string };
 
-/** Tools whose calls never make a skill: what he taught, a message's words, a page to open. */
-const NOT_LEARNED = new Set(["remember_fact", "prepare_whatsapp", "open_page"]);
+/** Tools whose calls never make a skill: what he taught, a message's words, a page to open, passwords. */
+const NOT_LEARNED = new Set(["remember_fact", "prepare_whatsapp", "open_page", "device_logins", "edit_device"]);
 
 interface Outcome {
   reply?: string;
@@ -82,8 +83,9 @@ export function KlasPanel({
         }
       }
       if (!hasClaudeKey()) return finish({ error: "لم أفهم هذا الأمر بعد. لكي أفهم أي كلام: ضع مفتاح Claude في الإعدادات ← «🤖 مساعد Claude»." });
+      if (overKlasLimit()) return finish({ error: `${OVER_LIMIT}.` });
       const history: KlasTurn[] = [...chat, { role: "user", text: command }];
-      const answer = await askAssistant(klasSystem(loadFacts(), localDay(new Date())), history, klasTools(effects));
+      const answer = await askAssistant(klasSystem(loadFacts(), localDay(new Date())), history, klasTools(effects), { onStep: addKlasStep, halt: () => (overKlasLimit() ? OVER_LIMIT : null) });
       if (!answer.ok) return finish({ error: answer.message });
       onChat([...history, { role: "assistant", text: answer.value }]);
       // a standalone command (not a follow-up) becomes a skill
@@ -132,7 +134,7 @@ export function KlasPanel({
               <span className="assistant-row-main">
                 <bdi>{a.undoneAt ? `↩️ تراجعت: ${a.text}` : `✅ ${a.text}`}</bdi>
               </span>
-              {a.undo && !a.undoneAt && (
+              {canUndoKlas(a) && (
                 <button type="button" className="card-more-item assistant-copy" onClick={() => undo(a.id)}>
                   ↩️ تراجع
                 </button>
@@ -183,7 +185,7 @@ export function KlasMemoryList({ onChanged }: { onChanged: () => void }) {
                 <bdi>{a.undoneAt ? `↩️ ${a.text}` : a.text}</bdi>
                 <span className="sync-choice-hint">{a.at.slice(0, 16).replace("T", " ")}</span>
               </span>
-              {a.undo && !a.undoneAt && (
+              {canUndoKlas(a) && (
                 <button
                   type="button"
                   className="card-more-item assistant-copy"

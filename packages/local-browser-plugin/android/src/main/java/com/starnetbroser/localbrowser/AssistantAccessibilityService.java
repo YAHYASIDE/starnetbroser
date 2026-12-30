@@ -30,6 +30,7 @@ import org.json.JSONObject;
  * - a tap whose text has a money word (دفع، تحويل، تأكيد، إرسال…) waits until he approves it;
  * - he can stop a run at any time (the floating button, or the app's ⏹).
  * 👁 And (his Dec 30 2026 ask) when he taps the floating «كلاص», the words on the screen at that moment, once (ScreenRead picks from them).
+ * 📱 And (same day, «الهاتف كله أولًا») it is «كلاص»'s eyes and hands in any app while a job he gave runs (PhoneHands, PhoneEyes).
  * The money word list is kept the same as MONEY_WORDS in apps/web/src/lib/assistantRecipes.ts.
  */
 public class AssistantAccessibilityService extends AccessibilityService {
@@ -74,6 +75,11 @@ public class AssistantAccessibilityService extends AccessibilityService {
 
     static boolean isConnected() {
         return connected != null;
+    }
+
+    /** 📱 The live service for «كلاص»'s hands (PhoneHands); null while Android has it off. */
+    static AssistantAccessibilityService live() {
+        return connected;
     }
 
     static boolean isRecording() {
@@ -450,12 +456,12 @@ public class AssistantAccessibilityService extends AccessibilityService {
     }
 
     /** isEditable() is API 28+; older phones are checked by the field's class. */
-    private static boolean isEditable(AccessibilityNodeInfo field) {
+    static boolean isEditable(AccessibilityNodeInfo field) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return field.isEditable();
         return field.getClassName() != null && field.getClassName().toString().contains("EditText");
     }
 
-    private boolean tapAt(double x, double y) {
+    boolean tapAt(double x, double y) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.N) return false; // gestures are API 24+
         DisplayMetrics metrics = getResources().getDisplayMetrics();
         Path path = new Path();
@@ -511,7 +517,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
         schedule(RETRY_MS);
     }
 
-    private String currentPackage() {
+    String currentPackage() {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || root.getPackageName() == null) return "";
         return root.getPackageName().toString();

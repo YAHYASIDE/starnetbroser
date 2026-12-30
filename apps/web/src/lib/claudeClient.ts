@@ -134,7 +134,15 @@ export async function askAssistant(
   system: string,
   history: { role: "user" | "assistant"; text: string }[],
   tools: AssistantTool[],
-  options: { maxIterations?: number; effort?: "low" | "medium" | "high"; signal?: AbortSignal } = {},
+  options: {
+    maxIterations?: number;
+    effort?: "low" | "medium" | "high";
+    signal?: AbortSignal;
+    /** 💰 What each step used (lib/klasSpend.ts). */
+    onStep?: (used: { input: number; cacheWrite: number; cacheRead: number; output: number }) => void;
+    /** Asked before each act: a reason = stop here and say it. */
+    halt?: () => string | null;
+  } = {},
 ): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
@@ -172,7 +180,17 @@ export async function askAssistant(
       },
       { signal: options.signal },
     );
-    const final = await runner.runUntilDone();
+    let last: Awaited<ReturnType<typeof runner.runUntilDone>> | null = null;
+    for await (const message of runner) {
+      last = message;
+      const u = message.usage;
+      options.onStep?.({ input: u.input_tokens, cacheWrite: u.cache_creation_input_tokens ?? 0, cacheRead: u.cache_read_input_tokens ?? 0, output: u.output_tokens });
+      // the acts it asks for run after this: halted here, none of them does
+      const why = message.stop_reason === "tool_use" ? options.halt?.() : null;
+      if (why) return { ok: false, message: why };
+    }
+    if (!last) return { ok: false, message: "لم يصل جواب - أعد السؤال" };
+    const final = last;
     if (final.stop_reason === "refusal") return { ok: false, message: "رفض Claude هذا الطلب" };
     const text = final.content
       .filter((b) => b.type === "text")

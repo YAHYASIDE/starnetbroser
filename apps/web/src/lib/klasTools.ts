@@ -33,6 +33,8 @@ import { fuzzyMatches, matches } from "./homeInsights";
 import { buildWhatsAppLink } from "./whatsapp";
 import { addFact, addWay, loadFacts, loadWays, saveFacts, saveWays, type KlasCall } from "./klasMemory";
 import { logKlasAction } from "./klasLog";
+import { withoutSeen } from "./klasSeen";
+import { klasRecordTools } from "./klasRecords";
 import { VOICE_TARGETS } from "./voiceCommands";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
@@ -235,7 +237,7 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
       run: (input) => {
         const text = str(input.text);
         if (!text) return "لا شيء لأتذكره.";
-        saveFacts(addFact(loadFacts(), text));
+        saveFacts(addFact(loadFacts(), withoutSeen(text)));
         return "تذكرت.";
       },
     },
@@ -268,7 +270,31 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
       },
     },
   ];
-  return [...assistantTools(), ...own].map(noted);
+  return [...assistantTools(), ...own, ...klasRecordTools(effects)].map(noted);
+}
+
+const WRITES = new Set(["record_payment", "add_expense", "add_reminder", "add_customer", "edit_customer", "edit_device"]);
+/** This many changes in one job need no question; the next one asks once (his Dec 30 2026 «الحذف والإرسال والجملة»). */
+const FEW = 3;
+
+/** ✋ Many changes at once: asks him before the fourth, one time for the whole job. */
+export function askForMany(tools: AssistantTool[], confirm: (question: string) => Promise<boolean>): AssistantTool[] {
+  let done = 0;
+  let allowed: Promise<boolean> | null = null;
+  return tools.map((t) =>
+    WRITES.has(t.name)
+      ? {
+          ...t,
+          run: async (input) => {
+            if (++done > FEW) {
+              allowed ??= confirm(`✏️ سيغيّر أشياء كثيرة دفعة واحدة: سجّل ${FEW} حتى الآن ويريد أن يكمل. أكمل؟`);
+              if (!(await allowed)) return "قال لا للجملة. توقف وقل له ما تم.";
+            }
+            return t.run(input);
+          },
+        }
+      : t,
+  );
 }
 
 /** A learned skill's calls, run here without Claude: the tools' own words are the answer. */

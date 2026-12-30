@@ -39,6 +39,7 @@ import { RepSyncRunner } from "@/components/RepSyncRunner";
 import { ReminderAlarmRunner } from "@/components/ReminderAlarmRunner";
 import { MoneyLineRunner } from "@/components/MoneyLineRunner";
 import { ScreenIndexRunner } from "@/components/ScreenIndexRunner";
+import { KlasPhoneRunner } from "@/components/KlasPhoneRunner";
 import { ReceiptChecksRunner } from "@/components/ReceiptChecksRunner";
 import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
@@ -99,6 +100,8 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
               <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
               {/* ⏰ a reminder written on another phone gets its alarm here with the app closed */}
               <ReminderAlarmRunner />
+              {/* 📱 «كلاص» working over the other apps: this page is its head */}
+              <KlasPhoneRunner />
               {/* 📥 the transfer screenshots WhatsApp saved, with the app closed */}
               <BackgroundPart part="link" runner="waReceipts"><WaReceiptsRunner /></BackgroundPart>
               {/* 📌 «خط الرصيد» follows the bank and his writes with the app closed */}

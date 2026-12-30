@@ -36,6 +36,37 @@ final class ScreenPhoto {
 
     private ScreenPhoto() {}
 
+    /** 📱 The picture itself with the words read in it (PhoneHands): small enough to send. Both null = no picture. */
+    interface Shot {
+        void tell(String jpegBase64, List<String> lines);
+    }
+
+    static void shot(AccessibilityService service, Shot done) {
+        take(service, picture -> {
+            if (picture == null) {
+                done.tell(null, null);
+                return;
+            }
+            words(picture, ScreenPhoto::lines, lines -> done.tell(lines == null ? null : jpeg(picture), lines));
+        });
+    }
+
+    private static String jpeg(Bitmap picture) {
+        try {
+            int width = Math.min(720, picture.getWidth());
+            Bitmap small = Bitmap.createScaledBitmap(picture, width, Math.round(picture.getHeight() * (width / (float) picture.getWidth())), true);
+            java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
+            small.compress(Bitmap.CompressFormat.JPEG, 62, out);
+            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+        } catch (RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    private interface Taken {
+        void tell(Bitmap picture);
+    }
+
     static boolean can() {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
     }
@@ -50,6 +81,13 @@ final class ScreenPhoto {
     }
 
     private static void read(AccessibilityService service, Shape shape, Done done) {
+        take(service, picture -> {
+            if (picture == null) done.tell(null);
+            else words(picture, shape, done);
+        });
+    }
+
+    private static void take(AccessibilityService service, Taken done) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             done.tell(null);
             return;
@@ -65,8 +103,7 @@ final class ScreenPhoto {
                     } catch (RuntimeException | OutOfMemoryError e) {
                         picture = null;
                     }
-                    if (picture == null) done.tell(null);
-                    else words(picture, shape, done);
+                    done.tell(picture);
                 }
 
                 @Override

@@ -11,10 +11,12 @@ import { klasDataTool } from "@/lib/klasData";
 import { klasHands } from "@/lib/klasHands";
 import { klasSystem, withScreen } from "@/lib/klasKnowledge";
 import { klasLessonTools } from "@/lib/klasLessons";
-import { loadKlasLog, undoKlasAction, type KlasAction } from "@/lib/klasLog";
+import { canUndoKlas, loadKlasLog, undoKlasAction, type KlasAction } from "@/lib/klasLog";
 import { addWay, loadFacts, loadWays, saveWays } from "@/lib/klasMemory";
 import { isPrivatePage, PageNumbers, pageWords } from "@/lib/klasPage";
-import { klasTools, type KlasEffects } from "@/lib/klasTools";
+import { withoutSeen } from "@/lib/klasSeen";
+import { addKlasStep, OVER_LIMIT, overKlasLimit } from "@/lib/klasSpend";
+import { askForMany, klasTools, type KlasEffects } from "@/lib/klasTools";
 import { watchPresses } from "@/lib/klasWatch";
 import { isRunningInAndroidApp, lessonPicture, listenVoice, listLessons, stopVoice, voiceOnDevice } from "@/lib/localBrowser";
 import { VOICE_TARGETS, voiceProblem } from "@/lib/voiceCommands";
@@ -52,6 +54,10 @@ const TOOL_WORDS: Record<string, string> = {
   read_data: "يقرأ بياناتك",
   read_lessons: "يقرأ دروسك",
   look_at_step: "ينظر في صورة الخطوة",
+  add_customer: "يضيف الزبون",
+  edit_customer: "يعدّل الزبون",
+  device_logins: "يقرأ بيانات الجهاز",
+  edit_device: "يعدّل الجهاز",
 };
 const KEEP = 80;
 /** How many past turns go with each message: enough to follow the conversation. */
@@ -70,9 +76,10 @@ function loadTurns(): AssistantTurn[] {
   }
 }
 
+/** Kept without the passwords it saw or was told. */
 function saveTurns(turns: AssistantTurn[]): void {
   try {
-    window.localStorage.setItem(KEY, JSON.stringify(turns.slice(-KEEP)));
+    window.localStorage.setItem(KEY, JSON.stringify(turns.slice(-KEEP).map((t) => ({ ...t, text: withoutSeen(t.text) }))));
   } catch {
     // storage full
   }
@@ -106,7 +113,7 @@ export function AssistantChat({ onClose }: { onClose: () => void }) {
   const [folded, setFolded] = useState(false);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState("");
-  const [question, setQuestion] = useState<{ name: string; answer: (yes: boolean) => void } | null>(null);
+  const [question, setQuestion] = useState<{ words: string; yes: string; answer: (yes: boolean) => void } | null>(null);
   const [ring, setRing] = useState<{ top: number; left: number; width: number; height: number } | null>(null);
   const [memory, setMemory] = useState(false);
   const [ticket, setTicket] = useState(false);
@@ -158,7 +165,8 @@ export function AssistantChat({ onClose }: { onClose: () => void }) {
     if (!q || busy) return;
     const next = [...turns, { role: "user" as const, text: q, at: Date.now() }];
     setTurns(next);
-    saveTurns(next);
+    // a password in his words is known as one only after the work: kept then, masked
+    if (!/سر|مرور|كود|رمز|pass/i.test(q)) saveTurns(next);
     setText("");
     setNote(null);
     setMemory(false);
@@ -177,16 +185,17 @@ export function AssistantChat({ onClose }: { onClose: () => void }) {
     const started = new Date().toISOString();
     const effects: KlasEffects = { calls: [], changed: false };
     const steps: string[] = [];
+    const askHim = (words: string, yes: string) =>
+      new Promise<boolean>((resolve) => {
+        questionRef.current = resolve;
+        setQuestion({ words, yes, answer });
+      });
     const hands = klasHands(
       {
         route: () => routeRef.current,
         go: (route) => router.push(route),
         stopped: () => stopper.signal.aborted,
-        confirm: (name) =>
-          new Promise<boolean>((resolve) => {
-            questionRef.current = resolve;
-            setQuestion({ name, answer });
-          }),
+        confirm: (name) => askHim(`أضغط «\u2068${name}\u2069»؟`, "نعم، اضغطه"),
         onStep: (s) => {
           steps.push(s);
           setStep(s);
@@ -216,12 +225,14 @@ export function AssistantChat({ onClose }: { onClose: () => void }) {
       },
     });
     const ready = klasTools(effects).filter((t) => t.name !== "open_page"); // go_to opens it and shows it
-    const tools = [...hands, ...[...ready, klasDataTool(), ...klasLessonTools(listLessons, lessonPicture)].map(fresh)];
-    const r = await askAssistant(klasSystem(loadFacts(), localDay(new Date()), loadWays()), history, tools, {
+    const tools = [...hands, ...[...askForMany(ready, (q) => askHim(q, "نعم، أكمل")), klasDataTool(), ...klasLessonTools(listLessons, lessonPicture)].map(fresh)];
+    const r = overKlasLimit() ? ({ ok: false, message: OVER_LIMIT } as const) : await askAssistant(klasSystem(loadFacts(), localDay(new Date()), loadWays()), history, tools, {
       maxIterations: MAX_STEPS,
       signal: stopper.signal,
       // ⚡ his «بطيء جدًا» (Dec 30 2026): low effort = less thinking before each step, fewer grouped reads, a short answer
       effort: "low",
+      onStep: addKlasStep,
+      halt: () => (overKlasLimit() ? OVER_LIMIT : null),
     });
 
     const actions = loadKlasLog().filter((a) => a.at >= started).map((a) => a.id);
@@ -283,12 +294,10 @@ export function AssistantChat({ onClose }: { onClose: () => void }) {
 
   const ask = question && (
     <div className="klas-ask" role="alertdialog" aria-label="كلاص يسألك">
-      <p>
-        أضغط «<bdi>{question.name}</bdi>»؟
-      </p>
+      <p>{question.words}</p>
       <div className="klas-ask-actions">
         <button type="button" className="dialog-primary" onClick={() => answer(true)}>
-          نعم، اضغطه
+          {question.yes}
         </button>
         <button type="button" className="dialog-secondary" onClick={() => answer(false)}>
           لا
@@ -409,7 +418,7 @@ export function AssistantChat({ onClose }: { onClose: () => void }) {
                       return (
                         <span key={id} className="klas-act">
                           <bdi>{a.undoneAt ? `↩️ تراجعت: ${a.text}` : `✅ ${a.text}`}</bdi>
-                          {a.undo && !a.undoneAt && (
+                          {canUndoKlas(a) && (
                             <button type="button" className="klas-chip" onClick={() => undo(id)}>
                               ↩️ تراجع
                             </button>

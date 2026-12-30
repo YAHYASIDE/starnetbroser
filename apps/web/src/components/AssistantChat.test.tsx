@@ -9,7 +9,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 // «كلاص» as one free conversation: every message goes to the model with the conversation so far and all the tools.
 const ask = vi.fn();
 vi.mock("@/lib/claudeClient", () => ({ askAssistant: (...a: unknown[]) => ask(...a), askClaudeJson: vi.fn(), hasClaudeKey: () => true }));
-vi.mock("@/lib/klasTools", () => ({ klasTools: () => [{ name: "record_payment" }, { name: "search_devices" }] }));
+vi.mock("@/lib/klasTools", () => ({ askForMany: (tools: unknown) => tools, klasTools: () => [{ name: "record_payment" }, { name: "search_devices" }] }));
 vi.mock("@/lib/klasData", () => ({ klasDataTool: () => ({ name: "read_data" }), withoutSecrets: (v: unknown) => v }));
 vi.mock("@/lib/klasLessons", () => ({ klasLessonTools: () => [{ name: "read_lessons" }, { name: "look_at_step" }] }));
 let route = "/clients";

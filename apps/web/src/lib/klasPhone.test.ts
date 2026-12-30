@@ -1,0 +1,137 @@
+// @vitest-environment jsdom
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { saveClaudeKey } from "./claudeClient";
+import { loadClientStore } from "./clientStore";
+import { loadKlasLog } from "./klasLog";
+import { phoneTools, screenText, type PhoneAnswer } from "./klasPhone";
+import { phoneRounds } from "./klasPhoneRun";
+import { addKlasStep, klasSpendLine, loadKlasSpend, overKlasLimit, saveKlasLimit, stepCost } from "./klasSpend";
+
+vi.mock("./assistantTools", () => ({ assistantTools: () => [] }));
+
+const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
+const says = (text: string) => ({ stop_reason: "end_turn", content: [{ type: "text", text }] });
+const calls = (...list: [string, Record<string, unknown>][]) => ({ stop_reason: "tool_use", content: list.map(([name, input], i) => ({ type: "tool_use", id: `t${i}_${name}`, name, input })) });
+
+/** What Claude answers, one after the other; keeps what was sent. */
+function claude(...answers: { stop_reason: string; content: unknown[] }[]) {
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (_url: unknown, init?: { body?: string }) => {
+    sent.push(String(init?.body ?? ""));
+    const a = answers[Math.min(sent.length, answers.length) - 1]!;
+    return new Response(JSON.stringify({ id: `m${sent.length}`, type: "message", role: "assistant", model: "demo", stop_sequence: null, usage, ...a }), { status: 200, headers: { "content-type": "application/json" } });
+  });
+  return sent;
+}
+
+/** A phone with one conversation on it. */
+function phone(job: PhoneAnswer, more: (ask: Record<string, unknown>) => PhoneAnswer | null = () => null) {
+  const asks: Record<string, unknown>[] = [];
+  let taken = false;
+  return {
+    asks,
+    did: (what: string) => asks.filter((a) => a.do === what),
+    host: {
+      before: async () => {},
+      saved: async () => {},
+      phone: async (ask: Record<string, unknown>): Promise<PhoneAnswer> => {
+        asks.push(ask);
+        const own = more(ask);
+        if (own) return own;
+        if (ask.do === "task") return taken ? {} : ((taken = true), job);
+        if (ask.do === "alive" || ask.do === "step" || ask.do === "end") return {};
+        return { said: "", app: "com.whatsapp", label: "WhatsApp", lines: ["[1] زر «زبون تجريبي»", "السلام عليكم، رقمي 22000002", "[2] خانة «مراسلة» = «»", "[3] زر «إرسال»"] };
+      },
+    },
+  };
+}
+
+beforeEach(() => {
+  window.localStorage.clear();
+  saveClaudeKey("sk-ant-demo");
+});
+
+describe("📱 a job over another app", () => {
+  it("sees the screen, records the customer, writes and presses, and answers there with «تراجع»", async () => {
+    const sent = claude(calls(["add_customer", { name: "زبون تجريبي", phone: "22000002" }]), calls(["phone_write", { number: 2, text: "أهلًا بك" }], ["phone_press", { number: 3 }]), says("سجّلته ورددت عليه."));
+    const p = phone({ id: "j1", text: "سجّل هذا الزبون ورد عليه" });
+    await phoneRounds(p.host, () => new AbortController().signal);
+    expect(sent[0]).toContain("22000002");
+    expect(sent[0]).toContain("NOW YOU ARE OUTSIDE STAR NET");
+    expect(Object.values(loadClientStore()).map((c) => c.phone)).toEqual(["22000002"]);
+    expect(p.asks.filter((a) => a.do === "write" || a.do === "press").map((a) => [a.do, a.n, a.text])).toEqual([["write", 2, "أهلًا بك"], ["press", 3, undefined]]);
+    const end = p.did("end")[0]!;
+    expect(end.text).toBe("سجّلته ورددت عليه.");
+    expect(end.undo).toEqual([{ id: loadKlasLog()[0]!.id, text: "👤 زبون جديد «زبون تجريبي» (22000002)", can: true }]);
+    expect(p.asks.filter((a) => a.do !== "task").every((a) => a.id === "j1")).toBe(true);
+    expect(loadKlasSpend().dayCost).toBeCloseTo(3 * stepCost({ input: 1000, output: 100, cacheRead: 0, cacheWrite: 0 }));
+
+    // «وله أيضًا…» goes on from there
+    const again = claude(says("تم."));
+    await phoneRounds(phone({ id: "j2", text: "وماذا أيضًا؟" }).host, () => new AbortController().signal);
+    expect(again[0]).toContain("سجّلته ورددت عليه.");
+
+    const back = phone({ id: "j3", undo: loadKlasLog()[0]!.id });
+    await phoneRounds(back.host, () => new AbortController().signal);
+    expect(back.did("end")[0]).toMatchObject({ ok: true });
+    expect(loadClientStore()).toEqual({});
+  });
+
+  it("opens a conversation with the text ready, and a password told to it is not kept", async () => {
+    claude(calls(["prepare_whatsapp", { to: "22000002", text: "كلمة المرور: DemoPass-7" }]), says("كتبتها: كلمة المرور: DemoPass-7"));
+    const p = phone({ id: "j1", text: "أرسل له كلمة المرور: DemoPass-7" });
+    await phoneRounds(p.host, () => new AbortController().signal);
+    expect(String(p.did("chat")[0]!.link)).toMatch(/^https:\/\/wa\.me\//);
+    expect(JSON.stringify({ ...window.localStorage })).not.toContain("DemoPass-7");
+  });
+
+  it("today's money spent: none of the acts it asked for is done", async () => {
+    saveKlasLimit(1);
+    addKlasStep({ input: 0, cacheWrite: 0, cacheRead: 0, output: 49_900 });
+    expect(overKlasLimit()).toBe(false);
+    const sent = claude(calls(["add_customer", { name: "زبون تجريبي", phone: "22000002" }]), says("تم"));
+    const p = phone({ id: "j1", text: "سجّله" });
+    await phoneRounds(p.host, () => new AbortController().signal);
+    expect(sent).toHaveLength(1);
+    expect(loadClientStore()).toEqual({});
+    expect(p.did("end")[0]!.text).toContain("حد اليوم");
+    const later = phone({ id: "j2", text: "سجّله" });
+    await phoneRounds(later.host, () => new AbortController().signal);
+    expect(sent).toHaveLength(1);
+    expect(klasSpendLine()).toContain("اليوم");
+    saveKlasLimit(0);
+    expect(overKlasLimit()).toBe(false);
+  });
+
+  it("stopped: nothing more is asked, and it says what was done", async () => {
+    const stopper = new AbortController();
+    claude(calls(["add_customer", { name: "زبون تجريبي", phone: "22000002" }]), calls(["phone_press", { number: 3 }]), says("تم"));
+    const p = phone({ id: "j1", text: "سجّله" }, (ask) => (ask.do === "press" ? (stopper.abort(), { said: "أوقفك هو - لا تكمل.", stopped: true }) : null));
+    await phoneRounds(p.host, () => stopper.signal);
+    expect(p.did("end")[0]!.text).toBe("أوقفته.");
+    expect(p.did("end")[0]!.undo).toHaveLength(1);
+  });
+});
+
+describe("👁 the screen's words", () => {
+  it("a long one comes in parts and can be searched", () => {
+    const a = { lines: Array.from({ length: 400 }, (_, i) => `سطر رقم ${i} من هذه الشاشة الطويلة`), app: "x" };
+    expect(screenText(a)).toContain("الجزء 1 من");
+    expect(screenText(a, { part: 2 })).not.toContain("سطر رقم 0 ");
+    expect(screenText(a, { find: "رقم 399" })).toContain("سطر رقم 399");
+    expect(screenText({ said: "لا تطبيق بهذا الاسم" })).toBe("لا تطبيق بهذا الاسم");
+  });
+
+  it("a picture goes as a picture; acts asked together run one after the other", async () => {
+    let busy = 0;
+    const tools = phoneTools(async (ask) => {
+      expect(++busy).toBe(1);
+      await new Promise((r) => setTimeout(r, 5));
+      busy--;
+      return ask.do === "photo" ? { said: "صورة", jpeg: "QQ==" } : { said: "تم", lines: [] };
+    });
+    const by = (n: string) => tools.find((t) => t.name === n)!;
+    const [, , photo] = await Promise.all([by("phone_press").run({ number: 1 }), by("phone_scroll").run({}), by("phone_photo").run({})]);
+    expect(photo).toEqual({ caption: "صورة", jpegBase64: "QQ==" });
+  });
+});

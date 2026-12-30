@@ -22679,6 +22679,9 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .klas-chip:disabled { opacity: 0.5; }
 .klas-dock > .klas-chips { flex-wrap: nowrap; overflow-x: auto; scrollbar-width: none; }
 .klas-dock > .klas-chips .klas-chip { flex: none; }
+.klas-limits { display: flex; flex-wrap: wrap; gap: 6px; }
+.klas-limits .klas-chip { min-width: 52px; }
+.klas-chip.is-on { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); font-weight: 700; }
 .klas-ask { display: grid; gap: 8px; margin: 8px 12px 0; padding: 12px; border: 1px solid var(--orange); border-radius: 16px; background: var(--orange-bg); }
 .klas-ask p { margin: 0; font-weight: 700; overflow-wrap: anywhere; }
 .klas-ask-actions { display: flex; gap: 8px; }

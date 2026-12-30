@@ -63,6 +63,29 @@ public class LinkBackgroundService extends Service {
         tellPage("starnet:receipt-checked", 0);
     }
 
+    /** 🎙️ He gave «كلاص» a job over an app, or stopped it (components/KlasPhoneRunner.tsx). Any thread. */
+    static void klasTask() {
+        tellPage("starnet:klas-task", 0);
+    }
+
+    static void klasStop() {
+        tellPage("starnet:klas-stop", 0);
+    }
+
+    /** This service was started for a job of «كلاص» only: he keeps «الفريق في الخلفية» off. */
+    private static volatile boolean forKlas = false;
+
+    /** The page that thinks for «كلاص» - started when it is not there. */
+    static void wakeForKlas(Context context) {
+        if (running) return;
+        start(context);
+        forKlas = true;
+    }
+
+    static void restAfterKlas(Context context) {
+        if (forKlas) stop(context);
+    }
+
     static void bankNews(long afterMs) {
         tellPage("starnet:bank-news", afterMs);
     }
@@ -76,6 +99,7 @@ public class LinkBackgroundService extends Service {
     }
 
     public static void start(Context context) {
+        forKlas = false;
         try {
             ContextCompat.startForegroundService(context, new Intent(context, LinkBackgroundService.class));
         } catch (RuntimeException refused) {
@@ -84,6 +108,7 @@ public class LinkBackgroundService extends Service {
     }
 
     public static void stop(Context context) {
+        forKlas = false;
         context.stopService(new Intent(context, LinkBackgroundService.class));
     }
 
@@ -252,6 +277,15 @@ public class LinkBackgroundService extends Service {
         @JavascriptInterface
         public String klasScreen(String arg) {
             return FloatingAssistantService.apply(LinkBackgroundService.this, arg).toString();
+        }
+
+        /** 📱 «كلاص» over any app (FloatingAssistantService.phone); the answer comes as window.__starnetKlas(ticket, answer). */
+        @JavascriptInterface
+        public void klasPhone(String arg, int ticket) {
+            FloatingAssistantService.phone(arg, answer -> main.post(() -> {
+                if (webView == null) return;
+                webView.evaluateJavascript("window.__starnetKlas&&window.__starnetKlas(" + ticket + "," + LoginAutofill.literal(answer.toString()) + ")", null);
+            }));
         }
 
         /** 📥 «لقطات التحويل» with the app closed (WhatsAppShots.run); the answer comes as window.__starnetShots(ticket, answer). */

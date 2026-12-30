@@ -29,6 +29,9 @@ final class KlasPanel {
 
         void onRoute(String route);
 
+        /** 📱 He wants to give it a job on this screen. */
+        void onTalk();
+
         void onPhoto();
 
         /** 🧾 Check the receipt on the screen (again). */
@@ -163,13 +166,12 @@ final class KlasPanel {
             if (ScreenPhoto.can()) tabs.addView(chip("📷 صورة", false, BLUE, v -> listener.onPhoto()), gap());
             tabs.addView(chip("🧾 إيصال", false, BLUE, v -> listener.onReceipt()), gap());
         }
-        TextView talk = chip(ready ? "🎙️" : "🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice"));
-        talk.setContentDescription("كلّم كلاص");
-        tabs.addView(talk, gap());
+        if (!ready) tabs.addView(chip("🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice")), gap());
         if (busy != null) body.addView(text(busy, 15, Color.WHITE, true), wide(6));
         else if (off) turnedOff();
         else if (devicesShown) devices();
         else texts();
+        if (ready) body.addView(wideButton("🎙️ قل له ماذا يعمل هنا", BLUE, v -> listener.onTalk()), high(12));
     }
 
     // ---- 🧾 the receipt ----
@@ -257,7 +259,7 @@ final class KlasPanel {
 
     private void turnedOff() {
         body.addView(text("كلاص لا يستطيع رؤية الشاشة بعد.", 16, Color.WHITE, true), wide(4));
-        body.addView(text("اضغط الزر، ثم اختر «STAR NET» وشغّله. يقرأ الشاشة فقط عندما تضغط عليه أنت، ولا يرسل ما يقرؤه إلى أي مكان.", 14, DIM, false), wide(6));
+        body.addView(text("اضغط الزر، ثم اختر «STAR NET» وشغّله. يقرأ الشاشة عندما تضغط عليه أنت. وعندما تكلّمه ليعمل، يرسل الشاشة إلى Claude بمفتاحك.", 14, DIM, false), wide(6));
         body.addView(wideButton("⚙️ شغّل رؤية الشاشة", BLUE, v -> listener.onTurnOn()), wide(10));
         body.addView(text("إن كان الخيار رماديًا أو قال «إعداد مقيَّد»: افتح معلومات التطبيق ← النقاط الثلاث ⋮ ← «السماح بالإعدادات المقيَّدة»، ثم أعد المحاولة.", 13, DIM, false), wide(12));
         body.addView(wideButton("ℹ️ معلومات التطبيق", FIELD, v -> listener.onAppInfo()), wide(6));

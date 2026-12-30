@@ -1,7 +1,7 @@
 "use client";
 
 import { FormEvent, useState } from "react";
-import { loadKlasLog, undoKlasAction } from "@/lib/klasLog";
+import { canUndoKlas, loadKlasLog, undoKlasAction } from "@/lib/klasLog";
 import { addFact, forgetFact, forgetWay, loadFacts, loadWays, saveFacts, saveWays } from "@/lib/klasMemory";
 
 /** 🧠 What «كلاص» learned, in his hands: the jobs it knows (with their presses), what he told it, what it recorded - each can be forgotten or
@@ -91,7 +91,7 @@ export function KlasMemory({ onChanged, onWatch, onNewChat }: { onChanged: () =>
               <bdi dir="ltr">{a.at.slice(0, 16).replace("T", " ")}</bdi>
             </small>
           </span>
-          {a.undo && !a.undoneAt && (
+          {canUndoKlas(a) && (
             <button
               type="button"
               className="klas-chip"

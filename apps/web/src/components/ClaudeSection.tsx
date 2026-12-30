@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { hasClaudeKey, saveClaudeKey, testClaudeKey } from "@/lib/claudeClient";
+import { klasSpendLine, LIMITS, loadKlasLimit, saveKlasLimit } from "@/lib/klasSpend";
 
 /**
  * 🤖 «مساعد Claude» (his Nov 9 2026 ask): his own Anthropic API key, kept on this phone only - the assistant in the chat,
@@ -12,9 +13,13 @@ export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
   const [saved, setSaved] = useState(false);
   const [note, setNote] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [limit, setLimit] = useState<number | null>(null);
+  const [spend, setSpend] = useState("");
 
   useEffect(() => {
     setSaved(hasClaudeKey());
+    setLimit(loadKlasLimit());
+    setSpend(klasSpendLine());
   }, []);
 
   return (
@@ -85,6 +90,31 @@ export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
         )}
       </div>
       {note && <p className="settings-hint">{note}</p>}
+      {saved && limit !== null && (
+        <div>
+          <p className="settings-hint">{spend}</p>
+          <p className="settings-hint" id="klas-limit">
+            أوقف كلاص عندما يصل اليوم إلى:
+          </p>
+          <div className="klas-limits" role="radiogroup" aria-labelledby="klas-limit">
+            {LIMITS.map((l) => (
+              <button
+                key={l}
+                type="button"
+                role="radio"
+                aria-checked={limit === l}
+                className={`klas-chip${limit === l ? " is-on" : ""}`}
+                onClick={() => {
+                  saveKlasLimit(l);
+                  setLimit(l);
+                }}
+              >
+                {l === 0 ? "بلا حد" : <bdi dir="ltr">{l}$</bdi>}
+              </button>
+            ))}
+          </div>
+        </div>
+      )}
     </section>
   );
 }

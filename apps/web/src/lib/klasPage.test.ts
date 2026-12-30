@@ -2,6 +2,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { asksFirst, klasHands } from "./klasHands";
 import { PageNumbers, pageWords, safeWords } from "./klasPage";
+import { withoutSeen } from "./klasSeen";
 import { watchPresses } from "./klasWatch";
 
 const numberOf = (words: string, name: string) => Number(words.match(new RegExp(`\\[(\\d+)\\][^\\n]*«${name}`))?.[1]);
@@ -40,13 +41,23 @@ describe("👁️ what «كلاص» sees", () => {
     expect(seen).not.toContain("تحت");
   });
 
-  it("never a password, a card number, a code, or the codes page and the settings", () => {
-    document.body.innerHTML = `<input type="password" aria-label="كلمة السر" value="DemoPass-1"><input aria-label="كلمة المرور" value="DemoPass-2"><p>البطاقة 4000 0000 0000 0002</p><p>كلمة المرور: DemoPass-3</p>`;
+  it("the devices' passwords and the settings page are seen (his Dec 30 2026 choice); a card, a login code, his keys and the codes page never", () => {
+    document.body.innerHTML = `<input aria-label="كلمة المرور" value="DemoPass-2"><input aria-label="رمز التحقق" value="482913"><p>البطاقة 4000 0000 0000 0002</p><p>كلمة المرور: DemoPass-3</p><p>رمز الدخول: 482914</p><p>CVV: 123</p>`;
     const seen = pageWords("/", new PageNumbers());
-    expect(seen).not.toMatch(/DemoPass|0002/);
+    expect(seen).toContain("DemoPass-2");
+    expect(seen).toContain("DemoPass-3");
+    expect(seen).not.toMatch(/0002|48291|: 123/);
+    // what it saw is not kept
+    expect(withoutSeen("هي DemoPass-2 و DemoPass-3")).toBe("هي ••• و •••");
     expect(pageWords("/mailboxes", new PageNumbers())).not.toContain("[");
-    expect(pageWords("/settings", new PageNumbers())).toContain("لا تراها");
     expect(safeWords("الهاتف 90000001، المبلغ 12500")).toBe("الهاتف 90000001، المبلغ 12500");
+
+    window.history.replaceState(null, "", "/settings");
+    document.body.innerHTML = `<input type="password" aria-label="مفتاح" value="DemoKey-1"><input aria-label="رمز التطبيق" value="DemoPin-1"><button>حفظ</button>`;
+    const settings = pageWords("/settings", new PageNumbers());
+    expect(settings).toContain("حفظ");
+    expect(settings).not.toMatch(/DemoKey|DemoPin/);
+    window.history.replaceState(null, "", "/");
   });
 
   it("a long page comes in parts, and can be searched", () => {
@@ -100,10 +111,10 @@ describe("👆 its hands", () => {
     expect(asked).toHaveLength(2);
   });
 
-  it("a password box, a disabled button and a button that is gone are not touched, and «⏹» stops everything", async () => {
-    document.body.innerHTML = `<input type="password" aria-label="كلمة السر"><button disabled>حفظ</button>`;
+  it("a code box, a disabled button and a button that is gone are not touched, and «⏹» stops everything", async () => {
+    document.body.innerHTML = `<input aria-label="رمز التحقق"><button disabled>حفظ</button>`;
     const seen = await run("look_at_screen", {});
-    expect(await run("fill", { number: numberOf(seen, "كلمة السر"), text: "x" })).toContain("يملؤها هو");
+    expect(await run("fill", { number: numberOf(seen, "رمز التحقق"), text: "x" })).toContain("يملؤها هو");
     expect(await run("press", { number: numberOf(seen, "حفظ") })).toContain("غير متاح");
     expect(await run("press", { number: 99999 })).toContain("لا يوجد");
     stopped = true;
@@ -129,11 +140,11 @@ describe("🎓 «شاهدني»", () => {
     box.dispatchEvent(new Event("input", { bubbles: true }));
     document.querySelector("[type=password]")!.dispatchEvent(new Event("input", { bubbles: true }));
     document.getElementById("k")!.click();
-    route = "/settings";
+    route = "/mailboxes";
     document.getElementById("a")!.click();
     end();
     route = "/clients";
     document.getElementById("a")!.click();
-    expect(seen).toEqual(["👆 إضافة زبون", "✍️ الاسم"]);
+    expect(seen).toEqual(["👆 إضافة زبون", "✍️ الاسم", "✍️ السر"]);
   });
 });

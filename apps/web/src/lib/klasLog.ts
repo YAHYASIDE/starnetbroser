@@ -11,6 +11,10 @@ import { getAccountEntries, loadLedgerStore, removeEntry, saveLedgerStore, withA
 import { loadAllocationStore, removeAllocationsForEntryFromStore, saveAllocationStore } from "./paymentAllocationStore";
 import { deleteReminder, updateMyReminders } from "./myReminders";
 import { carryBase } from "./storeMerge";
+import { commitClientStore, deleteClient, loadClientStore, updateClient } from "./clientStore";
+import { commitDemoAccounts, loadDemoAccounts } from "./demoAccountStore";
+import { loadInvoices } from "./invoiceStore";
+import type { StarlinkAccountSummary } from "@starnet/shared";
 
 export const KLAS_LOG_KEY = "starnet.klasLog";
 const MAX_LOG = 200;
@@ -18,7 +22,16 @@ const MAX_LOG = 200;
 export type KlasUndo =
   | { kind: "payment"; deviceId: string; entryId: string }
   | { kind: "cash"; entryId: string }
-  | { kind: "reminder"; id: string };
+  | { kind: "reminder"; id: string }
+  | { kind: "client-new"; id: string }
+  | { kind: "client"; id: string; before: { name?: string; phone?: string } }
+  /** `secret`: passwords changed too - what they were stays in this page's memory only, so that undo works until the app is closed. */
+  | { kind: "device"; id: string; before: Partial<StarlinkAccountSummary>; secret?: boolean };
+
+const secretsBefore = new Map<string, Partial<StarlinkAccountSummary>>();
+export const keepSecretBefore = (actionId: string, before: Partial<StarlinkAccountSummary>): void => void secretsBefore.set(actionId, before);
+/** «↩️ تراجع» can still take this back whole. */
+export const canUndoKlas = (a: KlasAction): boolean => Boolean(a.undo && !a.undoneAt && !(a.undo.kind === "device" && a.undo.secret && !secretsBefore.has(a.id)));
 
 export interface KlasAction {
   id: string;
@@ -55,7 +68,7 @@ export function logKlasAction(action: { text: string; undo?: KlasUndo }, now = n
 export function undoKlasAction(id: string, now = new Date()): boolean {
   const list = loadKlasLog();
   const action = list.find((a) => a.id === id);
-  if (!action?.undo || action.undoneAt) return false;
+  if (!action?.undo || !canUndoKlas(action)) return false;
   const undo = action.undo;
   if (undo.kind === "payment") {
     const ledger = loadLedgerStore();
@@ -66,6 +79,21 @@ export function undoKlasAction(id: string, now = new Date()): boolean {
     saveCashEntries(removeLinkedCashEntries(loadCashEntries(), undo.entryId));
   } else if (undo.kind === "cash") {
     saveCashEntries(deleteCashEntry(loadCashEntries(), undo.entryId));
+  } else if (undo.kind === "client-new") {
+    // he is in use already: taking him away would leave a device or an invoice with no one
+    if (loadDemoAccounts([]).some((a) => a.clientId === undo.id) || loadInvoices().some((i) => i.clientId === undo.id)) return false;
+    const base = loadClientStore();
+    commitClientStore(base, deleteClient(base, undo.id));
+  } else if (undo.kind === "client") {
+    const base = loadClientStore();
+    const now = base[undo.id];
+    if (!now) return false;
+    commitClientStore(base, updateClient(base, undo.id, { name: undo.before.name ?? now.name, phone: undo.before.phone, creditLimit: now.creditLimit }));
+  } else if (undo.kind === "device") {
+    const base = loadDemoAccounts([]);
+    if (!base.some((a) => a.id === undo.id)) return false;
+    commitDemoAccounts(base, base.map((a) => (a.id === undo.id ? { ...a, ...undo.before, ...secretsBefore.get(id) } : a)), "klas");
+    secretsBefore.delete(id);
   } else {
     updateMyReminders((l) => deleteReminder(l, undo.id));
   }

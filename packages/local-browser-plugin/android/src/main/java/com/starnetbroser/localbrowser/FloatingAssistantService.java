@@ -41,8 +41,8 @@ import org.json.JSONObject;
 
 /**
  * 👁 The floating «كلاص» (his Dec 6 2026 button, reworked on Dec 30 2026): a small see-through circle over every app, dragged anywhere and kept there.
- * A tap reads the screen under it and shows what is worth copying and which of his devices it is (KlasPanel); «🎙️ كلّمه» opens the assistant as
- * before. While a recipe runs a tap stops it; while he teaches one it ends the teaching. Runs as a foreground service (the notification says so), only
+ * A tap reads the screen under it and shows what is worth copying and which of his devices it is (KlasPanel); «🎙️ قل له ماذا يعمل هنا» gives it a job in
+ * that app (KlasTalk; the thinking is the app's hidden page, components/KlasPhoneRunner.tsx) - a tap then stops it. While a recipe runs a tap stops it; while he teaches one it ends the teaching. Runs as a foreground service (the notification says so), only
  * when «الظهور فوق التطبيقات» is allowed, and comes back by itself after a restart or an update until he turns it off.
  */
 public class FloatingAssistantService extends Service {
@@ -143,6 +143,8 @@ public class FloatingAssistantService extends Service {
 
     @Override
     public void onDestroy() {
+        stopTask();
+        if (talk != null) talk.close();
         closePanel();
         main.removeCallbacksAndMessages(null);
         if (button != null && windowManager != null) {
@@ -210,6 +212,11 @@ public class FloatingAssistantService extends Service {
     public void onConfigurationChanged(Configuration config) {
         super.onConfigurationChanged(config);
         closePanel();
+        // the job goes on: its line is drawn again in the new width
+        if (talk != null && talk.isOpen() && working() && question == null) {
+            talk.close();
+            talk.work("⏳ يعمل…");
+        }
         if (button == null) return;
         WindowManager.LayoutParams params = (WindowManager.LayoutParams) button.getLayoutParams();
         inside(params);
@@ -217,6 +224,14 @@ public class FloatingAssistantService extends Service {
     }
 
     private void tapped() {
+        if (working()) {
+            stopTask();
+            return;
+        }
+        if (talk != null && talk.isOpen()) {
+            closeTalk();
+            return;
+        }
         // While a recipe runs, the button stops it (no app switch).
         if (AssistantAccessibilityService.isRunning()) {
             AssistantAccessibilityService.stopRun();
@@ -278,6 +293,8 @@ public class FloatingAssistantService extends Service {
     private String receiptSaid = "";
 
     private void checkReceipt() {
+        if (working()) return;
+        closeTalk();
         if (AssistantAccessibilityService.isRunning() || AssistantAccessibilityService.isRecording()) return;
         closePanel();
         if (!AssistantAccessibilityService.isConnected()) {
@@ -362,6 +379,16 @@ public class FloatingAssistantService extends Service {
         }
 
         @Override
+        public void onTalk() {
+            closePanel();
+            AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+            String front = eyes == null ? "" : eyes.currentPackage();
+            // inside STAR NET the conversation there knows its pages better
+            if (eyes == null || front.equals(getPackageName())) openApp("/?action=voice");
+            else talk().write(PhoneHands.label(FloatingAssistantService.this, front));
+        }
+
+        @Override
         public void onPhoto() {
             photo();
         }
@@ -389,6 +416,276 @@ public class FloatingAssistantService extends Service {
             main.post(FloatingAssistantService.this::closePanel);
         }
     };
+
+    // ---- 📱 a job in any app (his Dec 30 2026 «الهاتف كله أولًا») ----
+
+    /** One thing he asked for. The page takes it once: a page that started again never does a half-done job twice. */
+    private static final class Task {
+        final String id = Long.toString(System.currentTimeMillis(), 36);
+        final String text;
+        /** ↩️ Not a job: take back this record. */
+        final String undo;
+        volatile boolean taken;
+        volatile boolean stopped;
+        volatile boolean over;
+        /** The page's last sign of life. */
+        volatile long alive = SystemClock.uptimeMillis();
+
+        Task(String text, String undo) {
+            this.text = text;
+            this.undo = undo;
+        }
+    }
+
+    interface Answer {
+        void tell(JSONObject answer);
+    }
+
+    private static final java.util.concurrent.ExecutorService WORK = java.util.concurrent.Executors.newSingleThreadExecutor();
+    private static final long START_MS = 40_000;
+    /** A hidden page's clock may tick once a minute only. */
+    private static final long SILENT_MS = 200_000;
+    private static final long QUESTION_MINUTES = 3;
+    private volatile Task task;
+    private volatile Question question;
+    private KlasTalk talk;
+    private PhoneHands hands;
+
+    private static final class Question {
+        final java.util.concurrent.CountDownLatch wait = new java.util.concurrent.CountDownLatch(1);
+        volatile boolean yes;
+    }
+
+    private boolean working() {
+        Task t = task;
+        return t != null && !t.over && t.undo == null;
+    }
+
+    private KlasTalk talk() {
+        if (talk == null) talk = new KlasTalk(this, windowManager, talking);
+        return talk;
+    }
+
+    private void closeTalk() {
+        if (talk != null) talk.close();
+        LinkBackgroundService.restAfterKlas(this);
+    }
+
+    private final KlasTalk.Listener talking = new KlasTalk.Listener() {
+        @Override
+        public void onSay(String words) {
+            hands = null;
+            talk().close();
+            talk().work("⏳ يفكّر…");
+            begin(new Task(words, null));
+        }
+
+        @Override
+        public void onStop() {
+            stopTask();
+        }
+
+        @Override
+        public void onAnswer(boolean yes) {
+            answerQuestion(yes);
+        }
+
+        @Override
+        public void onUndo(String id) {
+            begin(new Task("", id));
+        }
+
+        @Override
+        public void onClose() {
+            closeTalk();
+        }
+    };
+
+    private void begin(Task next) {
+        task = next;
+        if (LinkBackgroundService.isRunning()) LinkBackgroundService.klasTask();
+        else LinkBackgroundService.wakeForKlas(this);
+        watch(next);
+    }
+
+    /** The page that thinks may never start, or be closed by the phone half way: he is told, not left waiting. */
+    private void watch(Task t) {
+        main.postDelayed(() -> {
+            if (task != t || t.over) return;
+            long quiet = SystemClock.uptimeMillis() - t.alive;
+            if (!t.taken && quiet > START_MS) finish(t, "لم يبدأ. افتح STAR NET مرة واحدة، ثم أعد من هنا.", null);
+            else if (t.taken && question == null && quiet > SILENT_MS) finish(t, "توقف العمل: أغلق الهاتف كلاص في الخلفية. انظر ما تم ثم أعد الطلب.", null);
+            else watch(t);
+        }, 5000);
+    }
+
+    private void stopTask() {
+        Task t = task;
+        if (t == null || t.over) return;
+        t.stopped = true;
+        answerQuestion(false);
+        LinkBackgroundService.klasStop();
+        // the page says what was done until now; when it does not, the line goes away by itself
+        if (t.undo == null && talk != null && talk.isOpen()) talk.work("⏹ يتوقف…");
+        main.postDelayed(() -> {
+            if (task == t && !t.over) finish(t, "أوقفته.", null);
+        }, 6000);
+    }
+
+    private void answerQuestion(boolean yes) {
+        Question q = question;
+        if (q == null) return;
+        q.yes = yes;
+        question = null;
+        q.wait.countDown();
+        if (talk != null && talk.isOpen()) {
+            talk.close();
+            talk.work("⏳ يعمل…");
+        }
+    }
+
+    private void finish(Task t, String words, JSONArray undo) {
+        if (t.over) return;
+        t.over = true;
+        answerQuestion(false);
+        talk().answer(words, undo);
+    }
+
+    private final PhoneHands.Host host = new PhoneHands.Host() {
+        @Override
+        public boolean yes(String words) {
+            final Question q = new Question();
+            main.post(() -> {
+                Task t = task;
+                if (t == null || t.stopped || t.over) {
+                    q.wait.countDown();
+                    return;
+                }
+                question = q;
+                talk().ask(words);
+                if (button != null) button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
+            });
+            try {
+                if (!q.wait.await(QUESTION_MINUTES, java.util.concurrent.TimeUnit.MINUTES)) main.post(() -> answerQuestion(false));
+            } catch (InterruptedException e) {
+                Thread.currentThread().interrupt();
+            }
+            Task t = task;
+            if (t != null) t.alive = SystemClock.uptimeMillis();
+            return q.yes && !stopped();
+        }
+
+        @Override
+        public void step(String words) {
+            main.post(() -> {
+                if (working() && question == null) talk().work(words);
+            });
+        }
+
+        @Override
+        public void aside(boolean away) {
+            main.post(() -> {
+                if (talk != null) talk.aside(away);
+                if (button != null) button.setVisibility(away ? View.INVISIBLE : View.VISIBLE);
+            });
+        }
+
+        @Override
+        public boolean stopped() {
+            Task t = task;
+            return t == null || t.stopped || t.over;
+        }
+    };
+
+    /** The thinking page's side (lib/klasPhone.ts), through LinkBackgroundService's bridge. Any thread; the answer comes later. */
+    static void phone(String arg, Answer done) {
+        final FloatingAssistantService service = live;
+        JSONObject out = new JSONObject();
+        try {
+            JSONObject ask = new JSONObject(arg);
+            if (service == null) {
+                done.tell(out.put("said", PhoneHands.STOPPED).put("stopped", true));
+                return;
+            }
+            service.phone(ask, done);
+        } catch (JSONException e) {
+            done.tell(out);
+        }
+    }
+
+    private void phone(JSONObject ask, Answer done) throws JSONException {
+        final Task t = task;
+        String what = ask.optString("do");
+        if ("task".equals(what)) {
+            JSONObject out = new JSONObject();
+            synchronized (this) {
+                if (t != null && !t.taken && !t.stopped && !t.over) {
+                    t.taken = true;
+                    out.put("id", t.id).put("text", t.text);
+                    if (t.undo != null) out.put("undo", t.undo);
+                }
+            }
+            done.tell(out);
+            return;
+        }
+        // an older job's page speaks no more
+        if (t == null || !t.id.equals(ask.optString("id")) || t.over) {
+            done.tell(new JSONObject().put("said", PhoneHands.STOPPED).put("stopped", true));
+            return;
+        }
+        t.alive = SystemClock.uptimeMillis();
+        switch (what) {
+            case "alive":
+                done.tell(new JSONObject().put("stopped", t.stopped));
+                return;
+            case "step":
+                host.step(ask.optString("text"));
+                done.tell(new JSONObject());
+                return;
+            case "end":
+                main.post(() -> {
+                    if (task != t) return;
+                    if (t.undo == null) finish(t, ask.optString("text"), ask.optJSONArray("undo"));
+                    else {
+                        t.over = true;
+                        if (ask.optBoolean("ok")) talk().undone(t.undo);
+                        else Toast.makeText(this, "تعذّر التراجع. افتح STAR NET ← كلاص ← 🧠", Toast.LENGTH_LONG).show();
+                    }
+                });
+                done.tell(new JSONObject());
+                return;
+            case "ask":
+                WORK.execute(() -> {
+                    boolean yes = host.yes(ask.optString("text"));
+                    JSONObject out = new JSONObject();
+                    try {
+                        out.put("yes", yes);
+                    } catch (JSONException impossible) {
+                        // a boolean always goes in
+                    }
+                    done.tell(out);
+                });
+                return;
+            default:
+                WORK.execute(() -> {
+                    AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+                    JSONObject out;
+                    if (eyes == null || AssistantAccessibilityService.isRunning()) {
+                        out = new JSONObject();
+                        try {
+                            out.put("said", eyes == null ? "رؤية الشاشة متوقفة في إعدادات الهاتف. قل له أن يشغّلها." : "وصفة تعمل الآن. انتظر نهايتها.");
+                        } catch (JSONException impossible) {
+                            // a plain word
+                        }
+                    } else {
+                        if (hands == null) hands = new PhoneHands(eyes, host);
+                        out = hands.act(ask);
+                    }
+                    t.alive = SystemClock.uptimeMillis();
+                    done.tell(out);
+                });
+        }
+    }
 
     private void go(Intent intent) {
         try {

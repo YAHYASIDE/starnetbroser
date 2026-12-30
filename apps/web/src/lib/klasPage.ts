@@ -1,27 +1,34 @@
 /**
  * 👁️ The page as «كلاص» sees it (his Dec 29 2026 «لا يستطيع حتى رؤية الشاشة»): the words on it in reading order, and every button and box
  * with a number, so it can say «press 12». Read from the LIVE page each time (never a copy taken when it was called). An open sheet hides
- * what is under it, as for him. Never the codes page or the settings, never a password box's content, a card number or key-like text.
+ * what is under it, as for him. His Dec 30 2026 choice «ومعها كلمات سر الأجهزة»: the settings page and the devices' passwords too. Never the codes page,
+ * a card number, a login code, or the keys and PINs of the settings.
  */
 
+import { noteSeen, noteSeenIn } from "./klasSeen";
 import { withoutSecrets } from "./klasData";
 
 export const PAGE_PART = 5000;
-const PRIVATE_ROUTES = [/^\/mailboxes/, /^\/settings/, /^\/login/, /^\/pin/];
+const PRIVATE_ROUTES = [/^\/mailboxes/, /^\/login/, /^\/pin/];
+/** The settings hold his own keys and codes: every secret-looking box there is his. */
+const onSettings = () => typeof window !== "undefined" && /^\/settings/.test(window.location.pathname);
 export const isPrivatePage = (route: string) => PRIVATE_ROUTES.some((r) => r.test(route));
 
 const CONTROL = "button, a[href], input, select, textarea, summary, [role=button], [role=tab], [role=option], [role=menuitem], [role=switch], [role=checkbox]";
 const INLINE = new Set(["SPAN", "B", "STRONG", "BDI", "I", "EM", "SMALL", "U", "MARK", "CODE", "SUP", "SUB"]);
 const SKIP = new Set(["SCRIPT", "STYLE", "SVG", "NOSCRIPT", "TEMPLATE", "NEXTJS-PORTAL", "CANVAS", "VIDEO", "IFRAME"]);
+/** On any other page a password is a device's: allowed. */
+const LOCKED_BOX = /رمز (?:ال)?(?:تحقق|دخول|أمان|امان)|الرقم السري|مفتاح|\bpin\b|otp|cvv|cvc|token|secret|رقم البطاقة|card/i;
 const SECRET_BOX = /كلمة (?:ال)?(?:سر|مرور)|الرقم السري|رمز|كود|مفتاح|pass|pin|otp|cvv|cvc|token|secret|code|رقم البطاقة|card/i;
 
 const clean = (s: string | null | undefined) => (s ?? "").replace(/\s+/g, " ").trim();
 
 /** Words fit to leave the phone: keys, card numbers and what follows «كلمة المرور» / «رمز» / CVV are masked. */
-export function safeWords(text: string): string {
-  return String(withoutSecrets(text))
-    .replace(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g, "••••")
-    .replace(/((?:كلمة (?:ال)?(?:سر|مرور)|الرقم السري|رمز|كود|password|PIN|CVV|CVC)\s*[:：]?\s*)(?=[^\s\u0600-\u06FF«»[\]]*\d)[^\s«»[\]]+/giu, "$1•••");
+export function safeWords(text: string, settings = onSettings()): string {
+  const words = String(withoutSecrets(text)).replace(/(?<!\d)\d(?:[ -]?\d){12,18}(?!\d)/g, "••••");
+  if (!settings) noteSeenIn(words);
+  if (!settings) return words.replace(/((?:رمز (?:ال)?(?:تحقق|دخول|أمان|امان)|الرقم السري|رمزك|\bPIN|CVV|CVC|OTP|verification code)\s*(?:هو|is)?\s*[:：]?\s*)(?=[^\s\u0600-\u06FF«»[\]]*\d)[^\s«»[\]]+/giu, "$1•••");
+  return words.replace(/((?:كلمة (?:ال)?(?:سر|مرور)|الرقم السري|رمز|كود|password|PIN|CVV|CVC)\s*[:：]?\s*)(?=[^\s\u0600-\u06FF«»[\]]*\d)[^\s«»[\]]+/giu, "$1•••");
 }
 
 function isShown(el: Element): boolean {
@@ -43,7 +50,8 @@ export function boxName(el: Element): string {
 }
 
 export function isSecretBox(el: Element): boolean {
-  return (el as HTMLInputElement).type === "password" || SECRET_BOX.test(`${boxName(el)} ${el.getAttribute("name") ?? ""} ${el.getAttribute("autocomplete") ?? ""}`);
+  if (onSettings() && (el as HTMLInputElement).type === "password") return true;
+  return (onSettings() ? SECRET_BOX : LOCKED_BOX).test(`${boxName(el)} ${el.getAttribute("name") ?? ""} ${el.getAttribute("autocomplete") ?? ""}`);
 }
 
 /** What a button is called: its label, else its own words. */
@@ -81,7 +89,8 @@ function describe(el: Element, n: number): string {
     if (el instanceof HTMLInputElement && (el.type === "checkbox" || el.type === "radio")) return `[${n}] ${el.checked ? "☑" : "☐"} «${name}»${off}`;
     if (el instanceof HTMLInputElement && el.type === "file") return `[${n}] اختيار ملف «${name}» - يختاره هو`;
     if (el instanceof HTMLSelectElement) return `[${n}] قائمة «${name}» = «${clean(el.selectedOptions[0]?.text)}» من: ${[...el.options].slice(0, 25).map((o) => clean(o.text)).join("، ")}${off}`;
-    return `[${n}] خانة «${name}» = «${clean(el.value).slice(0, 200)}»${off}`;
+    if (SECRET_BOX.test(name)) noteSeen(el.value);
+    return `[${n}] خانة «${name}» = «${(el as HTMLInputElement).type === "password" ? (el.value ? "•••" : "") : clean(el.value).slice(0, 200)}»${off}`;
   }
   const on = el.getAttribute("aria-pressed") === "true" || el.getAttribute("aria-selected") === "true" || el.getAttribute("aria-checked") === "true" ? " ✓" : "";
   return `[${n}] ${el.tagName === "A" ? "رابط" : "زر"} «${name || "بلا اسم"}»${on}${off}`;
