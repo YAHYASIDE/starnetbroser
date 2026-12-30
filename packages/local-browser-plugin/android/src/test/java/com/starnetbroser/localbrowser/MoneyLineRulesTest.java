@@ -56,6 +56,21 @@ public class MoneyLineRulesTest {
     }
 
     @Test
+    public void oneColumnWhileItFits() {
+        assertEquals(9, MoneyLineRules.perColumn(9, 30, 700));
+        assertEquals(5, MoneyLineRules.perColumn(9, 45, 300));
+        assertEquals(1, MoneyLineRules.perColumn(3, 400, 300));
+        assertEquals(1, MoneyLineRules.perColumn(1, 0, 0));
+    }
+
+    @Test
+    public void aCustomerByAnyPartOfHim() {
+        String plain = MoneyLineRules.plainWords("جهاز أحمد 1 demo1@example.com 90011 90000001 👤 فاطمة الزهراء · \u2066+222 90000001\u2069");
+        for (String q : new String[] {"احمد", "فاطمه الزهراء", "الزهراء جهاز", "DEMO1", "٩٠٠٠٠٠٠١", "+222 9000 0001", "90011"}) assertTrue(q, MoneyLineRules.matches(q, plain));
+        for (String q : new String[] {"", "ا", "زيد", "احمد زيد", "90000002"}) assertTrue(q, !MoneyLineRules.matches(q, plain));
+    }
+
+    @Test
     public void theNotification() {
         List<MoneyLineRules.Row> rows = Arrays.asList(row("a", 100, "100", "أوقية", "+20"), row("b", 5, "5", "$", null));
         assertEquals("🏦 a \u2066100\u2069 · 🏦 b \u20665\u2069 $", MoneyLineRules.shortText(rows));

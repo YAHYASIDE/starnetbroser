@@ -2,15 +2,21 @@
  * 📌 Reads the books and the waiting notifications, and shows «خط الرصيد» (lib/moneyLine.ts) through the phone. Browser only.
  */
 
+import type { StarlinkAccountSummary } from "@starnet/shared";
 import { ingestBankNotices, loadBankInbox } from "./bankNotices";
 import { savedToDisk } from "./bigStorage";
+import { getClient, loadClientStore } from "./clientStore";
+import { computeBalanceByCurrency } from "./ledgerStore";
+import { methodLabel } from "./payCurrency";
+import { notifyPaymentTelegram } from "./telegram";
+import { loadAccounts } from "./telegramCommands";
 import { categoryPath } from "./categoryTree";
 import { averageCost, loadExchanges } from "./exchanges";
 import { loadExpenseTree } from "./expenseTreeStore";
 import { loadCardDeposits, mergeCardDeposits } from "./kastCards";
 import { writeCount } from "./linkDirty";
 import { cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
-import { answerNotices, cleanOps, saveQuickOp, type QuickOp } from "./moneyLineOps";
+import { answerNotices, cleanOps, saveQuickOp, type OpResult, type PaidOp, type QuickOp } from "./moneyLineOps";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
 import { loadRates } from "./myMoneyData";
 import { allIncomeCategories, loadIncome, loadIncomeCategories } from "./myMoney";
@@ -106,24 +112,47 @@ export function forgetFailedOp(id: string): void {
   window.localStorage.setItem(LINE_FAILED_KEY, JSON.stringify(loadFailedOps().filter((f) => f.op.id !== id)));
 }
 
+/** «💵 دفعة جديدة», as when he writes it in the app (his Telegram choices decide). */
+function tellPayment(p: PaidOp, devices: StarlinkAccountSummary[]): void {
+  const device = devices.find((d) => d.id === p.deviceId)!;
+  try {
+    notifyPaymentTelegram({
+      deviceName: device.name,
+      clientName: getClient(loadClientStore(), device.clientId)?.name,
+      amount: p.amount,
+      currency: p.currency,
+      method: methodLabel(p.method, p.currency, p.amount),
+      balanceAfter: computeBalanceByCurrency(p.ledger[p.deviceId] ?? [])[p.currency] ?? 0,
+      date: p.date,
+      representativeId: device.representativeId,
+    });
+  } catch {
+    // the payment is written; only the message is missing
+  }
+}
+
 /** Writes the operations waiting on the phone into «حسابي». `before`: read what the other page wrote first. Returns how many were written. */
 export async function takeQuickOps(before: () => Promise<void>): Promise<number> {
   if (!lineAllowed()) return 0;
   const ops = cleanOps((await askMoneyLine({ do: "take" }))?.ops);
   if (ops.length === 0) return 0;
   await before();
+  // 👤 the devices his customers paid on; not loaded now (no network, signed out) = those payments wait on the phone for the next turn
+  const devices = ops.some((o) => o.act === "client") ? await loadAccounts() : [];
   const waiting = await bankWaiting();
   const results: { id: string; ok: boolean; text: string }[] = [];
   for (const op of ops) {
-    let r: { ok: boolean; text: string };
+    if (op.act === "client" && devices.length === 0) continue;
+    let r: OpResult;
     try {
-      r = saveQuickOp(op);
+      r = saveQuickOp(op, devices);
       if (r.ok) answerNotices(op.said ?? [], r.text, waiting);
+      if (r.ok && r.paid) tellPayment(r.paid, devices);
     } catch {
       r = { ok: false, text: "تعذّر الحفظ" };
     }
     if (!r.ok) window.localStorage.setItem(LINE_FAILED_KEY, JSON.stringify([...loadFailedOps().filter((f) => f.op.id !== op.id), { op, why: r.text }]));
-    results.push({ id: op.id, ...r });
+    results.push({ id: op.id, ok: r.ok, text: r.text });
   }
   // the phone forgets them only once they are on the disk; until then they come again, and find themselves written
   if (await savedToDisk()) await askMoneyLine({ do: "done", results });

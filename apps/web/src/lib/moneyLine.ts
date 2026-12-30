@@ -12,6 +12,7 @@ import { accountForApp, noticeDay, partyLabel, type BankSuggestion } from "./ban
 import { cashCurrencyLabel } from "./cashCurrencies";
 import { formatAmount } from "./formatAmount";
 import type { CardDeposit } from "./kastCards";
+import { LEDGER_CURRENCIES, type LedgerCurrency } from "./ledgerStore";
 import { toMru, type RatesFromUsd } from "./reportsView";
 import { accountDisplayUnit, isBinanceAccount, toAccountAmount, toDisplayAmount, type AccountsBook } from "./moneyAccounts";
 import { CARD_PLACE, CASH_PLACE, moneyPlaces, placeBalance, type Movement } from "./moneyMovements";
@@ -219,7 +220,7 @@ export function cleanLineSettings(v: unknown): MoneyLineSettings | null {
 
 // ---- ➕ the small window an icon opens: what can be written from it, ready for the phone to draw ----
 
-export type ActKind = "out" | "in" | "move" | "usdt" | "topup";
+export type ActKind = "out" | "in" | "client" | "move" | "usdt" | "topup";
 export interface Choice {
   id: string;
   name: string;
@@ -284,6 +285,9 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   const to = moneyPlaces(input.book)
     .filter((p) => p.id !== place && p.id !== CARD_PLACE && (p.id === CASH_PLACE || p.currency === currency))
     .map((p) => ({ id: p.id, name: `${p.icon} ${p.name}` }));
+  const account = input.book.accounts.find((a) => a.id === place);
+  // 👤 a customer pays into a bank tied to a way of paying, or in cash (as «دفعة زبون» in «عمليات البنوك»)
+  if (place === CASH_PLACE ? LEDGER_CURRENCIES.includes(currency as LedgerCurrency) : account?.method && account.currencyCode === currency) acts.push("client");
   if (to.length) acts.push("move");
   if (binance && place === binance.id && currency === "USD") acts.unshift("usdt", "topup");
   else if (binance && currency === "MRU" && usdtSources(input.book).some((a) => a.id === place)) acts.push("usdt");

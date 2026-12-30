@@ -17,7 +17,7 @@ import org.json.JSONObject;
 
 /**
  * 🔎 His devices as «كلاص» finds them with STAR NET closed: the list lib/screenIndex.ts writes (no password in it), kept in the app's own folder while
- * the floating button is on.
+ * the floating button is on, or the bank icons are («دفعة زبون» in MoneyPanel searches it too).
  */
 final class DeviceIndex {
 

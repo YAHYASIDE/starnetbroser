@@ -68,7 +68,7 @@ public class FloatingAssistantService extends Service {
 
     static void want(Context context, boolean on) {
         prefs(context).edit().putBoolean("on", on).apply();
-        if (!on) DeviceIndex.clear(context);
+        if (!on && !MoneyLineService.isWanted(context)) DeviceIndex.clear(context);
     }
 
     /** After a restart or an update of the app: the button he left on comes back. */
@@ -81,9 +81,9 @@ public class FloatingAssistantService extends Service {
         }
     }
 
-    /** The app's side (lib/screenIndexRun.ts): "" = is it on; else the devices it searches. */
+    /** The app's side (lib/screenIndexRun.ts): "" = is the list wanted (this button, or the bank icons' «دفعة زبون»); else the devices. */
     static JSONObject apply(Context context, String arg) {
-        boolean on = isWanted(context);
+        boolean on = isWanted(context) || MoneyLineService.isWanted(context);
         if (on && arg != null && !arg.isEmpty()) DeviceIndex.save(context, arg);
         else refresh(context);
         JSONObject answer = new JSONObject();
