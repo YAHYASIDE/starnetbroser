@@ -921,6 +921,20 @@ export interface LocalBrowserPlugin {
    * mail of the week arrived there (ms; absent when none). Never returns a code. */
   checkCardGmail(): Promise<{ email: string; lastCodeMailAt?: number }>;
 
+  /** 🔑 The mails «كلاص» reads the KAST / RedotPay codes from. `lost`: Google wants to ask him again. `klas`: the button is on. */
+  cardCodeMails(): Promise<{ mails: { email: string; lost: boolean }[]; klas: boolean }>;
+
+  /** Links one of the phone's Google accounts (read-only): no `email` = he picks it. Rejects with the reason. */
+  linkCardCodeMail(options: { email?: string }): Promise<{ email: string }>;
+
+  unlinkCardCodeMail(options: { email: string }): Promise<void>;
+
+  /** 🔍 Per mail: `problem`, or when a card's last mail came (ms; absent when none in 30 days). Never a code. */
+  checkCardCodeMails(): Promise<{ mails: { email: string; problem?: string; lastAt?: number }[] }>;
+
+  /** «جرّب الإشعار»: a made-up code over the screen. `shown` false = the button is off. */
+  tryCardCode(): Promise<{ shown: boolean }>;
+
   /** The newest code of the last day in the linked Gmail (no `code` when none) - «🔍 جرّب». */
   latestGmailCode(): Promise<{ code?: string }>;
 

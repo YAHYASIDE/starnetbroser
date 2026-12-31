@@ -723,6 +723,55 @@ export async function unlinkCardGmail(): Promise<void> {
   if (isRunningInAndroidApp()) await LocalBrowser.unlinkCardGmail().catch(() => undefined);
 }
 
+// ---- 🔑 the mails of the KAST / RedotPay codes («كلاص» shows them) ----
+
+export interface CardCodeMail {
+  email: string;
+  /** Google wants to ask him again. */
+  lost: boolean;
+}
+
+export async function cardCodeMails(): Promise<{ mails: CardCodeMail[]; klas: boolean }> {
+  if (!isRunningInAndroidApp()) return { mails: [], klas: false };
+  try {
+    return await LocalBrowser.cardCodeMails();
+  } catch {
+    return { mails: [], klas: false };
+  }
+}
+
+/** No `email`: he picks one of the phone's accounts. */
+export async function linkCardCodeMail(email?: string): Promise<{ ok: true; email: string } | { ok: false; message: string }> {
+  if (!isRunningInAndroidApp()) return { ok: false, message: ANDROID_ONLY_MESSAGE };
+  try {
+    return { ok: true, email: (await LocalBrowser.linkCardCodeMail(email ? { email } : {})).email };
+  } catch (err) {
+    return { ok: false, message: err instanceof Error ? err.message : "تعذر ربط Gmail" };
+  }
+}
+
+export async function unlinkCardCodeMail(email: string): Promise<void> {
+  if (isRunningInAndroidApp()) await LocalBrowser.unlinkCardCodeMail({ email }).catch(() => undefined);
+}
+
+export async function checkCardCodeMails(): Promise<{ email: string; problem?: string; lastAt?: number }[]> {
+  if (!isRunningInAndroidApp()) return [];
+  try {
+    return (await LocalBrowser.checkCardCodeMails()).mails;
+  } catch {
+    return [];
+  }
+}
+
+export async function tryCardCode(): Promise<boolean> {
+  if (!isRunningInAndroidApp()) return false;
+  try {
+    return (await LocalBrowser.tryCardCode()).shown;
+  } catch {
+    return false;
+  }
+}
+
 // ---- 🖐 app lock by fingerprint ----
 
 /** A fingerprint (or face) can unlock the app on this phone right now. */

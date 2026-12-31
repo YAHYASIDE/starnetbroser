@@ -892,6 +892,115 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve();
     }
 
+    // ---- 🔑 the mails of his KAST / RedotPay codes (CardCodeWatch) ----
+
+    /** The linked mails, those Google stopped, and whether «كلاص» (which reads and shows them) is on. */
+    @PluginMethod
+    public void cardCodeMails(PluginCall call) {
+        java.util.Set<String> lost = CardCodeWatch.lost(getContext());
+        JSArray mails = new JSArray();
+        for (String email : CardCodeWatch.emails(getContext())) {
+            JSObject mail = new JSObject();
+            mail.put("email", email);
+            mail.put("lost", lost.contains(email));
+            mails.put(mail);
+        }
+        JSObject ret = new JSObject();
+        ret.put("mails", mails);
+        ret.put("klas", FloatingAssistantService.isRunning());
+        call.resolve(ret);
+    }
+
+    /** Links one (read-only), through Google's own screens: no `email` = he picks it from the phone's accounts; with it = its permission again. */
+    @PluginMethod
+    public void linkCardCodeMail(PluginCall call) {
+        String again = call.getString("email", "").trim().toLowerCase(java.util.Locale.ROOT);
+        if (!again.isEmpty()) {
+            driveAuthorizer.authorize(getActivity(), GmailCodes.SCOPE, again, true, "يلزم ربط Gmail", new DriveAuthorizer.TokenCallback() {
+                @Override
+                public void onToken(String token) {
+                    keepCardCodeMail(call, again, token);
+                }
+
+                @Override
+                public void onError(String message, String code) {
+                    call.reject(message, code);
+                }
+            });
+            return;
+        }
+        driveAuthorizer.authorizePicked(getActivity(), GmailCodes.SCOPE, "يلزم ربط Gmail", new DriveAuthorizer.PickedCallback() {
+            @Override
+            public void onToken(String email, String token) {
+                keepCardCodeMail(call, email, token);
+            }
+
+            @Override
+            public void onError(String message, String code) {
+                call.reject(message, code);
+            }
+        });
+    }
+
+    private void keepCardCodeMail(PluginCall call, String email, String token) {
+        telegramExecutor.execute(() -> {
+            try {
+                String account = GmailCodes.profileEmail(GmailCodeFetcher.get(GmailCodes.PROFILE_URL, token));
+                if (!email.equals(account)) {
+                    call.reject("وافقت على حساب آخر (" + account + "). اختر " + email);
+                    return;
+                }
+                CardCodeWatch.link(getContext(), email, true);
+                JSObject ret = new JSObject();
+                ret.put("email", email);
+                call.resolve(ret);
+            } catch (java.io.IOException ex) {
+                call.reject(gmailError(ex));
+            }
+        });
+    }
+
+    @PluginMethod
+    public void unlinkCardCodeMail(PluginCall call) {
+        CardCodeWatch.link(getContext(), call.getString("email", ""), false);
+        call.resolve();
+    }
+
+    /** 🔍 Per mail: can it be read without asking, and when a card's last mail came there (30 days). Never a code. */
+    @PluginMethod
+    public void checkCardCodeMails(PluginCall call) {
+        telegramExecutor.execute(() -> {
+            JSArray mails = new JSArray();
+            for (String email : CardCodeWatch.emails(getContext())) {
+                JSObject mail = new JSObject();
+                mail.put("email", email);
+                boolean[] ask = new boolean[1];
+                String token = DriveAuthorizer.tokenInBackground(getContext(), GmailCodes.SCOPE, email, ask);
+                try {
+                    if (token == null) mail.put("problem", ask[0] ? "انتهى إذن Google. اضغط «أعد الربط»" : "لا يوجد اتصال الآن");
+                    else {
+                        java.util.List<String> ids = GmailCodes.parseIds(GmailCodeFetcher.get(GmailCodes.cardCheckUrl(), token));
+                        if (!ids.isEmpty()) mail.put("lastAt", GmailCodes.internalDate(GmailCodeFetcher.get(GmailCodes.headUrl(ids.get(0)), token)));
+                    }
+                } catch (java.io.IOException ex) {
+                    mail.put("problem", gmailError(ex));
+                }
+                mails.put(mail);
+            }
+            JSObject ret = new JSObject();
+            ret.put("mails", mails);
+            call.resolve(ret);
+        });
+    }
+
+    /** «جرّب الإشعار»: a made-up code over the screen. `shown` false = «كلاص» is off. */
+    @PluginMethod
+    public void tryCardCode(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("shown", FloatingAssistantService.tryCode());
+        call.resolve(ret);
+    }
+
     // ---- 📧 a device's own Gmail (Starlink's codes) ----
 
     /** Links one device's Gmail (read-only), through Google's own screen - the account must be on

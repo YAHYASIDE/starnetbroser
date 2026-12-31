@@ -22774,6 +22774,7 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .my-numbers { display: grid; gap: 0; margin: 0; padding: 0; list-style: none; }
 .my-numbers li { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 52px; padding: 8px 0; border-top: 1px solid var(--border); }
 .my-numbers li > span { display: grid; justify-items: start; gap: 2px; min-width: 0; overflow-wrap: anywhere; font-weight: 700; }
+.my-numbers .klas-chip { flex: none; white-space: nowrap; }
 .my-numbers small { font-weight: 400; color: var(--text-muted); }
 .shot-sheet button { margin: 0; }
 .shot-verdict { display: grid; gap: 4px; padding: 14px; border-radius: var(--radius-md); background: var(--surface-alt); text-align: center; overflow-wrap: anywhere; }

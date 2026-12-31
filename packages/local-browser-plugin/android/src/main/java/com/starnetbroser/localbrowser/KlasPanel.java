@@ -56,6 +56,9 @@ final class KlasPanel {
         /** «تجاهل» on operations of the statement, or bring them back. */
         void onSkip(List<String> refs, boolean on);
 
+        /** 🔑 «نسخ» on a card's code. */
+        void onCode(CardCode.Found code);
+
         void onTurnOn();
 
         void onAppInfo();
@@ -99,6 +102,9 @@ final class KlasPanel {
     /** The operations ticked on a list page: all that came to him, at first. */
     private final java.util.LinkedHashSet<ReceiptRead.Receipt> ticked = new java.util.LinkedHashSet<>();
     private LinearLayout foot;
+    /** 🔑 A card's code of the last minutes, and whether a linked mail stopped answering. */
+    private CardCode.Found code;
+    private boolean mailLost;
     private StatementRead.Page page;
     private StatementCheck.Result checked;
     private boolean waits;
@@ -119,6 +125,13 @@ final class KlasPanel {
     /** 💬 There may be a conversation under it (not STAR NET's own pages). */
     KlasPanel replies(boolean replies) {
         this.replies = replies;
+        return this;
+    }
+
+    /** 🔑 `code` null = none in the last 5 minutes. */
+    KlasPanel code(CardCode.Found code, boolean mailLost) {
+        this.code = code;
+        this.mailLost = mailLost;
         return this;
     }
 
@@ -237,6 +250,13 @@ final class KlasPanel {
             if (ScreenPhoto.can()) tabs.addView(chip("📷 صورة", false, BLUE, v -> listener.onPhoto()), gap());
             tabs.addView(chip("🧾 إيصال", false, BLUE, v -> listener.onReceipt()), gap());
         }
+        if (code != null) {
+            LinearLayout box = codeBox(code, System.currentTimeMillis());
+            box.setPadding(dp(10), dp(8), dp(10), dp(8));
+            box.setBackground(box(FIELD, 14, GREEN));
+            body.addView(box, wide(6));
+        }
+        if (mailLost) body.addView(wideButton("⚠️ توقفت قراءة رموز البطاقات. أعد الربط", ORANGE, v -> listener.onRoute("/settings#card-codes")), high(8));
         if (!ready) tabs.addView(chip("🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice")), gap());
         if (busy != null) body.addView(text(busy, 15, Color.WHITE, true), wide(6));
         else if (off) turnedOff();
@@ -244,6 +264,51 @@ final class KlasPanel {
         else texts();
         if (ready && replies) body.addView(wideButton("💬 رد عليه", GREEN, v -> listener.onReply()), high(12));
         if (ready) body.addView(wideButton("🎙️ قل له ماذا يعمل هنا", BLUE, v -> listener.onTalk()), high(12));
+    }
+
+    // ---- 🔑 a card's code ----
+
+    /** «KAST · تأكيد الدفع», the code large, «نسخ». */
+    private LinearLayout codeBox(CardCode.Found f, long now) {
+        LinearLayout all = column();
+        long minutes = Math.max(0, now - f.at) / 60_000;
+        all.addView(text("🔑 " + (f.card.equals("البطاقة") ? f.card : "\u2066" + f.card + "\u2069") + " · " + f.what + (minutes == 0 ? "" : minutes == 1 ? " · قبل دقيقة" : minutes == 2 ? " · قبل دقيقتين" : " · قبل " + minutes + " دقائق"), 13, DIM, true), wide(0));
+        LinearLayout row = line();
+        TextView digits = text("\u2066" + f.code + "\u2069", 28, Color.WHITE, true);
+        digits.setLetterSpacing(0.12f);
+        digits.setSingleLine(true);
+        row.addView(digits, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView copy = wideButton("📋 نسخ", GREEN, null);
+        copy.setOnClickListener(v -> {
+            listener.onCode(f);
+            copy.setText("✓ نُسخ");
+        });
+        row.addView(copy, new LinearLayout.LayoutParams(dp(96), dp(46)));
+        all.addView(row, wide(2));
+        return all;
+    }
+
+    /** The code over any app for a few seconds, like a notification; the line under it runs out with the time. */
+    View banner(CardCode.Found f, long ms, Runnable close) {
+        LinearLayout card = column();
+        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        card.setPadding(dp(12), dp(8), dp(12), dp(8));
+        card.setBackground(box(CARD, 18, GREEN));
+        LinearLayout row = line();
+        row.addView(codeBox(f, f.at), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        TextView x = text("✕", 17, DIM, true);
+        x.setGravity(Gravity.CENTER);
+        x.setContentDescription("إغلاق");
+        x.setOnClickListener(v -> close.run());
+        row.addView(x, new LinearLayout.LayoutParams(dp(40), dp(44)));
+        card.addView(row, wide(0));
+        View left = new View(context);
+        left.setBackground(box(GREEN, 2, GREEN));
+        LinearLayout.LayoutParams thin = wide(6);
+        thin.height = dp(3);
+        card.addView(left, thin);
+        left.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator());
+        return card;
     }
 
     // ---- 🧾 the receipt ----

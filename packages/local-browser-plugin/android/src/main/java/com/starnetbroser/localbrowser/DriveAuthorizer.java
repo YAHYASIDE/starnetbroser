@@ -127,6 +127,11 @@ final class DriveAuthorizer {
     /** 💳 A token for the background (KastWatch): no screen, never asks - null when consent is
      * needed or Google can't be reached. Blocking - never on the main thread. */
     static String tokenInBackground(Context context, String scope, String accountEmail) {
+        return tokenInBackground(context, scope, accountEmail, new boolean[1]);
+    }
+
+    /** `ask[0]` becomes true when there is none because Google wants to ask him (not for lack of a network). */
+    static String tokenInBackground(Context context, String scope, String accountEmail, boolean[] ask) {
         AuthorizationRequest.Builder builder = AuthorizationRequest.builder()
             .setRequestedScopes(Collections.singletonList(new Scope(scope)));
         if (accountEmail != null && !accountEmail.trim().isEmpty()) {
@@ -135,7 +140,8 @@ final class DriveAuthorizer {
         try {
             AuthorizationResult result = com.google.android.gms.tasks.Tasks.await(
                 Identity.getAuthorizationClient(context).authorize(builder.build()), 30, java.util.concurrent.TimeUnit.SECONDS);
-            if (result.hasResolution()) return null;
+            ask[0] = result.hasResolution();
+            if (ask[0]) return null;
             String token = result.getAccessToken();
             return token == null || token.isEmpty() ? null : token;
         } catch (Exception e) {
@@ -170,6 +176,45 @@ final class DriveAuthorizer {
                 activity.runOnUiThread(() -> launcher.launch(new IntentSenderRequest.Builder(consent.getIntentSender()).build()));
             })
             .addOnFailureListener(error -> callback.onError("تعذر الاتصال بحساب Google: " + error.getMessage(), ERROR_FAILED));
+    }
+
+    /** Google refused this token: the next one asked for is a fresh one. Blocking. */
+    static void dropToken(Context context, String token) {
+        try {
+            GoogleAuthUtil.clearToken(context, token);
+        } catch (Exception ignored) {
+            // nothing was kept under it
+        }
+    }
+
+    /** 🔑 One of the phone's Google accounts, picked from Android's own list, for a read-only look at its mail. */
+    void authorizePicked(Activity activity, String scope, String consentMessage, PickedCallback callback) {
+        if (accountLauncher == null) {
+            callback.onError("تعذر فتح قائمة الحسابات. أغلق التطبيق وافتحه ثم أعد المحاولة", ERROR_FAILED);
+            return;
+        }
+        if (pendingAccount != null) pendingAccount.onAccount(null);
+        pendingAccount = picked -> {
+            if (picked == null || picked.isEmpty()) callback.onError("لم تختر حسابًا", ERROR_CANCELLED);
+            else authorize(activity, scope, picked, true, consentMessage, new TokenCallback() {
+                @Override
+                public void onToken(String token) {
+                    callback.onToken(picked.trim().toLowerCase(java.util.Locale.ROOT), token);
+                }
+
+                @Override
+                public void onError(String message, String code) {
+                    callback.onError(message, code);
+                }
+            });
+        };
+        activity.runOnUiThread(() -> accountLauncher.launch(chooseAccountIntent()));
+    }
+
+    interface PickedCallback {
+        void onToken(String email, String token);
+
+        void onError(String message, String code);
     }
 
     private static TokenCallback forCall(PluginCall call, String account) {

@@ -18,6 +18,7 @@ import { PhoneShortcutsSection } from "@/components/PhoneShortcutsSection";
 import { FloatingAssistantSection } from "@/components/FloatingAssistantSection";
 import { UsedPasswordsSection } from "@/components/UsedPasswordsSection";
 import { GmailCodesSection } from "@/components/GmailCodesSection";
+import { CardCodesSection } from "@/components/CardCodesSection";
 import { CardGmailSection } from "@/components/CardGmailSection";
 import { BiometricUnlockToggle } from "@/components/BiometricUnlockToggle";
 import { openSettingsFold, SettingsFold } from "@/components/SettingsFold";
@@ -366,6 +367,7 @@ export default function SettingsPage() {
       <SettingsFold id="mail-domain"><MailDomainSection /></SettingsFold>
       <SettingsFold id="activation-password"><ActivationPasswordSection /></SettingsFold>
       <SettingsFold id="card-gmail"><CardGmailSection /></SettingsFold>
+      <SettingsFold id="card-codes"><CardCodesSection /></SettingsFold>
       <SettingsFold id="theme">
       <section className="section">
         <h2 className="section-title">المظهر</h2>

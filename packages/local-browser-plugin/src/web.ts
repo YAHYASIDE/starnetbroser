@@ -502,6 +502,26 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     throw this.unavailable(WEB_UNSUPPORTED_MESSAGE);
   }
 
+  async cardCodeMails(): Promise<{ mails: { email: string; lost: boolean }[]; klas: boolean }> {
+    return { mails: [], klas: false };
+  }
+
+  async linkCardCodeMail(_options: { email?: string }): Promise<{ email: string }> {
+    throw this.unavailable(WEB_UNSUPPORTED_MESSAGE);
+  }
+
+  async unlinkCardCodeMail(_options: { email: string }): Promise<void> {
+    return;
+  }
+
+  async checkCardCodeMails(): Promise<{ mails: { email: string; problem?: string; lastAt?: number }[] }> {
+    return { mails: [] };
+  }
+
+  async tryCardCode(): Promise<{ shown: boolean }> {
+    return { shown: false };
+  }
+
   async latestGmailCode(): Promise<{ code?: string }> {
     throw this.unavailable(WEB_UNSUPPORTED_MESSAGE);
   }

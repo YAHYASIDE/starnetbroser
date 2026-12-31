@@ -126,6 +126,13 @@ final class GmailCodeFetcher implements CodeSource {
         }
     }
 
+    /** Google's clock minus the phone's, from its last answer. */
+    private static volatile long clockGap;
+
+    static long googleNow() {
+        return System.currentTimeMillis() + clockGap;
+    }
+
     static String get(String url, String token) throws IOException {
         HttpURLConnection connection = (HttpURLConnection) new URL(url).openConnection();
         try {
@@ -134,6 +141,8 @@ final class GmailCodeFetcher implements CodeSource {
             connection.setRequestProperty("Authorization", "Bearer " + token);
             int status = connection.getResponseCode();
             if (status != 200) throw new HttpError(status);
+            long date = connection.getDate();
+            if (date > 0) clockGap = date - System.currentTimeMillis();
             try (InputStream in = connection.getInputStream()) {
                 ByteArrayOutputStream out = new ByteArrayOutputStream();
                 byte[] buffer = new byte[8192];

@@ -168,6 +168,21 @@ final class GmailCodes {
         return MESSAGES_URL + "/" + id + "?format=full";
     }
 
+    /** Only who sent it, its subject and its first words. */
+    static String headUrl(String id) {
+        return MESSAGES_URL + "/" + id + "?format=metadata&metadataHeaders=From&metadataHeaders=Subject";
+    }
+
+    /** 🔍 «فحص» of the card codes' mails: the newest mail of a card in the last month. */
+    static String cardCheckUrl() {
+        String query = "newer_than:30d (from:kast OR from:redotpay.com OR \"confirm your payment\" OR \"confirm the following payment\")";
+        try {
+            return MESSAGES_URL + "?maxResults=1&includeSpamTrash=true&q=" + URLEncoder.encode(query, StandardCharsets.UTF_8.name());
+        } catch (java.io.UnsupportedEncodingException e) {
+            return MESSAGES_URL + "?maxResults=1";
+        }
+    }
+
     /** The message ids of a list response, newest first (the API's own order). */
     static List<String> parseIds(String listJson) {
         List<String> ids = new ArrayList<>();

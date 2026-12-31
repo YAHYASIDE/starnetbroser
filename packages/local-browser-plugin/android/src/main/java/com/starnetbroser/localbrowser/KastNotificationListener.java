@@ -39,6 +39,7 @@ public class KastNotificationListener extends NotificationListenerService {
         if (sbn == null) return;
         connected = this;
         markSeen(System.currentTimeMillis());
+        offerCardCode(sbn);
         // 💬 WhatsApp Business (WhatsAppMessage): read for his customers' emails and questions only
         if (WhatsAppMessage.isWhatsApp(sbn.getPackageName())) {
             handleWhatsApp(sbn);
@@ -188,6 +189,20 @@ public class KastNotificationListener extends NotificationListenerService {
 
     /** 💳 Only while a device's browser is adding a card and waits for the card company's code
      * (no-reply's mail «STARLINK INTERNET … code: ######») - otherwise nothing here is read. */
+    /** 🔑 A code of his KAST / RedotPay card for «كلاص» (CardCodeWatch). An old notification drawn again is not a new code. */
+    private void offerCardCode(StatusBarNotification sbn) {
+        try {
+            String pkg = String.valueOf(sbn.getPackageName());
+            if (pkg.equals(getPackageName())) return;
+            long when = sbn.getNotification() != null ? sbn.getNotification().when : 0;
+            if (when > 0 && System.currentTimeMillis() - when > CardCode.KEEP_MS) return;
+            String[] tt = titleAndText(sbn);
+            if (tt != null) CardCodeWatch.notice(pkg, WhatsAppMessage.isWhatsApp(pkg) || BankNotice.isChat(pkg.toLowerCase(Locale.ROOT)), tt[0], tt[1]);
+        } catch (RuntimeException | LinkageError e) {
+            android.util.Log.e("StarNet", "card code notice not read");
+        }
+    }
+
     private void offerPaymentCode(StatusBarNotification sbn) {
         if (!PaymentCodeInbox.isWaiting()) return;
         String[] tt = titleAndText(sbn);

@@ -5,10 +5,12 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.SharedPreferences;
 import android.content.pm.ServiceInfo;
 import android.content.res.Configuration;
@@ -138,7 +140,10 @@ public class FloatingAssistantService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
-        if (button == null) showButton();
+        if (button == null) {
+            showButton();
+            watchCodes();
+        }
         return START_STICKY;
     }
 
@@ -148,6 +153,8 @@ public class FloatingAssistantService extends Service {
         if (talk != null) talk.close();
         closePanel();
         closeMoney();
+        closeCode();
+        stopCodes();
         main.removeCallbacksAndMessages(null);
         if (button != null && windowManager != null) {
             try {
@@ -254,7 +261,7 @@ public class FloatingAssistantService extends Service {
             return;
         }
         if (!AssistantAccessibilityService.isConnected()) {
-            open(new KlasPanel(this, answers).off());
+            open(withCode(new KlasPanel(this, answers).off()));
             return;
         }
         final int mine = ++look;
@@ -271,23 +278,124 @@ public class FloatingAssistantService extends Service {
 
     private void show(List<ScreenRead.Item> items, boolean fromPhoto, List<String> codes) {
         JSONArray index = DeviceIndex.load(this);
-        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).replies(overConversation()));
+        open(withCode(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).replies(overConversation())));
+    }
+
+    // ---- 🔑 the codes of his cards (CardCodeWatch) ----
+
+    private View codeCard;
+    /** It came while the phone was locked: shown when he opens it. */
+    private CardCode.Found codeWaits;
+    private final Runnable codeOver = this::closeCode;
+    private BroadcastReceiver lit;
+
+    private void watchCodes() {
+        CardCodeWatch.start(this, found -> main.post(() -> showCode(found)));
+        lit = new BroadcastReceiver() {
+            @Override
+            public void onReceive(Context context, Intent intent) {
+                CardCodeWatch.wake();
+                CardCode.Found waited = codeWaits;
+                if (waited == null || locked()) return;
+                codeWaits = null;
+                if (System.currentTimeMillis() - waited.at < CardCode.KEEP_MS) showCode(waited);
+            }
+        };
+        IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
+        filter.addAction(Intent.ACTION_USER_PRESENT);
+        ContextCompat.registerReceiver(this, lit, filter, ContextCompat.RECEIVER_NOT_EXPORTED);
+    }
+
+    private void stopCodes() {
+        CardCodeWatch.stop();
+        CardCodeWatch.clear();
+        codeWaits = null;
+        if (lit == null) return;
+        try {
+            unregisterReceiver(lit);
+        } catch (IllegalArgumentException ignored) {
+            // already gone
+        }
+        lit = null;
+    }
+
+    private KlasPanel withCode(KlasPanel next) {
+        // he looks for a code: the mails are asked now
+        CardCodeWatch.hurry();
+        return next.code(CardCodeWatch.latest(System.currentTimeMillis()), !CardCodeWatch.lost(this).isEmpty());
+    }
+
+    private boolean locked() {
+        android.app.KeyguardManager guard = (android.app.KeyguardManager) getSystemService(Context.KEYGUARD_SERVICE);
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
+        return (guard != null && guard.isKeyguardLocked()) || (power != null && !power.isInteractive());
+    }
+
+    /** Settings → «جرّب الإشعار»: a made-up code, kept nowhere. */
+    static boolean tryCode() {
+        final FloatingAssistantService service = live;
+        if (service == null) return false;
+        service.main.post(() -> service.showCode(new CardCode.Found("123456", "KAST", "تجربة فقط", System.currentTimeMillis())));
+        return true;
+    }
+
+    /** Over every app for 10 seconds; after that it is found in «كلاص» for 5 minutes. */
+    private void showCode(CardCode.Found found) {
+        if (button == null) return;
+        if (locked()) {
+            codeWaits = found;
+            return;
+        }
+        closeCode();
+        android.util.DisplayMetrics m = getResources().getDisplayMetrics();
+        int width = Math.min(m.widthPixels - dp(16), dp(420));
+        WindowManager.LayoutParams params = window(width, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        params.x = (m.widthPixels - width) / 2;
+        params.y = dp(36);
+        codeCard = new KlasPanel(this, answers).banner(found, CardCode.SHOW_MS, this::closeCode);
+        // while the button is away for a picture of the screen, so is the code
+        codeCard.setVisibility(button.getVisibility());
+        try {
+            windowManager.addView(codeCard, params);
+        } catch (RuntimeException refused) {
+            // the permission was taken away a moment ago: it is still found in «كلاص»
+            codeCard = null;
+            return;
+        }
+        main.postDelayed(codeOver, CardCode.SHOW_MS);
+    }
+
+    private void closeCode() {
+        main.removeCallbacks(codeOver);
+        if (codeCard == null) return;
+        try {
+            windowManager.removeView(codeCard);
+        } catch (IllegalArgumentException ignored) {
+            // already gone
+        }
+        codeCard = null;
+    }
+
+    /** The button steps aside while the screen's picture is taken, and a code with it: it must never be in a picture that Claude sees. */
+    private void aside(boolean away) {
+        if (button != null) button.setVisibility(away ? View.INVISIBLE : View.VISIBLE);
+        if (codeCard != null) codeCard.setVisibility(away ? View.INVISIBLE : View.VISIBLE);
     }
 
     /** 📷 Without the panel and the button over the screen, or it would read them. */
     private void photo() {
         closePanel();
         final int mine = ++look;
-        button.setVisibility(View.INVISIBLE);
+        aside(true);
         main.postDelayed(() -> AssistantAccessibilityService.readPhoto((lines, codes) -> main.post(() -> {
             if (button == null || mine != look) return;
-            button.setVisibility(View.VISIBLE);
+            aside(false);
             if (lines == null) Toast.makeText(this, "هذه الشاشة محمية أو لا يسمح الهاتف بقراءة صورتها", Toast.LENGTH_LONG).show();
             else show(ScreenRead.pick(lines), true, codes);
         })), 350);
         // whatever happens, the button comes back
         main.postDelayed(() -> {
-            if (button != null) button.setVisibility(View.VISIBLE);
+            aside(false);
         }, 6000);
     }
 
@@ -336,7 +444,7 @@ public class FloatingAssistantService extends Service {
             @Override
             public void hide(boolean on) {
                 main.post(() -> {
-                    if (button != null) button.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+                    FloatingAssistantService.this.aside(on);
                 });
             }
 
@@ -386,10 +494,10 @@ public class FloatingAssistantService extends Service {
     private void readReceipt() {
         final int mine = ++look;
         // without the button over the picture, or it would be read
-        button.setVisibility(View.INVISIBLE);
+        aside(true);
         main.postDelayed(() -> AssistantAccessibilityService.readReceipt(rows -> main.post(() -> {
             if (button == null || mine != look) return;
-            button.setVisibility(View.VISIBLE);
+            aside(false);
             // a fault in reading one receipt never closes the app and the buttons with it (his Dec 31 2026 report)
             try {
                 judge(rows == null ? new java.util.ArrayList<>() : rows);
@@ -400,7 +508,7 @@ public class FloatingAssistantService extends Service {
             }
         })), 350);
         main.postDelayed(() -> {
-            if (button != null) button.setVisibility(View.VISIBLE);
+            aside(false);
         }, 6000);
     }
 
@@ -600,6 +708,22 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onReceipt() {
             checkReceipt();
+        }
+
+        @Override
+        public void onCode(CardCode.Found code) {
+            ClipData clip = ClipData.newPlainText("كلاص", code.code);
+            if (Build.VERSION.SDK_INT >= 24) {
+                // Android's own little preview of what was copied does not write it out
+                android.os.PersistableBundle hidden = new android.os.PersistableBundle();
+                hidden.putBoolean("android.content.extra.IS_SENSITIVE", true);
+                clip.getDescription().setExtras(hidden);
+            }
+            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+            if (clipboard != null) clipboard.setPrimaryClip(clip);
+            if (codeCard == null) return;
+            main.removeCallbacks(codeOver);
+            main.postDelayed(codeOver, 1200);
         }
 
         @Override
@@ -842,7 +966,7 @@ public class FloatingAssistantService extends Service {
         public void aside(boolean away) {
             main.post(() -> {
                 if (talk != null) talk.aside(away);
-                if (button != null) button.setVisibility(away ? View.INVISIBLE : View.VISIBLE);
+                FloatingAssistantService.this.aside(away);
             });
         }
 
