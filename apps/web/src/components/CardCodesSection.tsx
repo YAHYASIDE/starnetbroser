@@ -73,7 +73,7 @@ export function CardCodesSection() {
   return (
     <section className="section" id="card-codes" data-tour="card-codes">
       <h2 className="section-title">🔑 رموز KAST وRedotPay وRizon</h2>
-      <p className="settings-hint">عندما يصل رمز من إحدى البطاقات، يظهر خطًا صغيرًا فوق أي تطبيق 10 ثوانٍ، والضغط عليه ينسخه. وبعدها تجده في «كلاص» 5 دقائق. وإن كنت في الصفحة التي تطلبه، يكتبه «كلاص» وحده.</p>
+      <p className="settings-hint">عندما يصل رمز من إحدى البطاقات، يُنسخ وحده، فتلصقه حيث تريد، ويظهر خطًا صغيرًا فوق أي تطبيق 30 ثانية (والضغط عليه ينسخه). وبعدها تجده في «كلاص» 5 دقائق. وإن كنت في الصفحة التي تطلبه، يكتبه «كلاص» وحده.</p>
       {!android && <p className="settings-hint">⚠️ يعمل داخل تطبيق Android فقط.</p>}
       {android && !klas && (
         <p className="account-card-alert">

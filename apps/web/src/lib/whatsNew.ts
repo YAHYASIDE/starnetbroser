@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-31-code-copied",
+    date: "2026-12-31",
+    title: "📋 رمز البطاقة يُنسخ وحده",
+    steps: [
+      {
+        path: "/settings#card-codes",
+        target: "card-codes",
+        title: "الصقه مباشرة",
+        before: "كان الرمز يظهر 10 ثوانٍ ثم تبحث عنه في «كلاص»، والضغط عليه يوقف تعليم الوصفة.",
+        after: "حين يصل يصير آخر شيء نسخته، فتلصقه فقط. ويبقى ظاهرًا فوق الشاشة 30 ثانية، ولمسه ينسخه. والتعليم لا يتوقف.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-rizon-codes",
     date: "2026-12-31",
     title: "💱 شراء USDT من الإيصال، ورموز Rizon",

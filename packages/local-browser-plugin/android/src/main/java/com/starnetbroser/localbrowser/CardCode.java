@@ -18,7 +18,7 @@ final class CardCode {
     private CardCode() {}
 
     /** On the screen, then in «كلاص» (his choices). */
-    static final long SHOW_MS = 10_000L;
+    static final long SHOW_MS = 30_000L;
     static final long KEEP_MS = 5 * 60_000L;
 
     static final class Found {

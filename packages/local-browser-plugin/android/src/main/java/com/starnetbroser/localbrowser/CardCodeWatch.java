@@ -29,7 +29,8 @@ final class CardCodeWatch {
 
     /** «كلاص»: shows the code over the screen. Any thread. */
     interface Screen {
-        void code(CardCode.Found found);
+        /** `copy`: it is his last copied text too (not one of another phone that nothing here waits for). */
+        void code(CardCode.Found found, boolean copy);
 
         /** It was written in the card's app by itself. */
         void written(CardCode.Found found);
@@ -126,6 +127,10 @@ final class CardCodeWatch {
 
     /** One was found. False = it was shown already, or «كلاص» is off. */
     static boolean offer(CardCode.Found found, Screen screen) {
+        return offer(found, screen, true);
+    }
+
+    private static boolean offer(CardCode.Found found, Screen screen, boolean copy) {
         if (found == null || screen == null) return false;
         synchronized (CardCodeWatch.class) {
             for (java.util.Iterator<CardCode.Found> it = shown.values().iterator(); it.hasNext(); ) if (Math.abs(found.at - it.next().at) > 2 * CardCode.KEEP_MS) it.remove();
@@ -135,7 +140,7 @@ final class CardCodeWatch {
             if (had == null || had.sent <= found.sent || found.at - had.at > CardCode.KEEP_MS) recent.put(found.kind(), found);
         }
         if (found.payment) PaymentCodeInbox.offerCode(found.code, found.sent);
-        screen.code(found);
+        screen.code(found, copy);
         return true;
     }
 
@@ -304,7 +309,7 @@ final class CardCodeWatch {
             if (lit && others && now >= cloudRest && (now < askedUntil || (emails.isEmpty() && (paying || (page && now - pageFrom < PAGE_MS))))) {
                 List<CardCode.Found> theirs = CardCodeCloud.read(context, System.currentTimeMillis());
                 if (theirs == null) cloudRest = now + CALM_MS;
-                else for (CardCode.Found f : theirs) if (!over) offer(f, screen);
+                else for (CardCode.Found f : theirs) if (!over) offer(f, screen, page || paying);
             }
             if (page && !over) write(eyes, card);
             wait = lit || now < hurryUntil ? KEEN_MS : DARK_MS;

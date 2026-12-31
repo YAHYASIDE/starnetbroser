@@ -252,6 +252,13 @@ public class FloatingAssistantService extends Service {
         }
         // While he teaches a recipe, the button ends the teaching and opens the recipe review.
         if (AssistantAccessibilityService.isRecording()) {
+            // 🔑 a code came for the page he is teaching: it is shown first, and the teaching goes on (his Dec 31 2026 report «عندما أضغط تتوقف الوصفة»)
+            List<CardCode.Found> came = codeCard != null ? new java.util.ArrayList<>() : CardCodeWatch.recent(System.currentTimeMillis());
+            if (!came.isEmpty()) {
+                showCode(came.get(0), true);
+                Toast.makeText(this, "📋 نُسخ الرمز، والتعليم مستمر. اضغط مرة ثانية لتنهيه", Toast.LENGTH_LONG).show();
+                return;
+            }
             AssistantAccessibilityService.stopRecording();
             openApp("/?action=recipes");
             return;
@@ -286,6 +293,9 @@ public class FloatingAssistantService extends Service {
     private View codeCard;
     /** It came while the phone was locked: shown when he opens it. */
     private CardCode.Found codeWaits;
+    private boolean codeWaitsCopy;
+    /** 📋 The code that is his last copied text now. */
+    private String codeCopied = "";
     /** On the screen now: KAST's code and the shop's may come together. */
     private final java.util.List<CardCode.Found> codesShown = new java.util.ArrayList<>();
     private final Runnable codeOver = this::closeCode;
@@ -294,8 +304,8 @@ public class FloatingAssistantService extends Service {
     private void watchCodes() {
         CardCodeWatch.start(this, new CardCodeWatch.Screen() {
             @Override
-            public void code(CardCode.Found found) {
-                main.post(() -> showCode(found));
+            public void code(CardCode.Found found, boolean copy) {
+                main.post(() -> showCode(found, copy));
             }
 
             @Override
@@ -314,7 +324,7 @@ public class FloatingAssistantService extends Service {
                 CardCode.Found waited = codeWaits;
                 if (waited == null || locked()) return;
                 codeWaits = null;
-                if (System.currentTimeMillis() - waited.at < CardCode.KEEP_MS) showCode(waited);
+                if (System.currentTimeMillis() - waited.at < CardCode.KEEP_MS) showCode(waited, codeWaitsCopy);
             }
         };
         IntentFilter filter = new IntentFilter(Intent.ACTION_SCREEN_ON);
@@ -351,24 +361,27 @@ public class FloatingAssistantService extends Service {
     static boolean tryCode() {
         final FloatingAssistantService service = live;
         if (service == null) return false;
-        service.main.post(() -> service.showCode(new CardCode.Found("123456", "KAST", "تجربة فقط", System.currentTimeMillis())));
+        service.main.post(() -> service.showCode(new CardCode.Found("123456", "KAST", "تجربة فقط", System.currentTimeMillis()), true));
         return true;
     }
 
-    /** One small see-through line over every app for 10 seconds (his Dec 31 2026 «خط صغير وشفاف جدا جدا»); after that it is found in «كلاص» for 5 minutes. */
-    private void showCode(CardCode.Found found) {
+    /** One small see-through line over every app (his Dec 31 2026 «خط صغير وشفاف جدا جدا»); after that it is found in «كلاص» for 5 minutes. And it is
+     * copied by itself («كأنه آخر شيء نسخته»): where «كلاص» could not write it, he only pastes. */
+    private void showCode(CardCode.Found found, boolean copy) {
         if (button == null) return;
         if (locked()) {
             codeWaits = found;
+            codeWaitsCopy = copy;
             return;
         }
         java.util.List<CardCode.Found> lines = new java.util.ArrayList<>(codesShown);
         closeCode();
         for (CardCode.Found f : lines) if (!f.kind().equals(found.kind())) codesShown.add(f);
         codesShown.add(found);
+        if (copy) copyCode(found);
         android.util.DisplayMetrics m = getResources().getDisplayMetrics();
         WindowManager.LayoutParams params = window(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
-        codeCard = new KlasPanel(this, answers).banner(codesShown);
+        codeCard = new KlasPanel(this, answers).banner(codesShown, codeCopied);
         codeCard.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels - dp(16), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
         params.x = Math.max(0, (m.widthPixels - codeCard.getMeasuredWidth()) / 2);
         params.y = dp(30);
@@ -383,6 +396,17 @@ public class FloatingAssistantService extends Service {
             return;
         }
         main.postDelayed(codeOver, CardCode.SHOW_MS);
+    }
+
+    private void copyCode(CardCode.Found code) {
+        ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
+        if (clipboard == null) return;
+        try {
+            clipboard.setPrimaryClip(CodePaste.secret(code.code));
+            codeCopied = code.code;
+        } catch (RuntimeException refused) {
+            // a tap on the line copies it
+        }
     }
 
     private void closeCode() {
@@ -670,6 +694,7 @@ public class FloatingAssistantService extends Service {
         public void onCopy(String text) {
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
             if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("كلاص", text));
+            codeCopied = "";
         }
 
         @Override
@@ -733,8 +758,7 @@ public class FloatingAssistantService extends Service {
 
         @Override
         public void onCode(CardCode.Found code) {
-            ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard != null) clipboard.setPrimaryClip(CodePaste.secret(code.code));
+            copyCode(code);
             if (codeCard == null) return;
             main.removeCallbacks(codeOver);
             main.postDelayed(codeOver, 1200);

@@ -23,7 +23,8 @@ final class CodePaste {
 
     /** «Verification code sent to your email» - never the app's own passcode page. */
     static final Pattern CODE_PAGE = Pattern.compile(
-        "verification code|security code|code (?:was |has been |we )?sent|sent (?:you )?(?:a |an |the )?(?:\\S{1,12} )?(?:code|otp)|enter (?:the |your )?(?:\\d.?digit )?(?:code|otp)|رمز التحقق|أدخل الرمز|أرسلنا.{0,20}رمز",
+        "verification code|security code|code (?:was |has been |we )?sent|sent (?:you )?(?:a |an |the )?(?:\\S{1,12} )?(?:code|otp)|enter (?:the |your )?(?:\\d.?digit )?(?:code|otp)|resend (?:the )?(?:code|otp)|"
+            + "(?:رمز|كود) (?:التحقق|التأكيد|الأمان)|(?:أدخل|اكتب) (?:ال)?(?:رمز|كود)(?! ?(?:ال)?(?:سري|مرور|دخول))|(?:أرسلنا|إرسال|المرسل|أُرسل).{0,25}(?:رمز|كود)|(?:رمز|الرمز|كود|الكود) (?:الذي أرسلناه|المرسل)|لم (?:يصلك|تستلم|تتلق).{0,12}(?:رمز|كود)",
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PASTE = Pattern.compile("\\s*(?:paste|paste code|لصق|الصق)\\s*", Pattern.CASE_INSENSITIVE);
 

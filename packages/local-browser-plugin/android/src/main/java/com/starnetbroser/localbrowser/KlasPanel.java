@@ -68,7 +68,7 @@ final class KlasPanel {
 
     private static final int CARD = Color.parseColor("#F50F1630");
     /** 🔑 The code's thin line: about a tenth of a background. */
-    private static final int THIN_BACK = Color.parseColor("#1A0F1630");
+    private static final int THIN_BACK = Color.parseColor("#590F1630");
     private static final int THIN_WORDS = Color.parseColor("#F2FFFFFF");
     private static final int THIN_SHADE = Color.parseColor("#FF000000");
     private static final int FIELD = Color.parseColor("#1B2547");
@@ -300,14 +300,14 @@ final class KlasPanel {
         return all;
     }
 
-    /** The code over any app for a few seconds: one small line, almost only its letters; a tap copies it. */
-    View banner(List<CardCode.Found> found) {
+    /** The code over any app for a few seconds: one small line, almost only its letters; a tap copies it. `copied`: the one that is copied already. */
+    View banner(List<CardCode.Found> found, String copied) {
         LinearLayout all = column();
         all.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         for (CardCode.Found f : found) {
             String who = f.payment ? "الدفع" : f.card.equals("البطاقة") ? f.card : "\u2066" + f.card + "\u2069";
-            String words = "🔑 " + who + "  \u2066" + f.code + "\u2069";
-            TextView line = text(words, 13, THIN_WORDS, true);
+            String words = "🔑 " + who + "  \u2066" + f.code + "\u2069" + (f.code.equals(copied) ? "  ✓ نُسخ" : "");
+            TextView line = text(words, 15, THIN_WORDS, true);
             line.setSingleLine(true);
             line.setGravity(Gravity.CENTER);
             // no box to speak of: the letters carry their own shade, so they are read on white too
