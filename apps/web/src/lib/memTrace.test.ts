@@ -42,4 +42,9 @@ describe("📈 the memory trace (his Dec 14 2026)", () => {
     );
     expect(memoryLine({ at: 1 })).toBe("لا قياس");
   });
+  it("shows where the rest of the app's memory is when Android tells", () => {
+    const s = makeSample(1, {}, { totalPssMb: 1400, javaHeapMb: 40, nativeHeapMb: 48, graphicsMb: 1100, codeMb: 120, otherMb: 60 }, false);
+    expect(memoryLine(s)).toContain("(رسوم 1100 · كود 120 · أخرى 60)");
+    expect(memoryLine(makeSample(1, {}, { totalPssMb: 300 }, false))).not.toContain("رسوم");
+  });
 });

@@ -80,6 +80,7 @@ public class LocalBrowserPlugin extends Plugin {
 
     @Override
     public void load() {
+        CrashNote.install(getContext());
         activeInstance = new WeakReference<>(this);
         driveAuthorizer.register(getActivity());
         TelegramReplyService.appVisible = true;
@@ -239,9 +240,24 @@ public class LocalBrowserPlugin extends Plugin {
             ret.put("availMb", system.availMem / (1024 * 1024));
             ret.put("thresholdMb", system.threshold / (1024 * 1024));
             ret.put("lowMemory", system.lowMemory);
+            // ⚡ where the rest is (his Dec 31 2026 🩺: 1.4 GB with 41 + 48 MB heaps): screen buffers, code, the rest
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.M) {
+                ret.put("graphicsMb", statMb(info, "summary.graphics"));
+                ret.put("codeMb", statMb(info, "summary.code"));
+                ret.put("otherMb", statMb(info, "summary.private-other"));
+            }
             call.resolve(ret);
         } catch (Exception e) {
             call.reject("تعذّر قراءة الذاكرة");
+        }
+    }
+
+    private static long statMb(android.os.Debug.MemoryInfo info, String name) {
+        try {
+            String kb = info.getMemoryStat(name);
+            return kb == null ? -1 : Long.parseLong(kb.trim()) / 1024;
+        } catch (RuntimeException e) {
+            return -1;
         }
     }
 

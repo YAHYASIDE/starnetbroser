@@ -36,6 +36,11 @@ final class AnrReport {
                 String why = info.getDescription();
                 o.put("text", why == null ? "" : why);
                 if (info.getReason() == ApplicationExitInfo.REASON_ANR) o.put("stack", mainThread(info));
+                // 💥 a Java crash: Android keeps no stack - the one the app saved itself (CrashNote)
+                if (info.getReason() == ApplicationExitInfo.REASON_CRASH) {
+                    String crash = CrashNote.near(context, info.getTimestamp());
+                    if (!crash.isEmpty()) o.put("stack", crash);
+                }
                 out.put(o);
             }
         } catch (Exception ignored) {

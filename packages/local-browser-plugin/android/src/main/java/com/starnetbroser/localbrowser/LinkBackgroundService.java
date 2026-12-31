@@ -126,6 +126,7 @@ public class LinkBackgroundService extends Service {
     @Override
     public void onCreate() {
         super.onCreate();
+        CrashNote.install(this);
         main = new Handler(Looper.getMainLooper());
         running = true;
         live = this;

@@ -282,6 +282,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
     @Override
     protected void onServiceConnected() {
         super.onServiceConnected();
+        CrashNote.install(this);
         connected = this;
     }
 

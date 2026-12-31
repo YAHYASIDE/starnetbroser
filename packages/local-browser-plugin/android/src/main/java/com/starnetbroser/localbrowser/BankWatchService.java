@@ -60,6 +60,7 @@ public class BankWatchService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        CrashNote.install(this);
         try {
             Notification notification = buildNotification();
             if (Build.VERSION.SDK_INT >= 34) {

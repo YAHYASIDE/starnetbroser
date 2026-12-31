@@ -131,6 +131,7 @@ public class FloatingAssistantService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        CrashNote.install(this);
         // Must call startForeground first, even when we stop right after (Android kills the app otherwise).
         startAsForeground();
         if (!canOverlay(this)) {

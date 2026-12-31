@@ -258,3 +258,15 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 - 🪪 «التوثيق في كل جهاز» (Dec 27 2026): BUILT, not tried on the real page. He saves the data once (Settings ← البوتات ← «🪪 بيانات التوثيق»), then opens «Your Information» on a device that needs it. A box that stays empty → «🧪 لقطة تشخيص» of that page.
 - 🔒 Dec 27 2026: أُجيب سؤال الخصوصية ونُفّذ قراره؛ بقي عليه إرسال رسالة أعطيته نصها في المحادثة. اسأله هل أرسلها.
+
+## 💥 «تطبيق يعلق جدا» (Dec 31 2026, his 🩺)
+- His report: app PSS 236 MB → 1.35-1.4 GB in 5 minutes with Java ~40 MB and native ~48 MB; 6 × reason0 at 18:21 (likely the WebView
+  processes dying with the app - the report now shows `[:process]`), then 2 × crashJava at 18:27 with no cause. Slow reads: the devices store
+  (1.76 M chars) parsed 21× (932 ms, worst 285 ms); /clients long task 2.2 s while the Drive backup ran.
+- BUILT: `ScreenPhoto` frees every screen picture (the hardware one at once, the copy / turned / scaled ones after reading) - they were never
+  recycled; `CrashNote` + `CrashText` (JUnit) keep a Java crash's cause in a file (app handler, installed at plugin load and in the
+  background services) and `AnrReport` puts it under crashJava; `memoryInfo` adds graphics / code / other (🩺 «رسوم · كود · أخرى»).
+- NOT tried on a phone. NEXT: his new 🩺 after a hang: (a) the crashJava stack names the class; (b) if «رسوم» is the big part and still grows,
+  look for screen pictures / overlays held elsewhere (FloatingAssistantService, MoneyLineService, PhoneHands); (c) if the devices store's
+  21 reads still show, cache its parse (callers mutate the result - needs a copy-on-write check first).
+

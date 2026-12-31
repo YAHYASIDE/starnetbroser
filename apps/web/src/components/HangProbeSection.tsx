@@ -82,7 +82,9 @@ export function HangProbeSection() {
       "== exits ==",
       ...exits.map((e) => {
         const m = sampleBefore(mem, e.at);
-        return `${when(e.at)} ${e.reason} ${e.text}${m ? `\n  memory before (${when(m.at)}): ${memoryLine(m)}` : ""}${e.stack ? `\n${e.stack}` : ""}`;
+        // the process: «:sandboxed_process» = a page's (WebView) own process, not the app itself
+        const proc = e.process && e.process.includes(":") ? ` [${e.process.slice(e.process.indexOf(":"))}]` : "";
+        return `${when(e.at)} ${e.reason}${proc} ${e.text}${m ? `\n  memory before (${when(m.at)}): ${memoryLine(m)}` : ""}${e.stack ? `\n${e.stack}` : ""}`;
       }),
       "== screen errors (newest first) ==",
       ...screenErrors.map((x) => `${when(Date.parse(x.at))} ${x.where} ${x.page} | ${x.message}${x.stack ? `\n  ${x.stack.split("\n").join(" < ")}` : ""}`),

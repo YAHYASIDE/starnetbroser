@@ -49,7 +49,11 @@ final class ScreenPhoto {
                 done.tell(null, null);
                 return;
             }
-            words(picture, ScreenPhoto::lines, lines -> done.tell(lines == null ? null : jpeg(picture), lines));
+            words(picture, ScreenPhoto::lines, lines -> {
+                String small = lines == null ? null : jpeg(picture);
+                free(picture);
+                done.tell(small, lines);
+            });
         });
     }
 
@@ -59,6 +63,7 @@ final class ScreenPhoto {
             Bitmap small = Bitmap.createScaledBitmap(picture, width, Math.round(picture.getHeight() * (width / (float) picture.getWidth())), true);
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             small.compress(Bitmap.CompressFormat.JPEG, 62, out);
+            if (small != picture) free(small);
             return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
         } catch (RuntimeException | OutOfMemoryError e) {
             return null;
@@ -86,6 +91,7 @@ final class ScreenPhoto {
             }
             words(picture, ScreenPhoto::lines, lines -> {
                 List<String> codes = ScreenCodes.read(picture);
+                free(picture);
                 done.tell(lines == null && codes.isEmpty() ? null : PrintedCode.fix(lines == null ? new ArrayList<>() : lines, codes), codes);
             });
         });
@@ -107,19 +113,26 @@ final class ScreenPhoto {
     /** 🧾 The rows of the page, a label beside its value (ReceiptRead). */
     static void readRows(AccessibilityService service, Done done) {
         take(service, picture -> {
-            if (picture == null) done.tell(null);
-            else text(picture, first -> guard(() -> {
+            if (picture == null) {
+                done.tell(null);
+                return;
+            }
+            Done end = rows -> {
+                free(picture);
+                done.tell(rows);
+            };
+            text(picture, first -> guard(() -> {
                 if (first == null) {
-                    done.tell(null);
+                    end.tell(null);
                     return;
                 }
                 List<String> rows = rows(first);
                 boolean found = number(rows);
                 int turn = ReceiptRead.turnOf(quads(first));
                 // a photo of another phone on its side: read again standing straight. Nothing found: it may lie on a side the reader did not follow
-                if (found && turn == 0) done.tell(rows);
-                else turned(picture, turn != 0 ? new int[] { turn } : new int[] { 1, 3 }, 0, rows, done);
-            }, () -> done.tell(null)));
+                if (found && turn == 0) end.tell(rows);
+                else turned(picture, turn != 0 ? new int[] { turn } : new int[] { 1, 3 }, 0, rows, end);
+            }, () -> end.tell(null)));
         });
     }
 
@@ -142,10 +155,19 @@ final class ScreenPhoto {
             return;
         }
         text(straight, result -> guard(() -> {
+            if (straight != picture) free(straight);
             List<String> again = result == null ? null : rows(result);
             if (again != null && number(again)) done.tell(again);
             else turned(picture, turns, at + 1, rows, done);
         }, () -> done.tell(rows)));
+    }
+
+    /**
+     * ⚡ A screen picture is ~10 MB (and its turned copies as much again): handed back as soon as it has been read. Kept until the collector
+     * came, they piled up - his Dec 31 2026 🩺: the app held 1.4 GB with small heaps, then crashed.
+     */
+    private static void free(Bitmap picture) {
+        if (picture != null && !picture.isRecycled()) picture.recycle();
     }
 
     private static void take(AccessibilityService service, Taken done) {
@@ -160,7 +182,10 @@ final class ScreenPhoto {
                     Bitmap picture = null;
                     try (HardwareBuffer buffer = result.getHardwareBuffer()) {
                         Bitmap held = Bitmap.wrapHardwareBuffer(buffer, result.getColorSpace());
-                        if (held != null) picture = held.copy(Bitmap.Config.ARGB_8888, false);
+                        if (held != null) {
+                            picture = held.copy(Bitmap.Config.ARGB_8888, false);
+                            held.recycle(); // the screen's own buffer goes back at once, not when the collector gets to it
+                        }
                     } catch (RuntimeException | OutOfMemoryError e) {
                         picture = null;
                     }

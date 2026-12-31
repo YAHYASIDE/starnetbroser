@@ -21,6 +21,10 @@ export interface MemSample {
   pss?: number;
   java?: number;
   native?: number;
+  /** where the rest of PSS is (MB): screen buffers / WebView drawing, loaded code, other private memory (his Dec 31 2026: 1.4 GB, small heaps) */
+  gfx?: number;
+  code?: number;
+  other?: number;
   /** the phone's free RAM, the line where it starts killing (MB), and whether it is already below it */
   avail?: number;
   line?: number;
@@ -44,6 +48,9 @@ export interface NativeMemory {
   totalPssMb?: number;
   javaHeapMb?: number;
   nativeHeapMb?: number;
+  graphicsMb?: number;
+  codeMb?: number;
+  otherMb?: number;
   availMb?: number;
   thresholdMb?: number;
   lowMemory?: boolean;
@@ -56,6 +63,9 @@ export function makeSample(at: number, js: Pick<MemSample, "js" | "jsLimit">, na
     set("pss", mb(native.totalPssMb));
     set("java", mb(native.javaHeapMb));
     set("native", mb(native.nativeHeapMb));
+    set("gfx", mb(native.graphicsMb));
+    set("code", mb(native.codeMb));
+    set("other", mb(native.otherMb));
     set("avail", mb(native.availMb));
     set("line", mb(native.thresholdMb));
     if (native.lowMemory) out.low = true;
@@ -92,6 +102,8 @@ export function memoryLine(s: MemSample): string {
   if (s.js !== undefined) parts.push(`JS ${s.js}MB${s.jsLimit ? `/${s.jsLimit}` : ""}`);
   if (s.pss !== undefined) parts.push(`التطبيق ${s.pss}MB`);
   if (s.java !== undefined || s.native !== undefined) parts.push(`(Java ${s.java ?? "؟"} · native ${s.native ?? "؟"})`);
+  if (s.gfx !== undefined || s.code !== undefined || s.other !== undefined)
+    parts.push(`(رسوم ${s.gfx ?? "؟"} · كود ${s.code ?? "؟"} · أخرى ${s.other ?? "؟"})`);
   if (s.avail !== undefined) parts.push(`حر ${s.avail}MB${s.line !== undefined ? ` (القتل عند ${s.line})` : ""}`);
   if (s.low) parts.push("⚠️ ذاكرة الهاتف منخفضة");
   if (s.hidden) parts.push("(التطبيق خلف الشاشة)");

@@ -162,6 +162,7 @@ public class BackgroundSyncService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        CrashNote.install(this);
         try {
             Notification notification = buildProgress("🔄 تبدأ المزامنة في الخلفية…");
             if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);

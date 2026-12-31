@@ -385,6 +385,7 @@ public class MoneyLineService extends Service {
 
     @Override
     public int onStartCommand(Intent intent, int flags, int startId) {
+        CrashNote.install(this);
         // startForeground first, even when it stops right after (Android ends the app otherwise)
         try {
             Notification notification = notification();
