@@ -15,7 +15,7 @@ describe("💸 money recorded with a receipt", () => {
     expect(one({ expenses: [{ ...rec, fromCash: false }] })!.text).toContain("مصروف");
     expect(one({ adjustments: [{ ...rec, partyKind: "client", partyId: "c", direction: "owesUs" }] })!.text).toBe("سُجّل به دين على «زبون تجريبي» يوم 30/12");
     expect(one({ bank: [notice({ txId: REF, status: "done", outcome: "🧾 مصروف: أكل" })] })!.text).toContain("أكل");
-    expect(one({ bank: [notice({ txId: REF, status: "ignored" })] })).toBeUndefined();
+    expect(one({ bank: [notice({ txId: REF, status: "rejected" })] })).toBeUndefined();
     expect(one({})).toBeUndefined();
   });
 
