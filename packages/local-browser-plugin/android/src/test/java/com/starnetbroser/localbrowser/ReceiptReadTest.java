@@ -235,6 +235,8 @@ public class ReceiptReadTest {
         ReceiptRead.Verdict out = ReceiptRead.judge(sent, OWN, ReceiptRead.millis("2026-12-31T00:34:00"));
         assertEquals(ReceiptRead.WARN, out.level);
         assertTrue(out.why.toString(), out.why.get(1).contains("خرج من رقمك"));
+        // «Cr» came to him, «Dr» left
+        assertTrue(got.in && !sent.in && !credit.in);
         assertEquals(500, got.amount, 0);
         assertEquals("22000001", got.to);
         assertEquals(ReceiptRead.OK, ReceiptRead.judge(got, OWN, ReceiptRead.millis("2026-12-31T00:34:00")).level);
