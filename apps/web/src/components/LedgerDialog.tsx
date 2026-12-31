@@ -224,6 +224,8 @@ export function LedgerDialog({
   // one is stopped by a window before saving.
   const expectedCurrency = useMemo(() => loadExpectedCurrency({ accountId }), [accountId]);
   const guard = useCurrencyGuard(expectedCurrency);
+  /** 💱 His account is in سيفا: سيفا is added to سيفا, no «1,000 سيفا = X أوقية» asked or locked (his Dec 31 2026 ask). */
+  const sifaAccount = expectedCurrency?.currency === "SIFA";
   // The form opens in this currency - and its rate field opens with THIS currency's rate (his Oct 2026
   // report: a سيفا customer's form showed سيفا with the أوقية rate 430, so the profit was wrong until
   // he switched currencies back and forth).
@@ -507,7 +509,7 @@ export function LedgerDialog({
       setFormError("أدخل سعر صرف صحيح أكبر من صفر لهذه العملة");
       return;
     }
-    const sifaMru = currency === "SIFA" ? parseSifaMruRate(sifaMruInput.replace(/,/g, "")) : { ok: true as const, value: undefined };
+    const sifaMru = currency === "SIFA" && !sifaAccount ? parseSifaMruRate(sifaMruInput.replace(/,/g, "")) : { ok: true as const, value: undefined };
     if (!sifaMru.ok) {
       setFormError(sifaMru.message);
       return;
@@ -819,7 +821,7 @@ export function LedgerDialog({
               />
             </label>
           )}
-          {currency === "SIFA" && effectiveTarget === "device" && <CustomerSifaRateLine value={sifaMruInput} onChange={setSifaMruInput} />}
+          {currency === "SIFA" && !sifaAccount && effectiveTarget === "device" && <CustomerSifaRateLine value={sifaMruInput} onChange={setSifaMruInput} />}
           {kind === "debit" && mode !== "pay" && effectiveTarget === "device" && (
             <label className="ledger-d-toggle ledger-with-cost">
               <input

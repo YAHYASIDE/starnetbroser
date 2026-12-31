@@ -63,8 +63,9 @@ export function computeClientCardTotals(
   moves: ClientMove[] = [],
   foldSifa: boolean = clientFoldsSifa(clientId),
 ): Record<string, PartyStoreTotals> {
-  // the card always counted a rated device سيفا entry in أوقية (Dec 10 2026); a balance entry only for an أوقية customer
-  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, true, foldSifa);
+  // a rated سيفا entry counts in أوقية only for an أوقية customer: a customer whose account is in سيفا adds سيفا to سيفا
+  // (his Dec 31 2026 «حسابه سيفا يجب أن تضاف سيفا على سيفا مباشرة بدون سعر بديل»)
+  return sumClientTotals(invoices, adjustments, clientId, devices, ledgerStore, moves, foldSifa, foldSifa);
 }
 
 function sumClientTotals(

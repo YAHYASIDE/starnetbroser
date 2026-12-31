@@ -87,7 +87,7 @@ import { DefaultCurrencyField } from "./CurrencyGuard";
 import { autoCurrencyOf } from "@/lib/partyCurrency";
 import { foreignRateFromQuote, mruQuoteFor, partyNetIn, partyStanding, type PairQuote, type PartyNet } from "@/lib/partyNet";
 import { getCurrency, loadCurrencyStore, saveCurrencyStore, setCurrencyRate } from "@/lib/currencyStore";
-import { loadPartyCurrencyContext } from "@/lib/partyCurrencyData";
+import { loadExpectedCurrency, loadPartyCurrencyContext } from "@/lib/partyCurrencyData";
 import { deletedNow, restoreDeletedOp } from "@/lib/deletedOpsStore";
 import { requestDataReload } from "@/lib/dataReload";
 import { authorText, type Authored } from "@/lib/authorMark";
@@ -1395,6 +1395,7 @@ function PartyCard({
           <BalanceForm
             partyName={party.name}
             partyKind={partyKind}
+            partyId={party.id}
             onSetPairRate={onSetPairRate}
             devices={
               isClient && onAddDevicePayment
@@ -1458,6 +1459,7 @@ function PartyCard({
             <BalanceForm
               partyName={party.name}
               partyKind={partyKind}
+              partyId={party.id}
               onSetPairRate={onSetPairRate}
               devices={
                 isClient && onMoveAdjustmentToDevice
@@ -1661,6 +1663,8 @@ function todayDateInputValue(): string {
 interface BalanceFormProps {
   partyName: string;
   partyKind: PartyKind;
+  /** 💱 The customer's id: the form opens in his currency («عملته», partyCurrency.ts) - his Dec 31 2026 ask. */
+  partyId?: string;
   /** A client's devices - a payment ("له") can then be recorded against one of them. */
   devices: { id: string; name: string; email?: string }[];
   /** Editing an existing entry: its current values. */
@@ -1706,7 +1710,7 @@ function cashMovedLabel(partyKind: PartyKind, direction: PartyAdjustmentDirectio
   return kind === "in" ? `💵 استلمناها نقدًا من ${who} - تدخل الكاش` : `💵 دفعناها نقدًا إلى ${who} - تخرج من الكاش`;
 }
 
-function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitLabel = "حفظ الرصيد", onSetPairRate, onCancel, onSubmit }: BalanceFormProps) {
+function BalanceForm({ partyName, partyKind, partyId, devices, initial, proofKey, submitLabel = "حفظ الرصيد", onSetPairRate, onCancel, onSubmit }: BalanceFormProps) {
   const [rates, setRates] = useState(() => loadCurrencyStore());
   const [direction, setDirectionState] = useState<PartyAdjustmentDirection>(
     initial?.direction ?? (partyKind === "client" && devices.length > 0 ? "weOwe" : "owesUs"),
@@ -1736,7 +1740,11 @@ function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitL
     initial ? payFormOf({ currency: initial.currencyCode as LedgerCurrency, amount: initial.amount, paymentMethod: initial.paymentMethod }) : undefined,
   );
   const [amount, setAmount] = useState(initialPay ? String(initialPay.amount) : "");
-  const [payCurrency, setPayCurrency] = useState<PayCurrency>(initialPay?.currency ?? "MRU");
+  // 💱 his currency (chosen, else most of his operations): a new entry opens in it, and he can still change it
+  const [expected] = useState(() => (partyKind === "client" && partyId ? loadExpectedCurrency({ clientId: partyId }) : undefined));
+  const [payCurrency, setPayCurrency] = useState<PayCurrency>(initialPay?.currency ?? expected?.currency ?? "MRU");
+  /** A customer whose account is in سيفا: سيفا is added to سيفا - no أوقية rate asked or locked (his Dec 31 2026 ask). */
+  const sifaAccount = expected?.currency === "SIFA";
   const currencyCode: LedgerCurrency = payCurrency === "FRANC" ? "SIFA" : payCurrency;
   // An older payment keeps its own method listed - except a فرانك app, which only belongs to فرانك.
   const keepMethod = initialPay?.currency === "FRANC" ? undefined : initial?.paymentMethod;
@@ -1807,7 +1815,9 @@ function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitL
         deviceId: canPickDevice && deviceId ? deviceId : undefined,
         paymentMethod: isPayment ? method : undefined,
         proofDataUrl: viaAccount && proofDraft ? proofDraft : undefined,
-        ...(partyKind === "client" && stored.currency === "SIFA" && isUsableSifaRate(sifaRate) ? { sifaMruPer1000: sifaRate } : {}),
+        ...(partyKind === "client" && stored.currency === "SIFA" && isUsableSifaRate(sifaRate) && (!sifaAccount || initial?.sifaMruPer1000)
+          ? { sifaMruPer1000: sifaAccount ? initial!.sifaMruPer1000 : sifaRate }
+          : {}),
       }),
     );
   }
@@ -1887,6 +1897,7 @@ function BalanceForm({ partyName, partyKind, devices, initial, proofKey, submitL
         // 💱 what it is in أوقية, at a rate he can change right here (his Nov 2 2026 ask)
         const stored = toLedgerPayment(payCurrency, Number(amount) || 0);
         if (partyKind === "client" && stored.currency === "SIFA") {
+          if (sifaAccount) return null;
           // 💱 the customers' own rate - never the العملات one (his Dec 18 2026 decision)
           return (
             <div className="party-balance-mru" data-tour="balance-mru">

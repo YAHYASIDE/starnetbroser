@@ -65,16 +65,25 @@ describe("computeClientCardTotals (سيفا بسعرها المحفوظ)", () =>
         entry({ id: "p1", kind: "credit", amount: 2000, currency: "SIFA", sifaMruPer1000: 3600 }),
       ],
     };
-    const totals = computeClientCardTotals([], [], "c1", devices, ledgerStore);
+    const totals = computeClientCardTotals([], [], "c1", devices, ledgerStore, [], true);
     // 10,000 أوقية + 10,000 سيفا × 3.6 = 46,000 أوقية (charge); a 2,000 سيفا payment = 7,200 أوقية
     expect(totals.MRU).toEqual({ total: 46000, paid: 7200, returned: 0, adjusted: 0, remaining: 38800, foldedSifa: { sifa: 12000, rates: [3600, 3600] } });
-    expect(totals.SIFA).toEqual({ total: 500, paid: 0, returned: 0, adjusted: 0, remaining: 500 });
+    expect(totals.SIFA).toEqual({ total: 500, paid: 0, returned: 0, adjusted: 0, remaining: 500, noRate: true });
   });
 
   it("matches the old per-currency totals when no SIFA entry has a rate - nothing changes for old records", () => {
     const ledgerStore = { d1: [entry({ id: "s", amount: 10000, currency: "SIFA" }), entry({ id: "p", kind: "credit", amount: 300, currency: "SIFA" })] };
     expect(computeClientCardTotals([], [], "c1", devices, ledgerStore)).toEqual(computeClientCombinedTotals([], [], "c1", devices, ledgerStore));
     expect(computeClientCardTotals([], [], "c1", devices, ledgerStore).SIFA?.remaining).toBe(9700);
+  });
+
+  it("a customer whose account is in سيفا adds سيفا to سيفا: a rate locked on the entry is not used (his Dec 31 2026 ask)", () => {
+    const ledgerStore = {
+      d1: [entry({ id: "s", amount: 114000, currency: "SIFA" }), entry({ id: "p", kind: "credit", amount: 10000, currency: "SIFA", sifaMruPer1000: 3640 })],
+    };
+    const totals = computeClientCardTotals([], [], "c1", devices, ledgerStore, [], false);
+    expect(totals.SIFA?.remaining).toBe(104000);
+    expect(totals.MRU).toBeUndefined();
   });
 
   it("keeps the statement and the other totals per currency - only the card converts", () => {

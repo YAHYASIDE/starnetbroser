@@ -59,6 +59,8 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
     [device, data.accounts, data.clients, data.reps, ledger],
   );
   const guard = useCurrencyGuard(expected);
+  /** 💱 His account is in سيفا: سيفا is added to سيفا, no أوقية rate asked or locked (his Dec 31 2026 ask). */
+  const sifaAccount = expected?.currency === "SIFA";
 
   const matches = useMemo(() => {
     if (query.trim().length < 2) return [];
@@ -89,7 +91,7 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
     const result = saveClientDevicePayment(
       ledger,
       { id: device.id, name: device.name, email: device.expectedEmail || device.starlinkAccountEmail || undefined },
-      { amount: stored.amount, currencyCode: stored.currency, date, paymentMethod: method, cashMoved: method === "cash", currencyConfirmed, ...(stored.currency === "SIFA" && isUsableSifaRate(Number(sifaRateInput.replace(/[\s,]/g, ""))) ? { sifaMruPer1000: Number(sifaRateInput.replace(/[\s,]/g, "")) } : {}) },
+      { amount: stored.amount, currencyCode: stored.currency, date, paymentMethod: method, cashMoved: method === "cash", currencyConfirmed, ...(stored.currency === "SIFA" && !sifaAccount && isUsableSifaRate(Number(sifaRateInput.replace(/[\s,]/g, ""))) ? { sifaMruPer1000: Number(sifaRateInput.replace(/[\s,]/g, "")) } : {}) },
     );
     if (!result.ok) return setError(result.message);
     setLedger(result.ledgerStore);
@@ -166,7 +168,7 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
             </select>
           </div>
           {currency === "FRANC" && <FrancHint amount={amount} />}
-          {(currency === "SIFA" || currency === "FRANC") && <CustomerSifaRateLine value={sifaRateInput} onChange={setSifaRateInput} />}
+          {(currency === "SIFA" || currency === "FRANC") && !sifaAccount && <CustomerSifaRateLine value={sifaRateInput} onChange={setSifaRateInput} />}
           <CurrencyBanner expected={expected} chosen={currency === "FRANC" ? "SIFA" : currency} amount={Number(amount) > 0 ? toLedgerPayment(currency, Number(amount)).amount : undefined} />
           <div className="tool-chips">
             {payMethodsFor(currency).map((m) => (
