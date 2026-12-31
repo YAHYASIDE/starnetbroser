@@ -16,7 +16,7 @@ import { loadExpenseTree } from "./expenseTreeStore";
 import { loadCardDeposits, mergeCardDeposits } from "./kastCards";
 import { writeCount } from "./linkDirty";
 import { cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
-import { answerNotices, cleanOps, saveQuickOp, type OpResult, type PaidOp, type QuickOp } from "./moneyLineOps";
+import { answerNotices, cleanOps, receiptOf, saveQuickOp, usedReceipt, type OpResult, type PaidOp, type QuickOp } from "./moneyLineOps";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
 import { loadRates } from "./myMoneyData";
 import { allIncomeCategories, loadIncome, loadIncomeCategories } from "./myMoney";
@@ -138,15 +138,16 @@ export async function takeQuickOps(before: () => Promise<void>): Promise<number>
   if (ops.length === 0) return 0;
   await before();
   // 👤 the devices his customers paid on; not loaded now (no network, signed out) = those payments wait on the phone for the next turn
-  const devices = ops.some((o) => o.act === "client") ? await loadAccounts() : [];
+  const devices = ops.some((o) => o.act === "client" || o.act === "debt") ? await loadAccounts() : [];
   const waiting = await bankWaiting();
+  const names = new Map(devices.map((d) => [d.id, d.name]));
   const results: { id: string; ok: boolean; text: string }[] = [];
   for (const op of ops) {
-    if (op.act === "client" && devices.length === 0) continue;
+    if ((op.act === "client" || op.act === "debt") && devices.length === 0) continue;
     let r: OpResult;
     try {
-      r = saveQuickOp(op, devices);
-      if (r.ok) answerNotices(op.said ?? [], r.text, waiting);
+      r = usedReceipt(op, names) ?? saveQuickOp(op, devices);
+      if (r.ok) answerNotices(op.said ?? [], r.text, waiting, receiptOf(op));
       if (r.ok && r.paid) tellPayment(r.paid, devices);
     } catch {
       r = { ok: false, text: "تعذّر الحفظ" };
@@ -197,13 +198,17 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
   const key = `${writeCount(BOOKS)}|${(waiting?.notices ?? []).map((n) => n.id).join()}|${(waiting?.card ?? []).map((d) => d.id).join()}|${JSON.stringify(s)}`;
   if (!force && key === last.key && Date.now() - last.at < ANYWAY_MS) return null;
   const input = inputFrom(s.since, waiting);
-  const picked = lineRows(lineChoices(input), s.picks);
-  const rows = picked.map((r) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id) }));
+  const choices = lineChoices(input);
+  const picked = lineRows(choices, s.picks);
+  const drawn = (r: LineRow) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id) });
+  const rows = picked.map(drawn);
+  // 🧾 a checked receipt is recorded on its own bank, on the screen or not
+  const more = choices.filter((r) => r.bank && !picked.includes(r)).map(drawn);
   const total = s.total ? lineTotal(picked, input.book, loadRates()) : null;
   if (total) rows.push({ ...total.row, short: total.row.text, form: { acts: [], to: [], said: [], lines: total.lines } });
   // he changed the settings while this was counting: that change has its own look - an old answer must not bring the line back
   if (JSON.stringify(loadLineSettings()) !== JSON.stringify(s)) return null;
-  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, ...forms(input) });
+  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, more, ...forms(input) });
   if (state) last = { key, at: Date.now() };
   return state;
 }

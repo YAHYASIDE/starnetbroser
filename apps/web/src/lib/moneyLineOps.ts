@@ -10,7 +10,8 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { decideSuggestion, ingestBankNotices, loadBankInbox, saveBankInbox, type RawBankNotice } from "./bankNotices";
-import { loadCashEntries, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
+import { loadCashEntries, postPartyAdjustmentToCash, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
+import { getClient, loadClientStore } from "./clientStore";
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
 import { getCurrency, loadCurrencyStore } from "./currencyStore";
 import { customerSifaRateForForm } from "./customerSifaRate";
@@ -21,7 +22,11 @@ import { loadCardDeposits, mergeCardDeposits, saveCardDeposits, setDepositStatus
 import { accountDisplayUnit, addAccountTransfer, cardFromBinance, isBinanceAccount, loadAccountsBook, myMoneyNumbers, saveAccountsBook, toAccountAmount, transferCashEntry, type AccountsBook } from "./moneyAccounts";
 import type { ActKind } from "./moneyLine";
 import { CASH_PLACE } from "./moneyMovements";
+import { loadPartyAdjustments, recordPartyAdjustment, savePartyAdjustments } from "./partyBalanceStore";
 import { mruQuoteFor } from "./partyNet";
+import { normalizeRef } from "./paymentRefs";
+import { noticesOf, type ReceiptOp } from "./receiptMoney";
+import { receiptMoneyNow } from "./receiptMoneyRun";
 import { addIncome, loadIncome, loadIncomeCategories, saveIncome, syncIncomeCash } from "./myMoney";
 import { addPersonalExpense, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
 import { loadCardTopUps, recordCardTopUp, saveCardTopUps } from "./starlinkDebt";
@@ -44,6 +49,10 @@ export interface QuickOp {
   received?: number;
   /** The notifications he took the amounts from. */
   said?: string[];
+  /** 🧾 The checked receipt it is recorded from: its number, its bank, and its printed time. */
+  ref?: string;
+  bank?: string;
+  on?: string;
 }
 
 /** What a customer's payment was, for the same Telegram message the app sends. */
@@ -78,7 +87,7 @@ export function shareReceived(paid: number[], received: number): number[] {
 }
 
 /** The record under the operation's own id. */
-const named = <T extends { id: string }>(list: T[], made: T, id: string): T[] => list.map((x) => (x.id === made.id ? { ...x, id } : x));
+const named = <T extends { id: string }>(list: T[], made: T, id: string, more: { receiptRef?: string } = {}): T[] => list.map((x) => (x.id === made.id ? { ...x, id, ...more } : x));
 
 function postCash(id: string, entries: CreateCashEntryInput[]): string | null {
   let cash = removeLinkedCashEntries(loadCashEntries(), id);
@@ -91,12 +100,35 @@ function postCash(id: string, entries: CreateCashEntryInput[]): string | null {
   return null;
 }
 
+/** The customers' سيفا rate now, locked on what is written («سعر سيفا للزبائن»). */
+function customersSifaRate(currency: string): number | undefined {
+  if (currency !== "SIFA") return undefined;
+  const all = loadCurrencyStore();
+  return customerSifaRateForForm(mruQuoteFor("SIFA", getCurrency(all, "SIFA")?.rateFromUsd, getCurrency(all, "MRU")?.rateFromUsd)?.mru);
+}
+
+/** Its receipt, when it was recorded from one (the amount in the app's own unit). */
+export function receiptOf(op: QuickOp): ReceiptOp | undefined {
+  if (!op.ref || !good(op.amount)) return undefined;
+  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || op.act === "move" };
+}
+
+/** The same receipt never becomes money twice: refused when another record holds its number. */
+export function usedReceipt(op: QuickOp, names: Map<string, string>): OpResult | null {
+  if (!op.ref) return null;
+  const used = receiptMoneyNow((id) => names.get(id) ?? "").get(normalizeRef(op.ref));
+  return used && used.id !== op.id ? { ok: false, text: `هذا الإيصال ${used.text}` } : null;
+}
+
 /** Writes one operation. Safe to call again with the same one. `devices`: needed for «دفعة زبون» only. */
 export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = []): OpResult {
   const [place, currency] = op.pick.split("|") as [string, string];
   const book = loadAccountsBook();
   const now = new Date(op.at);
-  const date = dayOf(op.at);
+  // a receipt of yesterday is written on its own day; one with no day, or a day still to come, today
+  const printed = op.ref && /^\d{4}-\d{2}-\d{2}/.test(op.on ?? "") ? op.on!.slice(0, 10) : "";
+  const date = printed && printed <= dayOf(op.at) ? printed : dayOf(op.at);
+  const receiptRef = op.ref ? { receiptRef: op.ref } : {};
   const note = op.note?.trim() || undefined;
   const account = book.accounts.find((a) => a.id === place);
   const isCash = place === CASH_PLACE;
@@ -126,9 +158,9 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
     if (list.some((e) => e.id === op.id)) return { ok: true, text: "مسجّلة" };
     const made = addPersonalExpense(list, { categoryId: op.cat || "other", amount, currencyCode: currency, date, note, fromCash: isCash, ...where }, now);
     if (!made.ok) return fail(made.message);
-    const expense = { ...made.expense, id: op.id };
+    const expense = { ...made.expense, id: op.id, ...receiptRef };
     if (isCash) saveCashEntries(syncExpenseCash(loadCashEntries(), expense, loadExpenseTree()));
-    savePersonalExpenses(named(made.list, made.expense, op.id));
+    savePersonalExpenses(named(made.list, made.expense, op.id, receiptRef));
     return { ok: true, text: "➖ مصروف" };
   }
   if (op.act === "in") {
@@ -136,9 +168,9 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
     if (list.some((e) => e.id === op.id)) return { ok: true, text: "مسجّلة" };
     const made = addIncome(list, { categoryId: op.cat || "other", amount, currencyCode: currency, date, note, toCash: isCash, ...where }, now);
     if (!made.ok) return fail(made.message);
-    const income = { ...made.income, id: op.id };
+    const income = { ...made.income, id: op.id, ...receiptRef };
     if (isCash) saveCashEntries(syncIncomeCash(loadCashEntries(), income, loadIncomeCategories()));
-    saveIncome(named(made.list, made.income, op.id));
+    saveIncome(named(made.list, made.income, op.id, receiptRef));
     return { ok: true, text: "➕ دخل" };
   }
 
@@ -147,15 +179,32 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
     if (!method) return fail("هذا الحساب غير مربوط بطريقة دفع للزبائن");
     const device = devices.find((d) => d.id === op.to && !d.deletedAt);
     if (!device) return fail("الجهاز لم يعد موجودًا");
-    const rate = currency === "SIFA" ? customerSifaRateForForm(mruQuoteFor("SIFA", getCurrency(loadCurrencyStore(), "SIFA")?.rateFromUsd, getCurrency(loadCurrencyStore(), "MRU")?.rateFromUsd)?.mru) : undefined;
+    const rate = customersSifaRate(currency);
     const made = saveClientDevicePayment(
       loadLedgerStore(),
       { id: device.id, name: device.name, email: device.expectedEmail || device.starlinkAccountEmail || undefined },
-      { amount, currencyCode: currency, date, note, paymentMethod: method, cashMoved: isCash, entryId: op.id, ...(rate ? { sifaMruPer1000: rate } : {}) },
+      { amount, currencyCode: currency, date, note, paymentMethod: method, cashMoved: isCash, entryId: op.id, ...receiptRef, ...(rate ? { sifaMruPer1000: rate } : {}) },
     );
     if (!made.ok) return fail(made.message);
     const text = `👤 دفعة زبون: ${device.name}`;
     return made.alreadyRecorded ? { ok: true, text } : { ok: true, text, paid: { deviceId: device.id, amount, currency: currency as LedgerCurrency, method, date, ledger: made.ledgerStore } };
+  }
+
+  if (op.act === "debt") {
+    const list = loadPartyAdjustments();
+    if (list.some((a) => a.id === op.id)) return { ok: true, text: "مسجّلة" };
+    const device = devices.find((d) => d.id === op.to && !d.deletedAt);
+    if (!device) return fail("الجهاز لم يعد موجودًا");
+    // his Oct 31 2026 rule: a debt is always a customer's
+    const client = device.clientId ? getClient(loadClientStore(), device.clientId) : undefined;
+    if (!client) return fail(`الجهاز «${device.name}» بلا زبون. اربطه بزبون ثم أعدها`);
+    const rate = customersSifaRate(currency);
+    const made = recordPartyAdjustment(list, { partyKind: "client", partyId: client.id, direction: "owesUs", amount, currencyCode: currency, date, note: note ?? "دفعت عنه", cashMoved: isCash, paymentMethod: isCash ? "cash" : account!.method, ...where, ...(rate ? { sifaMruPer1000: rate } : {}) });
+    if (!made.ok) return fail(made.message);
+    const debt = { ...made.adjustment, id: op.id, ...receiptRef };
+    savePartyAdjustments(named(made.list, made.adjustment, op.id, receiptRef));
+    if (isCash) saveCashEntries(postPartyAdjustmentToCash(removeLinkedCashEntries(loadCashEntries(), op.id), debt, client.name));
+    return { ok: true, text: `📈 دين على ${client.name}` };
   }
 
   // move
@@ -169,7 +218,7 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
   const cash = transferCashEntry(transfer, (isCash ? other : account)?.name ?? "");
   const refused = cash ? postCash(op.id, [cash]) : null;
   if (refused) return fail(refused);
-  saveAccountsBook({ ...made.book, transfers: named(made.book.transfers ?? [], made.transfer, op.id) });
+  saveAccountsBook({ ...made.book, transfers: named(made.book.transfers ?? [], made.transfer, op.id, receiptRef) });
   return { ok: true, text: `🔁 تحويل إلى ${other?.name ?? "الكاش"}` };
 }
 
@@ -197,11 +246,13 @@ function saveUsdt(op: QuickOp, book: AccountsBook, date: string, now: Date, note
 }
 
 /** The notifications he filled the amounts from are answered: «عمليات البنوك» does not ask about them again. */
-export function answerNotices(said: string[], outcome: string, waiting: { notices: RawBankNotice[]; card?: Omit<CardDeposit, "status">[] } | null): void {
-  if (said.length === 0) return;
-  const has = (id: string) => said.includes(id);
+export function answerNotices(told: string[], outcome: string, waiting: { notices: RawBankNotice[]; card?: Omit<CardDeposit, "status">[] } | null, receipt?: ReceiptOp): void {
+  if (told.length === 0 && !receipt) return;
   const notices = waiting?.notices ?? [];
   let inbox = ingestBankNotices(loadBankInbox(), notices, myMoneyNumbers(loadAccountsBook())).inbox;
+  // 🧾 the bank's word on this very receipt is answered with it
+  const said = receipt ? [...told, ...noticesOf(receipt, inbox.suggestions)] : told;
+  const has = (id: string) => said.includes(id);
   if (inbox.suggestions.some((s) => has(s.id) && s.status === "pending")) {
     for (const s of inbox.suggestions) if (has(s.id) && s.status === "pending") inbox = decideSuggestion(inbox, s.id, "done", outcome);
     saveBankInbox(inbox);
@@ -216,6 +267,6 @@ export function answerNotices(said: string[], outcome: string, waiting: { notice
 /** What the phone handed over, checked. */
 export function cleanOps(v: unknown): QuickOp[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "move", "usdt", "topup"].includes(o.act));
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "move", "usdt", "topup"].includes(o.act));
 }
 

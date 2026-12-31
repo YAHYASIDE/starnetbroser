@@ -232,7 +232,8 @@ export type ReceiptAmountCheck = "ok" | "mismatch" | "unknown";
 export function checkReceiptAmount(read: ReceiptRead, amount: number | undefined, currency: string | undefined): ReceiptAmountCheck {
   if (read.amount === undefined || !amount || !currency) return "unknown";
   const inCurrency = receiptAmountIn(read, currency);
-  if (inCurrency !== undefined) return Math.abs(inCurrency - amount) < 1 ? "ok" : "mismatch";
+  // the banks print the new ouguiya, the app counts in the old one: 3,200 MRU is his 32,000 أوقية
+  if (inCurrency !== undefined) return Math.abs(inCurrency - amount) < 1 || (currency === "MRU" && Math.abs(inCurrency * 10 - amount) < 1) ? "ok" : "mismatch";
   // a unit not printed / another currency: the same number, or a franc amount of سيفا, still matches
   if (read.unit === undefined) return read.amount === amount || (currency === "SIFA" && read.amount === amount * CFA_PER_SIFA) ? "ok" : "mismatch";
   return "unknown";

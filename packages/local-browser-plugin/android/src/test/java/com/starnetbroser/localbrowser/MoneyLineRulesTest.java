@@ -71,6 +71,18 @@ public class MoneyLineRulesTest {
     }
 
     @Test
+    public void aReceiptInTheUnitOfItsPlace() {
+        assertEquals(28000, MoneyLineRules.receiptAmount(2800, "MRU", "أوقية"), 0);
+        assertEquals(12345, MoneyLineRules.receiptAmount(1234.5, "MRU", "أوقية"), 0);
+        assertEquals(67500, MoneyLineRules.receiptAmount(67500, "CFA", "فرانك"), 0);
+        assertEquals(13500, MoneyLineRules.receiptAmount(67500, "CFA", "سيفا"), 0);
+        // not known: he writes it himself
+        assertEquals(0, MoneyLineRules.receiptAmount(2800, "MRU", "$"), 0);
+        assertEquals(0, MoneyLineRules.receiptAmount(2800, null, "أوقية"), 0);
+        assertEquals(0, MoneyLineRules.receiptAmount(0, "MRU", "أوقية"), 0);
+    }
+
+    @Test
     public void theNotification() {
         List<MoneyLineRules.Row> rows = Arrays.asList(row("a", 100, "100", "أوقية", "+20"), row("b", 5, "5", "$", null));
         assertEquals("🏦 a \u2066100\u2069 · 🏦 b \u20665\u2069 $", MoneyLineRules.shortText(rows));

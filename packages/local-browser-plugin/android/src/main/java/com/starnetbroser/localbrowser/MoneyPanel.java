@@ -33,7 +33,8 @@ import org.json.JSONObject;
 final class MoneyPanel {
 
     interface Listener {
-        void onSave(JSONObject op, String said);
+        /** One operation, or one for each receipt. */
+        void onSave(List<JSONObject> ops, String said);
 
         void onHideAll();
 
@@ -49,8 +50,20 @@ final class MoneyPanel {
     private static final int BLUE = Color.parseColor("#2F7BF5");
     private static final int RED = Color.parseColor("#FF6B81");
 
+    /** 🧾 What was checked and is recorded here: one receipt, or several of the same bank. */
+    static final class Receipts {
+        final String act;
+        final List<ReceiptRead.Receipt> list;
+
+        Receipts(String act, List<ReceiptRead.Receipt> list) {
+            this.act = act;
+            this.list = list;
+        }
+    }
+
     private final Context context;
     private final JSONObject state;
+    private final Receipts receipts;
     /** The place it writes on; null until he chooses one («＋»). */
     private JSONObject row;
     private JSONObject form = new JSONObject();
@@ -69,6 +82,8 @@ final class MoneyPanel {
     private String cat = "";
     private String to = "";
     private String toName = "";
+    /** The device chosen has no customer: it takes no debt. */
+    private boolean nobody;
     private EditText amount;
     private EditText received;
     private EditText note;
@@ -78,11 +93,12 @@ final class MoneyPanel {
     /** The notifications the amounts were taken from, by field. */
     private final List<Object[]> taken = new ArrayList<>();
 
-    MoneyPanel(Context context, JSONObject state, JSONObject row, JSONArray people, Listener listener) {
+    MoneyPanel(Context context, JSONObject state, JSONObject row, JSONArray people, Receipts receipts, Listener listener) {
         this.context = context;
         this.state = state;
         this.row = row;
         this.people = people;
+        this.receipts = receipts;
         this.listener = listener;
         this.density = context.getResources().getDisplayMetrics().density;
     }
@@ -124,7 +140,7 @@ final class MoneyPanel {
         card.addView(error, wide(dp(6)));
 
         LinearLayout foot = line();
-        foot.addView(link("🙈 أخفِ الأيقونات", v -> listener.onHideAll()), new LinearLayout.LayoutParams(0, dp(40), 1));
+        if (receipts == null) foot.addView(link("🙈 أخفِ الأيقونات", v -> listener.onHideAll()), new LinearLayout.LayoutParams(0, dp(40), 1));
         foot.addView(link("↗️ افتح «حسابي»", v -> listener.onOpenApp()), new LinearLayout.LayoutParams(0, dp(40), 1));
         card.addView(foot, wide(dp(4)));
 
@@ -160,7 +176,7 @@ final class MoneyPanel {
         places.removeAllViews();
         JSONArray all = state.optJSONArray("rows");
         List<View> chips = new ArrayList<>();
-        for (int i = 0; all != null && i < all.length() && lines == null; i++) {
+        for (int i = 0; all != null && i < all.length() && lines == null && receipts == null; i++) {
             final JSONObject one = all.optJSONObject(i);
             if (one == null || !writes(one)) continue;
             boolean on = row != null && one.optString("id").equals(row.optString("id"));
@@ -169,6 +185,8 @@ final class MoneyPanel {
             else places.addView(chip, gap());
             chips.add(chip);
         }
+
+        if (receipts != null) places.addView(text(receiptWords(), 13, DIM, true));
 
         toStart(places);
         toStart(tabs);
@@ -192,7 +210,28 @@ final class MoneyPanel {
             if (chips.size() % 2 == 1) pair.addView(new View(context), new LinearLayout.LayoutParams(0, dp(46), 1));
         } else if (lines != null) for (int i = 0; i < lines.length(); i++) body.addView(text("\u200F" + lines.optString(i), 15, Color.WHITE, false), wide(dp(6)));
         else if (acts == null || acts.length() == 0) body.addView(text("لا توجد عملية تُكتب من هنا.", 14, DIM, false));
-        else pick(acts.optString(0));
+        else pick(receipts == null ? acts.optString(0) : receipts.act);
+    }
+
+    private String receiptWords() {
+        int n = receipts.list.size();
+        if (n > 1) return "🧾 " + (n == 2 ? "إيصالان" : n + (n > 10 ? " إيصالًا" : " إيصالات")) + "، كل واحد يُسجَّل وحده برقمه";
+        return "🧾 إيصال رقم \u2066" + receipts.list.get(0).ref + "\u2069";
+    }
+
+    private double amountOf(ReceiptRead.Receipt r) {
+        return MoneyLineRules.receiptAmount(r.amount, r.unit, row.optString("unit"));
+    }
+
+    /** From receipts the amount is there; the sum of several is not written over. */
+    private EditText amountField(String label, String dir) {
+        if (receipts == null) return field(label, said(form.optJSONArray("said"), dir));
+        EditText e = field(label, new ArrayList<>());
+        double sum = 0;
+        for (ReceiptRead.Receipt r : receipts.list) sum += amountOf(r);
+        if (sum > 0) e.setText(MoneyLineRules.plain(sum).replace(",", ""));
+        if (receipts.list.size() > 1) e.setEnabled(false);
+        return e;
     }
 
     /** A new row of buttons starts from its right end: the one chosen is there. */
@@ -234,6 +273,7 @@ final class MoneyPanel {
             case "out": return "➖ مصروف";
             case "in": return "➕ دخل";
             case "client": return "👤 دفعة زبون";
+            case "debt": return "📈 دين على زبون";
             case "move": return "🔁 نقل";
             case "usdt": return "💱 شراء USDT";
             default: return "💳 شحن البطاقة";
@@ -246,6 +286,7 @@ final class MoneyPanel {
         cat = "";
         to = "";
         toName = "";
+        nobody = false;
         amount = null;
         received = null;
         note = null;
@@ -263,6 +304,7 @@ final class MoneyPanel {
         JSONArray acts = form.optJSONArray("acts");
         for (int i = 0; acts != null && i < acts.length(); i++) {
             final String a = acts.optString(i);
+            if (receipts != null && ("usdt".equals(a) || "topup".equals(a))) continue;
             tabs.addView(chip(actName(a), a.equals(act), v -> pick(a)), gap());
         }
         body.removeAllViews();
@@ -274,20 +316,26 @@ final class MoneyPanel {
                 topup();
                 break;
             case "client":
-                amount = field("دفع الزبون (" + row.optString("unit") + ")", said(form.optJSONArray("said"), "in"));
-                customer();
+                amount = amountField("دفع الزبون (" + row.optString("unit") + ")", "in");
+                customer("من الزبون؟");
                 noteField();
-                save("👤 سجّل الدفعة");
+                save("👤 سجّل الدفعة · ينقص دينه");
+                break;
+            case "debt":
+                amount = amountField("دفعت عن الزبون (" + row.optString("unit") + ")", "out");
+                customer("على أي زبون؟");
+                noteField();
+                save("📈 سجّل الدين · يزيد ما عليه");
                 break;
             case "move":
-                amount = field("المبلغ (" + row.optString("unit") + ")", said(form.optJSONArray("said"), "out"));
+                amount = amountField("المبلغ (" + row.optString("unit") + ")", "out");
                 choices("إلى أين؟", form.optJSONArray("to"), true);
                 noteField();
                 save("🔁 سجّل النقل");
                 break;
             default:
                 boolean out = "out".equals(act);
-                amount = field("المبلغ (" + row.optString("unit") + ")", said(form.optJSONArray("said"), act));
+                amount = amountField("المبلغ (" + row.optString("unit") + ")", act);
                 choices(out ? "نوع المصروف" : "نوع الدخل", state.optJSONArray(out ? "outCats" : "inCats"), false);
                 noteField();
                 save(out ? "➖ سجّل المصروف" : "➕ سجّل الدخل");
@@ -296,13 +344,13 @@ final class MoneyPanel {
 
     private static final int FOUND_MOST = 6;
 
-    /** «دفعة زبون»: he writes a part of the name, the phone, the email or the KIT and taps the device; the payment goes on its account. */
-    private void customer() {
+    /** «دفعة زبون»: he writes a part of the name, the phone, the email or the KIT and taps the device; the payment (or the debt) goes on its customer's account. */
+    private void customer(String ask) {
         if (people == null || people.length() == 0) {
             body.addView(text("قائمة الزبائن لم تصل بعد. افتح STAR NET مرة ثم ارجع.", 13, DIM, false), wide(dp(8)));
             return;
         }
-        body.addView(text("من الزبون؟", 13, DIM, true), wide(dp(8)));
+        body.addView(text(ask, 13, DIM, true), wide(dp(8)));
         search = input("🔍 الاسم أو الهاتف أو الإيميل أو KIT");
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -332,6 +380,7 @@ final class MoneyPanel {
                     // a second tap: another one
                     to = on ? "" : id;
                     toName = on ? "" : d.optString("n");
+                    nobody = !on && lineOf(d, "👤").contains("غير محدد");
                     say("");
                     draw[0].run();
                 }), wide(dp(4)));
@@ -488,19 +537,39 @@ final class MoneyPanel {
                     say("ابحث عن الزبون واختر جهازه");
                     return;
                 }
+                if ("debt".equals(act) && to.isEmpty()) {
+                    say("ابحث عن الزبون واختر جهازه");
+                    return;
+                }
+                if ("debt".equals(act) && nobody) {
+                    say("هذا الجهاز بلا زبون. اربطه بزبون في STAR NET أولًا");
+                    return;
+                }
                 op.put("amount", v);
                 if (!cat.isEmpty()) op.put("cat", cat);
                 if (!to.isEmpty()) op.put("to", to);
                 if (note != null && note.length() > 0) op.put("note", note.getText().toString().trim());
-                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : ("client".equals(act) ? " على " : " إلى ") + toName);
+                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : ("client".equals(act) || "debt".equals(act) ? " على " : " إلى ") + toName);
             }
             JSONArray from = new JSONArray();
             for (Object[] t : taken) if (((EditText) t[0]).getText().toString().equals(t[2])) from.put(t[1]);
             op.put("said", from);
-            listener.onSave(op, said);
+            listener.onSave(receipts == null ? java.util.Collections.singletonList(op) : each(op), said);
         } catch (JSONException impossible) {
             say("تعذّر الحفظ");
         }
+    }
+
+    /** One record for each receipt, with its own number, day and amount. */
+    private List<JSONObject> each(JSONObject op) throws JSONException {
+        List<JSONObject> out = new ArrayList<>();
+        for (ReceiptRead.Receipt r : receipts.list) {
+            JSONObject one = new JSONObject(op.toString()).put("id", "quick-" + UUID.randomUUID()).put("ref", r.ref).put("bank", r.bank);
+            if (r.on != null) one.put("on", r.on);
+            if (receipts.list.size() > 1) one.put("amount", amountOf(r));
+            out.add(one);
+        }
+        return out;
     }
 
     private void say(String words) {

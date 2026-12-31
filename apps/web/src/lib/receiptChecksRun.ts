@@ -8,11 +8,11 @@ import { ingestBankNotices, loadBankInbox } from "./bankNotices";
 import { savedToDisk } from "./bigStorage";
 import { cfOn, loadCfState } from "./cfSync";
 import { browserLinkStorage, loadLinkConfig, loadLinkState } from "./deviceLink";
-import { loadLedgerStore } from "./ledgerStore";
 import { writeCount } from "./linkDirty";
 import { MY_NUMBERS_KEY } from "./myNumbers";
 import { digitsOnly } from "./receiptCheck";
 import { addChecks, cleanChecks, knownRefs, loadReceiptChecks, RECEIPT_CHECKS_KEY, saveReceiptChecks } from "./receiptChecks";
+import { receiptMoneyNow } from "./receiptMoneyRun";
 import { isRepWorkspace } from "./repMode";
 import { askKlas } from "./screenIndexRun";
 import { loadAccounts } from "./telegramCommands";
@@ -29,6 +29,9 @@ const STORES = [
   "starnet_bank_inbox_v1",
   "starnet_money_accounts_v1",
   "starnet_portal_pay_v1",
+  "starnet_personal_income_v1",
+  "starnet_personal_expenses_v1",
+  "starnet_party_adjustments_v1",
   MY_NUMBERS_KEY,
 ] as const;
 
@@ -67,8 +70,7 @@ export async function receiptChecksRound(before: () => Promise<void>): Promise<n
   const { reps, refs, repName } = usedElsewhereNow();
   const list = knownRefs({
     checks: loadReceiptChecks(),
-    ledger: loadLedgerStore(),
-    deviceName: (id) => names.get(id) ?? "",
+    money: receiptMoneyNow((id) => names.get(id) ?? ""),
     whatsapp: loadWaReceipts(),
     reps,
     repName,

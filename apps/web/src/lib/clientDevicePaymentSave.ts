@@ -16,7 +16,7 @@ export type SaveClientDevicePaymentResult =
 export function saveClientDevicePayment(
   ledgerStore: LedgerByAccount,
   device: { id: string; name: string; email?: string },
-  input: { amount: number; currencyCode: string; date: string; note?: string; paymentMethod?: PaymentMethod; cashMoved?: boolean; heldByRepId?: string; entryId?: string; currencyConfirmed?: boolean; handoverId?: string; botId?: string; sifaMruPer1000?: number },
+  input: { amount: number; currencyCode: string; date: string; note?: string; paymentMethod?: PaymentMethod; cashMoved?: boolean; heldByRepId?: string; entryId?: string; currencyConfirmed?: boolean; handoverId?: string; botId?: string; sifaMruPer1000?: number; receiptRef?: string },
 ): SaveClientDevicePaymentResult {
   const allocationStore = loadAllocationStore();
   const entries = getAccountEntries(ledgerStore, device.id);
@@ -35,6 +35,7 @@ export function saveClientDevicePayment(
   if (input.heldByRepId) result.entry.heldByRepId = input.heldByRepId;
   if (input.handoverId) result.entry.handoverId = input.handoverId;
   if (input.botId) result.entry.botId = input.botId;
+  if (input.receiptRef) result.entry.receiptRef = input.receiptRef;
   if (input.currencyConfirmed) result.entry.currencyConfirmed = true;
   // 💱 the customers' سيفا rate of this payment, locked on it (customerSifaRate.ts)
   if (input.currencyCode === "SIFA" && input.sifaMruPer1000 !== undefined && input.sifaMruPer1000 > 0) result.entry.sifaMruPer1000 = input.sifaMruPer1000;

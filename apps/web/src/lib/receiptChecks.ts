@@ -9,8 +9,8 @@
 
 import type { ReceiptRegistry } from "./receiptCheck";
 import { receiptDateLabel } from "./receiptCheck";
-import type { LedgerByAccount } from "./ledgerStore";
 import { normalizeRef, usedRefText, type UsedRef } from "./paymentRefs";
+import type { ReceiptUsed } from "./receiptMoney";
 import { SEDAD_REF_SHAPE } from "./walletPage";
 import { dayTime, firstUses, fromText, type BankMoney, type WaReceipt } from "./waReceipts";
 
@@ -90,35 +90,12 @@ export function firstChecks(list: ReceiptCheck[]): (ReceiptCheck & { again: Rece
   return [...byRef.values()].reverse();
 }
 
-export interface PaidWith {
-  accountId: string;
-  entryId: string;
-  /** yyyy-mm-dd. */
-  date: string;
-  amount: number;
-  currency: string;
-}
-
-/** The payments recorded with a receipt: its number → the payment (deleted = the number is free again). */
-export function paidWithReceipts(ledger: LedgerByAccount): Map<string, PaidWith> {
-  const out = new Map<string, PaidWith>();
-  for (const [accountId, entries] of Object.entries(ledger)) {
-    for (const e of entries) if (e.receiptRef && e.kind === "credit") out.set(normalizeRef(e.receiptRef), { accountId, entryId: e.id, date: e.date, amount: e.amount, currency: e.currency });
-  }
-  return out;
-}
-
-/** «سُجّلت به دفعة على جهاز كذا يوم 30/12». */
-export function paidText(p: PaidWith, deviceName: string): string {
-  return `سُجّلت به دفعة${deviceName ? ` على «${deviceName}»` : ""} يوم ${receiptDateLabel(p.date)}`;
-}
-
 /** «فحصه فلان · 30/12 17:50»; `mine` = this very phone. */
 export function checkedText(c: ReceiptCheck, mine: boolean): string {
   return `${mine ? "فحصته أنت" : `فحصه ${c.by || "عضو في الفريق"}`} · \u2066${dayTime(c.at)}\u2069${c.level === "fake" ? " · وكان غالبًا مزوّرًا" : ""}`;
 }
 
-/** What the phone keeps of a number (native ReceiptDesk.java): p a payment · r a rep's / a customer's request · c a check · m twice on WhatsApp · w once on WhatsApp ·
+/** What the phone keeps of a number (native ReceiptDesk.java): p money was recorded with it · r a rep's / a customer's request · c a check · m twice on WhatsApp · w once on WhatsApp ·
  * b the bank's own notification (`a` its amount). `d` when it was made: only Sedad's, whose numbers grow with the time. */
 export interface KnownRef {
   r: string;
@@ -132,8 +109,8 @@ export interface KnownRef {
 
 export interface KnownInput {
   checks: ReceiptCheck[];
-  ledger: LedgerByAccount;
-  deviceName: (accountId: string) => string;
+  /** What was recorded with a receipt (lib/receiptMoney.ts). */
+  money: Map<string, ReceiptUsed>;
   whatsapp: WaReceipt[];
   reps: ReceiptRegistry;
   repName: (id: string) => string;
@@ -151,7 +128,7 @@ const madeAt = (ref: string, on: string | undefined): { d?: string } => (on && o
 export function knownRefs(x: KnownInput): KnownRef[] {
   const out: KnownRef[] = [];
   const from = x.now - KEEP_DAYS * DAY;
-  for (const [r, p] of paidWithReceipts(x.ledger)) out.push({ r, k: "p", t: paidText(p, x.deviceName(p.accountId)) });
+  for (const [r, u] of x.money) out.push({ r, k: "p", t: u.text });
   for (const [key, use] of Object.entries(x.reps)) {
     if (!key.startsWith("ref:") || Date.parse(use.at) < from) continue;
     const name = x.repName(use.repId);

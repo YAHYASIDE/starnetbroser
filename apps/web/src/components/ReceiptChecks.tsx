@@ -11,7 +11,9 @@ import { homePaymentHref, type PaymentPrefill } from "@/lib/homeActions";
 import { loadUsedRefs, normalizeRef, usedRefText } from "@/lib/paymentRefs";
 import { loadLedgerStore, PAYMENT_METHODS } from "@/lib/ledgerStore";
 import { CFA_PER_SIFA, receiptDateLabel } from "@/lib/receiptCheck";
-import { firstChecks, loadReceiptChecks, paidText, paidWithReceipts, saveReceiptChecks, type CheckLevel, type ReceiptCheck, type ReceiptPay } from "@/lib/receiptChecks";
+import { firstChecks, loadReceiptChecks, saveReceiptChecks, type CheckLevel, type ReceiptCheck, type ReceiptPay } from "@/lib/receiptChecks";
+import { receiptOuguiya } from "@/lib/receiptMoney";
+import { receiptMoneyNow } from "@/lib/receiptMoneyRun";
 import { loadAccounts } from "@/lib/telegramCommands";
 import { amountText, dayTime, SHOT_BANK_LABELS } from "@/lib/waReceipts";
 import { shotsPhoneId } from "@/lib/waReceiptsDeps";
@@ -31,11 +33,11 @@ function useDevices(): StarlinkAccountSummary[] | null {
   return accounts;
 }
 
-/** The payment form opens with this: a فرانك receipt is a سيفا payment (÷5) by أورانج / نيتا. */
+/** The payment form opens with this: a فرانك receipt is a سيفا payment (÷5) by أورانج / نيتا; a bank's MRU is ten of the app's أوقية. */
 function prefillOf(p: ReceiptPay & { amount: number }): PaymentPrefill {
   const method = PAYMENT_METHODS.find((m) => m === p.bank);
   if (p.unit === "CFA") return { amount: p.amount / CFA_PER_SIFA, currency: "SIFA", ref: p.ref, ...(method === "orange" || method === "nita" ? { method } : {}) };
-  return { amount: p.amount, currency: "MRU", ref: p.ref, ...(method ? { method } : {}) };
+  return { amount: p.unit === "MRU" ? receiptOuguiya(p.amount) : p.amount, currency: "MRU", ref: p.ref, ...(method ? { method } : {}) };
 }
 
 /** 💵 «سجّل دفعة زبون» of a checked receipt: the customer, then his payment form with the amount and the receipt's number. A receipt already used says so first. */
@@ -45,9 +47,9 @@ export function ReceiptPaySheet({ pay, onClose }: { pay: ReceiptPay; onClose: ()
   const [clients] = useState(loadClientStore);
   const [ledger] = useState(loadLedgerStore);
   const [anyway, setAnyway] = useState(false);
-  const paid = paidWithReceipts(ledger).get(normalizeRef(pay.ref));
   const [orders] = useState(loadUsedRefs);
   const order = orders.find((u) => normalizeRef(u.key.split("|")[1] ?? "") === normalizeRef(pay.ref));
+  const paid = useMemo(() => receiptMoneyNow((id) => accounts?.find((a) => a.id === id)?.name ?? "").get(normalizeRef(pay.ref)), [accounts, pay.ref]);
   if (!accounts) return <PartySheet title="💵 دفعة من إيصال" onClose={onClose}><p className="party-empty">أفتح قائمة الزبائن…</p></PartySheet>;
   if ((paid || order) && !anyway) {
     return (
@@ -55,7 +57,7 @@ export function ReceiptPaySheet({ pay, onClose }: { pay: ReceiptPay; onClose: ()
         <div className="shot-sheet">
           <div className="shot-verdict is-fake">
             <strong>⛔ هذا الإيصال مستعمل من قبل</strong>
-            <span>{paid ? paidText(paid, accounts.find((a) => a.id === paid.accountId)?.name ?? "") : usedRefText(order!)}</span>
+            <span>{paid ? paid.text : usedRefText(order!)}</span>
           </div>
           <button type="button" className="dialog-primary" onClick={onClose}>
             إغلاق
@@ -86,7 +88,7 @@ export function ReceiptChecksSheet({ onClose, onPay }: { onClose: () => void; on
   const [open, setOpen] = useState<string | null>(null);
   const accounts = useDevices();
   const me = shotsPhoneId();
-  const paid = useMemo(() => paidWithReceipts(loadLedgerStore()), []);
+  const paid = useMemo(() => receiptMoneyNow((id) => accounts?.find((a) => a.id === id)?.name ?? ""), [accounts]);
   const rows = useMemo(() => {
     const q = normalizeSearchText(query);
     return firstChecks(list).filter((c) => !q || normalizeSearchText([c.ref, c.amount, c.by, SHOT_BANK_LABELS[c.bank]].filter(Boolean).join(" ")).includes(q));
@@ -126,7 +128,7 @@ export function ReceiptChecksSheet({ onClose, onPay }: { onClose: () => void; on
                     <span className="shot-sub">
                       {[SHOT_BANK_LABELS[c.bank], c.phone === me ? "أنت" : c.by].filter(Boolean).join(" · ")} · <bdi dir="ltr">{dayTime(c.at)}</bdi>
                     </span>
-                    {used && <span className="shot-why">💵 {paidText(used, accounts?.find((a) => a.id === used.accountId)?.name ?? "")}</span>}
+                    {used && <span className="shot-why">💵 {used.text}</span>}
                   </button>
                   {open === c.id && (
                     <div className="receipt-check-open">

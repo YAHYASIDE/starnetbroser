@@ -6,10 +6,11 @@ import { loadCardDeposits } from "./kastCards";
 import { loadLedgerStore } from "./ledgerStore";
 import { loadBankInbox, pendingSuggestions } from "./bankNotices";
 import type { MoneyAccount } from "./moneyAccounts";
-import { answerNotices, cleanOps, saveQuickOp, shareReceived, type QuickOp } from "./moneyLineOps";
+import { answerNotices, cleanOps, saveQuickOp, shareReceived, usedReceipt, type QuickOp } from "./moneyLineOps";
 import { lineAllowed, readLineChoices, usualChoices } from "./moneyLineRun";
 import { LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
 import { loadIncome } from "./myMoney";
+import { loadPartyAdjustments } from "./partyBalanceStore";
 import { loadPersonalExpenses } from "./personalExpenses";
 import { loadCardTopUps } from "./starlinkDebt";
 import { loadPlaceBalances } from "./placeLedgerData";
@@ -68,6 +69,52 @@ describe("➕ an operation written on the screen is the record he would type", (
     expect(loadCardTopUps()).toHaveLength(1);
     expect(now().card!.USD).toBe(49.99);
     expect(now().n!.USD).toBe(450);
+  });
+});
+
+describe("📈 a debt on a customer, and money from a checked receipt", () => {
+  const REF = "0526123011200512345";
+  const devices = [{ id: "d1", name: "جهاز تجريبي", clientId: "c1" }, { id: "d2", name: "بلا زبون" }] as StarlinkAccountSummary[];
+  beforeEach(() => window.localStorage.setItem("starnet_clients_v1", JSON.stringify({ c1: { id: "c1", name: "زبون تجريبي", createdAt: "" } })));
+  beforeEach(() => window.localStorage.setItem("starnet_currencies_v1", JSON.stringify({ MRU: { code: "MRU", name: "أوقية", rateFromUsd: 40 } })));
+  const debt = (o: Partial<QuickOp> = {}) => saveQuickOp(op({ act: "debt", to: "d1", amount: 28_000, ...o }), devices);
+
+  it("leaves the bank and the customer owes it, once", () => {
+    expect(debt()).toMatchObject({ ok: true, text: "📈 دين على زبون تجريبي" });
+    expect(debt().ok).toBe(true);
+    expect(loadPartyAdjustments()).toHaveLength(1);
+    expect(loadPartyAdjustments()[0]).toMatchObject({ id: "quick-0001", partyId: "c1", direction: "owesUs", amount: 28_000, currencyCode: "MRU", accountId: "b", paymentMethod: "bankily" });
+    expect(now().b!.MRU).toBe(72_000);
+  });
+  it("in cash it leaves الكاش, linked to the debt", () => {
+    debt({ pick: "cash|MRU", amount: 300 });
+    debt({ pick: "cash|MRU", amount: 300 });
+    expect(loadCashEntries().map((e) => [e.kind, e.amount, e.sourceId])).toEqual([["out", 300, "quick-0001"]]);
+  });
+  it("never on a device with no customer", () => {
+    expect(debt({ to: "d2" })).toMatchObject({ ok: false });
+    expect(debt({ to: "gone" }).ok).toBe(false);
+    expect(loadPartyAdjustments()).toHaveLength(0);
+  });
+  it("a receipt becomes one record, on its own day, and is refused the second time", () => {
+    const names = new Map([["d1", "جهاز تجريبي"]]);
+    const first = op({ act: "in", amount: 28_000, ref: REF, bank: "bankily", on: "2026-12-29T11:20:05" });
+    expect(usedReceipt(first, names)).toBeNull();
+    saveQuickOp(first, devices);
+    expect(loadIncome()[0]).toMatchObject({ receiptRef: REF, date: "2026-12-29", accountId: "b" });
+    expect(usedReceipt(first, names)).toBeNull(); // handed over again: it finds itself
+    const second = op({ id: "quick-0002", act: "client", to: "d1", amount: 28_000, ref: REF });
+    expect(usedReceipt(second, names)).toMatchObject({ ok: false });
+    window.localStorage.setItem("starnet_personal_income_v1", "[]");
+    expect(usedReceipt(second, names)).toBeNull();
+    saveQuickOp(second, devices);
+    expect(loadLedgerStore().d1![0]!.receiptRef).toBe(REF);
+    debt({ id: "quick-0003", ref: "0526123011200599999" });
+    expect(usedReceipt(op({ id: "quick-0004", ref: "0526123011200599999" }), names)).toMatchObject({ text: expect.stringContaining("دين على «زبون تجريبي»") });
+  });
+  it("a day still to come on it is not believed", () => {
+    saveQuickOp(op({ act: "out", ref: REF, on: "2027-01-05" }));
+    expect(loadPersonalExpenses()[0]).toMatchObject({ date: "2026-12-30", receiptRef: REF });
   });
 });
 
@@ -148,8 +195,8 @@ describe("the bank's notification he filled it from", () => {
 describe("what each icon offers", () => {
   const input = { book, movements: [], moves: [{ id: "a", place: "b", currency: "MRU", signed: -36_000, at: AT, who: "DEMO" }, { id: "c", place: "n", currency: "USD", signed: 84, at: AT }, { id: "f", place: "o", currency: "SIFA", signed: 200, at: AT }] };
   it("by place", () => {
-    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "in", "client", "move", "usdt"]);
-    expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "in", "move"]);
+    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "client", "debt", "in", "move", "usdt"]);
+    expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "debt", "in", "move"]);
     expect(lineForm(input, "card|USD").acts).toEqual(["topup"]);
     expect(lineForm(input, "b|MRU").to.map((t) => t.id)).toEqual(["cash", "s"]);
     expect(lineForm(input, "b|MRU").said[0]).toMatchObject({ id: "a", dir: "out", amount: 36_000 });

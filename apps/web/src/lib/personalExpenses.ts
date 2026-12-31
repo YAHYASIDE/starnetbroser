@@ -102,6 +102,8 @@ export interface PersonalExpense {
   recurringId?: string;
   /** Paid from a bank / wallet (moneyAccounts.ts) instead of الكاش. */
   accountId?: string;
+  /** 🧾 The bank receipt it was recorded from (lib/receiptMoney.ts): the same receipt is never recorded twice. */
+  receiptRef?: string;
 }
 
 export type PersonalExpenseList = PersonalExpense[];
@@ -206,6 +208,7 @@ export function editPersonalExpense(list: PersonalExpenseList, id: string, input
   if (!checked.ok) return checked;
   const expense: PersonalExpense = {
     ...checked.expense,
+    ...(existing.receiptRef ? { receiptRef: existing.receiptRef } : {}),
     id,
     createdAt: existing.createdAt,
     ...(existing.recurringId ? { recurringId: existing.recurringId } : {}),

@@ -52,6 +52,8 @@ final class ReceiptDesk {
         boolean mine;
         /** It left one of his numbers, or paid for phone credit: no customer's payment. */
         boolean left;
+        /** Its number is not the bank's: not to be recorded (a list page says it on its line). */
+        boolean fake;
         /** The list has come from the app. */
         boolean listed;
         /** When this phone last heard from the team (ms; 0 = in no team, or not told). */
@@ -157,7 +159,7 @@ final class ReceiptDesk {
         out.listed = all != null;
         List<String> his = numbers(all);
         out.mine = ReceiptRead.isMine(r.to, his);
-        out.left = r.credit || (!out.mine && ReceiptRead.isMine(r.from, his));
+        out.left = r.credit || (!r.in && !out.mine && ReceiptRead.isMine(r.from, his));
         JSONArray list = all == null ? null : all.optJSONArray("list");
         for (int i = 0; list != null && i < list.length(); i++) {
             JSONObject k = list.optJSONObject(i);
@@ -190,6 +192,7 @@ final class ReceiptDesk {
                 if (out.checked == null) out.checked = text;
             } else if (second != null && second.equals(second(its)) && out.twin == null) out.twin = text;
         }
+        if (out.used == null) out.used = MoneyLineService.recorded(context, ref);
         return out;
     }
 

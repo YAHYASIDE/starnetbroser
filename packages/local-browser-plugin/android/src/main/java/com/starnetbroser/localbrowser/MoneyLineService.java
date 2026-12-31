@@ -56,6 +56,9 @@ public class MoneyLineService extends Service {
     private static final String KEY_STATE = "state";
     private static final String KEY_FOLDED = "folded";
     private static final String KEY_OPS = "ops";
+    /** The receipts recorded here: number → {at, id}, until the app's own list says it (ReceiptDesk). */
+    private static final String KEY_REFS = "refs";
+    private static final long REF_MS = 10 * 60_000L;
     /** `x_block` / `y_block`: where he put them, as a part of the free room (a turned screen keeps it). */
     private static final String KEY_X = "x_";
     private static final String KEY_Y = "y_";
@@ -141,8 +144,53 @@ public class MoneyLineService extends Service {
         }
     }
 
-    private static synchronized void keep(Context context, JSONObject op) {
-        prefs(context).edit().putString(KEY_OPS, ops(context).put(op).toString()).commit();
+    /** What he wrote in the window: it waits here until a page of the app keeps it. */
+    static synchronized void keep(Context context, List<JSONObject> written, String said) {
+        JSONArray all = ops(context);
+        JSONObject refs = refs(context);
+        long now = System.currentTimeMillis();
+        try {
+            for (JSONObject op : written) {
+                all.put(op);
+                if (op.has("ref")) refs.put(ReceiptDesk.key(op.optString("ref")), new JSONObject().put("at", now).put("id", op.optString("id")));
+            }
+        } catch (JSONException impossible) {
+            // plain words
+        }
+        prefs(context).edit().putString(KEY_OPS, all.toString()).putString(KEY_REFS, refs.toString()).commit();
+        tell(context, "✓ " + said + (LinkBackgroundService.isRunning() ? "" : "\nتدخل «حسابي» حين تفتح STAR NET"));
+        LinkBackgroundService.bankNews();
+    }
+
+    private static JSONObject refs(Context context) {
+        try {
+            return new JSONObject(prefs(context).getString(KEY_REFS, "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /** This receipt was recorded here and the app's list does not say it yet; null = no. */
+    static synchronized String recorded(Context context, String key) {
+        JSONObject r = key.isEmpty() ? null : refs(context).optJSONObject(key);
+        if (r == null) return null;
+        boolean waits = System.currentTimeMillis() - r.optLong("at") < REF_MS;
+        JSONArray all = ops(context);
+        for (int i = 0; i < all.length() && !waits; i++) waits = r.optString("id").equals(all.optJSONObject(i).optString("id"));
+        return waits ? "سجّلته أنت · " + ReceiptDesk.when(r.optLong("at")) : null;
+    }
+
+    /** The place a bank's receipts are recorded on, on the screen or not; null = this phone records none (not the main one, or the icons are off). */
+    static JSONObject bankRow(Context context, String bank) {
+        JSONObject state = isWanted(context) ? state(context) : null;
+        for (String list : new String[] {"rows", "more"}) {
+            JSONArray all = state == null ? null : state.optJSONArray(list);
+            for (int i = 0; all != null && i < all.length(); i++) {
+                JSONObject row = all.optJSONObject(i);
+                if (row != null && !bank.isEmpty() && bank.equals(row.optString("bank"))) return row;
+            }
+        }
+        return null;
     }
 
     /** Those no page holds now; each is held for LEASE_MS, so the app and its background page never write the same one together. */
@@ -168,7 +216,19 @@ public class MoneyLineService extends Service {
             for (int k = 0; k < results.length(); k++) if (all.getJSONObject(i).optString("id").equals(results.getJSONObject(k).optString("id"))) gone = true;
             if (!gone) kept.put(all.getJSONObject(i));
         }
-        prefs(context).edit().putString(KEY_OPS, kept.toString()).commit();
+        // refused: its receipt is free again; old ones go
+        JSONObject refs = refs(context);
+        JSONObject still = new JSONObject();
+        for (java.util.Iterator<String> keys = refs.keys(); keys.hasNext(); ) {
+            String key = keys.next();
+            JSONObject r = refs.getJSONObject(key);
+            boolean refused = false;
+            for (int k = 0; k < results.length(); k++) refused |= !results.getJSONObject(k).optBoolean("ok") && results.getJSONObject(k).optString("id").equals(r.optString("id"));
+            boolean waits = false;
+            for (int i = 0; i < kept.length(); i++) waits |= kept.getJSONObject(i).optString("id").equals(r.optString("id"));
+            if (!refused && (waits || System.currentTimeMillis() - r.optLong("at") < REF_MS)) still.put(key, r);
+        }
+        prefs(context).edit().putString(KEY_OPS, kept.toString()).putString(KEY_REFS, still.toString()).commit();
         for (int k = 0; k < results.length(); k++) {
             if (!results.getJSONObject(k).optBoolean("ok")) tell(context, "⚠️ لم تُسجَّل العملية: " + results.getJSONObject(k).optString("text") + ". تجدها في «حسابي» ← 📌");
         }
@@ -253,8 +313,12 @@ public class MoneyLineService extends Service {
     }
 
     private JSONObject state() {
+        return state(this);
+    }
+
+    static JSONObject state(Context context) {
         try {
-            return new JSONObject(prefs(this).getString(KEY_STATE, "{}"));
+            return new JSONObject(prefs(context).getString(KEY_STATE, "{}"));
         } catch (JSONException e) {
             return new JSONObject();
         }
@@ -698,17 +762,11 @@ public class MoneyLineService extends Service {
         final JSONObject state = state();
         JSONObject row = rowJson(state, id);
         if (row == null && !id.isEmpty()) return;
-        JSONArray people = DeviceIndex.load(this);
-        // the app's own theme: the text fields and their marks are drawn with it
-        Context themed = new android.view.ContextThemeWrapper(this, android.R.style.Theme_DeviceDefault);
-        View view = new MoneyPanel(themed, state, row, people, new MoneyPanel.Listener() {
+        panel = window(this, windows(), state, row, null, new MoneyPanel.Listener() {
             @Override
-            public void onSave(JSONObject op, String said) {
-                keep(MoneyLineService.this, op);
+            public void onSave(List<JSONObject> ops, String said) {
                 closePanel();
-                boolean now = LinkBackgroundService.isRunning();
-                tell(MoneyLineService.this, "✓ " + said + (now ? "" : "\nتدخل «حسابي» حين تفتح STAR NET"));
-                LinkBackgroundService.bankNews();
+                keep(MoneyLineService.this, ops, said);
             }
 
             @Override
@@ -730,16 +788,23 @@ public class MoneyLineService extends Service {
             public void onClose() {
                 closePanel();
             }
-        }).content();
+        });
+    }
+
+    /** The small window over any app, for the icons and for «كلاص» (a checked receipt); null = Android refused it. */
+    static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, MoneyPanel.Listener listener) {
+        // the app's own theme: the text fields and their marks are drawn with it
+        Context themed = new android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault);
+        View view = new MoneyPanel(themed, state, row, DeviceIndex.load(context), receipts, listener).content();
         int flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
         WindowManager.LayoutParams at = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(), flags, PixelFormat.TRANSLUCENT);
         at.dimAmount = 0.35f;
         at.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         try {
-            windows().addView(view, at);
-            panel = view;
+            windows.addView(view, at);
+            return view;
         } catch (RuntimeException refused) {
-            // the permission was taken back meanwhile
+            return null; // the permission was taken back meanwhile
         }
     }
 }

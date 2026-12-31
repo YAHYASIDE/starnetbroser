@@ -172,6 +172,7 @@ final class ReceiptRead {
     /** The bank's SMS: «ID :» and nothing else. */
     private static final Pattern ID = re("(?<![a-z0-9])[il1|]d\\s*:");
     /** The rows of «Comptes». */
+    private static final Pattern CAME = re("(?<![a-z])cr\\s+\\d");
     private static final Pattern BOOKED = re("(?<![a-z])bkl\\s*[-–—]|(?<![a-z])[dc]r\\s+\\d");
     private static final Pattern CREDIT = re("recharge");
     private static final Pattern DATE_WORD = re("(?<![a-z])date(?![a-z])");
@@ -420,6 +421,8 @@ final class ReceiptRead {
                 out.from = who.get(0);
                 out.to = who.get(1);
             } else if (who.size() == 1) out.from = who.get(0);
+            // the account page says itself which way it went
+            out.in = CAME.matcher(rows.get(0)).find();
         } else {
             out.to = labelled(rows, RECEIVER);
             out.from = labelled(rows, SENDER);

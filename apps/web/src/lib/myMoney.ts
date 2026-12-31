@@ -78,6 +78,8 @@ export interface IncomeRecord {
   recurringId?: string;
   /** Went into a bank / wallet (moneyAccounts.ts) instead of الكاش. */
   accountId?: string;
+  /** 🧾 The bank receipt it was recorded from (lib/receiptMoney.ts): the same receipt is never recorded twice. */
+  receiptRef?: string;
 }
 
 export type IncomeList = IncomeRecord[];
@@ -119,7 +121,7 @@ export function editIncome(list: IncomeList, id: string, input: IncomeInput): In
   if (!existing) return { ok: false, message: "الدخل غير موجود" };
   const checked = addIncome([], input, new Date(), existing.recurringId);
   if (!checked.ok) return checked;
-  const income: IncomeRecord = { ...checked.income, id, createdAt: existing.createdAt };
+  const income: IncomeRecord = { ...checked.income, ...(existing.receiptRef ? { receiptRef: existing.receiptRef } : {}), id, createdAt: existing.createdAt };
   return { ok: true, list: list.map((e) => (e.id === id ? income : e)), income };
 }
 

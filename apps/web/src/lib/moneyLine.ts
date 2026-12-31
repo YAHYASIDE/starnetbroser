@@ -108,6 +108,8 @@ export interface LineRow {
   color: string;
   /** Its shortest name. */
   tag: string;
+  /** The bank whose receipts are its own («كلاص» records a checked one on it). */
+  bank?: string;
 }
 
 /** Each place its own colour, from its own icon; deep enough for white numbers over any app. */
@@ -164,6 +166,7 @@ export function lineChoices(input: LineInput): LineRow[] {
         icon: place.icon,
         tag: shortName(place.name),
         color: placeColor(place.icon, place.id),
+        ...(account?.method && account.method !== "cash" && currency === account.currencyCode ? { bank: account.method } : {}),
         ...(some ? { open: signedText(show(open)) } : {}),
         ...(place.balanceKnown || currency !== place.currency ? {} : { untyped: true }),
       };
@@ -218,7 +221,7 @@ export function cleanLineSettings(v: unknown): MoneyLineSettings | null {
 
 // ---- ➕ the small window an icon opens: what can be written from it, ready for the phone to draw ----
 
-export type ActKind = "out" | "in" | "client" | "move" | "usdt" | "topup";
+export type ActKind = "out" | "in" | "client" | "debt" | "move" | "usdt" | "topup";
 export interface Choice {
   id: string;
   name: string;
@@ -279,13 +282,16 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   const said = saidOf(input, place, currency);
   // the card's money goes only to Starlink; what he writes by hand is its top-up
   if (place === CARD_PLACE) return { acts: binance ? ["topup"] : [], to: [], said: said.filter((x) => x.dir === "in") };
-  const acts: ActKind[] = ["out", "in"];
+  const acts: ActKind[] = ["out"];
   const to = moneyPlaces(input.book)
     .filter((p) => p.id !== place && p.id !== CARD_PLACE && (p.id === CASH_PLACE || p.currency === currency))
     .map((p) => ({ id: p.id, name: `${p.icon} ${p.name}` }));
   const account = input.book.accounts.find((a) => a.id === place);
   // 👤 a customer pays into a bank tied to a way of paying, or in cash (as «دفعة زبون» in «عمليات البنوك»)
   if (place === CASH_PLACE ? LEDGER_CURRENCIES.includes(currency as LedgerCurrency) : account?.method && account.currencyCode === currency) acts.push("client");
+  // 📈 he paid for a customer: it leaves here, and the customer owes it (his Dec 31 2026 «إضافة… على زبون يعني عليه أكبر»)
+  if (LEDGER_CURRENCIES.includes(currency as LedgerCurrency) && (place === CASH_PLACE || account?.currencyCode === currency)) acts.push("debt");
+  acts.push("in");
   if (to.length) acts.push("move");
   if (binance && place === binance.id && currency === "USD") acts.unshift("usdt", "topup");
   else if (binance && currency === "MRU" && usdtSources(input.book).some((a) => a.id === place)) acts.push("usdt");

@@ -2,8 +2,9 @@ import { describe, expect, it } from "vitest";
 import { bankilyStamp, refAgainstDate, refDay } from "./bankilyRef";
 import { homePaymentHref, parseHomePayment, parseHomePaymentPrefill } from "./homeActions";
 import type { LedgerByAccount } from "./ledgerStore";
+import { moneyWithReceipts } from "./receiptMoney";
 import { parseReceipt } from "./receiptCheck";
-import { addChecks, checkedText, cleanChecks, firstChecks, knownRefs, paidWithReceipts, parseReceiptPay, trimChecks, type KnownInput, type ReceiptCheck } from "./receiptChecks";
+import { addChecks, checkedText, cleanChecks, firstChecks, knownRefs, parseReceiptPay, trimChecks, type KnownInput, type ReceiptCheck } from "./receiptChecks";
 import { bankOf, makeJudge, shapeSigns, type WaReceipt } from "./waReceipts";
 
 // every number here is invented
@@ -12,7 +13,7 @@ const FORGED = "0526122911200512345";
 const NOW = Date.parse("2026-12-30T18:00:00Z");
 
 const check = (over: Partial<ReceiptCheck> = {}): ReceiptCheck => ({ id: "c1", at: "2026-12-30T17:50:00.000Z", ref: TRUE, bank: "bankily", amount: 1500, unit: "MRU", level: "ok", why: [], by: "عضو أ", phone: "p1", ...over });
-const input = (over: Partial<KnownInput> = {}): KnownInput => ({ checks: [], ledger: {}, deviceName: () => "جهاز تجريبي", whatsapp: [], reps: {}, repName: () => "مندوب تجريبي", refs: [], bank: [], phone: "p1", now: NOW, ...over });
+const input = (over: Partial<KnownInput> = {}): KnownInput => ({ checks: [], money: new Map(), whatsapp: [], reps: {}, repName: () => "مندوب تجريبي", refs: [], bank: [], phone: "p1", now: NOW, ...over });
 const wa = (over: Partial<WaReceipt> = {}): WaReceipt => ({ id: "w1", at: "2026-12-30T17:45:00.000Z", hash: "h1", bank: "bankily", ref: TRUE, amount: 1500, unit: "MRU", on: "2026-12-30T11:20", from: { name: "مرسل" }, ...over });
 
 describe("the day inside a Bankily number", () => {
@@ -74,8 +75,8 @@ describe("what the phone is told of a number", () => {
   const ledger = { d1: [{ id: "e1", kind: "credit", amount: 1500, currency: "MRU", note: "", email: "", date: "2026-12-30", createdAt: "", receiptRef: TRUE }] } as LedgerByAccount;
 
   it("a payment, a rep's request, a check, the bank", () => {
-    expect(paidWithReceipts(ledger).get(TRUE)?.accountId).toBe("d1");
-    expect(knownRefs(input({ ledger }))).toEqual([{ r: TRUE, k: "p", t: "سُجّلت به دفعة على «جهاز تجريبي» يوم 30/12" }]);
+    const money = moneyWithReceipts({ ledger, incomes: [], expenses: [], adjustments: [], transfers: [], bank: [] }, { device: () => "جهاز تجريبي", client: () => "" });
+    expect(knownRefs(input({ money }))).toEqual([{ r: TRUE, k: "p", t: "سُجّلت به دفعة على «جهاز تجريبي» يوم 30/12" }]);
     expect(knownRefs(input({ reps: { [`ref:${TRUE}`]: { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" }, "img:x": { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" } } }))[0]!.t).toContain("مندوب تجريبي");
     expect(knownRefs(input({ checks: [check({ phone: "p2" })] }))[0]).toMatchObject({ k: "c", i: "c1" });
     expect(knownRefs(input({ bank: [{ id: "n", app: "bankily", at: NOW, amount: 1500, unit: "MRU", ref: TRUE }] }))[0]).toMatchObject({ k: "b", a: 1500, u: "MRU" });

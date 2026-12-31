@@ -192,7 +192,7 @@ function readOperation(above: string[], ref: string, booked: boolean, now: numbe
   const who = booked ? rows.slice(1).flatMap(partiesOf) : [];
   const to = booked ? who[1] : labelled(rows, RECEIVER);
   const from = booked ? who[0] : labelled(rows, SENDER);
-  return clean({ bank: "bankily", ref, to, from, in: !booked && !to && Boolean(from), credit: booked && /recharge/i.test(rows[0]!), ...readAmount(rows, "bankily", undefined), at: readDate(rows, now, bankilyStamp(ref)) });
+  return clean({ bank: "bankily", ref, to, from, in: booked ? /(?<![a-z])cr\s+\d/i.test(rows[0]!) : !to && Boolean(from), credit: booked && /recharge/i.test(rows[0]!), ...readAmount(rows, "bankily", undefined), at: readDate(rows, now, bankilyStamp(ref)) });
 }
 
 /** «Notifications» and «Comptes»: each operation ends with its number. */

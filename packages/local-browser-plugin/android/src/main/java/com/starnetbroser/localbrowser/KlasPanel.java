@@ -40,6 +40,12 @@ final class KlasPanel {
         /** 🧾 One operation of a list page was chosen. */
         void onOperation(ReceiptRead.Receipt operation);
 
+        /** 💸 Record these on their bank: `act` as in MoneyPanel. */
+        void onMoney(String act, List<ReceiptRead.Receipt> receipts);
+
+        /** Back to the page's list. */
+        void onList();
+
         void onTurnOn();
 
         void onAppInfo();
@@ -73,6 +79,12 @@ final class KlasPanel {
     private ReceiptDesk.Known known;
     private List<ReceiptDesk.Known> knownOps = new java.util.ArrayList<>();
     private boolean inTouch;
+    /** The place the receipt's bank is («🟢 بنكيلي»), when this phone records on it; else null. */
+    private String place;
+    private boolean fromList;
+    /** The operations ticked on a list page: all that came to him, at first. */
+    private final java.util.LinkedHashSet<ReceiptRead.Receipt> ticked = new java.util.LinkedHashSet<>();
+    private LinearLayout foot;
 
     KlasPanel(Context context, Listener listener) {
         this.context = context;
@@ -108,6 +120,14 @@ final class KlasPanel {
         return this;
     }
 
+    /** `place`: see above. `fromList`: it was tapped on a list page. */
+    KlasPanel records(String place, boolean fromList) {
+        this.place = place;
+        this.fromList = fromList;
+        for (int i = 0; place != null && i < receipt.ops.size(); i++) if (came(i) && canTick(i)) ticked.add(receipt.ops.get(i));
+        return this;
+    }
+
     private int dp(float v) {
         return Math.round(v * density);
     }
@@ -140,7 +160,7 @@ final class KlasPanel {
         card.addView(head);
 
         body = column();
-        final int most = Math.round(context.getResources().getDisplayMetrics().heightPixels * 0.58f);
+        final int most = Math.round(context.getResources().getDisplayMetrics().heightPixels * (receipt != null && place != null && !receipt.ops.isEmpty() ? 0.48f : 0.58f)); // the list's buttons stay in sight under it
         ScrollView page = new ScrollView(context) {
             @Override
             protected void onMeasure(int width, int height) {
@@ -149,6 +169,8 @@ final class KlasPanel {
         };
         page.addView(body);
         card.addView(page, wide(6));
+        foot = column();
+        card.addView(foot);
         root.addView(card);
         draw();
         return root;
@@ -157,6 +179,7 @@ final class KlasPanel {
     private void draw() {
         tabs.removeAllViews();
         body.removeAllViews();
+        foot.removeAllViews();
         if (receipt != null) {
             tabs.addView(text("🧾 فحص الإيصال", 16, Color.WHITE, true), gap());
             receipt();
@@ -217,9 +240,33 @@ final class KlasPanel {
         if (known.bank != null && known.bankAmount == 0) body.addView(text("🏦 " + known.bank, 14, Color.parseColor("#7BE0A6"), true), wide(8));
         else if (!fake) body.addView(text("وصول المال يثبته إشعار البنك، لا الصورة.", 13, DIM, false), wide(8));
         if (receipt.to != null && !known.mine && !known.left && !fake) body.addView(wideButton("✅ هذا رقمي أو حسابي", FIELD, v -> listener.onRoute("/transfers?mine=" + receipt.to)), high(8));
-        if (!fake && known.bankAmount == 0 && known.used == null && !known.left) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt))), high(8));
+        if (!fake && known.bankAmount == 0 && known.used == null) record();
         again();
         body.addView(text(team(), 12, DIM, false), wide(8));
+    }
+
+    /** 💸 His Dec 31 2026 «إضافة المبلغ بعد الفحص إلى بنكيلي أو لزبون أو إزالته عن زبون»: came to him = off a customer's debt, or only into the bank; went to another = on a customer. */
+    private void record() {
+        if (place == null) {
+            if (!known.left) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt))), high(8));
+            return;
+        }
+        List<ReceiptRead.Receipt> one = java.util.Collections.singletonList(receipt);
+        boolean to = known.mine || receipt.in;
+        boolean away = !to && (known.left || receipt.to != null);
+        if (!away) buttons(body, true, one);
+        if (!to && away) buttons(body, false, one);
+    }
+
+    private void buttons(LinearLayout where, boolean came, List<ReceiptRead.Receipt> list) {
+        boolean many = list.size() > 1;
+        if (came) {
+            where.addView(wideButton(many ? "👤 كلها من زبون واحد · ينقص دينه" : "👤 دفعة من زبون · ينقص دينه", GREEN, v -> listener.onMoney("client", list)), high(8));
+            where.addView(wideButton("➕ أضِف إلى " + place + " فقط", BLUE, v -> listener.onMoney("in", list)), high(6));
+        } else {
+            where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على زبون · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
+            where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
+        }
     }
 
     /** What is printed on it. */
@@ -228,6 +275,8 @@ final class KlasPanel {
         facts.setBackground(box(FIELD, 14, LINE));
         facts.setPadding(dp(12), dp(8), dp(12), dp(10));
         facts.addView(text(receipt.amount > 0 ? money(receipt.amount, receipt.unit) : "⚠️ المبلغ غير مقروء", 20, Color.WHITE, true));
+        String his = inOuguiya(receipt.amount, receipt.unit);
+        if (!his.isEmpty()) facts.addView(text(his, 14, DIM, true), wide(1));
         String bank = ReceiptRead.bankLabel(receipt.bank);
         if (!bank.isEmpty()) facts.addView(text("🏦 " + bank, 14, Color.WHITE, false), wide(3));
         if (receipt.ref != null) facts.addView(text("🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
@@ -241,7 +290,8 @@ final class KlasPanel {
 
     /** «Notifications» and «Comptes» in the bank's app: many receipts on one page, he taps the one he means. */
     private void operations() {
-        banner(receipt.ops.size() == 2 ? "🧾 عمليتان في الشاشة" : "🧾 " + receipt.ops.size() + (receipt.ops.size() > 10 ? " عملية" : " عمليات") + " في الشاشة", FIELD, "اضغط العملية التي تريد فحصها.");
+        banner(receipt.ops.size() == 2 ? "🧾 عمليتان في الشاشة" : "🧾 " + receipt.ops.size() + (receipt.ops.size() > 10 ? " عملية" : " عمليات") + " في الشاشة", FIELD, place == null ? "اضغط العملية التي تريد فحصها." : "اختر بالمربع ما تريد تسجيله، أو اضغط العملية لفحصها وحدها.");
+        if (place != null) pickers();
         for (int i = 0; i < receipt.ops.size(); i++) {
             ReceiptRead.Receipt op = receipt.ops.get(i);
             ReceiptDesk.Known k = i < knownOps.size() ? knownOps.get(i) : new ReceiptDesk.Known();
@@ -254,10 +304,83 @@ final class KlasPanel {
             card.addView(text((op.on == null ? "" : "\u2066" + op.on.substring(8, 10) + "/" + op.on.substring(5, 7) + (op.on.length() > 10 ? " " + op.on.substring(11, 16) : "") + "\u2069 · ") + (who == null ? "" : (op.in || k.mine ? "من " : "إلى ") + "\u2066" + who + "\u2069"), 13, DIM, false), wide(3));
             String before = k.used != null ? k.used : k.checked;
             if (before != null) card.addView(text("🔁 " + before, 13, Color.WHITE, true), wide(3));
+            if (k.fake) card.addView(text("🔴 غالبًا مزوّر", 13, Color.WHITE, true), wide(3));
             card.setOnClickListener(v -> listener.onOperation(op));
-            body.addView(card, wide(8));
+            if (place == null) {
+                body.addView(card, wide(8));
+                continue;
+            }
+            LinearLayout row = line();
+            row.addView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.addView(tick(i), 0, new LinearLayout.LayoutParams(dp(48), dp(56)));
+            body.addView(row, wide(8));
         }
         again();
+        if (ticked.isEmpty()) return;
+        List<ReceiptRead.Receipt> list = new java.util.ArrayList<>(ticked);
+        double sum = 0;
+        for (ReceiptRead.Receipt r : list) sum += r.amount;
+        String his = inOuguiya(sum, list.get(0).unit);
+        foot.addView(text("☑️ " + (list.size() == 1 ? "عملية واحدة" : list.size() == 2 ? "عمليتان" : list.size() + (list.size() > 10 ? " عملية" : " عمليات")) + " · " + money(sum, list.get(0).unit) + (his.isEmpty() ? "" : " " + his), 14, Color.WHITE, true), wide(8));
+        buttons(foot, came(receipt.ops.indexOf(list.get(0))), list);
+    }
+
+    /** It came to one of his numbers. */
+    private boolean came(int i) {
+        return receipt.ops.get(i).in || (i < knownOps.size() && knownOps.get(i).mine);
+    }
+
+    /** Recorded before, forged, not as the bank says, or with no amount: not ticked. */
+    private boolean canTick(int i) {
+        ReceiptDesk.Known k = i < knownOps.size() ? knownOps.get(i) : new ReceiptDesk.Known();
+        ReceiptRead.Receipt op = receipt.ops.get(i);
+        return op.ref != null && op.amount > 0 && k.used == null && !k.fake && k.bankAmount == 0;
+    }
+
+    private void pickers() {
+        int in = 0;
+        int out = 0;
+        for (int i = 0; i < receipt.ops.size(); i++) {
+            if (!canTick(i)) continue;
+            if (came(i)) in++;
+            else out++;
+        }
+        LinearLayout chips = line();
+        boolean toHim = !ticked.isEmpty() && came(receipt.ops.indexOf(ticked.iterator().next()));
+        if (in > 0) chips.addView(chip("⬇️ كل ما وصلني (" + in + ")", toHim && ticked.size() == in, GREEN, v -> tickAll(true)), gap());
+        if (out > 0) chips.addView(chip("⬆️ كل ما خرج (" + out + ")", !toHim && ticked.size() == out && out > 0, ORANGE, v -> tickAll(false)), gap());
+        if (in + out > 0) body.addView(scroll(chips), wide(8));
+    }
+
+    /** The same chip again: none. */
+    private void tickAll(boolean came) {
+        List<ReceiptRead.Receipt> all = new java.util.ArrayList<>();
+        for (int i = 0; i < receipt.ops.size(); i++) if (came(i) == came && canTick(i)) all.add(receipt.ops.get(i));
+        boolean had = ticked.size() == all.size() && ticked.containsAll(all);
+        ticked.clear();
+        if (!had) ticked.addAll(all);
+        draw();
+    }
+
+    private View tick(int i) {
+        ReceiptRead.Receipt op = receipt.ops.get(i);
+        boolean can = canTick(i);
+        TextView t = text(ticked.contains(op) ? "☑" : can ? "☐" : "·", 26, can ? Color.WHITE : DIM, true);
+        t.setGravity(Gravity.CENTER);
+        t.setContentDescription(can ? "اختر " + MoneyLineRules.plain(op.amount) : "لا يُسجَّل من هنا");
+        if (can) t.setOnClickListener(v -> {
+            // what came and what left are not recorded together
+            if (!ticked.isEmpty() && came(receipt.ops.indexOf(ticked.iterator().next())) != came(i)) ticked.clear();
+            if (!ticked.remove(op)) ticked.add(op);
+            draw();
+        });
+        return t;
+    }
+
+    /** «= 28,000 أوقية»: the banks print the new ouguiya, he counts in the old one. */
+    private static String inOuguiya(double amount, String unit) {
+        double his = "MRU".equals(unit) ? MoneyLineRules.receiptAmount(amount, unit, "أوقية") : 0;
+        return his > 0 ? "= \u2066" + MoneyLineRules.plain(his) + "\u2069 أوقية" : "";
     }
 
     /** What is known of each operation of a list page, in its order. */
@@ -272,10 +395,11 @@ final class KlasPanel {
     }
 
     private static String money(double amount, String unit) {
-        return "\u2066" + MoneyLineRules.plain(amount) + "\u2069 " + ("CFA".equals(unit) ? "فرانك" : "أوقية");
+        return "\u2066" + MoneyLineRules.plain(amount) + "\u2069 " + ("CFA".equals(unit) ? "فرانك" : "MRU".equals(unit) ? "MRU" : "");
     }
 
     private void again() {
+        if (fromList) body.addView(wideButton("↩️ ارجع إلى القائمة", FIELD, v -> listener.onList()), high(8));
         body.addView(wideButton("🔄 أعد الفحص", FIELD, v -> listener.onReceipt()), high(8));
     }
 

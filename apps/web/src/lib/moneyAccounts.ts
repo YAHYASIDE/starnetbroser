@@ -56,6 +56,8 @@ export interface AccountTransfer {
   currencyCode: string;
   date: string;
   note?: string;
+  /** 🧾 The bank receipt it was recorded from (lib/receiptMoney.ts): the same receipt is never recorded twice. */
+  receiptRef?: string;
   createdAt: string;
 }
 

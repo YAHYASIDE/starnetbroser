@@ -64,6 +64,7 @@ describe("🧾 reading a transfer receipt (his Nov 7 2026 ask)", () => {
     expect(checkReceiptAmount(read, 75000, "SIFA")).toBe("mismatch");
     expect(checkReceiptAmount({ amount: 3200, unit: "MRU" }, 3200, "MRU")).toBe("ok");
     expect(checkReceiptAmount({ amount: 3200, unit: "MRU" }, 3000, "MRU")).toBe("mismatch");
+    expect(checkReceiptAmount({ amount: 3200, unit: "MRU" }, 32000, "MRU")).toBe("ok");
     expect(checkReceiptAmount({ amount: 75000 }, 15000, "SIFA")).toBe("ok");
     expect(checkReceiptAmount({}, 15000, "SIFA")).toBe("unknown");
     expect(receiptAmountLabel(read)).toBe("75,000 CFA = 15,000 سيفا");

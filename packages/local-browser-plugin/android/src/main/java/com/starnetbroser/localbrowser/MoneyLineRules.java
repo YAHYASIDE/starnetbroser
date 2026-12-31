@@ -102,6 +102,14 @@ final class MoneyLineRules {
         }
     }
 
+    /** A receipt's amount in the unit of the place it goes to: the banks print the new ouguiya, the app counts in the old one (100 MRU = 1,000 أوقية); 5 فرانك = 1 سيفا. 0 = not known. */
+    static double receiptAmount(double printed, String unit, String placeUnit) {
+        if (!(printed > 0)) return 0;
+        if ("MRU".equals(unit)) return "أوقية".equals(placeUnit) ? Math.round(printed * 1000) / 100d : 0;
+        if ("CFA".equals(unit)) return "فرانك".equals(placeUnit) ? printed : "سيفا".equals(placeUnit) ? Math.round(printed * 20) / 100d : 0;
+        return 0;
+    }
+
     /** «1,234.5» */
     static String plain(double v) {
         String n = String.format(Locale.US, "%,.2f", v);

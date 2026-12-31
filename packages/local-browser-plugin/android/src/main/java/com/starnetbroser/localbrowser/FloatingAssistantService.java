@@ -146,6 +146,7 @@ public class FloatingAssistantService extends Service {
         stopTask();
         if (talk != null) talk.close();
         closePanel();
+        closeMoney();
         main.removeCallbacksAndMessages(null);
         if (button != null && windowManager != null) {
             try {
@@ -291,6 +292,9 @@ public class FloatingAssistantService extends Service {
     private ReceiptRead.Receipt receipt;
     private String receiptId = "";
     private String receiptSaid = "";
+    /** The list page an operation was tapped on: he goes back to it. */
+    private ReceiptRead.Receipt list;
+    private View money;
 
     private void checkReceipt() {
         if (working()) return;
@@ -315,7 +319,10 @@ public class FloatingAssistantService extends Service {
     }
 
     private void judge(List<String> rows) {
-        check(ReceiptRead.parse(rows, System.currentTimeMillis()));
+        list = null;
+        ReceiptRead.Receipt read = ReceiptRead.parse(rows, System.currentTimeMillis());
+        check(read);
+        if (!read.ops.isEmpty()) list = read;
     }
 
     private void check(ReceiptRead.Receipt r) {
@@ -340,10 +347,64 @@ public class FloatingAssistantService extends Service {
 
     private void showReceipt(ReceiptRead.Receipt r, ReceiptDesk.Known known, long now) {
         List<ReceiptDesk.Known> ops = new java.util.ArrayList<>();
-        for (ReceiptRead.Receipt op : r.ops) ops.add(ReceiptDesk.look(this, op, ""));
-        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops));
+        for (ReceiptRead.Receipt op : r.ops) {
+            ReceiptDesk.Known k = ReceiptDesk.look(this, op, "");
+            k.fake = ReceiptRead.FAKE.equals(verdict(op, k, now).level);
+            ops.add(k);
+        }
+        JSONObject place = MoneyLineService.bankRow(this, r.ops.isEmpty() ? r.bank : r.ops.get(0).bank);
+        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).records(place == null ? null : place.optString("name"), list != null && r != list && r.ops.isEmpty()));
         receipt = r;
         receiptSaid = said(known);
+    }
+
+    /** 💸 The amount is written in the icons' own small window, on the receipt's bank. */
+    private void openMoney(String act, List<ReceiptRead.Receipt> receipts) {
+        JSONObject row = MoneyLineService.bankRow(this, receipts.get(0).bank);
+        if (row == null) return;
+        closePanel();
+        closeMoney();
+        money = MoneyLineService.window(this, windowManager, MoneyLineService.state(this), row, new MoneyPanel.Receipts(act, receipts), new MoneyPanel.Listener() {
+            @Override
+            public void onSave(List<JSONObject> ops, String said) {
+                closeMoney();
+                MoneyLineService.keep(FloatingAssistantService.this, ops, said);
+                // the others on that page are still to be recorded
+                if (list != null) backToList();
+            }
+
+            @Override
+            public void onHideAll() {
+                closeMoney();
+            }
+
+            @Override
+            public void onOpenApp() {
+                closeMoney();
+                openApp("/money");
+            }
+
+            @Override
+            public void onClose() {
+                closeMoney();
+                if (list != null) backToList();
+            }
+        });
+    }
+
+    private void closeMoney() {
+        if (money == null) return;
+        try {
+            windowManager.removeView(money);
+        } catch (IllegalArgumentException ignored) {
+            // already gone
+        }
+        money = null;
+    }
+
+    private void backToList() {
+        receiptId = "";
+        showReceipt(list, ReceiptDesk.look(this, list, ""), System.currentTimeMillis());
     }
 
     private static String said(ReceiptDesk.Known k) {
@@ -411,6 +472,16 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onOperation(ReceiptRead.Receipt operation) {
             check(operation);
+        }
+
+        @Override
+        public void onMoney(String act, List<ReceiptRead.Receipt> receipts) {
+            openMoney(act, receipts);
+        }
+
+        @Override
+        public void onList() {
+            if (list != null) backToList();
         }
 
         @Override

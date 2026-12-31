@@ -38,6 +38,8 @@ export interface PartyAdjustment extends Authored {
   /** 💱 A سيفا entry of a CLIENT: how many أوقية 1,000 سيفا were worth when it was recorded («سعر سيفا للزبائن»,
    * customerSifaRate.ts) - locked, never recomputed. Absent on older entries and on non-سيفا ones. */
   sifaMruPer1000?: number;
+  /** 🧾 The bank receipt it was recorded from (lib/receiptMoney.ts): the same receipt is never recorded twice. */
+  receiptRef?: string;
   createdAt: string;
 }
 

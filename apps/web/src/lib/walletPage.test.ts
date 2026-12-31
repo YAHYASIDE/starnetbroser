@@ -49,6 +49,7 @@ describe("🟢 Bankily", () => {
       "BKL-Recharge Téléphonique  Dr 1 000 MRU", "22000001  30-12-26 18:16:59", "Trs id: 0626123018165890003",
     )!;
     expect(page.ops!.map((o) => [o.amount, o.from, o.to, o.credit])).toEqual([[2000, "22000001", "33000009", undefined], [500, "44000009", "22000001", undefined], [1000, "22000001", undefined, true]]);
+    expect(page.ops!.map((o) => o.in ?? false)).toEqual([false, true, false]);
   });
 
   it("another page is not touched", () => {
