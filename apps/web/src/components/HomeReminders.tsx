@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect, useState } from "react";
 import { PartySheet } from "./AccountsSection";
 import { reminderWhenLabel } from "@/lib/deviceReminders";
+import { followUpHref } from "@/lib/followUps";
 import { doneReminder, dueReminders, putOffReminder, reminderTargetHref, updateMyReminders, wantsDueReminders, type MyReminder } from "@/lib/myReminders";
 import { SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
 
@@ -51,7 +52,7 @@ export function HomeReminders({ reminders, nameOf, onShowDevice }: { reminders: 
             {due.map((r) => (
               <li key={r.id} className={r.at <= Date.now() ? "device-reminder-due" : undefined}>
                 <strong>
-                  {r.kind === "client" ? "👤" : "📡"} <bdi>{nameOf(r)}</bdi>
+                  {r.followId ? "💬" : r.kind === "client" ? "👤" : "📡"} <bdi>{nameOf(r)}</bdi>
                 </strong>
                 <span dir="auto">{r.note}</span>
                 <small className="author-mark">
@@ -65,7 +66,9 @@ export function HomeReminders({ reminders, nameOf, onShowDevice }: { reminders: 
                   <button type="button" onClick={() => updateMyReminders((list) => putOffReminder(list, r.id))}>
                     ⏭ غدًا
                   </button>
-                  {r.kind === "client" ? (
+                  {r.followId ? (
+                    <Link href={followUpHref(r.followId)}>فتح</Link>
+                  ) : r.kind === "client" ? (
                     <Link href={reminderTargetHref("client", nameOf(r))}>فتح</Link>
                   ) : (
                     <button

@@ -15,6 +15,7 @@ import {
   reminderFields,
   reminderProblem,
   remindersOf,
+  remindFollowUp,
   reopenReminder,
   updateMyReminders,
   type MyReminder,
@@ -37,20 +38,22 @@ const HOURS: [string, string][] = [
 ];
 
 /** ⏰ «تذكير» on one customer or device (lib/myReminders.ts): the date, the hour (picked each time), the note - and what is
- * already set on it: «✓ تم», edit, delete. */
-export function ReminderSheet({ kind, targetId, name, onClose }: { kind: ReminderKind; targetId: string; name: string; onClose: () => void }) {
-  const { open, done } = remindersOf(useMyReminders(), kind, targetId);
+ * already set on it: «✓ تم», edit, delete.
+ * `follow` = of one open conversation (lib/followUps.ts): it has one reminder, a new one takes its place. */
+export function ReminderSheet({ kind, targetId, name, follow, onClose }: { kind: ReminderKind; targetId: string; name: string; follow?: { id: string; note: string }; onClose: () => void }) {
+  const all = useMyReminders();
+  const { open, done } = follow ? remindersOf(all.filter((r) => r.followId === follow.id), kind, targetId) : remindersOf(all, kind, targetId);
   const [editing, setEditing] = useState<string | null>(null);
   const [date, setDate] = useState("");
   const [time, setTime] = useState("");
-  const [note, setNote] = useState("");
+  const [note, setNote] = useState(follow?.note ?? "");
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
 
   function clear() {
     setEditing(null);
     setDate("");
     setTime("");
-    setNote("");
+    setNote(follow?.note ?? "");
   }
 
   /** A chip: what it sets, and «اختر…» goes once it is answered. */
@@ -72,7 +75,7 @@ export function ReminderSheet({ kind, targetId, name, onClose }: { kind: Reminde
     const problem = reminderProblem({ date, time, note }, Date.now());
     if (problem) return setMessage({ ok: false, text: problem });
     const at = reminderAt(date, time)!;
-    const saved = updateMyReminders((list) => (editing ? editReminder(list, editing, { at, note }) : addReminder(list, { kind, targetId, name, at, note })));
+    const saved = updateMyReminders((list) => (editing ? editReminder(list, editing, { at, note }) : follow ? remindFollowUp(list, { kind, targetId, name, at, note, followId: follow.id }) : addReminder(list, { kind, targetId, name, at, note })));
     if (!saved) return setMessage({ ok: false, text: "ذاكرة الهاتف ممتلئة - لم يُحفظ التذكير" });
     clear();
     setMessage({ ok: true, text: `✓ حُفظ - يرن ${reminderWhenLabel({ at, fired: false }, Date.now())}` });
@@ -114,7 +117,7 @@ export function ReminderSheet({ kind, targetId, name, onClose }: { kind: Reminde
           </ul>
         )}
 
-        <strong className="reminder-form-title">{editing ? "✎ تعديل التذكير" : open.length > 0 ? "＋ تذكير آخر" : "متى أذكّرك؟"}</strong>
+        <strong className="reminder-form-title">{editing ? "✎ تعديل التذكير" : open.length > 0 ? (follow ? "غيّر الموعد" : "＋ تذكير آخر") : "متى أذكّرك؟"}</strong>
         <div className="tool-chips">
           {DAYS.map(([label, days]) => {
             const value = dayFromNow(days, Date.now());

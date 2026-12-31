@@ -21,6 +21,13 @@ export interface PhoneAnswer {
   undo?: string;
   /** do: "ask" */
   yes?: boolean;
+  /** do: "task" - 💬 «رد عليه», and the device whose Starlink browser is in front */
+  reply?: boolean;
+  device?: string;
+  /** do: "choose" - what he tapped or wrote; absent = nothing */
+  chose?: string;
+  /** do: "press" - this reply went out */
+  sent?: string;
 }
 export type Phone = (ask: Record<string, unknown>) => Promise<PhoneAnswer>;
 
@@ -28,8 +35,8 @@ interface Bridge {
   klasPhone?(arg: string, ticket: number): void;
 }
 const bridge = (): Bridge | null => (typeof window === "undefined" ? null : ((window as unknown as { StarnetLinkBg?: Bridge }).StarnetLinkBg ?? null));
-/** A question may wait three minutes for him. */
-const ANSWER_MS = 240_000;
+/** A question may wait five minutes for him. */
+const ANSWER_MS = 360_000;
 let ticket = 0;
 const waiting = new Map<number, (a: PhoneAnswer) => void>();
 

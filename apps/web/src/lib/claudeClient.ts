@@ -125,7 +125,7 @@ export async function testClaudeKey(): Promise<ClaudeResult<string>> {
 export interface AssistantTool {
   name: string;
   description: string;
-  schema: { type: "object"; properties: Record<string, { type: "string" | "number" | "boolean"; description?: string }>; required?: string[]; additionalProperties?: boolean };
+  schema: { type: "object"; properties: Record<string, { type: "string" | "number" | "boolean"; description?: string } | { type: "array"; items: { type: "string" }; description?: string }>; required?: string[]; additionalProperties?: boolean };
   run: (input: Record<string, unknown>) => Promise<ToolAnswer> | ToolAnswer;
 }
 

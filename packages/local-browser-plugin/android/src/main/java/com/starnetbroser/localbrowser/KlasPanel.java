@@ -32,6 +32,9 @@ final class KlasPanel {
         /** 📱 He wants to give it a job on this screen. */
         void onTalk();
 
+        /** 💬 Answer the conversation on the screen. */
+        void onReply();
+
         void onPhoto();
 
         /** 🧾 Check the receipt on the screen (again). */
@@ -82,6 +85,8 @@ final class KlasPanel {
     /** The place the receipt's bank is («🟢 بنكيلي»), when this phone records on it; else null. */
     private String place;
     private boolean fromList;
+    /** 💬 There is a conversation to answer. */
+    private boolean replies;
     /** The operations ticked on a list page: all that came to him, at first. */
     private final java.util.LinkedHashSet<ReceiptRead.Receipt> ticked = new java.util.LinkedHashSet<>();
     private LinearLayout foot;
@@ -95,6 +100,12 @@ final class KlasPanel {
     /** The screen could not be read: Android has the reading switched off. */
     KlasPanel off() {
         off = true;
+        return this;
+    }
+
+    /** 💬 There may be a conversation under it (not STAR NET's own pages). */
+    KlasPanel replies(boolean replies) {
+        this.replies = replies;
         return this;
     }
 
@@ -198,6 +209,7 @@ final class KlasPanel {
         else if (off) turnedOff();
         else if (devicesShown) devices();
         else texts();
+        if (ready && replies) body.addView(wideButton("💬 رد عليه", GREEN, v -> listener.onReply()), high(12));
         if (ready) body.addView(wideButton("🎙️ قل له ماذا يعمل هنا", BLUE, v -> listener.onTalk()), high(12));
     }
 

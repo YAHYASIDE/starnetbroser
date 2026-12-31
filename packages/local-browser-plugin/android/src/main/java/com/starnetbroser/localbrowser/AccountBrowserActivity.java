@@ -915,9 +915,18 @@ public class AccountBrowserActivity extends AppCompatActivity {
      * lets the profile be deleted later (ProfileStore#deleteProfile rejects a profile that still
      * has a live WebView attached) without a stale reference to this screen keeping it "in use".
      */
+    /** 💬 The device whose browser is in front now ({id, name}), for the floating «كلاص»; null = another page or app. */
+    static String[] front() {
+        AccountBrowserActivity page = inFront;
+        return page == null || page.accountId == null || page.repMode ? null : new String[] { page.accountId, String.valueOf(page.getIntent().getStringExtra(EXTRA_ACCOUNT_NAME)) };
+    }
+
+    private static volatile AccountBrowserActivity inFront;
+
     @Override
     protected void onResume() {
         super.onResume();
+        inFront = this;
         twoStepHandler.removeCallbacks(loginWatchPoll);
         twoStepHandler.postDelayed(loginWatchPoll, LOGIN_WATCH_MS);
         if (autoCodeWaitsForMail) {
@@ -952,6 +961,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
     @Override
     protected void onPause() {
         super.onPause();
+        if (inFront == this) inFront = null;
         twoStepHandler.removeCallbacks(twoStepPoll);
         twoStepHandler.removeCallbacks(loginWatchPoll);
         // 🔑 the sign-in is written to the phone's storage now (his Nov 21 2026 report: a device just activated came

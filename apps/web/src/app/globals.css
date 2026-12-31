@@ -22904,3 +22904,35 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .kast-card-row > .text-action {
   flex: 1 1 auto;
 }
+
+/* 💬 «المتابعات» */
+.follow-page { display: grid; gap: 12px; align-content: start; }
+.follow-page > * { margin-block: 0; min-width: 0; }
+.follow-agent { display: flex; justify-content: space-between; gap: 10px; padding: 10px 12px; border: 1px solid var(--border); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font-size: 0.82rem; text-decoration: none; }
+.follow-agent > :last-child { flex: 0 0 auto; color: var(--brand); font-weight: 700; }
+.follow-list { display: grid; gap: 8px; margin: 0; padding: 0; list-style: none; }
+.follow-list > li { min-width: 0; }
+.follow-card { --turn: var(--border); display: grid; gap: 5px; width: 100%; min-width: 0; padding: 11px 13px; border: 1px solid var(--border); border-inline-start: 4px solid var(--turn); border-radius: var(--radius-sm); background: var(--surface); color: var(--text); font: inherit; text-align: start; cursor: pointer; }
+.follow-us { --turn: var(--yellow); }
+.follow-them { --turn: var(--brand); }
+.follow-done { --turn: var(--green); }
+.follow-top { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; min-width: 0; }
+.follow-top strong { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.follow-top small { flex: 0 0 auto; font-weight: 700; }
+.follow-clip { display: -webkit-box; overflow: hidden; -webkit-box-orient: vertical; -webkit-line-clamp: 2; font-size: 0.86rem; overflow-wrap: anywhere; }
+.follow-next { -webkit-line-clamp: 1; color: var(--text-muted); }
+.follow-due { color: var(--red); font-weight: 700; }
+.follow-sheet > *, .follow-form > * { margin-block: 0; min-width: 0; }
+.follow-state { display: grid; gap: 4px; padding: 10px 12px; border-inline-start: 4px solid var(--turn); border-radius: var(--radius-sm); background: color-mix(in srgb, var(--turn) 12%, transparent); overflow-wrap: anywhere; }
+.follow-facts { display: grid; gap: 8px; }
+.follow-facts > div { display: grid; grid-template-columns: 92px minmax(0, 1fr); gap: 8px; }
+.follow-facts dt { color: var(--text-muted); font-size: 0.8rem; }
+.follow-facts dd { margin: 0; text-align: right; overflow-wrap: anywhere; }
+.follow-go { display: grid; place-items: center; text-decoration: none; }
+.follow-reply { display: grid; gap: 6px; padding: 10px 12px; border: 1px dashed var(--border); border-radius: var(--radius-sm); }
+.follow-reply p { margin: 0; overflow-wrap: anywhere; white-space: pre-wrap; user-select: text; }
+.follow-log { display: grid; gap: 8px; margin: 8px 0 0; padding: 0; list-style: none; }
+.device-note-log .follow-log > li { display: grid; gap: 2px; overflow-wrap: anywhere; }
+.follow-field { display: grid; gap: 4px; }
+.follow-field > span { font-size: 0.82rem; font-weight: 700; }
+.follow-field textarea { font-family: inherit; }

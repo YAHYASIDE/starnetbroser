@@ -30,6 +30,8 @@ export interface MyReminder {
   /** «✓ تم» */
   doneAt?: string;
   doneBy?: string;
+  /** 💬 The open conversation it is about (lib/followUps.ts). */
+  followId?: string;
 }
 
 export const MY_REMINDERS_KEY = "starnet_reminders_v1";
@@ -104,7 +106,7 @@ function newId(now: number): string {
 
 export function addReminder(
   list: MyReminder[],
-  input: { kind: ReminderKind; targetId: string; name: string; at: number; note: string },
+  input: { kind: ReminderKind; targetId: string; name: string; at: number; note: string; followId?: string },
   now = Date.now(),
   me = currentAuthor(),
 ): MyReminder[] {
@@ -119,6 +121,7 @@ export function addReminder(
       note: input.note.trim().slice(0, MAX_REMINDER_NOTE),
       createdAt: new Date(now).toISOString(),
       ...(me ? { by: me } : {}),
+      ...(input.followId ? { followId: input.followId } : {}),
     },
   ];
 }
@@ -143,6 +146,13 @@ export function reopenReminder(list: MyReminder[], id: string): MyReminder[] {
 /** «⏭ غدًا»: tomorrow, at the same hour. */
 export function putOffReminder(list: MyReminder[], id: string, now = Date.now()): MyReminder[] {
   return list.map((r) => (r.id === id ? { ...r, at: reminderAt(dayFromNow(1, now), reminderFields(r.at).time) ?? now + 86_400_000 } : r));
+}
+
+/** 💬 One conversation has one open reminder: the new one takes the place of the old (`at` null = none any more). */
+export function remindFollowUp(list: MyReminder[], input: { kind: ReminderKind; targetId: string; name: string; at: number | null; note: string; followId: string }, now = Date.now()): MyReminder[] {
+  const kept = list.filter((r) => r.followId !== input.followId || r.doneAt);
+  if (input.at === null) return kept.length === list.length ? list : kept;
+  return addReminder(kept, { ...input, at: input.at }, now);
 }
 
 export function deleteReminder(list: MyReminder[], id: string): MyReminder[] {

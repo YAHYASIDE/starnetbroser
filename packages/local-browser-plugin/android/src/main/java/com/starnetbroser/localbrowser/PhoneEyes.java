@@ -278,13 +278,13 @@ final class PhoneEyes {
 
     private static final Pattern DELETES = words(
             "حذف|احذف|مسح|امسح|ازاله|ازل|افراغ|تفريغ|تصفير|فصل|استرجاع|استعاده|ايقاف|اوقف|حظر|احظر|مغادره|(?:ال)?الغاء (?:ال)?(?:تثبيت|اشتراك|خدمه|ربط|تفعيل)|تسجيل (?:ال)?خروج|اعاده (?:ال)?ضبط",
-            "delete|remove|erase|uninstall|clear|reset|block|log ?out|sign ?out|leave|deactivate|pause|cancel (?:subscription|service|plan|order)|supprimer|effacer|d[ée]sinstaller|bloquer|d[ée]connexion|quitter|r[ée]silier");
+            "eliminar|borrar|cancelar|delete|remove|erase|uninstall|clear|reset|block|log ?out|sign ?out|leave|deactivate|pause|cancel (?:subscription|service|plan|order)|supprimer|effacer|d[ée]sinstaller|bloquer|d[ée]connexion|quitter|r[ée]silier");
     private static final Pattern SENDS = words(
             "ارسال|ارسل|راسل|نشر|انشر|مشاركه|شارك|اعاده (?:ال)?توجيه|اتصال|اتصل|مكالمه",
-            "send|post|publish|share|forward|call|envoyer|publier|partager|appeler");
+            "send|post|publish|share|forward|call|reply|respond|envoyer|publier|partager|appeler|répondre|enviar|responder|llamar");
     private static final Pattern BUYS = words(
             "دفع|ادفع|شراء|اشتر|اشتري|اشترك|تحويل|سحب|تاكيد|جدد|تجديد|اعتماد",
-            "pay|pay now|buy|purchase|subscribe|checkout|place order|order now|confirm|submit|approve|withdraw|transfer|renew|payer|acheter|confirmer|valider|commander");
+            "pagar|comprar|confirmar|aceptar|soumettre|pay|pay now|buy|purchase|subscribe|checkout|place order|order now|confirm|submit|approve|withdraw|transfer|renew|payer|acheter|confirmer|valider|commander");
     private static final Pattern GOES_ON = words("موافق|نعم|متابعه|تم", "ok|okay|yes|oui|continue|continuer|done|accept|d'accord");
 
     /** What this press would do that he must allow first: {@link #DELETE}, {@link #SEND}, {@link #BUY}, {@link #UNKNOWN}; null = it may press by itself. */
@@ -308,6 +308,16 @@ final class PhoneEyes {
         }
         boolean nameless = name.isEmpty() || (own(n).isEmpty() && n.id.isEmpty() && n.kids.isEmpty());
         return nameless && (isChat(seen.app) || isBank(seen.app)) ? UNKNOWN : null;
+    }
+
+    private static final Pattern SENDS_WORDS = words("ارسال|ارسل|رد|اضافه رد", "send|submit|reply|respond|post|envoyer|soumettre|répondre|enviar|responder");
+    private static final Pattern SENDS_ELSE = words("مشاركه|شارك|نشر|اعاده (?:ال)?توجيه|اتصال|اتصل|مكالمه|دفع|طلب", "share|forward|call|pay|order|payment|purchase|voice|location|money");
+
+    /** 💬 The conversation's own «send»: the one press an approved reply gives it ({@link ReplyRules}). Never a call, a share or an order. */
+    static boolean sendsReply(Node n, Seen seen) {
+        if (n.edit || isBank(seen.app)) return false;
+        String all = fold(nameOf(n)) + " " + n.id.replace('_', ' ').toLowerCase(Locale.ROOT);
+        return all.length() <= 60 && SENDS_WORDS.matcher(all).find() && !SENDS_ELSE.matcher(all).find() && !DELETES.matcher(all).find();
     }
 
     /** What it never presses, even asked: said to it as is. Null = allowed. */

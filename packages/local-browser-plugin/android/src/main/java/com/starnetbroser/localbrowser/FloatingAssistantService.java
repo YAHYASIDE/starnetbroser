@@ -266,7 +266,7 @@ public class FloatingAssistantService extends Service {
 
     private void show(List<ScreenRead.Item> items, boolean fromPhoto) {
         JSONArray index = DeviceIndex.load(this);
-        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto));
+        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).replies(overConversation()));
     }
 
     /** 📷 Without the panel and the button over the screen, or it would read them. */
@@ -466,9 +466,16 @@ public class FloatingAssistantService extends Service {
             closePanel();
             AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
             String front = eyes == null ? "" : eyes.currentPackage();
-            // inside STAR NET the conversation there knows its pages better
-            if (eyes == null || front.equals(getPackageName())) openApp("/?action=voice");
-            else talk().write(PhoneHands.label(FloatingAssistantService.this, front));
+            String[] device = AccountBrowserActivity.front();
+            // inside STAR NET the conversation there knows its pages better - but a device's browser is a page like any other
+            if (eyes == null || (front.equals(getPackageName()) && device == null)) openApp("/?action=voice");
+            else talk().write(device != null ? device[1] : PhoneHands.label(FloatingAssistantService.this, front));
+        }
+
+        @Override
+        public void onReply() {
+            closePanel();
+            reply();
         }
 
         @Override
@@ -523,6 +530,9 @@ public class FloatingAssistantService extends Service {
         final String text;
         /** ↩️ Not a job: take back this record. */
         final String undo;
+        /** 💬 «رد عليه», and the device whose Starlink browser was in front. */
+        boolean reply;
+        String device = "";
         volatile boolean taken;
         volatile boolean stopped;
         volatile boolean over;
@@ -543,7 +553,7 @@ public class FloatingAssistantService extends Service {
     private static final long START_MS = 40_000;
     /** A hidden page's clock may tick once a minute only. */
     private static final long SILENT_MS = 200_000;
-    private static final long QUESTION_MINUTES = 3;
+    private static final long QUESTION_MINUTES = 5;
     private volatile Task task;
     private volatile Question question;
     private KlasTalk talk;
@@ -552,6 +562,25 @@ public class FloatingAssistantService extends Service {
     private static final class Question {
         final java.util.concurrent.CountDownLatch wait = new java.util.concurrent.CountDownLatch(1);
         volatile boolean yes;
+        /** 💬 What he chose or wrote. */
+        volatile String said;
+    }
+
+    /** 💬 Something other than STAR NET's own pages is on the screen (a device's browser counts). */
+    private boolean overConversation() {
+        AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+        return eyes != null && (AccountBrowserActivity.front() != null || !getPackageName().equals(eyes.currentPackage()));
+    }
+
+    private void reply() {
+        hands = null;
+        talk().close();
+        talk().work("💬 يقرأ المحادثة…");
+        Task t = new Task("رد على هذه المحادثة.", null);
+        t.reply = true;
+        String[] device = AccountBrowserActivity.front();
+        if (device != null) t.device = device[0];
+        begin(t);
     }
 
     private boolean working() {
@@ -586,6 +615,18 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onAnswer(boolean yes) {
             answerQuestion(yes);
+        }
+
+        @Override
+        public void onReply() {
+            if (overConversation()) reply();
+        }
+
+        @Override
+        public void onChoose(String said) {
+            Question q = question;
+            if (q != null) q.said = said;
+            answerQuestion(true);
         }
 
         @Override
@@ -652,6 +693,24 @@ public class FloatingAssistantService extends Service {
     private final PhoneHands.Host host = new PhoneHands.Host() {
         @Override
         public boolean yes(String words) {
+            return put(() -> talk().ask(words)).yes && !stopped();
+        }
+
+        @Override
+        public String choose(JSONObject ask) {
+            JSONArray options = ask.optJSONArray("options");
+            Question q = put(() -> talk().choose(ask.optString("title"), ask.optString("text"), options == null ? new JSONArray() : options, ask.optString("other")));
+            return stopped() ? null : q.said;
+        }
+
+        @Override
+        public String draft(String text, String arabic, String why) {
+            Question q = put(() -> talk().draft(text, arabic, why));
+            return stopped() || !q.yes ? null : q.said;
+        }
+
+        /** Shows it over the app and waits for him. Not on the main thread. */
+        private Question put(Runnable face) {
             final Question q = new Question();
             main.post(() -> {
                 Task t = task;
@@ -660,7 +719,7 @@ public class FloatingAssistantService extends Service {
                     return;
                 }
                 question = q;
-                talk().ask(words);
+                face.run();
                 if (button != null) button.performHapticFeedback(HapticFeedbackConstants.LONG_PRESS);
             });
             try {
@@ -670,7 +729,7 @@ public class FloatingAssistantService extends Service {
             }
             Task t = task;
             if (t != null) t.alive = SystemClock.uptimeMillis();
-            return q.yes && !stopped();
+            return q;
         }
 
         @Override
@@ -721,6 +780,7 @@ public class FloatingAssistantService extends Service {
                     t.taken = true;
                     out.put("id", t.id).put("text", t.text);
                     if (t.undo != null) out.put("undo", t.undo);
+                    if (t.reply) out.put("reply", true).put("device", t.device);
                 }
             }
             done.tell(out);

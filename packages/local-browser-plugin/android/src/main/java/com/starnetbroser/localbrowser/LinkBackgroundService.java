@@ -83,8 +83,14 @@ public class LinkBackgroundService extends Service {
     }
 
     static void restAfterKlas(Context context) {
-        if (forKlas) stop(context);
+        if (!forKlas) return;
+        // Android closes the whole app when a service is stopped before it showed its notification: it stops itself right after
+        if (shown) stop(context);
+        else restSoon = true;
     }
+
+    private static volatile boolean shown = false;
+    private static volatile boolean restSoon = false;
 
     static void bankNews(long afterMs) {
         tellPage("starnet:bank-news", afterMs);
@@ -100,6 +106,7 @@ public class LinkBackgroundService extends Service {
 
     public static void start(Context context) {
         forKlas = false;
+        restSoon = false;
         try {
             ContextCompat.startForegroundService(context, new Intent(context, LinkBackgroundService.class));
         } catch (RuntimeException refused) {
@@ -131,6 +138,13 @@ public class LinkBackgroundService extends Service {
             if (Build.VERSION.SDK_INT >= 34) startForeground(NOTIFICATION_ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
             else startForeground(NOTIFICATION_ID, notification);
         } catch (RuntimeException refused) {
+            stopSelf();
+            return START_NOT_STICKY;
+        }
+        shown = true;
+        if (restSoon) {
+            restSoon = false;
+            forKlas = false;
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -332,6 +346,7 @@ public class LinkBackgroundService extends Service {
     @Override
     public void onDestroy() {
         running = false;
+        shown = false;
         live = null;
         if (webView != null) {
             webView.destroy();

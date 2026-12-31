@@ -35,10 +35,10 @@ function pick<T>(query: string, list: T[], fields: (t: T) => (string | undefined
   return exact.length > 0 ? exact : list.filter((t) => fuzzyMatches(query, ...fields(t)));
 }
 
-const live = () => loadDemoAccounts([]).filter((a) => !a.deletedAt);
-const devicesOf = (who: string) => pick(who, live(), (d) => [d.name, d.expectedEmail, d.starlinkAccountEmail, d.kitNumber], (d) => d.id);
-const clientsOf = (who: string) => pick(who, Object.values(loadClientStore()), (c) => [c.name, c.phone], (c) => c.id);
-const several = (who: string, names: string[]) => `«${who}» يطابق ${names.length} - أيهم يقصد؟ اسأله.\n${names.slice(0, 12).map((n) => `- ${n}`).join("\n")}`;
+export const live = () => loadDemoAccounts([]).filter((a) => !a.deletedAt);
+export const devicesOf = (who: string) => pick(who, live(), (d) => [d.name, d.expectedEmail, d.starlinkAccountEmail, d.kitNumber], (d) => d.id);
+export const clientsOf = (who: string) => pick(who, Object.values(loadClientStore()), (c) => [c.name, c.phone], (c) => c.id);
+export const several = (who: string, names: string[]) => `«${who}» يطابق ${names.length} - أيهم يقصد؟ اسأله.\n${names.slice(0, 12).map((n) => `- ${n}`).join("\n")}`;
 
 /** Two numbers of one person: the country's digits may be missing from one of them. */
 const samePhone = (a: string | undefined, b: string | undefined) => {

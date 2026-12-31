@@ -35,6 +35,7 @@ import { addFact, addWay, loadFacts, loadWays, saveFacts, saveWays, type KlasCal
 import { logKlasAction } from "./klasLog";
 import { withoutSeen } from "./klasSeen";
 import { klasRecordTools } from "./klasRecords";
+import { klasFollowTool } from "./klasFollow";
 import { VOICE_TARGETS } from "./voiceCommands";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
@@ -44,6 +45,8 @@ export interface KlasEffects {
   openRoute?: string;
   whatsapp?: { link: string; text: string; to: string };
   changed: boolean;
+  /** 💬 the open conversation it wrote down (save_followup) */
+  followId?: string;
   /** the job whose way it kept (save_way) */
   learned?: string;
 }
@@ -270,10 +273,10 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
       },
     },
   ];
-  return [...assistantTools(), ...own, ...klasRecordTools(effects)].map(noted);
+  return [...assistantTools(), ...own, ...klasRecordTools(effects), klasFollowTool(effects)].map(noted);
 }
 
-const WRITES = new Set(["record_payment", "add_expense", "add_reminder", "add_customer", "edit_customer", "edit_device"]);
+const WRITES = new Set(["record_payment", "add_expense", "add_reminder", "add_customer", "edit_customer", "edit_device", "save_followup"]);
 /** This many changes in one job need no question; the next one asks once (his Dec 30 2026 «الحذف والإرسال والجملة»). */
 const FEW = 3;
 

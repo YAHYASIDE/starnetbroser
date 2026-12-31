@@ -7,6 +7,8 @@ into the working session) and whenever a task closes - short, the open lines onl
 
 ## 👤 عليك أنت
 
+- 🔧 Dec 31 2026 الضغط المطوّل على «كلاص» كان يغلق التطبيق: السبب مُثبت بمحرك أندرويد نفسه (ICU) وأُصلح، **لا على هاتفه**. اسأله: هل يفحص الآن وتبقى الأزرار؟ إن أُغلق مرة أخرى: تقرير 🩺.
+- 💬 Dec 31 2026 «رد عليه» و«المتابعات»: مجرّب على محاكي أندرويد وبذكاء وهمي فقط، **لا على صفحة دعم ستارلينك الحقيقية ولا بمفتاحه**. اسأله: هل قرأ التذكرة؟ هل وجد خانة الرد وزر الإرسال؟ هل سأل عن رد بسيط أو أرسل ما كان يجب أن يسأل عنه؟
 - 📱 Dec 30 2026 «كلاص» في الهاتف كله: مجرّب على محاكي أندرويد وبذكاء وهمي فقط، **لا على هاتفه ولا بمفتاحه الحقيقي**. اسأله: هل يرى واتساب وتطبيق Starlink؟ هل يسأل قبل الإرسال؟ هل السرعة مقبولة وكم كلّف في اليوم؟ **المراحل التالية التي وافق على ترتيبها:** بقية سجلات STAR NET (الموردون، المندوبون، الفواتير) مع «تراجع» ← ملفات جاهزة ← العمل وحده في وقت محدد.
 - 🧾 Dec 30 2026 «كلاص» مطولًا يفحص الإيصال: مجرّب على محاكي أندرويد فقط، بإيصالات مخترعة. وصلت الصحيحة (بنكيلي وسداد، Dec 31)، **وبقي أن يرسل 2-3 إيصالات مزوّرة** (قال إنه يستطيع)، وأن يضيف رقم حسابه في «🔢 أرقامي وحساباتي». اسأله: هل يقرأ الرقم كاملًا من صورة واتساب؟ هل قال «مزوّر» على صحيح؟ هل يظهر فحص الزميل على هاتفه خلال ثوانٍ؟
 - 💸 Dec 31 2026 التسجيل من «كلاص» والأيقونات (دفعة، دين، بنكيلي، عدة إيصالات): مجرّب على محاكي أندرويد وصفحة التطبيق فقط، **لا على هاتفه**. اسأله: هل المبلغ صحيح بالأوقية؟ هل اختار كل ما وصله؟ **وليراجع الدفعات التي سجّلها من إيصال بنسخة Dec 30: كان المبلغ أصغر 10 مرات** (يحذفها ويعيدها).
@@ -100,8 +102,8 @@ into the working session) and whenever a task closes - short, the open lines onl
    → defaults: the invoices (date, subscription / order, amount, paid or not) + the balance in Starlink's currency and
    in USD / سيفا, a «💳 ادفع الآن» that opens the device's payment page with his card filled; the button on the device
    card (sheet). Waits only for the Billing snapshot.
-1. 💬 Auto-reply on the Starlink support page (#89, his agent 4) - waits for 1 + 2 above. Auto-send only when
-   `safe_to_send`.
+1. 💬 Auto-reply on the Starlink support page (#89, his agent 4): BUILT Dec 31 2026 as «💬 رد عليه» on «كلاص», started by
+   him. Not built: answering a support ticket by itself with nobody holding the phone.
 1b. 🤖 WhatsApp agent (his agent 5): WORKS since Nov 21 2026 on «المسؤول 2» with his test number (his screenshot: it
    answered «ماذا تتيحون» and gave a device's end date, out-of-country days left and «ما عليك أي دين»). Next: he reads
    more answers on the test number, then decides «كل من يراسلني».

@@ -9,7 +9,8 @@
 import { deleteCashEntry, loadCashEntries, removeLinkedCashEntries, saveCashEntries } from "./cashStore";
 import { getAccountEntries, loadLedgerStore, removeEntry, saveLedgerStore, withAccountEntries } from "./ledgerStore";
 import { loadAllocationStore, removeAllocationsForEntryFromStore, saveAllocationStore } from "./paymentAllocationStore";
-import { deleteReminder, updateMyReminders } from "./myReminders";
+import { deleteFollowUp, updateFollowUps, type FollowUp } from "./followUps";
+import { deleteReminder, remindFollowUp, updateMyReminders } from "./myReminders";
 import { carryBase } from "./storeMerge";
 import { commitClientStore, deleteClient, loadClientStore, updateClient } from "./clientStore";
 import { commitDemoAccounts, loadDemoAccounts } from "./demoAccountStore";
@@ -23,6 +24,8 @@ export type KlasUndo =
   | { kind: "payment"; deviceId: string; entryId: string }
   | { kind: "cash"; entryId: string }
   | { kind: "reminder"; id: string }
+  /** `before` absent = it was new. */
+  | { kind: "follow"; id: string; before?: FollowUp }
   | { kind: "client-new"; id: string }
   | { kind: "client"; id: string; before: { name?: string; phone?: string } }
   /** `secret`: passwords changed too - what they were stays in this page's memory only, so that undo works until the app is closed. */
@@ -79,6 +82,10 @@ export function undoKlasAction(id: string, now = new Date()): boolean {
     saveCashEntries(removeLinkedCashEntries(loadCashEntries(), undo.entryId));
   } else if (undo.kind === "cash") {
     saveCashEntries(deleteCashEntry(loadCashEntries(), undo.entryId));
+  } else if (undo.kind === "follow") {
+    const { id: followId, before } = undo;
+    updateFollowUps((l) => (before ? l.map((f) => (f.id === followId ? before : f)) : deleteFollowUp(l, followId)));
+    if (!before) updateMyReminders((l) => remindFollowUp(l, { kind: "device", targetId: "", name: "", at: null, note: "", followId }));
   } else if (undo.kind === "client-new") {
     // he is in use already: taking him away would leave a device or an invoice with no one
     if (loadDemoAccounts([]).some((a) => a.clientId === undo.id) || loadInvoices().some((i) => i.clientId === undo.id)) return false;

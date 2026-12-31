@@ -35,6 +35,7 @@ export const VOICE_TARGETS: VoiceTarget[] = [
   { route: "/reports", label: "التقارير", phrases: ["التقارير", "تقارير"] },
   { route: "/reports?add=expense", label: "إضافة مصروف", phrases: ["أضف مصروف", "اضف مصروف", "مصروف جديد", "مصروف"], effect: "form" },
   { route: "/reminders", label: "التذكيرات", phrases: ["التذكيرات", "تذكيرات"] },
+  { route: "/followups", label: "المتابعات", phrases: ["المتابعات", "متابعات", "دعم ستارلينك"] },
   { route: "/transfers", label: "لقطات التحويل", phrases: ["لقطات التحويل", "لقطات البنك"] },
   { route: "/currencies", label: "العملات", phrases: ["العملات", "عملات", "الصرف"] },
   { route: "/archive", label: "الأرشيف", phrases: ["الأرشيف", "أرشيف"] },

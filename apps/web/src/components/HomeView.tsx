@@ -71,6 +71,7 @@ import { bucketPromises, loadPromises } from "@/lib/paymentPromises";
 import { clientPickerInfo } from "@/lib/clientPicker";
 import { debtNeedsClient } from "@/lib/ledgerModes";
 import { remindersByAccount, type DeviceReminder } from "@/lib/deviceReminders";
+import { moveDeviceFollowUps, updateFollowUps } from "@/lib/followUps";
 import { asDeviceReminder, doneReminder, dueReminders, isMyReminder, moveDeviceReminders, openReminders, updateMyReminders } from "@/lib/myReminders";
 import { useMyReminders } from "@/lib/useMyReminders";
 import { HomeReminders } from "@/components/HomeReminders";
@@ -1237,6 +1238,7 @@ export function HomeView({
       patchAccount(drop.id, { deletedAt: new Date().toISOString() });
       notes = mergeDeviceNotes(notes, drop.id, keep.id);
       updateMyReminders((list) => moveDeviceReminders(list, drop.id, keep));
+      updateFollowUps((list) => moveDeviceFollowUps(list, drop.id, keep));
     }
     saveLedgerStore(ledger);
     setLedgerStore(ledger);
@@ -2357,6 +2359,7 @@ export function HomeView({
     patchAccount(drop.id, { deletedAt: new Date().toISOString() });
     commitDeviceNotes(mergeDeviceNotes(loadDeviceNotes(), drop.id, keep.id));
     updateMyReminders((list) => moveDeviceReminders(list, drop.id, keep));
+    updateFollowUps((list) => moveDeviceFollowUps(list, drop.id, keep));
     pushToast(`🔗 دُمج «${drop.name}» في «${keep.name}»${result.movedEntries ? ` - انتقلت ${result.movedEntries} عملية` : ""}، والمكرّر في السلة`);
   }
 

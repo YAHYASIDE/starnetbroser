@@ -25,7 +25,7 @@ export function BottomNav() {
   const [inApp, setInApp] = useState(false);
   // 📱 the rep's full app: only the pages the operator allowed (lib/repMode.ts).
   const [rep, setRep] = useState(false);
-  const SHEET_DESTINATIONS = ["/tools", "/starlink", "/currencies", "/trash", "/archive", "/reminders", "/settings", "/store"];
+  const SHEET_DESTINATIONS = ["/tools", "/starlink", "/currencies", "/trash", "/archive", "/reminders", "/settings", "/store", "/followups"];
   const onSheetDestination = SHEET_DESTINATIONS.includes(pathname ?? "");
 
   useEffect(() => {
@@ -134,6 +134,8 @@ function bottomMoreItems(inApp: boolean): MoreItem[] {
     ...(inApp ? [{ label: "مزامنة الآن", icon: "sync" as const, color: "#10b8cc", tint: "#d2f4f8", action: "sync" as const }] : []),
     // 💬 his Nov 7 2026 ask: the team and the reps inside the app
     { label: "💬 الدردشة", icon: "chat", color: "#0e9f6e", tint: "#dcf5ea", href: "/chat" },
+    // 💬 his Dec 31 2026 ask: what is still open with the support and the customers
+    { label: "💬 المتابعات", icon: "chat", color: "#d97706", tint: "#fdebd0", href: "/followups" },
     // 🎓 his Nov 21 2026 ask: where he teaches the WhatsApp agent
     { label: "🎓 تدريب الوكيل", icon: "chat", color: "#7c3aed", tint: "#efe7ff", href: "/agent" },
     { label: "التذكيرات", icon: "bell", color: "#f0455f", tint: "#ffd9df", href: "/reminders" },

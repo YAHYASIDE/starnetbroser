@@ -39,6 +39,12 @@ final class PhoneHands {
         void aside(boolean away);
 
         boolean stopped();
+
+        /** 💬 What he tapped or wrote; null = nothing. */
+        String choose(JSONObject ask);
+
+        /** 💬 The reply as he allows it (he may have changed it); null = no. */
+        String draft(String text, String arabic, String why);
     }
 
     private static final int MOST_NODES = 4000;
@@ -48,6 +54,10 @@ final class PhoneHands {
     private final AssistantAccessibilityService service;
     private final Host host;
     private PhoneEyes.Seen seen = new PhoneEyes.Seen();
+    /** 💬 An ordinary reply is shown this long before it goes: he can stop it. */
+    private static final long LAST_LOOK_MS = 3500;
+    /** 💬 The reply that may go. Good for the very next press only. */
+    private String reply;
 
     PhoneHands(AssistantAccessibilityService service, Host host) {
         this.service = service;
@@ -60,7 +70,18 @@ final class PhoneHands {
             if (host.stopped()) return new JSONObject().put("said", STOPPED).put("stopped", true);
             KeyguardManager guard = (KeyguardManager) service.getSystemService(Context.KEYGUARD_SERVICE);
             if (guard != null && guard.isKeyguardLocked()) return new JSONObject().put("said", "الهاتف مقفل. لا يمكن العمل حتى يفتحه هو.");
-            switch (ask.optString("do")) {
+            String what = ask.optString("do");
+            if (!"press".equals(what) && !"look".equals(what)) reply = null;
+            if ("choose".equals(what)) {
+                String chose = host.choose(ask);
+                JSONObject out = new JSONObject();
+                if (host.stopped()) out.put("said", STOPPED).put("stopped", true);
+                else if (chose != null) out.put("chose", chose);
+                return out;
+            }
+            switch (what) {
+                case "draft":
+                    return draft(ask.optInt("n"), ask.optString("text").trim(), ask.optString("ar").trim());
                 case "look":
                     return look("");
                 case "press":
@@ -80,7 +101,7 @@ final class PhoneHands {
                 default:
                     return new JSONObject().put("said", "أمر غير معروف");
             }
-        } catch (JSONException | RuntimeException e) {
+        } catch (JSONException | RuntimeException | LinkageError e) {
             JSONObject broken = new JSONObject();
             try {
                 broken.put("said", "تغيّرت الشاشة أثناء العمل. انظر من جديد.");
@@ -138,6 +159,13 @@ final class PhoneHands {
             taken.add(at);
             pages.add(page);
         }
+        // 🔒 inside STAR NET only a device's browser is worked on from here: its other pages hold keys and are the app's own «كلاص»'s
+        if (app.equals(service.getPackageName()) && AccountBrowserActivity.front() == null) {
+            seen = new PhoneEyes.Seen();
+            seen.app = app;
+            seen.lines.add("صفحة من STAR NET نفسه: لا تُقرأ من هنا. بيانات STAR NET في الأدوات الجاهزة.");
+            return;
+        }
         if (pages.isEmpty()) {
             AccessibilityNodeInfo root = service.getRootInActiveWindow();
             PhoneEyes.Node page = build(root, left, until, 0);
@@ -192,7 +220,10 @@ final class PhoneHands {
         if (real == null) return look("تغيّرت الشاشة قبل الضغط على «" + n.name + "»، فلم أضغط. الشاشة الآن:");
         if (n.off) return look("«" + n.name + "» غير متاح الآن، ينقص شيء قبله. الشاشة الآن:");
         String kind = PhoneEyes.asks(n, seen);
-        if (kind != null) {
+        boolean allowed = allowed(n);
+        String going = allowed ? reply : null;
+        reply = null;
+        if (kind != null && !allowed) {
             if (!host.yes(PhoneEyes.question(kind, n, seen, label(service, seen.app)))) return look(host.stopped() ? STOPPED : "قال لا، فلم أضغط «" + n.name + "». لا تعد المحاولة. الشاشة الآن:");
             // he took his time: the same thing must still be there
             real = live(n);
@@ -201,7 +232,51 @@ final class PhoneHands {
         host.step("👆 " + (n.name.isEmpty() ? "زر" : n.name));
         boolean done = real.performAction(hold ? AccessibilityNodeInfo.ACTION_LONG_CLICK : AccessibilityNodeInfo.ACTION_CLICK);
         if (!done && !hold) done = touch(real);
-        return after(done ? "ضُغط «" + n.name + "»." : "لم يقبل «" + n.name + "» الضغط.");
+        JSONObject out = after(done ? "ضُغط «" + n.name + "»." : "لم يقبل «" + n.name + "» الضغط.");
+        return done && going != null ? out.put("sent", going) : out;
+    }
+
+    // ---------------------------------------------------------------- 💬 «رد عليه»
+
+    /** Writes a reply in the conversation's box: an ordinary one after a last look, an important one only after his «نعم» (ReplyRules). */
+    private JSONObject draft(int number, String text, String arabic) throws JSONException {
+        PhoneEyes.Node n = seen.get(number);
+        if (n == null) return look("لا يوجد رقم " + number + ". الشاشة الآن:");
+        if (text.isEmpty()) return look("الرد فارغ. الشاشة الآن:");
+        if (!n.edit) return look("«" + n.name + "» ليست خانة كتابة. الشاشة الآن:");
+        String no = PhoneEyes.never(n, seen);
+        if (no != null || n.secret || PhoneEyes.isBank(seen.app)) return look(no != null ? no : "ليست خانة محادثة.");
+        String why = ReplyRules.why(text, arabic, seen.lines);
+        String go = text;
+        if (why == null) {
+            host.step("📤 رد بسيط، يذهب وحده:\n" + arabic);
+            for (long left = LAST_LOOK_MS; left > 0 && !host.stopped(); left -= 250) pause(250);
+        } else {
+            go = host.draft(text, arabic, why);
+        }
+        if (host.stopped()) return new JSONObject().put("said", STOPPED).put("stopped", true);
+        if (go == null || go.trim().isEmpty()) return look("لم يوافق على هذا الرد. لا ترسل غيره قبل أن تسأله ماذا يغيّر. الشاشة الآن:");
+        go = go.trim();
+        AccessibilityNodeInfo real = (AccessibilityNodeInfo) n.real;
+        if (!real.refresh()) return look("تغيّرت الشاشة قبل الكتابة. الشاشة الآن:");
+        real.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
+        Bundle args = new Bundle();
+        args.putCharSequence(AccessibilityNodeInfo.ACTION_ARGUMENT_SET_TEXT_CHARSEQUENCE, go);
+        if (!real.performAction(AccessibilityNodeInfo.ACTION_SET_TEXT, args)) return after("لم تقبل «" + n.name + "» الكتابة.");
+        JSONObject out = after("كُتب الرد" + (go.equals(text) ? "" : " كما عدّله هو: «" + go + "»") + ". اضغط الآن زر الإرسال في هذه المحادثة، ولا تعمل شيئًا قبله.");
+        reply = go;
+        return out;
+    }
+
+    /** The reply he allowed is still what stands in the box, and this is the conversation's own send button. */
+    private boolean allowed(PhoneEyes.Node n) {
+        if (reply == null || !PhoneEyes.sendsReply(n, seen)) return false;
+        for (PhoneEyes.Node box : seen.nodes) {
+            if (!box.edit || !(box.real instanceof AccessibilityNodeInfo) || !((AccessibilityNodeInfo) box.real).refresh()) continue;
+            CharSequence now = ((AccessibilityNodeInfo) box.real).getText();
+            if (now != null && PhoneEyes.clean(now.toString()).equals(PhoneEyes.clean(reply))) return true;
+        }
+        return false;
     }
 
     /** A real touch in its middle, for what does not answer to a press. */

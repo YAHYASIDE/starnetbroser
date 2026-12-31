@@ -34,6 +34,12 @@ final class KlasTalk {
 
         void onAnswer(boolean yes);
 
+        /** 💬 «رد عليه». */
+        void onReply();
+
+        /** 💬 What he tapped or wrote of a question, or the reply as he allows it. */
+        void onChoose(String said);
+
         void onUndo(String id);
 
         void onClose();
@@ -46,7 +52,7 @@ final class KlasTalk {
     private static final int GREEN = Color.parseColor("#1E8E4F");
     private static final int RED = Color.parseColor("#C8372D");
     private static final int DIM = Color.parseColor("#B9C8E4");
-    private static final String[] READY = { "سجّل هذا الزبون", "اكتب له ردًّا مناسبًا", "من هذا وكم عليه؟", "ماذا ترى؟" };
+    private static final String[] READY = { "سجّل هذا الزبون", "من هذا وكم عليه؟", "ماذا ترى؟" };
 
     private final Context context;
     private final WindowManager windows;
@@ -94,18 +100,8 @@ final class KlasTalk {
         this.app = app;
         LinearLayout card = card();
         card.addView(head(app.isEmpty() ? "🎙️ كلاص" : "🎙️ كلاص يرى \u2068" + app + "\u2069"));
-        final EditText words = new EditText(context);
-        words.setText(draft);
-        words.setSelection(draft.length());
+        final EditText words = field(draft, 5);
         words.setHint("ماذا أعمل هنا؟ اكتب، أو تكلّم من 🎤 لوحة المفاتيح");
-        words.setHintTextColor(DIM);
-        words.setTextColor(Color.WHITE);
-        words.setTextSize(16);
-        words.setMaxLines(5);
-        words.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
-        words.setGravity(Gravity.TOP | Gravity.START);
-        words.setPadding(dp(12), dp(10), dp(12), dp(10));
-        words.setBackground(box(FIELD, 12, LINE));
         words.addTextChangedListener(new android.text.TextWatcher() {
             @Override
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
@@ -120,6 +116,7 @@ final class KlasTalk {
         });
         card.addView(words, wide(6));
         LinearLayout ready = line();
+        ready.addView(chip("💬 رد عليه", v -> listener.onReply()), gap());
         for (String r : READY) ready.addView(chip(r, v -> say(r)), gap());
         HorizontalScrollView more = new HorizontalScrollView(context);
         more.setHorizontalScrollBarEnabled(false);
@@ -127,6 +124,25 @@ final class KlasTalk {
         card.addView(more, wide(8));
         card.addView(button("▶️ ابدأ", BLUE, v -> say(words.getText().toString())), high(8));
         put(card, true);
+        keyboard(words);
+    }
+
+    private EditText field(String text, int lines) {
+        EditText words = new EditText(context);
+        words.setText(text);
+        words.setHintTextColor(DIM);
+        words.setTextColor(Color.WHITE);
+        words.setTextSize(16);
+        words.setMaxLines(lines);
+        words.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        words.setSelection(text.length());
+        words.setGravity(Gravity.TOP | Gravity.START);
+        words.setPadding(dp(12), dp(10), dp(12), dp(10));
+        words.setBackground(box(FIELD, 12, LINE));
+        return words;
+    }
+
+    private void keyboard(EditText words) {
         words.requestFocus();
         words.postDelayed(() -> {
             InputMethodManager keys = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
@@ -151,7 +167,7 @@ final class KlasTalk {
         LinearLayout row = line();
         TextView words = text("⏳ يفكّر…", 15, Color.WHITE, true);
         words.setText(step);
-        words.setMaxLines(2);
+        words.setMaxLines(5);
         words.setEllipsize(android.text.TextUtils.TruncateAt.END);
         row.addView(words, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
         LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(98), dp(46));
@@ -173,6 +189,88 @@ final class KlasTalk {
         card.addView(row, wide(10));
         card.addView(button("⏹ أوقف العمل كله", FIELD, v -> listener.onStop()), high(8));
         put(card, false);
+    }
+
+    // ---- 💬 «رد عليه» ----
+
+    /** «ماذا نريد؟» and «متى أذكّرك؟»: `text` = where it stands; `other` = he may write his own words (empty = only the buttons). */
+    void choose(String title, String text, JSONArray options, String other) {
+        LinearLayout card = card();
+        LinearLayout list = column();
+        list.addView(text(title, 17, Color.WHITE, true));
+        if (!text.isEmpty()) list.addView(text(text, 15, DIM, false), wide(4));
+        for (int i = 0; i < options.length(); i++) {
+            String o = options.optString(i);
+            if (!o.isEmpty()) list.addView(option(o, v -> listener.onChoose(o)), wide(8));
+        }
+        card.addView(page(list));
+        if (!other.isEmpty()) card.addView(button(other, FIELD, v -> own(title, text, options, other)), high(8));
+        card.addView(button("⏹ أوقف العمل كله", FIELD, v -> listener.onStop()), high(8));
+        put(card, false);
+    }
+
+    private void own(String title, String text, JSONArray options, String other) {
+        LinearLayout card = card();
+        card.addView(text(title, 16, Color.WHITE, true));
+        EditText words = field("", 5);
+        card.addView(words, wide(8));
+        two(card, button("✅ تم", GREEN, v -> {
+            String w = words.getText().toString().trim();
+            if (!w.isEmpty()) listener.onChoose(w);
+        }), button("↩️ رجوع", FIELD, v -> choose(title, text, options, other)));
+        put(card, true);
+        keyboard(words);
+    }
+
+    /** An important reply: its words, their Arabic, why it waits. */
+    void draft(String reply, String arabic, String why) {
+        LinearLayout card = card();
+        LinearLayout list = column();
+        list.addView(text("💬 أرسل هذا الرد؟", 17, Color.WHITE, true));
+        list.addView(text("✋ " + why, 14, Color.parseColor("#FFC95C"), true), wide(2));
+        TextView body = text(reply, 16, Color.WHITE, false);
+        body.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        body.setPadding(dp(10), dp(8), dp(10), dp(8));
+        body.setBackground(box(FIELD, 12, LINE));
+        list.addView(body, wide(8));
+        if (!arabic.isEmpty() && !arabic.equals(reply)) list.addView(text("معناه: " + arabic, 15, DIM, false), wide(6));
+        card.addView(page(list));
+        two(card, button("✅ أرسله", GREEN, v -> listener.onChoose(reply)), button("✋ لا", FIELD, v -> listener.onAnswer(false)));
+        card.addView(button("✏️ عدّله", FIELD, v -> change(reply, arabic, why)), high(8));
+        put(card, false);
+    }
+
+    private void change(String reply, String arabic, String why) {
+        LinearLayout card = card();
+        card.addView(text("✏️ عدّل الرد", 16, Color.WHITE, true));
+        EditText words = field(reply, 8);
+        words.setTextDirection(View.TEXT_DIRECTION_FIRST_STRONG);
+        card.addView(words, wide(8));
+        two(card, button("✅ أرسله هكذا", GREEN, v -> {
+            String w = words.getText().toString().trim();
+            if (!w.isEmpty()) listener.onChoose(w);
+        }), button("↩️ رجوع", FIELD, v -> draft(reply, arabic, why)));
+        put(card, true);
+        keyboard(words);
+    }
+
+    private void two(LinearLayout card, View first, View second) {
+        LinearLayout row = line();
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(50), 1);
+        half.setMarginEnd(dp(8));
+        row.addView(first, half);
+        row.addView(second, new LinearLayout.LayoutParams(0, dp(50), 1));
+        card.addView(row, wide(10));
+    }
+
+    private TextView option(String words, View.OnClickListener tap) {
+        TextView t = text(words, 16, Color.WHITE, true);
+        t.setGravity(Gravity.CENTER_VERTICAL | Gravity.START);
+        t.setMinHeight(dp(48));
+        t.setPadding(dp(14), dp(8), dp(14), dp(8));
+        t.setBackground(box(FIELD, 12, BLUE));
+        t.setOnClickListener(tap);
+        return t;
     }
 
     /** `undo` = [{id, text}] of what it recorded in STAR NET. */

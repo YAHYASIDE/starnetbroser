@@ -11,6 +11,7 @@ import { klasSystem } from "./klasKnowledge";
 import { canUndoKlas, loadKlasLog, undoKlasAction } from "./klasLog";
 import { loadFacts, loadWays } from "./klasMemory";
 import { phoneTools, screenText, type Phone, type PhoneAnswer } from "./klasPhone";
+import { askWhen, keepReply, replyContext, replyTools, type ReplyState } from "./klasReply";
 import { withoutSeen } from "./klasSeen";
 import { addKlasStep, OVER_LIMIT, overKlasLimit } from "./klasSpend";
 import { askForMany, klasTools, type KlasEffects } from "./klasTools";
@@ -58,6 +59,7 @@ const WORDS: Record<string, string> = {
   add_reminder: "🔔 يضيف التذكير",
   find_customer: "🔎 يبحث عن الزبون",
   prepare_whatsapp: "💬 يفتح المحادثة",
+  save_followup: "💬 يحفظ المتابعة",
 };
 
 export interface PhoneRunHost {
@@ -69,8 +71,14 @@ export interface PhoneRunHost {
   signal?: AbortSignal;
 }
 
-export async function runPhoneJob(task: { id: string; text: string }, host: PhoneRunHost): Promise<void> {
-  const phone: Phone = (ask) => host.phone({ ...ask, id: task.id });
+export async function runPhoneJob(task: { id: string; text: string; reply?: boolean; device?: string }, host: PhoneRunHost): Promise<void> {
+  // 💬 «رد عليه»: what it learns on the way, to keep the conversation's file
+  const state: ReplyState | null = task.reply ? { device: task.device } : null;
+  const phone: Phone = async (ask) => {
+    const a = await host.phone({ ...ask, id: task.id });
+    if (state && a.sent) state.sent = a.sent;
+    return a;
+  };
   const alive = window.setInterval(() => void phone({ do: "alive" }), ALIVE_MS);
   const started = new Date().toISOString();
   const end = (text: string) =>
@@ -87,10 +95,11 @@ export async function runPhoneJob(task: { id: string; text: string }, host: Phon
     if (overKlasLimit()) return void (await end(`⚠️ ${OVER_LIMIT}`));
     const effects: KlasEffects = { calls: [], changed: false };
     const now = Date.now();
-    const talk = loadTalk(now);
+    // a reply is about what is on the screen, not about what was said before
+    const talk = state ? [] : loadTalk(now);
     const first = await phone({ do: "look" });
     if (first.stopped) return void (await end("أوقفته."));
-    const message = `${task.text}\n\n<phone_screen_now>\n${screenText({ ...first, said: "" })}\n</phone_screen_now>`;
+    const message = `${task.text}\n\n${state ? `${replyContext(task.device)}\n\n` : ""}<phone_screen_now>\n${screenText({ ...first, said: "" })}\n</phone_screen_now>`;
 
     const ready = klasTools(effects).filter((t) => t.name !== "open_page");
     const own = [...ready, klasDataTool()].map((tool): AssistantTool => ({
@@ -115,16 +124,25 @@ export async function runPhoneJob(task: { id: string; text: string }, host: Phon
         return said;
       },
     }));
-    const tools = [...phoneTools(phone), ...askForMany(own, async (q) => (await phone({ do: "ask", text: q })).yes === true)];
+    const tools = [...phoneTools(phone), ...(state ? replyTools(phone, state) : []), ...askForMany(own, async (q) => (await phone({ do: "ask", text: q })).yes === true)];
 
     const answer = await askAssistant(
-      klasSystem(loadFacts(), localDay(new Date()), loadWays(), true),
+      klasSystem(loadFacts(), localDay(new Date()), loadWays(), true, Boolean(state)),
       [...talk.map(({ role, text }) => ({ role, text })), { role: "user", text: message }],
       tools,
       { maxIterations: MAX_STEPS, effort: "low", signal: host.signal, onStep: addKlasStep, halt: () => (overKlasLimit() ? OVER_LIMIT : null) },
     );
-    const said = answer.ok ? answer.value : host.signal?.aborted ? "أوقفته." : `⚠️ ${answer.message}`;
+    let said = answer.ok ? answer.value : host.signal?.aborted ? "أوقفته." : `⚠️ ${answer.message}`;
     saveTalk([...talk, { role: "user", text: task.text, at: now }, { role: "assistant", text: said, at: Date.now() }]);
+    if (state && !host.signal?.aborted) {
+      await host.before();
+      keepReply(state, effects);
+      if (effects.followId) {
+        await host.saved();
+        const when = await askWhen(phone, effects.followId);
+        said = [said, when].filter(Boolean).join("\n");
+      }
+    }
     await host.saved();
     await end(said);
   } catch {
@@ -148,6 +166,6 @@ export async function phoneRounds(host: Omit<PhoneRunHost, "signal">, signal: ()
     const task: PhoneAnswer = await host.phone({ do: "task" });
     if (!task.id) return;
     if (task.undo) await undoPhoneAct({ id: task.id, undo: task.undo }, host);
-    else await runPhoneJob({ id: task.id, text: task.text ?? "" }, { ...host, signal: signal() });
+    else await runPhoneJob({ id: task.id, text: task.text ?? "", reply: task.reply, device: task.device }, { ...host, signal: signal() });
   }
 }
