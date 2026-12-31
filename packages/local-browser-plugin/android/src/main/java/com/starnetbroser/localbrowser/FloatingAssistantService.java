@@ -286,11 +286,27 @@ public class FloatingAssistantService extends Service {
     private View codeCard;
     /** It came while the phone was locked: shown when he opens it. */
     private CardCode.Found codeWaits;
+    /** On the screen now: KAST's code and the shop's may come together. */
+    private final java.util.List<CardCode.Found> codesShown = new java.util.ArrayList<>();
     private final Runnable codeOver = this::closeCode;
     private BroadcastReceiver lit;
 
     private void watchCodes() {
-        CardCodeWatch.start(this, found -> main.post(() -> showCode(found)));
+        CardCodeWatch.start(this, new CardCodeWatch.Screen() {
+            @Override
+            public void code(CardCode.Found found) {
+                main.post(() -> showCode(found));
+            }
+
+            @Override
+            public void written(CardCode.Found found) {
+                main.post(() -> {
+                    if (button == null) return;
+                    closeCode();
+                    Toast.makeText(FloatingAssistantService.this, "✍️ كتب كلاص الرمز", Toast.LENGTH_SHORT).show();
+                });
+            }
+        });
         lit = new BroadcastReceiver() {
             @Override
             public void onReceive(Context context, Intent intent) {
@@ -321,8 +337,8 @@ public class FloatingAssistantService extends Service {
 
     private KlasPanel withCode(KlasPanel next) {
         // he looks for a code: the mails are asked now
-        CardCodeWatch.hurry();
-        return next.code(CardCodeWatch.latest(System.currentTimeMillis()), !CardCodeWatch.lost(this).isEmpty());
+        CardCodeWatch.asked();
+        return next.codes(CardCodeWatch.recent(System.currentTimeMillis()), !CardCodeWatch.lost(this).isEmpty());
     }
 
     private boolean locked() {
@@ -339,20 +355,23 @@ public class FloatingAssistantService extends Service {
         return true;
     }
 
-    /** Over every app for 10 seconds; after that it is found in «كلاص» for 5 minutes. */
+    /** One small see-through line over every app for 10 seconds (his Dec 31 2026 «خط صغير وشفاف جدا جدا»); after that it is found in «كلاص» for 5 minutes. */
     private void showCode(CardCode.Found found) {
         if (button == null) return;
         if (locked()) {
             codeWaits = found;
             return;
         }
+        java.util.List<CardCode.Found> lines = new java.util.ArrayList<>(codesShown);
         closeCode();
+        for (CardCode.Found f : lines) if (!f.kind().equals(found.kind())) codesShown.add(f);
+        codesShown.add(found);
         android.util.DisplayMetrics m = getResources().getDisplayMetrics();
-        int width = Math.min(m.widthPixels - dp(16), dp(420));
-        WindowManager.LayoutParams params = window(width, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
-        params.x = (m.widthPixels - width) / 2;
-        params.y = dp(36);
-        codeCard = new KlasPanel(this, answers).banner(found, CardCode.SHOW_MS, this::closeCode);
+        WindowManager.LayoutParams params = window(WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
+        codeCard = new KlasPanel(this, answers).banner(codesShown);
+        codeCard.measure(View.MeasureSpec.makeMeasureSpec(m.widthPixels - dp(16), View.MeasureSpec.AT_MOST), View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED));
+        params.x = Math.max(0, (m.widthPixels - codeCard.getMeasuredWidth()) / 2);
+        params.y = dp(30);
         // while the button is away for a picture of the screen, so is the code
         codeCard.setVisibility(button.getVisibility());
         try {
@@ -360,6 +379,7 @@ public class FloatingAssistantService extends Service {
         } catch (RuntimeException refused) {
             // the permission was taken away a moment ago: it is still found in «كلاص»
             codeCard = null;
+            codesShown.clear();
             return;
         }
         main.postDelayed(codeOver, CardCode.SHOW_MS);
@@ -367,6 +387,7 @@ public class FloatingAssistantService extends Service {
 
     private void closeCode() {
         main.removeCallbacks(codeOver);
+        codesShown.clear();
         if (codeCard == null) return;
         try {
             windowManager.removeView(codeCard);
@@ -712,15 +733,8 @@ public class FloatingAssistantService extends Service {
 
         @Override
         public void onCode(CardCode.Found code) {
-            ClipData clip = ClipData.newPlainText("كلاص", code.code);
-            if (Build.VERSION.SDK_INT >= 24) {
-                // Android's own little preview of what was copied does not write it out
-                android.os.PersistableBundle hidden = new android.os.PersistableBundle();
-                hidden.putBoolean("android.content.extra.IS_SENSITIVE", true);
-                clip.getDescription().setExtras(hidden);
-            }
             ClipboardManager clipboard = (ClipboardManager) getSystemService(Context.CLIPBOARD_SERVICE);
-            if (clipboard != null) clipboard.setPrimaryClip(clip);
+            if (clipboard != null) clipboard.setPrimaryClip(CodePaste.secret(code.code));
             if (codeCard == null) return;
             main.removeCallbacks(codeOver);
             main.postDelayed(codeOver, 1200);

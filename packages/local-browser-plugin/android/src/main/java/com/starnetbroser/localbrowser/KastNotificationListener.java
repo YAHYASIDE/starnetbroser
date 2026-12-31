@@ -197,7 +197,7 @@ public class KastNotificationListener extends NotificationListenerService {
             long when = sbn.getNotification() != null ? sbn.getNotification().when : 0;
             if (when > 0 && System.currentTimeMillis() - when > CardCode.KEEP_MS) return;
             String[] tt = titleAndText(sbn);
-            if (tt != null) CardCodeWatch.notice(pkg, WhatsAppMessage.isWhatsApp(pkg) || BankNotice.isChat(pkg.toLowerCase(Locale.ROOT)), tt[0], tt[1]);
+            if (tt != null) CardCodeWatch.notice(pkg, WhatsAppMessage.isWhatsApp(pkg) || BankNotice.isChat(pkg.toLowerCase(Locale.ROOT)), tt[0], tt[1], when > 0 ? Math.min(when, sbn.getPostTime()) : sbn.getPostTime());
         } catch (RuntimeException | LinkageError e) {
             android.util.Log.e("StarNet", "card code notice not read");
         }

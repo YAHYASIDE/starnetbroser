@@ -98,7 +98,8 @@ export function findContinueButton(doc: Document): HTMLElement | null {
 
 // The page must be about a payment - Starlink's own sign-in code page is not this one.
 const PAYMENT_PAGE = /transaction|payment|purchase|paiement|achat|card\s*[•·*]|المعاملة|الدفع/i;
-const CODE_PAGE = /enter the code|code (we )?sent|verification code|one[- ]time|passcode|saisissez le code|أدخل الرمز|رمز التحقق/i;
+// («We have sent an OTP to your email… Enter the OTP to authenticate your payment» - his Dec 31 2026 screenshot)
+const CODE_PAGE = /enter the code|enter (the |your )?otp|sent (you )?(an? |the )?otp|code (we )?sent|verification code|one[- ]time|passcode|saisissez le code|أدخل الرمز|رمز التحقق/i;
 const CODE_FIELD = /code|otp|pin|passcode|رمز/i;
 const SUBMIT = /^(submit|verify|confirm|continue|valider|confirmer|تأكيد|تحقق|إرسال|متابعة)$/i;
 

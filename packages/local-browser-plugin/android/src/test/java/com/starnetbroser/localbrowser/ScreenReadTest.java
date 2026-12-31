@@ -92,4 +92,12 @@ public class ScreenReadTest {
         assertEquals("5 يومًا متبقٍ", ScreenRead.daysLabel(6));
         assertEquals("منتهٍ منذ 3 يومًا", ScreenRead.daysLabel(-3));
     }
+
+    @Test
+    public void aCardsLastFourAreNoCode() {
+        assertEquals("[]", pick("Card number", "**** **** ****", "0001"));
+        assertEquals("[]", pick("Card ending in", "0001"));
+        assertEquals("[code:4821]", pick("كيف حالك", "4821"));
+        assertEquals("[code:482913]", pick("Card", "482913"));
+    }
 }

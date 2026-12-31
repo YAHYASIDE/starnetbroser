@@ -73,6 +73,32 @@ final class AlertWatch {
         return cf != null && !cf.optString("url").isEmpty() && nonEmpty(cf.optJSONArray("cols"));
     }
 
+    /** 🔑 The managers' own place on the server, as this phone knows it: {url, read, write, secret, me, key}. Null on a rep's phone and with no team. */
+    static JSONObject teamDoor(Context context) {
+        JSONObject c = config(context);
+        JSONObject cf = c == null ? null : c.optJSONObject("cf");
+        if (cf == null || !cf.optString("path").equals("/v1/docs/read")) return null;
+        JSONArray cols = cf.optJSONArray("cols");
+        for (int i = 0; cols != null && i < cols.length(); i++) {
+            JSONObject part = cols.optJSONObject(i);
+            if (part == null || !part.optString("col").startsWith("t/")) continue;
+            try {
+                return new JSONObject().put("url", cf.optString("url")).put("read", "/v1/docs/read").put("write", "/v1/docs/write").put("secret", cf.optString("secret")).put("me", cf.optString("me")).put("key", part.optString("key"));
+            } catch (JSONException impossible) {
+                return null;
+            }
+        }
+        return null;
+    }
+
+    static JSONObject openSealed(JSONObject doc, String keyHex) {
+        return openDoc(doc, keyHex);
+    }
+
+    static long timeOf(String iso) {
+        return parseTime(iso);
+    }
+
     private static boolean hasFirebase(JSONObject c) {
         return !c.optString("apiKey").isEmpty() && !c.optString("projectId").isEmpty()
             && (nonEmpty(c.optJSONArray("channels")) || c.optJSONObject("team") != null || nonEmpty(c.optJSONArray("chats")));

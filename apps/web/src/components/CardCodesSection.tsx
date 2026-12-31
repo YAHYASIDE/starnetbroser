@@ -1,25 +1,23 @@
 "use client";
 
 import { useCallback, useEffect, useState } from "react";
-import { cardCodeMails, checkCardCodeMails, isRunningInAndroidApp, linkCardCodeMail, tryCardCode, unlinkCardCodeMail, type CardCodeMail } from "@/lib/localBrowser";
+import { cardCodeMails, checkCardCodeMails, isRunningInAndroidApp, linkCardCodeMail, shareCardCodes, tryCardCode, unlinkCardCodeMail, type CardCodeState } from "@/lib/localBrowser";
 import { agoLabel } from "@/lib/verificationCodes";
 
 /**
  * 🔑 The mails «كلاص» reads the KAST / RedotPay codes from (his Dec 31 2026 ask: «كل ما جاء رمز… يعرضه لي على شكل إشعار وفيه زر نسخ… اربطه بكل بريد أريده»).
- * Any number of the phone's Google accounts, read-only. Each phone links its own (his choice: his phone and the managers').
+ * Any number of the phone's Google accounts, read-only. One phone is enough (his later ask the same day: «أربطهم بالبريد من هذا الهاتف ويكون كل
+ * المسؤولين يمكنهم رؤية آخر رمز»): its last codes reach the other managers' «كلاص» sealed, and leave the server after 5 minutes.
  */
 export function CardCodesSection() {
   const [android, setAndroid] = useState(true);
-  const [mails, setMails] = useState<CardCodeMail[]>([]);
-  const [klas, setKlas] = useState(true);
+  const [state, setState] = useState<CardCodeState>({ mails: [], klas: true });
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [checked, setChecked] = useState<Record<string, string>>({});
 
   const look = useCallback(async () => {
-    const now = await cardCodeMails();
-    setMails(now.mails);
-    setKlas(now.klas);
+    setState(await cardCodeMails());
   }, []);
 
   useEffect(() => {
@@ -65,10 +63,17 @@ export function CardCodesSection() {
     void look();
   }
 
+  async function share(on: boolean) {
+    setState((s) => ({ ...s, shared: on }));
+    await shareCardCodes(on);
+    void look();
+  }
+
+  const { mails, klas, team, shared, eyes } = state;
   return (
     <section className="section" id="card-codes" data-tour="card-codes">
       <h2 className="section-title">🔑 رموز KAST وRedotPay</h2>
-      <p className="settings-hint">عندما يصل رمز من إحدى البطاقتين، يظهر فوق أي تطبيق مع زر «نسخ» لمدة 10 ثوانٍ. وبعدها تجده في «كلاص» 5 دقائق. لا يُحفظ ولا يُرسل.</p>
+      <p className="settings-hint">عندما يصل رمز من إحدى البطاقتين، يظهر خطًا صغيرًا فوق أي تطبيق 10 ثوانٍ، والضغط عليه ينسخه. وبعدها تجده في «كلاص» 5 دقائق. وإن كنت في الصفحة التي تطلبه، يكتبه «كلاص» وحده.</p>
       {!android && <p className="settings-hint">⚠️ يعمل داخل تطبيق Android فقط.</p>}
       {android && !klas && (
         <p className="account-card-alert">
@@ -77,6 +82,9 @@ export function CardCodesSection() {
             شغّله من هنا
           </button>
         </p>
+      )}
+      {android && klas && eyes === false && (
+        <p className="account-card-alert">إذن «كلاص» في إعدادات الهاتف متوقف، فلن يكتب الرمز وحده داخل KAST وRedotPay. اضغط زر «كلاص» ليفتح لك الإذن.</p>
       )}
       <ul className="my-numbers">
         {mails.map((m) => (
@@ -109,7 +117,17 @@ export function CardCodesSection() {
           👁 جرّب الإشعار
         </button>
       </div>
-      <p className="settings-hint">اختر الحساب من قائمة هاتفك، ثم وافق على «قراءة البريد». كرّر ذلك لكل بريد تريده.</p>
+      <p className="settings-hint">اختر الحساب من قائمة هاتفك، ثم وافق على «قراءة البريد». كرّر ذلك لكل بريد تريده. يكفي هاتف واحد.</p>
+      {team && mails.length > 0 && (
+        <label className="toggle-switch-row">
+          <span>👥 كل المسؤولين يرون آخر رمز (لا يصل المندوبين)</span>
+          <span className={`toggle-switch${shared !== false ? " toggle-switch-on" : ""}`}>
+            <input type="checkbox" checked={shared !== false} onChange={(e) => void share(e.target.checked)} />
+            <span className="toggle-switch-thumb" />
+          </span>
+        </label>
+      )}
+      {team && mails.length === 0 && <p className="settings-hint">👥 لا تحتاج ربط بريد هنا إن كان مربوطًا في هاتف مسؤول آخر: اضغط «كلاص» فيظهر آخر رمز.</p>}
       {message && <div className={`account-card-alert${message.startsWith("✓") || message.startsWith("👆") ? " backup-restored" : ""}`}>{message}</div>}
     </section>
   );

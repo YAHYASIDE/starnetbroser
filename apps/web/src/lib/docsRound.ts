@@ -27,6 +27,8 @@ import { teamSelf } from "./teamSelf";
 const DAY = 24 * 60 * 60 * 1000;
 /** How long the server keeps them (each phone keeps what it read). */
 const KEEP_DAYS: Record<string, number> = { chat: 30, flags: 3, alerts: 3, calls: 1 };
+/** 🔑 The managers' card codes go after 5 minutes (CardCodeCloud.java); this is for a phone that was shut before that. */
+const TEAM_KEEP_DAYS: Record<string, number> = { ...KEEP_DAYS, cardCodes: 1 };
 /** Pages read in one look at most (the next look goes on). */
 const MAX_PAGES = 30;
 
@@ -117,7 +119,7 @@ async function tell(link: DocsLink, seen: DocsSeen, spaces: string[]): Promise<v
 async function prune(link: DocsLink, seen: DocsSeen, spaces: string[], now: number): Promise<void> {
   if (link.kind !== "team" || (seen.prunedAt && now - Date.parse(seen.prunedAt) < DAY)) return;
   const ops = spaces.flatMap((space) =>
-    Object.entries(KEEP_DAYS)
+    Object.entries(space === TEAM_SPACE ? TEAM_KEEP_DAYS : KEEP_DAYS)
       .filter(([name]) => name !== (space === TEAM_SPACE ? "flags" : "alerts"))
       .map(([name, days]): DocOp => ({ op: "prune", col: `${space}/${name}`, before: new Date(now - days * DAY).toISOString() })),
   );

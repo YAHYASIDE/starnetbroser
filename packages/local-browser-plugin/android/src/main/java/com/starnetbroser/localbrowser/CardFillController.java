@@ -55,6 +55,8 @@ final class CardFillController {
     private static final long TICK_MS = 5000;
     /** A loose payment-code screen is read once per this long. */
     private static final long LOOSE_MS = 3 * 60_000L;
+    /** A code of «كلاص» sent this long before its page showed may be for it (its time is Google's, so little is needed). */
+    private static final long CARD_CODE_GRACE_MS = 40_000L;
 
     private final Activity activity;
     private final Host host;
@@ -135,13 +137,13 @@ final class CardFillController {
         if (hasFocus && !flowRunning() && looseSince > 0) {
             String clip = readClipboard();
             String code = PaymentCode.fromClipboard(clip);
-            if (code != null && !clip.equals(clipAtOtp) && !clip.equals(copiedFromCard)) sendLooseCode(code);
+            if (code != null && !clip.equals(clipAtOtp) && !clip.equals(copiedFromCard) && !CardCodeWatch.isCardsOwn(code)) sendLooseCode(code);
             return;
         }
         if (!hasFocus || !flowRunning() || !flow.awaitingCode()) return;
         String clip = readClipboard();
         String code = PaymentCode.fromClipboard(clip);
-        if (code != null && !clip.equals(clipAtOtp) && !clip.equals(copiedFromCard)) sendCode(code);
+        if (code != null && !clip.equals(clipAtOtp) && !clip.equals(copiedFromCard) && !CardCodeWatch.isCardsOwn(code)) sendCode(code);
     }
 
     private boolean flowRunning() {
@@ -366,13 +368,14 @@ final class CardFillController {
             });
             codeFromGmail.start();
         }
-        if (gmail) {
+        if (gmail || CardCodeWatch.helps(activity)) {
             Toast.makeText(activity, "📧 يقرأ التطبيق رمز no-reply من بريد البطاقة - انتظر قليلاً", Toast.LENGTH_LONG).show();
         } else if (KastNotificationListener.isEnabled(activity)) {
             Toast.makeText(activity, "📧 ينتظر رمز no-reply من البريد - يُدخله التطبيق عند وصوله (أو اربط بريد البطاقة في الإعدادات ليقرأه وحده)", Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(activity, "📧 انسخ رمز no-reply من البريد وارجع - يُدخله التطبيق (أو اربط بريد البطاقة في الإعدادات ليقرأه وحده)", Toast.LENGTH_LONG).show();
         }
+        CardCodeWatch.askPayment(since + CardAddFlow.CODE_GRACE_MS - CARD_CODE_GRACE_MS);
     }
 
     private void stopGmail() {
@@ -387,6 +390,7 @@ final class CardFillController {
         String digits = code.replaceAll("\\D", "");
         if (sentCodes.contains(digits)) return;
         CodeLogStore.record(activity, "", "card", digits);
+        PaymentCodeInbox.typed(digits);
         PaymentCodeInbox.stop(codeListener);
         stopGmail();
         sentCodes.add(digits);
@@ -442,10 +446,13 @@ final class CardFillController {
                 }
             });
             codeFromGmail.start();
+        }
+        if (codeFromGmail != null || CardCodeWatch.helps(activity)) {
             Toast.makeText(activity, "🔑 صفحة رمز الدفع - يقرأ التطبيق الرمز من بريد البطاقة ويكتبه", Toast.LENGTH_LONG).show();
         } else {
             Toast.makeText(activity, "🔑 صفحة رمز الدفع - انسخ الرمز من البريد وارجع، يكتبه التطبيق (أو اربط بريد البطاقة في الإعدادات ليقرأه وحده)", Toast.LENGTH_LONG).show();
         }
+        CardCodeWatch.askPayment(since + CardAddFlow.CODE_GRACE_MS - CARD_CODE_GRACE_MS);
     }
 
     private void sendLooseCode(String code) {
@@ -453,6 +460,7 @@ final class CardFillController {
         String digits = code.replaceAll("\\D", "");
         if (digits.isEmpty() || sentCodes.contains(digits)) return;
         CodeLogStore.record(activity, "", "card", digits);
+        PaymentCodeInbox.typed(digits);
         sentCodes.add(digits);
         JavaScriptReplyProxy frame = looseOtpFrame;
         endLoose();

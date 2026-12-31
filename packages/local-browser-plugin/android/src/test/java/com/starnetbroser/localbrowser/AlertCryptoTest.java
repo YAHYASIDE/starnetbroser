@@ -66,4 +66,20 @@ public class AlertCryptoTest {
         assertEquals(7, AlertCrypto.readsOf(7));
         assertEquals("20261211", AlertCrypto.dayKey(1_797_000_000_000L, java.util.TimeZone.getTimeZone("UTC")));
     }
+
+    @Test
+    public void whatItSealsItOpens() {
+        String key = "00112233445566778899aabbccddeeff00112233445566778899aabbccddeeff";
+        for (String text : new String[] { "", "a", "{\"code\":\"482913\",\"what\":\"تأكيد الدفع\"}" }) {
+            String[] sealed = AlertCrypto.seal(text, key);
+            assertEquals(text, AlertCrypto.open(sealed[0], sealed[1], key));
+            assertEquals(null, AlertCrypto.open(sealed[0], sealed[1], key.replace("00", "01")));
+            assertFalse(sealed[0].equals(AlertCrypto.seal(text, key)[0]));
+        }
+        for (int n = 0; n < 5; n++) {
+            byte[] some = java.util.Arrays.copyOf(new byte[] { -1, 0, 127, -128 , 7 }, n);
+            assertEquals(java.util.Base64.getEncoder().encodeToString(some), AlertCrypto.toBase64(some));
+        }
+        assertEquals(null, AlertCrypto.seal("a", "00"));
+    }
 }

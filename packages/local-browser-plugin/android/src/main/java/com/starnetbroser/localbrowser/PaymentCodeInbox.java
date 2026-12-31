@@ -38,6 +38,26 @@ final class PaymentCodeInbox {
         return listener != null;
     }
 
+    /** Typed into a page of any device's browser: a new page asks for a new one. */
+    private static final java.util.Set<String> typed = new java.util.LinkedHashSet<>();
+
+    static synchronized void typed(String code) {
+        typed.add(code);
+        if (typed.size() > 40) typed.remove(typed.iterator().next());
+    }
+
+    /** 🔑 A purchase's code «كلاص» read from his mails, or that another manager's phone read (CardCodeWatch). */
+    static boolean offerCode(String code, long sentAt) {
+        Listener l;
+        synchronized (PaymentCodeInbox.class) {
+            if (listener == null || sentAt < since || used.contains(code) || typed.contains(code)) return false;
+            l = listener;
+            listener = null;
+        }
+        l.onCode(code);
+        return true;
+    }
+
     /** A notification from any app; true when it carried the awaited code. */
     static boolean offer(String title, String text, long postedAt) {
         Listener l;

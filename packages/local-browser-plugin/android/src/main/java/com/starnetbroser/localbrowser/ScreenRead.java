@@ -53,6 +53,7 @@ final class ScreenRead {
     private static final Pattern PHONES = Pattern.compile("(?<![\\dA-Za-z])(?:\\+|00)?\\d(?:[ \\-]?\\d){7,14}(?![\\dA-Za-z])");
     private static final Pattern CODES = Pattern.compile("(?<![\\dA-Za-z])\\d{4,8}(?![\\dA-Za-z])");
     private static final Pattern CODE_WORD = Pattern.compile("(?i)رمز|كود|الكود|كلمة السر|كلمة المرور|\\b(?:code|otp|pin|password)\\b");
+    private static final Pattern CARD_END = Pattern.compile("(?i)[*•·●∙]{2,}\\s*$|(?:card number|card|ending in|بطاقة)\\s*:?\\s*$");
     private static final Pattern MIXED = Pattern.compile("(?=.*\\d)(?=.*[A-Za-z])[A-Za-z0-9@#$!*._-]{6,24}");
     private static final Pattern LABEL = Pattern.compile("(?i)^(?:الاسم(?: الكامل)?|اسم الزبون|اسم العميل|full name|name|nom)\\s*[:：=-]\\s*(.+)$");
     private static final Pattern WORDS = Pattern.compile("\\p{L}[\\p{L}\\p{M}'’.-]*(?: \\p{L}[\\p{L}\\p{M}'’.-]*){0,3}");
@@ -96,9 +97,13 @@ final class ScreenRead {
         // a clock between two messages does not make them far apart
         List<Integer> place = new ArrayList<>();
         int at = 0;
+        String before = "";
         for (String line : lines) {
             List<Item> here = new ArrayList<>();
             String rest = numbers(line, here);
+            // «Card number ****» and its last four in a piece of their own are no code (his Dec 31 2026 screenshot)
+            if (line.matches("\\d{4}") && CARD_END.matcher(before).find()) here.clear();
+            before = line;
             found.add(here);
             Matcher label = LABEL.matcher(line);
             String name = null;

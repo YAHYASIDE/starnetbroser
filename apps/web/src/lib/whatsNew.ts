@@ -31,6 +31,37 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-31-codes-paste",
+    date: "2026-12-31",
+    title: "🔑 الرمز يُكتب وحده، ويراه كل المسؤولين",
+    steps: [
+      {
+        path: "/settings#card-codes",
+        target: "card-codes",
+        title: "1️⃣ رمز الدفع من no-reply",
+        before: "كان يضيع إن وصل مع رمز KAST.",
+        after: "يظهر الاثنان معًا: «الدفع» و«KAST».",
+      },
+      {
+        title: "2️⃣ يُكتب وحده",
+        before: "كنت تنسخ الرمز ثم تلصقه.",
+        after: "حين تكون في الصفحة التي تطلب الرمز، يكتبه «كلاص»: رمز الدفع في متصفح الجهاز، ورمز KAST وRedotPay في تطبيقهما.",
+      },
+      {
+        title: "3️⃣ خط صغير شفاف",
+        before: "كان الرمز يظهر في نافذة كبيرة.",
+        after: "يظهر سطرًا صغيرًا شفافًا 10 ثوانٍ. اضغط عليه فيُنسخ.",
+      },
+      {
+        path: "/settings#card-codes",
+        target: "card-codes",
+        title: "4️⃣ كل المسؤولين",
+        before: "كان كل هاتف يربط البريد بنفسه.",
+        after: "تربط البريد في هاتف واحد، وكل مسؤول يضغط «كلاص» فيرى آخر رمز. لا يصل المندوبين.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-sifa-on-sifa",
     date: "2026-12-31",
     title: "💱 الرصيد بعملة الزبون، وسيفا على سيفا",

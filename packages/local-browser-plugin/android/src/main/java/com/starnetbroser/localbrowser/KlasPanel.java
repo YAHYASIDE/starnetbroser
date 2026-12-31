@@ -67,6 +67,10 @@ final class KlasPanel {
     }
 
     private static final int CARD = Color.parseColor("#F50F1630");
+    /** 🔑 The code's thin line: about a tenth of a background. */
+    private static final int THIN_BACK = Color.parseColor("#1A0F1630");
+    private static final int THIN_WORDS = Color.parseColor("#F2FFFFFF");
+    private static final int THIN_SHADE = Color.parseColor("#FF000000");
     private static final int FIELD = Color.parseColor("#1B2547");
     private static final int LINE = Color.parseColor("#33406B");
     private static final int DIM = Color.parseColor("#A9B5D3");
@@ -102,8 +106,8 @@ final class KlasPanel {
     /** The operations ticked on a list page: all that came to him, at first. */
     private final java.util.LinkedHashSet<ReceiptRead.Receipt> ticked = new java.util.LinkedHashSet<>();
     private LinearLayout foot;
-    /** 🔑 A card's code of the last minutes, and whether a linked mail stopped answering. */
-    private CardCode.Found code;
+    /** 🔑 The cards' codes of the last minutes, the newest first, and whether a linked mail stopped answering. */
+    private List<CardCode.Found> cardCodes = new ArrayList<>();
     private boolean mailLost;
     private StatementRead.Page page;
     private StatementCheck.Result checked;
@@ -128,9 +132,9 @@ final class KlasPanel {
         return this;
     }
 
-    /** 🔑 `code` null = none in the last 5 minutes. */
-    KlasPanel code(CardCode.Found code, boolean mailLost) {
-        this.code = code;
+    /** 🔑 Empty = none in the last 5 minutes. */
+    KlasPanel codes(List<CardCode.Found> last, boolean mailLost) {
+        cardCodes = last.size() > 2 ? last.subList(0, 2) : last;
         this.mailLost = mailLost;
         return this;
     }
@@ -250,8 +254,8 @@ final class KlasPanel {
             if (ScreenPhoto.can()) tabs.addView(chip("📷 صورة", false, BLUE, v -> listener.onPhoto()), gap());
             tabs.addView(chip("🧾 إيصال", false, BLUE, v -> listener.onReceipt()), gap());
         }
-        if (code != null) {
-            LinearLayout box = codeBox(code, System.currentTimeMillis());
+        for (CardCode.Found f : cardCodes) {
+            LinearLayout box = codeBox(f, System.currentTimeMillis());
             box.setPadding(dp(10), dp(8), dp(10), dp(8));
             box.setBackground(box(FIELD, 14, GREEN));
             body.addView(box, wide(6));
@@ -288,27 +292,31 @@ final class KlasPanel {
         return all;
     }
 
-    /** The code over any app for a few seconds, like a notification; the line under it runs out with the time. */
-    View banner(CardCode.Found f, long ms, Runnable close) {
-        LinearLayout card = column();
-        card.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
-        card.setPadding(dp(12), dp(8), dp(12), dp(8));
-        card.setBackground(box(CARD, 18, GREEN));
-        LinearLayout row = line();
-        row.addView(codeBox(f, f.at), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        TextView x = text("✕", 17, DIM, true);
-        x.setGravity(Gravity.CENTER);
-        x.setContentDescription("إغلاق");
-        x.setOnClickListener(v -> close.run());
-        row.addView(x, new LinearLayout.LayoutParams(dp(40), dp(44)));
-        card.addView(row, wide(0));
-        View left = new View(context);
-        left.setBackground(box(GREEN, 2, GREEN));
-        LinearLayout.LayoutParams thin = wide(6);
-        thin.height = dp(3);
-        card.addView(left, thin);
-        left.animate().scaleX(0f).setDuration(ms).setInterpolator(new android.view.animation.LinearInterpolator());
-        return card;
+    /** The code over any app for a few seconds: one small line, almost only its letters; a tap copies it. */
+    View banner(List<CardCode.Found> found) {
+        LinearLayout all = column();
+        all.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+        for (CardCode.Found f : found) {
+            String who = f.payment ? "الدفع" : f.card.equals("البطاقة") ? f.card : "\u2066" + f.card + "\u2069";
+            String words = "🔑 " + who + "  \u2066" + f.code + "\u2069";
+            TextView line = text(words, 13, THIN_WORDS, true);
+            line.setSingleLine(true);
+            line.setGravity(Gravity.CENTER);
+            // no box to speak of: the letters carry their own shade, so they are read on white too
+            line.setShadowLayer(dp(1), 0, 0, THIN_SHADE);
+            line.setPadding(dp(12), dp(5), dp(12), dp(5));
+            GradientDrawable veil = new GradientDrawable();
+            veil.setColor(THIN_BACK);
+            veil.setCornerRadius(dp(12));
+            line.setBackground(veil);
+            line.setContentDescription("نسخ رمز " + who);
+            line.setOnClickListener(v -> {
+                listener.onCode(f);
+                line.setText("✓ نُسخ");
+            });
+            all.addView(line, wide(0));
+        }
+        return all;
     }
 
     // ---- 🧾 the receipt ----

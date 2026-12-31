@@ -908,7 +908,17 @@ public class LocalBrowserPlugin extends Plugin {
         JSObject ret = new JSObject();
         ret.put("mails", mails);
         ret.put("klas", FloatingAssistantService.isRunning());
+        ret.put("team", CardCodeCloud.can(getContext()));
+        ret.put("shared", CardCodeWatch.isShared(getContext()));
+        ret.put("eyes", AssistantAccessibilityService.live() != null);
         call.resolve(ret);
+    }
+
+    /** 👥 The other managers' phones see this phone's codes, or not. */
+    @PluginMethod
+    public void shareCardCodes(PluginCall call) {
+        CardCodeWatch.share(getContext(), call.getBoolean("on", true));
+        call.resolve();
     }
 
     /** Links one (read-only), through Google's own screens: no `email` = he picks it from the phone's accounts; with it = its permission again. */

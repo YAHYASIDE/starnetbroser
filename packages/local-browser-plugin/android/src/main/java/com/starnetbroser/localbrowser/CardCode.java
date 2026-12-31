@@ -10,7 +10,8 @@ import org.json.JSONObject;
 /**
  * 🔑 The codes of his KAST and RedotPay cards (his Dec 31 2026 ask: «كل ما جاء رمز… يعرضه لي على شكل إشعار وفيه زر نسخ»): a payment to confirm, a sign-in,
  * a card to unfreeze. From the mail (Gmail API's JSON) or from a notification. RedotPay's own mail ends in redotpay.com (its help centre); a payment's code
- * may come from the card company's «no-reply», which names neither card. Pure, JUnit-tested; a code is never stored or logged.
+ * comes from the card company's «no-reply» (his Dec 31 2026 screenshot: apata.io, «One Time Passcode», «Please confirm your payment of … to … using the code …»),
+ * which names neither card. Pure, JUnit-tested; a code is never stored or logged.
  */
 final class CardCode {
 
@@ -28,25 +29,56 @@ final class CardCode {
         final String what;
         /** When it was found here (the phone's clock). */
         final long at;
+        /** When it was sent (the phone's clock): what was asked for later is not this one. */
+        final long sent;
+        /** The code of a purchase (a shop's page asks for it) - never a sign-in to the card's app. */
+        final boolean payment;
 
         Found(String code, String card, String what, long at) {
+            this(code, card, what, at, at, false);
+        }
+
+        Found(String code, String card, String what, long at, long sent, boolean payment) {
             this.code = code;
             this.card = card;
             this.what = what;
             this.at = at;
+            this.sent = sent;
+            this.payment = payment;
+        }
+
+        Found sentAt(long when) {
+            return new Found(code, card, what, at, when, payment);
+        }
+
+        /** Only the newest of a kind still works: the shop's codes, KAST's own, RedotPay's own. */
+        String kind() {
+            return payment ? "pay" : card.equals("KAST") ? "kast" : card.equals("RedotPay") ? "redot" : "card";
         }
     }
 
     private static final int CI = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
-    private static final Pattern CONFIRM = Pattern.compile("confirm (?:the following|your) payment|verify (?:this |your )?transaction", CI);
+    private static final Pattern CONFIRM = Pattern.compile("confirm\\s+(?:the\\s+following|your)\\s+payment|verify\\s+(?:this\\s+|your\\s+)?transaction", CI);
     private static final Pattern KAST = Pattern.compile("(?<![a-z])kast(?![a-z])", CI);
     private static final Pattern REDOT = Pattern.compile("redot ?pay", CI);
 
+    /** A mail that only says it carries a code: opened, and kept only when its words are about a payment. */
+    private static final Pattern ONE_TIME = Pattern.compile("one[- ]?time\\s+(?:pass\\s?code|password|code|pin)", CI);
+
+    private static String domainOf(String from) {
+        if (from == null) return "";
+        String address = from.substring(from.lastIndexOf('<') + 1).replace(">", "").trim().toLowerCase(Locale.ROOT);
+        return address.substring(address.lastIndexOf('@') + 1);
+    }
+
+    /** The company that checks the cards' purchases. */
+    private static boolean isChecker(String from) {
+        return domainOf(from).matches("(?:.+\\.)?apata\\.(?:io|com)");
+    }
+
     /** The card this sender is («From:» header), or null. The address decides, not the name beside it. */
     static String cardOf(String from) {
-        if (from == null) return null;
-        String address = from.substring(from.lastIndexOf('<') + 1).replace(">", "").trim().toLowerCase(Locale.ROOT);
-        String domain = address.substring(address.lastIndexOf('@') + 1);
+        String domain = domainOf(from);
         if (domain.equals("redotpay.com") || domain.endsWith(".redotpay.com")) return "RedotPay";
         return domain.contains("kast") ? "KAST" : null;
     }
@@ -55,7 +87,9 @@ final class CardCode {
     static boolean worthReading(String metadataJson) {
         try {
             JSONObject message = new JSONObject(metadataJson);
-            return cardOf(header(message, "from")) != null || CONFIRM.matcher(header(message, "subject") + "\n" + message.optString("snippet", "")).find();
+            String from = header(message, "from");
+            String words = header(message, "subject") + "\n" + message.optString("snippet", "");
+            return cardOf(from) != null || isChecker(from) || CONFIRM.matcher(words).find() || ONE_TIME.matcher(words).find();
         } catch (JSONException e) {
             return false;
         }
@@ -70,12 +104,14 @@ final class CardCode {
             JSONObject payload = message.optJSONObject("payload");
             if (payload != null) GmailCodes.appendBody(payload, body);
             body.append('\n').append(message.optString("snippet", ""));
-            String card = cardOf(header(message, "from"));
-            if (card == null) {
-                if (!CONFIRM.matcher(subject + "\n" + body).find()) return null;
+            String from = header(message, "from");
+            String card = cardOf(from);
+            boolean payment = card == null;
+            if (payment) {
+                if (!isChecker(from) && !CONFIRM.matcher(subject + "\n" + body).find()) return null;
                 card = named(subject + "\n" + body);
             }
-            return find(subject, body.toString(), card, now);
+            return find(subject, body.toString(), card, now, payment);
         } catch (JSONException e) {
             return null;
         }
@@ -88,11 +124,12 @@ final class CardCode {
         String body = text == null ? "" : text;
         String app = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
         String card = app.contains("redotpay") ? "RedotPay" : app.contains("kast") ? "KAST" : REDOT.matcher(t).find() ? "RedotPay" : KAST.matcher(t).find() ? "KAST" : null;
-        if (card == null) {
+        boolean payment = card == null;
+        if (payment) {
             if (chat || !CONFIRM.matcher(t + "\n" + body).find()) return null;
             card = named(t + "\n" + body);
         }
-        return find(t, body, card, now);
+        return find(t, body, card, now, payment);
     }
 
     private static String named(String all) {
@@ -119,7 +156,7 @@ final class CardCode {
     private static final Pattern NOT_A_CODE = Pattern.compile("(?:ending(?: in| with)?|last (?:4|four)(?: digits)?|تنتهي بـ?|آخر 4(?: أرقام)?|card|البطاقة|usdt?|usdc|eur|amount|المبلغ|[$€£©])\\W{0,6}$", CI);
     private static final Pattern MONEY_AFTER = Pattern.compile("^\\s?(?:usdt?|usdc|eur|[$€£]|دولار)", CI);
 
-    private static Found find(String subject, String body, String card, long now) {
+    private static Found find(String subject, String body, String card, long now, boolean payment) {
         String text = plain(subject + "\n" + body);
         if (!WORD.matcher(text).find()) return null;
         Matcher m = NUMBER.matcher(text);
@@ -148,10 +185,12 @@ final class CardCode {
         }
         if (best == null) return null;
         String near = plain(subject) + "\n" + text.substring(Math.max(0, from - 200), from) + " " + text.substring(to, Math.min(text.length(), to + 60));
-        return new Found(best, card, what(near), now);
+        String what = what(near);
+        // RedotPay mails its purchases' codes itself; KAST's own codes are never a purchase's
+        return new Found(best, card, what, now, now, payment || (card.equals("RedotPay") && what.startsWith("تأكيد")));
     }
 
-    private static final Pattern PAYMENT_TO = Pattern.compile("payment of\\s+([€$£]?\\s?\\d[\\d.,]*(?:\\s?[A-Z]{3})?)\\s+to\\s+([^\\n]{2,40}?)\\s+(?:using|with|by)\\b", CI);
+    private static final Pattern PAYMENT_TO = Pattern.compile("payment of\\s+((?:[A-Z]{3}\\s?)?[€$£]?\\s?\\d[\\d.,]*(?:\\s?[A-Z]{3})?)\\s+to\\s+([^\\n]{2,40}?)\\s+(?:using|with|by)\\b", CI);
     private static final Pattern PAYMENT = Pattern.compile("payment|transaction|purchase|3-?d.?secure|دفع|شراء", CI);
     private static final Pattern FREEZE = Pattern.compile("freez|تجميد", CI);
     private static final Pattern OUT = Pattern.compile("withdraw|transfer|سحب|تحويل", CI);

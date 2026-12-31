@@ -4,6 +4,7 @@ import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.PowerManager;
 import java.io.IOException;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
@@ -17,30 +18,50 @@ import java.util.concurrent.ScheduledFuture;
 import java.util.concurrent.TimeUnit;
 
 /**
- * 🔑 Reads the KAST / RedotPay codes (CardCode) from every Gmail he linked for them, while «كلاص» is on and the screen is lit: every 20 seconds, at once
- * when a mail's notification comes, and every few seconds while the card's own app is open. Read-only; only a card's mail is opened, of the others the
- * sender and the subject are looked at. A code lives in memory for 5 minutes and is never written anywhere.
+ * 🔑 Reads the KAST / RedotPay codes (CardCode) from every Gmail he linked for them, while «كلاص» is on: every 20 seconds, at once when a mail's
+ * notification comes, and every few seconds while the card's own app is open. Read-only; only a card's mail is opened, of the others the sender and the
+ * subject are looked at. A code lives in memory for 5 minutes and is never written on the phone.
+ * 👥 (his later ask the same day) The managers' other phones see it too (CardCodeCloud): the phone with the mails looks also while its screen is off, and
+ * the others ask the server only when a code is wanted - «كلاص» was tapped, a card's app or a shop's page waits for one.
+ * ✍️ And it is written where it is asked for: the card's app (CodePaste), the payment page of a device's browser (PaymentCodeInbox).
  */
 final class CardCodeWatch {
 
     /** «كلاص»: shows the code over the screen. Any thread. */
     interface Screen {
         void code(CardCode.Found found);
+
+        /** It was written in the card's app by itself. */
+        void written(CardCode.Found found);
     }
 
     private static final String PREFS = "starnet_card_codes";
     private static final String KEY_EMAILS = "emails";
     private static final String KEY_LOST = "lost";
+    private static final String KEY_SHARE = "share";
+    /** When a code of this phone went to the others; 0 = it was removed there. */
+    private static final String KEY_TOLD = "told";
     private static final long CALM_MS = 20_000;
     private static final long KEEN_MS = 4_000;
     private static final long HURRY_FOR_MS = 60_000;
     private static final long NO_NET_MS = 45_000;
+    /** The screen is off: he may be away while another manager needs the code. */
+    private static final long DARK_MS = 30_000;
+    /** The others' codes are asked for this long after a tap on «كلاص». */
+    private static final long ASKED_MS = 20_000;
+    /** A code sent this long before its page showed is still the one asked for. */
+    private static final long BEFORE_PAGE_MS = 45_000;
+    /** Away from the code's page (to read the mail) and back: the same page. */
+    private static final long SAME_PAGE_MS = 150_000;
+    private static final int WRITE_TRIES = 3;
+    private static final long PAGE_MS = 3 * 60_000L;
     private static final long TOKEN_MS = 10 * 60_000;
 
     private static volatile CardCodeWatch live;
-    private static CardCode.Found latest;
+    /** The newest of each kind. */
+    private static final Map<String, CardCode.Found> recent = new HashMap<>();
     /** What was shown in the last minutes: the same code comes by the notification and by the mail. */
-    private static final Map<String, Long> shown = new HashMap<>();
+    private static final Map<String, CardCode.Found> shown = new HashMap<>();
 
     // ---- the linked mails ----
 
@@ -77,37 +98,80 @@ final class CardCodeWatch {
 
     // ---- the code ----
 
-    /** The last code while it is still worth something, or null. */
-    static synchronized CardCode.Found latest(long now) {
-        if (latest != null && (now - latest.at > CardCode.KEEP_MS || now < latest.at)) latest = null;
-        return latest;
+    /** 👥 The other managers see this phone's codes (on unless he turned it off). */
+    static boolean isShared(Context context) {
+        return prefs(context).getBoolean(KEY_SHARE, true);
+    }
+
+    static void share(Context context, boolean on) {
+        prefs(context).edit().putBoolean(KEY_SHARE, on).apply();
+        wake();
+    }
+
+    /** A code can come here by itself: from this phone's mails or another manager's. */
+    static boolean helps(Context context) {
+        return live != null && (!emails(context).isEmpty() || CardCodeCloud.can(context));
+    }
+
+    /** The codes still worth something, the newest first. */
+    static synchronized List<CardCode.Found> recent(long now) {
+        for (java.util.Iterator<CardCode.Found> it = recent.values().iterator(); it.hasNext(); ) {
+            CardCode.Found f = it.next();
+            if (now - f.at > CardCode.KEEP_MS || now < f.at - CardCode.KEEP_MS) it.remove();
+        }
+        List<CardCode.Found> out = new ArrayList<>(recent.values());
+        java.util.Collections.sort(out, (x, y) -> Long.compare(y.sent, x.sent));
+        return out;
     }
 
     /** One was found. False = it was shown already, or «كلاص» is off. */
     static boolean offer(CardCode.Found found, Screen screen) {
         if (found == null || screen == null) return false;
         synchronized (CardCodeWatch.class) {
-            for (java.util.Iterator<Long> it = shown.values().iterator(); it.hasNext(); ) if (Math.abs(found.at - it.next()) > 2 * CardCode.KEEP_MS) it.remove();
+            for (java.util.Iterator<CardCode.Found> it = shown.values().iterator(); it.hasNext(); ) if (Math.abs(found.at - it.next().at) > 2 * CardCode.KEEP_MS) it.remove();
             if (shown.containsKey(found.code)) return false;
-            shown.put(found.code, found.at);
-            latest = found;
+            shown.put(found.code, found);
+            CardCode.Found had = recent.get(found.kind());
+            if (had == null || had.sent <= found.sent || found.at - had.at > CardCode.KEEP_MS) recent.put(found.kind(), found);
         }
+        if (found.payment) PaymentCodeInbox.offerCode(found.code, found.sent);
         screen.code(found);
         return true;
     }
 
+    /** It opens the card's own app: never a shop's page (his report: KAST's code on the payment page, «incorrect»). */
+    static synchronized boolean isCardsOwn(String code) {
+        CardCode.Found f = shown.get(code);
+        return f != null && !f.payment;
+    }
+
+    /** 💳 A payment's page waits in a device's browser: what came since, and what comes now, is written there. */
+    static void askPayment(long since) {
+        for (CardCode.Found f : recent(System.currentTimeMillis())) if (f.payment && f.sent >= since && PaymentCodeInbox.offerCode(f.code, f.sent)) return;
+        CardCodeWatch watch = live;
+        if (watch != null) watch.payUntil = System.currentTimeMillis() + PAGE_MS;
+        asked();
+    }
+
     static synchronized void clear() {
-        latest = null;
+        recent.clear();
         shown.clear();
     }
 
     /** A notification came (KastNotificationListener): the code may be written in it; if not, a mail that came is looked for at once. */
-    static void notice(String pkg, boolean chat, String title, String text) {
+    static void notice(String pkg, boolean chat, String title, String text, long when) {
         CardCodeWatch watch = live;
         if (watch == null || emails(watch.context).isEmpty()) return;
-        if (offer(CardCode.inNotice(pkg, chat, title, text, System.currentTimeMillis()), watch.screen)) return;
+        long now = System.currentTimeMillis();
+        CardCode.Found found = CardCode.inNotice(pkg, chat, title, text, now);
+        if (found != null) found = found.sentAt(when > 0 ? Math.min(when, now) : now);
+        boolean came = offer(found, watch.screen);
+        if (came) watch.tell(found);
         String app = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
-        if (app.equals("com.google.android.gm") || app.contains("mail") || app.contains("kast") || app.contains("redotpay")) hurry();
+        if (came || app.equals("com.google.android.gm") || app.contains("mail") || app.contains("kast") || app.contains("redotpay")) {
+            watch.stayAwake();
+            hurry();
+        }
     }
 
     // ---- the reading ----
@@ -117,6 +181,18 @@ final class CardCodeWatch {
     private final ScheduledExecutorService work = Executors.newSingleThreadScheduledExecutor();
     private ScheduledFuture<?> next;
     private volatile long hurryUntil;
+    private volatile long askedUntil;
+    /** A payment's page is looked after this long; left open, it does not keep asking. */
+    private volatile long payUntil;
+    /** The next calm look at the mails; a mail server or ours that did not answer is left alone until then. */
+    private volatile long mailsAt;
+    private volatile long mailsRest;
+    private long cloudRest;
+    /** The card's app shows its code page: which, since when, and when it was last seen. */
+    private String pageOf = "";
+    private long pageFrom;
+    private long pageSeen;
+    private final Map<String, Integer> writes = new HashMap<>();
     private volatile boolean over;
     private final Map<String, String> tokens = new HashMap<>();
     private final Map<String, Long> tokenAt = new HashMap<>();
@@ -133,6 +209,7 @@ final class CardCodeWatch {
         stop();
         live = new CardCodeWatch(context, screen);
         live.again(500);
+        live.forgetOld();
     }
 
     static synchronized void stop() {
@@ -148,7 +225,31 @@ final class CardCodeWatch {
         CardCodeWatch watch = live;
         if (watch == null) return;
         watch.hurryUntil = System.currentTimeMillis() + HURRY_FOR_MS;
+        watch.mailsRest = 0;
         watch.again(0);
+    }
+
+    /** He looks for a code («كلاص» tapped, a payment's page): the others' phones are asked too. */
+    static void asked() {
+        CardCodeWatch watch = live;
+        if (watch == null) return;
+        watch.askedUntil = System.currentTimeMillis() + ASKED_MS;
+        hurry();
+    }
+
+    /** A mail came while the screen is off, and another manager may be waiting for its code. */
+    private void stayAwake() {
+        PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
+        if (power == null || power.isInteractive() || !sharing()) return;
+        try {
+            power.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "starnet:cardcode").acquire(25_000);
+        } catch (RuntimeException refused) {
+            // it is read when the phone wakes
+        }
+    }
+
+    private boolean sharing() {
+        return isShared(context) && CardCodeCloud.can(context);
     }
 
     /** The screen was lit or unlocked. */
@@ -168,19 +269,45 @@ final class CardCodeWatch {
     }
 
     private void turn() {
-        long wait = CALM_MS;
+        long wait = KEEN_MS;
         ScheduledFuture<?> mine;
         synchronized (this) {
             mine = next;
         }
         try {
             Set<String> emails = emails(context);
+            boolean others = CardCodeCloud.can(context);
             PowerManager power = (PowerManager) context.getSystemService(Context.POWER_SERVICE);
-            // the screen is off, or nothing is linked: wake(), hurry() and link() start it again
-            if (emails.isEmpty() || (power != null && !power.isInteractive())) return;
-            boolean reached = true;
-            for (String email : emails) reached &= over || look(email);
-            wait = !reached ? NO_NET_MS : System.currentTimeMillis() < hurryUntil || cardAppOpen() ? KEEN_MS : CALM_MS;
+            boolean lit = power == null || power.isInteractive();
+            // nothing to read, or the screen is off and nobody else needs it: wake(), hurry() and link() start it again
+            if ((emails.isEmpty() && !others) || (!lit && (emails.isEmpty() || !sharing()))) return;
+            long now = System.currentTimeMillis();
+            AssistantAccessibilityService eyes = lit ? AssistantAccessibilityService.live() : null;
+            String card = eyes == null ? "" : CodePaste.cardOnScreen(eyes);
+            boolean page = !card.isEmpty() && CodePaste.asks(eyes);
+            if (page) {
+                if (!card.equals(pageOf) || now - pageSeen > SAME_PAGE_MS) {
+                    pageFrom = now;
+                    askedUntil = Math.max(askedUntil, now + ASKED_MS);
+                }
+                pageOf = card;
+                pageSeen = now;
+            }
+            boolean paying = now < payUntil && PaymentCodeInbox.isWaiting();
+            boolean keen = now < hurryUntil || !card.isEmpty() || paying;
+            if (!emails.isEmpty() && now >= mailsRest && (keen || now >= mailsAt)) {
+                boolean reached = true;
+                for (String email : emails) reached &= over || look(email);
+                mailsAt = now + (lit ? CALM_MS : DARK_MS);
+                if (!reached) mailsRest = now + NO_NET_MS;
+            }
+            if (lit && others && now >= cloudRest && (now < askedUntil || (emails.isEmpty() && (paying || (page && now - pageFrom < PAGE_MS))))) {
+                List<CardCode.Found> theirs = CardCodeCloud.read(context, System.currentTimeMillis());
+                if (theirs == null) cloudRest = now + CALM_MS;
+                else for (CardCode.Found f : theirs) if (!over) offer(f, screen);
+            }
+            if (page && !over) write(eyes, card);
+            wait = lit || now < hurryUntil ? KEEN_MS : DARK_MS;
         } catch (RuntimeException | LinkageError e) {
             android.util.Log.e("StarNet", "card codes not read");
             wait = NO_NET_MS;
@@ -191,11 +318,62 @@ final class CardCodeWatch {
         }
     }
 
-    private static boolean cardAppOpen() {
-        if (PaymentCodeInbox.isWaiting()) return true;
-        AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
-        String app = eyes == null ? "" : eyes.currentPackage().toLowerCase(Locale.ROOT);
-        return app.contains("kast") || app.contains("redotpay");
+    /** ✍️ The code its page waits for: one sent for this page, once. */
+    private void write(AssistantAccessibilityService eyes, String card) {
+        for (CardCode.Found f : recent(System.currentTimeMillis())) {
+            if (!card.equals(f.card.equals("KAST") ? "kast" : f.card.equals("RedotPay") ? "redot" : "-") || f.sent < pageFrom - BEFORE_PAGE_MS) continue;
+            int tries = writes.containsKey(f.code) ? writes.get(f.code) : 0;
+            // the newest one only: an older one no longer works
+            if (tries >= WRITE_TRIES) return;
+            boolean done = CodePaste.write(eyes, f.code);
+            writes.put(f.code, done ? WRITE_TRIES : tries + 1);
+            if (done && !over) screen.written(f);
+            return;
+        }
+    }
+
+    // ---- 👥 the other managers' phones ----
+
+    private void tell(CardCode.Found found) {
+        tell(found, 3);
+    }
+
+    private void tell(CardCode.Found found, int tries) {
+        if (over || !sharing()) return;
+        try {
+            work.execute(() -> {
+                prefs(context).edit().putLong(KEY_TOLD, System.currentTimeMillis()).apply();
+                try {
+                    if (CardCodeCloud.put(context, found, System.currentTimeMillis())) work.schedule(() -> untell(found), CardCode.KEEP_MS, TimeUnit.MILLISECONDS);
+                    else if (tries > 1) work.schedule(() -> tell(found, tries - 1), KEEN_MS, TimeUnit.MILLISECONDS);
+                } catch (java.util.concurrent.RejectedExecutionException stopped) {
+                    // removed at the next start
+                }
+            });
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            // «كلاص» was closed a moment ago
+        }
+    }
+
+    /** Its 5 minutes are over: it leaves the server, unless a newer one took its place. */
+    private void untell(CardCode.Found found) {
+        for (CardCode.Found f : recent(System.currentTimeMillis())) if (f.kind().equals(found.kind()) && !f.code.equals(found.code)) return;
+        if (CardCodeCloud.clear(context, found.kind())) prefs(context).edit().remove(KEY_TOLD).apply();
+    }
+
+    /** The phone was closed before a code's 5 minutes were over. */
+    private void forgetOld() {
+        long told = prefs(context).getLong(KEY_TOLD, 0);
+        if (told == 0) return;
+        try {
+            work.schedule(() -> {
+                boolean all = true;
+                for (String kind : new String[] { "pay", "kast", "redot", "card" }) all &= CardCodeCloud.clear(context, kind);
+                if (all) prefs(context).edit().remove(KEY_TOLD).apply();
+            }, Math.max(1000, told + CardCode.KEEP_MS - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
+        } catch (java.util.concurrent.RejectedExecutionException stopped) {
+            // the next start
+        }
     }
 
     private void forget(String email) {
@@ -256,24 +434,37 @@ final class CardCodeWatch {
         Set<String> known = seen.get(email);
         if (known == null) seen.put(email, known = new HashSet<>());
         List<String> ids = GmailCodes.parseIds(GmailCodeFetcher.get(GmailCodes.paymentRecentUrl(), token));
+        List<CardCode.Found> came = new ArrayList<>();
+        IOException broken = null;
         for (String id : ids) {
             if (known.contains(id)) continue;
-            String head = GmailCodeFetcher.get(GmailCodes.headUrl(id), token);
-            // Google's clock, not the phone's: one that is minutes ahead would make every code old
-            if (GmailCodeFetcher.googleNow() - GmailCodes.internalDate(head) > CardCode.KEEP_MS) break;
-            if (CardCode.worthReading(head)) {
-                CardCode.Found found = CardCode.inMail(GmailCodeFetcher.get(GmailCodes.messageUrl(id), token), System.currentTimeMillis());
-                // the list comes newest first, and only the newest code still works
-                if (found != null) {
-                    known.addAll(ids);
-                    if (!over) offer(found, screen);
-                    return;
+            try {
+                String head = GmailCodeFetcher.get(GmailCodes.headUrl(id), token);
+                // Google's clock, not the phone's: one that is minutes ahead would make every code old
+                long age = GmailCodeFetcher.googleNow() - GmailCodes.internalDate(head);
+                if (age > CardCode.KEEP_MS) break;
+                if (CardCode.worthReading(head)) {
+                    long now = System.currentTimeMillis();
+                    CardCode.Found found = CardCode.inMail(GmailCodeFetcher.get(GmailCodes.messageUrl(id), token), now);
+                    // KAST's code and the shop's may come in the same minute: of each kind the newest (the list comes newest first)
+                    if (found != null && !has(came, found.kind())) came.add(0, found.sentAt(now - Math.max(0, age)));
                 }
+                known.add(id);
+            } catch (IOException e) {
+                // what was found until here is shown first
+                broken = e;
+                break;
             }
-            known.add(id);
         }
+        for (CardCode.Found f : came) if (!over && offer(f, screen)) tell(f);
+        if (broken != null) throw broken;
         known.addAll(ids);
         if (known.size() > 400) known.retainAll(new HashSet<>(ids));
+    }
+
+    private static boolean has(List<CardCode.Found> list, String kind) {
+        for (CardCode.Found f : list) if (f.kind().equals(kind)) return true;
+        return false;
     }
 
     /** Google wants to ask him again: said once, and shown in the settings and in «كلاص». */

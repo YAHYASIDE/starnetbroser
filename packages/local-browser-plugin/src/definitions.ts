@@ -921,8 +921,11 @@ export interface LocalBrowserPlugin {
    * mail of the week arrived there (ms; absent when none). Never returns a code. */
   checkCardGmail(): Promise<{ email: string; lastCodeMailAt?: number }>;
 
-  /** 🔑 The mails «كلاص» reads the KAST / RedotPay codes from. `lost`: Google wants to ask him again. `klas`: the button is on. */
-  cardCodeMails(): Promise<{ mails: { email: string; lost: boolean }[]; klas: boolean }>;
+  /** 🔑 The mails «كلاص» reads the KAST / RedotPay codes from. `lost`: Google wants to ask him again. `klas`: the button is on. `team`: other
+   * managers' phones are linked, and `shared` = they see this phone's codes. `eyes`: «كلاص» may write in other apps. */
+  cardCodeMails(): Promise<{ mails: { email: string; lost: boolean }[]; klas: boolean; team?: boolean; shared?: boolean; eyes?: boolean }>;
+
+  shareCardCodes(options: { on: boolean }): Promise<void>;
 
   /** Links one of the phone's Google accounts (read-only): no `email` = he picks it. Rejects with the reason. */
   linkCardCodeMail(options: { email?: string }): Promise<{ email: string }>;

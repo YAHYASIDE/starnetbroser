@@ -502,8 +502,12 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     throw this.unavailable(WEB_UNSUPPORTED_MESSAGE);
   }
 
-  async cardCodeMails(): Promise<{ mails: { email: string; lost: boolean }[]; klas: boolean }> {
+  async cardCodeMails(): Promise<{ mails: { email: string; lost: boolean }[]; klas: boolean; team?: boolean; shared?: boolean; eyes?: boolean }> {
     return { mails: [], klas: false };
+  }
+
+  async shareCardCodes(_options: { on: boolean }): Promise<void> {
+    return;
   }
 
   async linkCardCodeMail(_options: { email?: string }): Promise<{ email: string }> {

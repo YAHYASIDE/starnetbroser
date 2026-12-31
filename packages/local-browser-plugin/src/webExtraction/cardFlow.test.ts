@@ -63,6 +63,15 @@ describe("«أضف البطاقة» page detectors", () => {
     expect(cardSight(document).otp).toBe(true);
   });
 
+  it("«Purchase authenticator»: the OTP page, also after a wrong code - his Dec 31 2026 screenshot", () => {
+    const form = `<h1>Purchase authenticator</h1><p>We have sent an OTP to your email de*****@*****com. Enter the OTP to authenticate your payment.</p>
+      <p>Merchant: STARLINK INTERNET</p><p>Amount: $0.00</p><p>Card number: **** 2222</p><input id="o" placeholder="Enter OTP">`;
+    page(`${form}<button id="s3">Submit</button><a href="#">Resend OTP</a>`);
+    expect(findOtpField(document)).toMatchObject({ input: { id: "o" }, submit: { id: "s3" } });
+    page(`${form}<p>The code you entered is incorrect. Please try again.</p><button id="s3">Submit</button>`);
+    expect(cardSight(document)).toMatchObject({ otp: true, error: null });
+  });
+
   it("Starlink's own sign-in code page is not the payment's", () => {
     page(`<h1>Two-step verification</h1><p>Enter the code we sent to your email</p><input placeholder="Code"><button>Submit</button>`);
     expect(findOtpField(document)).toBeNull();

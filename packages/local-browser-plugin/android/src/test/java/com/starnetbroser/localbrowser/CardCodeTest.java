@@ -100,4 +100,32 @@ public class CardCodeTest {
         assertNull(CardCode.inNotice("com.kast.app", false, "تم رفض البطاقة", "تم رفض دفعتك البالغة USD 43.45 إلى STARLINK INTERNET باستخدام البطاقة 7932.", 7));
         assertNull(CardCode.inNotice(null, false, null, null, 7));
     }
+
+    /** His Dec 31 2026 screenshot: «One Time Passcode» of the company that checks the purchases. */
+    @Test
+    public void theOneTimePasscodeMail() {
+        String from = "Apata <no-reply@apata.io>";
+        String html = "<html><body><img alt=\"apata\"><p>Please confirm\n      your payment of USD\n 0.00 to STARLINK\n INTERNET using the code\n      <b>123456</b></p><a href=\"https://www.apata.com\">www.apata.com</a></body></html>";
+        String mail = mail(from, "One Time Passcode", "", "text/html", html);
+        assertTrue(CardCode.worthReading(mail));
+        CardCode.Found f = CardCode.inMail(mail, 7);
+        is("123456", "البطاقة", "تأكيد دفع \u2066USD 0.00\u2069 إلى \u2066STARLINK INTERNET\u2069", f);
+        assertTrue(f.payment);
+        assertEquals("pay", f.kind());
+        // the same words from a sender never seen before
+        assertTrue(CardCode.worthReading(mail("no-reply@other.example", "One Time Passcode", "", "text/plain", "")));
+        assertNotNull(CardCode.inMail(mail("no-reply@other.example", "One Time Passcode", "", "text/html", html), 7));
+        // a one-time code of anything else is opened and left alone
+        assertNull(read("no-reply@other.example", "One Time Passcode", "Your one time passcode is 123456"));
+        assertNull(read("Apata <no-reply@apata.io.example.com>", "One Time Passcode", "Your code is 123456"));
+    }
+
+    @Test
+    public void aPurchasesCodeIsNotTheCardsOwn() {
+        assertFalse(read(KAST, "Your KAST verification code", "482913 is your code").payment);
+        assertEquals("kast", read(KAST, "Your KAST verification code", "482913 is your code").kind());
+        assertTrue(read(REDOT, "Transaction verification", "Verification code: 073215 for your purchase").payment);
+        assertFalse(read(REDOT, "Login", "Your login code: 073215").payment);
+        assertEquals(3, read(REDOT, "Login", "Your login code: 073215").sentAt(3).sent);
+    }
 }

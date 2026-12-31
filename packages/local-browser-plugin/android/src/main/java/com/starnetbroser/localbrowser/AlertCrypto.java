@@ -49,6 +49,32 @@ final class AlertCrypto {
         }
     }
 
+    /** {iv, data}: the same seal as the app's sealText, or null. */
+    static String[] seal(String text, String keyHex) {
+        try {
+            byte[] key = fromHex(keyHex);
+            if (key == null || key.length != 32) return null;
+            byte[] iv = new byte[12];
+            new java.security.SecureRandom().nextBytes(iv);
+            Cipher cipher = Cipher.getInstance("AES/GCM/NoPadding");
+            cipher.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+            return new String[] { toBase64(iv), toBase64(cipher.doFinal(text.getBytes(StandardCharsets.UTF_8))) };
+        } catch (GeneralSecurityException e) {
+            return null;
+        }
+    }
+
+    static String toBase64(byte[] bytes) {
+        String abc = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < bytes.length; i += 3) {
+            int have = Math.min(3, bytes.length - i);
+            int v = (bytes[i] & 0xff) << 16 | (have > 1 ? bytes[i + 1] & 0xff : 0) << 8 | (have > 2 ? bytes[i + 2] & 0xff : 0);
+            for (int j = 0; j < 4; j++) out.append(j <= have ? abc.charAt(v >> (18 - 6 * j) & 63) : '=');
+        }
+        return out.toString();
+    }
+
     /** «🔴 مستعجل - 🚩 تحذير من المندوب الحسين» + device + note (as the app's own message). */
     static String repFlagText(String level, String repName, String deviceName, String note) {
         String rep = repName == null ? "" : repName.trim();

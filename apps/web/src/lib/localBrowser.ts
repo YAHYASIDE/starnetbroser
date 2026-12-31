@@ -731,7 +731,21 @@ export interface CardCodeMail {
   lost: boolean;
 }
 
-export async function cardCodeMails(): Promise<{ mails: CardCodeMail[]; klas: boolean }> {
+export interface CardCodeState {
+  mails: CardCodeMail[];
+  klas: boolean;
+  /** 👥 Other managers' phones are linked with this one, and whether they see its codes. */
+  team?: boolean;
+  shared?: boolean;
+  /** ✍️ «كلاص» may write in other apps (Android's accessibility). */
+  eyes?: boolean;
+}
+
+export async function shareCardCodes(on: boolean): Promise<void> {
+  if (isRunningInAndroidApp()) await LocalBrowser.shareCardCodes({ on }).catch(() => undefined);
+}
+
+export async function cardCodeMails(): Promise<CardCodeState> {
   if (!isRunningInAndroidApp()) return { mails: [], klas: false };
   try {
     return await LocalBrowser.cardCodeMails();
