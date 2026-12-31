@@ -15,7 +15,7 @@ import { averageCost, loadExchanges } from "./exchanges";
 import { loadExpenseTree } from "./expenseTreeStore";
 import { loadCardDeposits, mergeCardDeposits } from "./kastCards";
 import { writeCount } from "./linkDirty";
-import { cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
+import { binanceForm, cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
 import { answerNotices, cleanOps, receiptOf, saveQuickOp, usedReceipt, type OpResult, type PaidOp, type QuickOp } from "./moneyLineOps";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
 import { loadRates } from "./myMoneyData";
@@ -208,7 +208,7 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
   if (total) rows.push({ ...total.row, short: total.row.text, form: { acts: [], to: [], said: [], lines: total.lines } });
   // he changed the settings while this was counting: that change has its own look - an old answer must not bring the line back
   if (JSON.stringify(loadLineSettings()) !== JSON.stringify(s)) return null;
-  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, more, ...forms(input) });
+  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, more, binance: binanceForm(input, choices, Date.now()), ...forms(input) });
   if (state) last = { key, at: Date.now() };
   return state;
 }

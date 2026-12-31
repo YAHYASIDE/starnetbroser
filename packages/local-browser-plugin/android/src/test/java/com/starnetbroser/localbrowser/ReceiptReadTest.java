@@ -87,6 +87,25 @@ public class ReceiptReadTest {
         assertEquals(ReceiptRead.UNREAD, judge(none).level);
     }
 
+    /** His Dec 31 2026: a receipt of the 30th, checked on the 31st. */
+    @Test
+    public void notOfToday() {
+        String ref = "0526123015521612345";
+        String on = "30-12-26 15:52:16";
+        assertEquals(ReceiptRead.OK, ReceiptRead.judge(bankily(ref, on), MINE, ReceiptRead.millis("2026-12-30T23:50:00")).level);
+        ReceiptRead.Verdict v = ReceiptRead.judge(bankily(ref, on), MINE, ReceiptRead.millis("2026-12-31T00:05:00"));
+        assertEquals(ReceiptRead.WARN, v.level);
+        assertEquals(1, v.old);
+        assertTrue(v.why.toString().contains("أي أمس"));
+        v = ReceiptRead.judge(bankily(ref, on), MINE, ReceiptRead.millis("2027-01-01T09:00:00"));
+        assertEquals(2, v.old);
+        assertTrue(v.why.toString().contains("يومين"));
+        // made just before midnight
+        assertEquals(ReceiptRead.OK, ReceiptRead.judge(bankily("0526123023580012345", "30-12-26 23:58:00"), MINE, ReceiptRead.millis("2026-12-31T00:20:00")).level);
+        // a false one stays false
+        assertEquals(ReceiptRead.FAKE, ReceiptRead.judge(bankily("0526122011200512345", "30-12-26 11:20:09"), MINE, ReceiptRead.millis("2026-12-31T09:00:00")).level);
+    }
+
     @Test
     public void whoGotItAndWhen() {
         ReceiptRead.Verdict v = ReceiptRead.judge(bankily("0526123011200512345", "30-12-26 11:20:09"), Collections.singletonList("33000009"), NOW);
@@ -138,7 +157,7 @@ public class ReceiptReadTest {
             assertEquals(at, "MRU", r.unit);
             assertEquals(at, "2026-12-23T17:54:37", r.on);
             assertEquals(at, "22000001", r.to);
-            assertEquals(at, ReceiptRead.OK, ReceiptRead.judge(r, OWN, ReceiptRead.millis("2026-12-24T09:00:00")).level);
+            assertEquals(at, ReceiptRead.OK, ReceiptRead.judge(r, OWN, ReceiptRead.millis("2026-12-23T21:00:00")).level);
         }
     }
 
@@ -239,7 +258,7 @@ public class ReceiptReadTest {
         assertTrue(got.in && !sent.in && !credit.in);
         assertEquals(500, got.amount, 0);
         assertEquals("22000001", got.to);
-        assertEquals(ReceiptRead.OK, ReceiptRead.judge(got, OWN, ReceiptRead.millis("2026-12-31T00:34:00")).level);
+        assertEquals(ReceiptRead.OK, ReceiptRead.judge(got, OWN, ReceiptRead.millis("2026-12-30T23:34:00")).level);
         assertTrue(credit.credit);
         assertTrue(ReceiptRead.judge(credit, OWN, ReceiptRead.millis("2026-12-31T00:34:00")).why.toString().contains("شحن رصيد"));
         // the transfer's own row went off the screen: its fee is not the amount
@@ -264,7 +283,7 @@ public class ReceiptReadTest {
             assertEquals(at, "MRU", r.unit);
             assertEquals(at, "22000001", r.to);
             assertEquals(at, "2026-12-25T20:09:50", r.on);
-            assertEquals(at, ReceiptRead.PLAIN, ReceiptRead.judge(r, OWN, ReceiptRead.millis("2026-12-26T09:00:00")).level);
+            assertEquals(at, ReceiptRead.PLAIN, ReceiptRead.judge(r, OWN, ReceiptRead.millis("2026-12-25T22:00:00")).level);
         }
         assertEquals(ReceiptRead.WARN, judge(read("SEDAD BANK", "4.320,00", "22000001", "20:09:50 30-12-2026", "TR0700000027")).level);
         assertEquals(ReceiptRead.WARN, judge(read("SEDAD BANK", "4.320,00", "33000009", "20:09:50 30-12-2026", "TR07000000271")).level);

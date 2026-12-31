@@ -25,7 +25,8 @@ import { passwordSuggestionsFor } from "./usedPasswords";
 import { CANCEL_SUBSCRIPTION_REASON } from "./subscriptionCancel";
 import { loadDemoAccounts } from "./demoAccountStore";
 import { identityJson, loadIdentityMap } from "./identityStore";
-import { type CardDeposit, loadCardDeposits, loadPaymentCards, mergeCardDeposits, saveCardDeposits } from "./kastCards";
+import { type CardDeposit, loadCardDeposits, loadPaymentCards, mergeCardDeposits, saveCardDeposits, settleSeenTopUps } from "./kastCards";
+import { loadCardTopUps } from "./starlinkDebt";
 import { devicesPerCard, fillItems, loadCardFillBook } from "./cardFill";
 import { isRepWorkspace } from "./repMode";
 import { tracked } from "./workSpans";
@@ -1252,13 +1253,19 @@ export async function drainKastDeposits(): Promise<CardDeposit[]> {
   if (!isRunningInAndroidApp()) return [];
   try {
     const { deposits } = await LocalBrowser.kastPendingDeposits();
-    if (!deposits.length) return [];
+    if (!deposits.length) {
+      // approved after KAST's word was already here
+      const kept = loadCardDeposits();
+      const settled = settleSeenTopUps(kept, loadCardTopUps());
+      if (settled !== kept) saveCardDeposits(settled);
+      return [];
+    }
     const before = loadCardDeposits();
-    const after = mergeCardDeposits(before, deposits);
+    const after = settleSeenTopUps(mergeCardDeposits(before, deposits), loadCardTopUps());
     saveCardDeposits(after);
     await LocalBrowser.kastAckDeposits({ ids: deposits.map((d) => d.id) });
     const known = new Set(before.map((d) => d.id));
-    return after.filter((d) => !known.has(d.id));
+    return after.filter((d) => !known.has(d.id) && d.status === "pending");
   } catch {
     return [];
   }

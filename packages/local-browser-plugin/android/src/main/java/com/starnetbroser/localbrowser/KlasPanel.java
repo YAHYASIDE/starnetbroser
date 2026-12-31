@@ -241,7 +241,7 @@ final class KlasPanel {
         else if (known.used != null) banner("🔁 مستعمل من قبل", RED, known.used + (known.checked == null ? "" : "\n" + known.checked) + warned);
         else if (known.checked != null) banner("🔁 فُحص من قبل", ORANGE, known.checked + "\nلم تُسجَّل به دفعة في STAR NET" + warned);
         else if (known.twin != null) banner("🟠 يشبه إيصالًا آخر", ORANGE, "رقمه في نفس الثانية مع إيصال آخر: " + known.twin + warned);
-        else if (ReceiptRead.WARN.equals(verdict.level)) banner("🟠 انتبه قبل أن تقبله", ORANGE, why);
+        else if (ReceiptRead.WARN.equals(verdict.level)) banner(verdict.old == 1 ? "🟠 إيصال أمس، ليس إيصال اليوم" : verdict.old > 1 ? "🟠 إيصال قديم: قبل " + ReceiptRead.days(verdict.old) : "🟠 انتبه قبل أن تقبله", ORANGE, why);
         else if (ReceiptRead.OK.equals(verdict.level)) banner("✅ سليم، ولم يُفحص من قبل", GREEN, why);
         else banner("ℹ️ لم يُفحص من قبل", BLUE, why);
         if (fake && known.used != null) body.addView(text("🔁 " + known.used, 14, Color.WHITE, true), wide(6));

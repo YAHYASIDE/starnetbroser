@@ -8,6 +8,7 @@ import {
   lastIgnored,
   noticesOlderThan,
   restoreNotices,
+  type CardDeposit,
   cardLabel,
   depositLabel,
   expectedStarlinkUsd,
@@ -20,6 +21,7 @@ import {
   pendingCardDeposits,
   removePaymentCard,
   setDepositStatus,
+  settleSeenTopUps,
 } from "./kastCards";
 
 // Fake cards and amounts only.
@@ -147,5 +149,23 @@ describe("🔔 «تجاهل الكل» and its undo", () => {
     const all = ignoreNotices(list, ["c"], now);
     expect(lastIgnored(all, now.getTime() + 8 * day)).toEqual([]);
     expect(lastIgnored(list, now.getTime())).toEqual([]);
+  });
+});
+
+describe("🔶 KAST's dollars from a withdrawal he already approved", () => {
+  const at = Date.parse("2026-12-31T11:34:00Z");
+  const topUp = (id: string, amountUsd = 44.99) => ({ id, amountUsd, createdAt: new Date(at).toISOString() });
+  const got = (id: string, amountUsd = 44.99, after = 3 * 60_000): CardDeposit => ({ id, kind: "received", amountUsd, sender: "", at: at + after, status: "pending" });
+  const statuses = (list: CardDeposit[]) => list.map((d) => d.status);
+  it("are not asked about again, one for each top-up", () => {
+    const once = settleSeenTopUps([got("a"), got("b", 44.99, 60 * 60_000)], [topUp("binance-1")]);
+    expect(statuses(once)).toEqual(["recorded", "pending"]);
+    expect(statuses(settleSeenTopUps(once, [topUp("binance-1")]))).toEqual(["recorded", "pending"]);
+  });
+  it("another amount, another day, or a top-up he wrote himself: asked as before", () => {
+    const list = [got("a", 30), got("b", 44.99, 3 * 86_400_000), { ...got("c"), kind: "spent" as const }];
+    expect(settleSeenTopUps(list, [topUp("binance-1")])).toBe(list);
+    const mine = [got("a")];
+    expect(settleSeenTopUps(mine, [topUp("quick-1")])).toBe(mine);
   });
 });

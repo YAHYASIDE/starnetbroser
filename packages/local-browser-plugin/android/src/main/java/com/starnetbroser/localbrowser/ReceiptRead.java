@@ -73,6 +73,8 @@ final class ReceiptRead {
     }
 
     static final class Verdict {
+        /** Printed so many days before today (1 = yesterday), when that is all there is to say against it; else 0. */
+        int old;
         String level = PLAIN;
         final List<String> why = new ArrayList<>();
     }
@@ -691,13 +693,32 @@ final class ReceiptRead {
         if (r.on != null) {
             double days = daysFrom(r.on, now);
             if (days > 1.1) worse(v, "bankily".equals(r.bank) ? FAKE : WARN, "تاريخه في المستقبل: " + shortDay(r.on));
-            else if (days < -2) worse(v, WARN, "تاريخه قديم: " + shortDay(r.on));
         }
         if (r.credit) worse(v, WARN, "ليست تحويلًا: شحن رصيد هاتف");
         else if (r.from != null && isMine(r.from, mine) && !isMine(r.to, mine)) worse(v, WARN, "هذا المال خرج من رقمك" + (r.to == null ? "" : " إلى " + ltr(r.to)));
         else if (r.to != null && !mine.isEmpty() && !isMine(r.to, mine)) worse(v, WARN, r.to.length() >= 20 ? "المال لحساب بنكي ليس من حساباتك المسجلة " + ltr(r.to) : "المستلم " + ltr(r.to) + " ليس من أرقامك");
         else if (r.in) v.why.add("استلمها صاحب هذه الصفحة. تأكد أنها صفحتك أنت");
+        int old = r.on == null ? 0 : daysAgo(r.on, now);
+        if (old > 0) {
+            if (!WARN.equals(v.level) && !FAKE.equals(v.level)) v.old = old;
+            worse(v, WARN, "تاريخه " + shortDay(r.on) + "، " + (old == 1 ? "أي أمس" : "أي قبل " + days(old)) + ". تأكد أنه لم يُحسب من قبل");
+        }
         return v;
+    }
+
+    static String days(int n) {
+        return n == 2 ? "يومين" : ltr(String.valueOf(n)) + (n <= 10 ? " أيام" : " يومًا");
+    }
+
+    /** His Dec 31 2026 «إيصال يوم 30 واليوم 31 يعطي تنبيهًا». One made just before midnight is still of today. */
+    static int daysAgo(String on, long now) {
+        if (on.length() > 10 && now - millis(on) < 2 * 60 * MINUTE) return 0;
+        java.util.Calendar noon = java.util.Calendar.getInstance();
+        noon.setTimeInMillis(now);
+        noon.set(java.util.Calendar.HOUR_OF_DAY, 12);
+        noon.set(java.util.Calendar.MINUTE, 0);
+        noon.set(java.util.Calendar.SECOND, 0);
+        return Math.max(0, (int) Math.round((noon.getTimeInMillis() - millis(on.substring(0, 10) + "T12:00:00")) / 86_400_000d));
     }
 
     /** A phone with its country code ends with his number; a bank's 23 digits hold his account number between the branch and the key. */

@@ -327,6 +327,9 @@ public class FloatingAssistantService extends Service {
 
     private void judge(List<String> rows) {
         list = null;
+        // 🔶 Binance's «جاري معالجة السحب»: the same question as when it is seen by itself, also after he said no
+        BinanceWatch.Withdrawal out = !AssistantAccessibilityService.binanceInFront() ? null : BinanceWatch.screen(rows, System.currentTimeMillis());
+        if (out != null && MoneyLineService.offer(this, out, true)) return;
         ReceiptRead.Receipt read = ReceiptRead.parse(rows, System.currentTimeMillis());
         check(read);
         if (!read.ops.isEmpty()) list = read;

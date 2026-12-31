@@ -65,6 +65,8 @@ final class MoneyPanel {
     private final Context context;
     private final JSONObject state;
     private final Receipts receipts;
+    /** 🔶 {v, at}: a withdrawal the phone saw in Binance; it is asked about first (his Dec 31 2026 ask). */
+    private final JSONObject offer;
     /** The place it writes on; null until he chooses one («＋»). */
     private JSONObject row;
     private JSONObject form = new JSONObject();
@@ -97,7 +99,8 @@ final class MoneyPanel {
     /** The notifications the amounts were taken from, by field. */
     private final List<Object[]> taken = new ArrayList<>();
 
-    MoneyPanel(Context context, JSONObject state, JSONObject row, JSONArray people, Receipts receipts, Listener listener) {
+    MoneyPanel(Context context, JSONObject state, JSONObject row, JSONArray people, Receipts receipts, JSONObject offer, Listener listener) {
+        this.offer = offer;
         this.context = context;
         this.state = state;
         this.row = row;
@@ -125,7 +128,7 @@ final class MoneyPanel {
         };
         root.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
         root.setOnClickListener(v -> {
-            if (!typed()) listener.onClose();
+            if (offer == null && !typed()) listener.onClose();
         });
         card = column();
         card.setPadding(dp(14), dp(12), dp(14), dp(12));
@@ -144,7 +147,7 @@ final class MoneyPanel {
         card.addView(error, wide(dp(6)));
 
         foot = line();
-        if (receipts == null) foot.addView(link("🙈 أخفِ الأيقونات", v -> listener.onHideAll()), new LinearLayout.LayoutParams(0, dp(40), 1));
+        if (receipts == null && offer == null) foot.addView(link("🙈 أخفِ الأيقونات", v -> listener.onHideAll()), new LinearLayout.LayoutParams(0, dp(40), 1));
         foot.addView(link("↗️ افتح «حسابي»", v -> listener.onOpenApp()), new LinearLayout.LayoutParams(0, dp(40), 1));
         card.addView(foot, wide(dp(4)));
 
@@ -157,6 +160,7 @@ final class MoneyPanel {
         root.addView(page, at);
 
         open(row);
+        if (offer != null) left();
         return root;
     }
 
@@ -181,7 +185,7 @@ final class MoneyPanel {
         places.removeAllViews();
         JSONArray all = state.optJSONArray("rows");
         List<View> chips = new ArrayList<>();
-        for (int i = 0; all != null && i < all.length() && lines == null && receipts == null; i++) {
+        for (int i = 0; all != null && i < all.length() && lines == null && receipts == null && offer == null; i++) {
             final JSONObject one = all.optJSONObject(i);
             if (one == null || !writes(one)) continue;
             boolean on = row != null && one.optString("id").equals(row.optString("id"));
@@ -215,7 +219,7 @@ final class MoneyPanel {
             if (chips.size() % 2 == 1) pair.addView(new View(context), new LinearLayout.LayoutParams(0, dp(46), 1));
         } else if (lines != null) for (int i = 0; i < lines.length(); i++) body.addView(text("\u200F" + lines.optString(i), 15, Color.WHITE, false), wide(dp(6)));
         else if (acts == null || acts.length() == 0) body.addView(text("لا توجد عملية تُكتب من هنا.", 14, DIM, false));
-        else pick(receipts == null ? acts.optString(0) : receipts.act);
+        else pick(receipts != null ? receipts.act : offer != null && has(acts, "topup") ? "topup" : acts.optString(0));
     }
 
     private String receiptWords() {
@@ -310,6 +314,7 @@ final class MoneyPanel {
         for (int i = 0; acts != null && i < acts.length(); i++) {
             final String a = acts.optString(i);
             if (receipts != null && ("usdt".equals(a) || "topup".equals(a))) continue;
+            if (offer != null && ("usdt".equals(a) || "in".equals(a) || "client".equals(a))) continue;
             tabs.addView(chip(actName(a), a.equals(act), v -> pick(a)), gap());
         }
         body.removeAllViews();
@@ -345,6 +350,64 @@ final class MoneyPanel {
                 noteField();
                 save(out ? "➖ سجّل المصروف" : "➕ سجّل الدخل");
         }
+        if (offer != null && amount != null) amount.setText(MoneyLineRules.plain(offer.optDouble("v")).replace(",", ""));
+    }
+
+    // ---- 🔶 what the phone saw leaving Binance ----
+
+    private double before() {
+        JSONObject asks = form.optJSONObject("asks");
+        return asks == null ? row.optDouble("value", 0) : asks.optDouble("has", 0);
+    }
+
+    /** Usually it went to the card (his choice «غالبًا KAST ويمكن تغييره»). */
+    private void left() {
+        final double v = offer.optDouble("v");
+        asking = column();
+        asking.addView(text("🔶 سحبت من بينانس \u2066" + MoneyLineRules.plain(v) + "\u2069 $", 18, Color.parseColor("#FFD666"), true), wide(0));
+        asking.addView(text("\u200F💳 إلى بطاقة KAST، يصلها \u2066" + MoneyLineRules.plain(v - 0.01) + "\u2069 $", 15, Color.WHITE, true), wide(dp(8)));
+        asking.addView(text("\u200Fرصيد بينانس: \u2066" + MoneyLineRules.plain(before()) + "\u2069 ← \u2066" + MoneyLineRules.plain(before() - v) + "\u2069 $", 15, Color.WHITE, false), wide(dp(6)));
+        String twice = written(v);
+        if (!twice.isEmpty()) asking.addView(text("⚠️ " + twice, 14, Color.parseColor("#FFB86B"), true), wide(dp(8)));
+        asking.addView(answer("✅ موافق، سجّلها", Color.parseColor("#0E7A3D"), 0, () -> {
+            try {
+                JSONObject op = new JSONObject().put("id", "binance-" + UUID.randomUUID()).put("at", offer.optLong("at")).put("act", "topup").put("pick", row.optString("id")).put("amount", v).put("ok", true).put("said", new JSONArray());
+                listener.onSave(java.util.Collections.singletonList(op), actName("topup"));
+            } catch (JSONException impossible) {
+                unask();
+                say("تعذّر الحفظ");
+            }
+        }), tall(dp(12)));
+        asking.addView(answer("✏️ ذهبت إلى مكان آخر", FIELD, LINE, this::unask), tall(dp(8)));
+        asking.addView(answer("🚫 لا تسجّلها", FIELD, LINE, listener::onClose), tall(dp(8)));
+        show(View.GONE);
+        card.addView(asking, wide(dp(6)));
+    }
+
+    /** «سُجّل خروج 45 $ من بينانس قبل 3 دقائق», when the books already have the same amount near it. */
+    private String written(double v) {
+        JSONObject binance = state.optJSONObject("binance");
+        JSONArray outs = binance == null ? null : binance.optJSONArray("outs");
+        for (int i = 0; outs != null && i < outs.length(); i++) {
+            JSONObject one = outs.optJSONObject(i);
+            if (one == null || Math.abs(one.optDouble("v") - v) > 0.02 || Math.abs(one.optLong("at") - offer.optLong("at")) > 6 * 60 * 60_000L) continue;
+            return "في STAR NET عملية بنفس المبلغ خرجت من بينانس (" + one.optString("label") + "). إن كانت هي نفسها فلا تسجّلها مرة ثانية.";
+        }
+        return "";
+    }
+
+    private TextView answer(String words, int color, int edge, Runnable then) {
+        TextView b = text(words, 16, Color.WHITE, true);
+        b.setGravity(Gravity.CENTER);
+        b.setBackground(box(color, dp(12), edge));
+        b.setOnClickListener(x -> then.run());
+        return b;
+    }
+
+    private LinearLayout.LayoutParams tall(int top) {
+        LinearLayout.LayoutParams at = wide(top);
+        at.height = dp(50);
+        return at;
     }
 
     private static final int FOUND_MOST = 6;
@@ -560,7 +623,11 @@ final class MoneyPanel {
             for (Object[] t : taken) if (((EditText) t[0]).getText().toString().equals(t[2])) from.put(t[1]);
             op.put("said", from);
             JSONObject asks = form.optJSONObject("asks");
-            if (asks != null && has(asks.optJSONArray("acts"), act)) ask(asks, op, said);
+            // 🔶 he already said this much left بينانس, and only told where to
+            boolean known = offer != null && op.optDouble("amount", 0) <= offer.optDouble("v") + 0.001;
+            if (offer != null) op.put("id", "binance-" + UUID.randomUUID()).put("at", offer.optLong("at"));
+            if (known) op.put("ok", true);
+            if (!known && asks != null && has(asks.optJSONArray("acts"), act)) ask(asks, op, said);
             else listener.onSave(receipts == null ? java.util.Collections.singletonList(op) : each(op), said);
         } catch (JSONException impossible) {
             say("تعذّر الحفظ");
@@ -589,10 +656,7 @@ final class MoneyPanel {
         asking.addView(text("\u200F" + said, 15, Color.WHITE, true), wide(dp(8)));
         asking.addView(text("\u200Fالرصيد: \u2066" + MoneyLineRules.plain(has) + "\u2069 ← \u2066" + MoneyLineRules.plain(has - v) + "\u2069 " + unit, 15, Color.WHITE, false), wide(dp(6)));
         if ("topup".equals(act)) asking.addView(text("إن دفعت لجهاز فهذه ليست دفعته. سدّد D الجهاز في STAR NET، فتنقص البطاقة وحدها.", 13, DIM, false), wide(dp(8)));
-        TextView yes = text("✅ موافق، انقص منها", 16, Color.WHITE, true);
-        yes.setGravity(Gravity.CENTER);
-        yes.setBackground(box(Color.parseColor("#0E7A3D"), dp(12), 0));
-        yes.setOnClickListener(x -> {
+        asking.addView(answer("✅ موافق، انقص منها", Color.parseColor("#0E7A3D"), 0, () -> {
             try {
                 op.put("ok", true);
                 listener.onSave(receipts == null ? java.util.Collections.singletonList(op) : each(op), said);
@@ -600,17 +664,8 @@ final class MoneyPanel {
                 unask();
                 say("تعذّر الحفظ");
             }
-        });
-        LinearLayout.LayoutParams at = wide(dp(12));
-        at.height = dp(50);
-        asking.addView(yes, at);
-        TextView no = text("✏️ لا، غيّر العملية", 16, Color.WHITE, true);
-        no.setGravity(Gravity.CENTER);
-        no.setBackground(box(FIELD, dp(12), LINE));
-        no.setOnClickListener(x -> unask());
-        LinearLayout.LayoutParams under = wide(dp(8));
-        under.height = dp(50);
-        asking.addView(no, under);
+        }), tall(dp(12)));
+        asking.addView(answer("✏️ لا، غيّر العملية", FIELD, LINE, this::unask), tall(dp(8)));
         show(View.GONE);
         card.addView(asking, wide(dp(6)));
     }

@@ -31,6 +31,7 @@ import org.json.JSONObject;
  * - he can stop a run at any time (the floating button, or the app's ⏹).
  * 👁 And (his Dec 30 2026 ask) when he taps the floating «كلاص», the words on the screen at that moment, once (ScreenRead picks from them).
  * 📱 And (same day, «الهاتف كله أولًا») it is «كلاص»'s eyes and hands in any app while a job he gave runs (PhoneHands, PhoneEyes).
+ * 🔶 And (his Dec 31 2026 ask) while he is in Binance, whether its page is a withdrawal he just made (BinanceWatch): how much, to ask him about it.
  * The money word list is kept the same as MONEY_WORDS in apps/web/src/lib/assistantRecipes.ts.
  */
 public class AssistantAccessibilityService extends AccessibilityService {
@@ -178,7 +179,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
         }
         ScreenPhoto.readRows(service, rows -> {
             if (numbered(rows)) done.tell(rows);
-            else readScreen(words -> done.tell(numbered(words) ? words : rows));
+            else readScreen(words -> done.tell(numbered(words) || binanceInFront() ? words : rows));
         });
     }
 
@@ -234,6 +235,48 @@ public class AssistantAccessibilityService extends AccessibilityService {
         for (int i = 0; i < children; i++) collect(node.getChild(i), into, left, until, depth + 1);
     }
 
+    // ---------------------------------------------------------------- 🔶 a withdrawal from Binance
+
+    /** After a tap or a new page in Binance: the withdrawal's page comes a moment later, after its codes. */
+    private static final long[] LOOKS_MS = {900, 2500, 5000, 9000};
+    private final Runnable look = this::readBinance;
+
+    /** Only on the phone that has the icons on (his own); on any other nothing is read. */
+    private void lookAtBinance() {
+        if (!MoneyLineService.isWanted(this)) return;
+        main.removeCallbacks(look);
+        for (long after : LOOKS_MS) main.postDelayed(look, after);
+    }
+
+    /** Binance itself, not a picture of its page in a chat. */
+    static boolean binanceInFront() {
+        AssistantAccessibilityService service = connected;
+        if (service == null) return false;
+        try {
+            for (AccessibilityWindowInfo window : service.getWindows()) {
+                AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
+                if (root != null && BinanceWatch.isBinance(root.getPackageName())) return true;
+            }
+        } catch (RuntimeException notNow) {
+            // the page is changing: the next look sees it
+        }
+        return false;
+    }
+
+    private void readBinance() {
+        if (!binanceInFront()) return;
+        readScreen(words -> {
+            try {
+                BinanceWatch.Withdrawal w = BinanceWatch.screen(words, System.currentTimeMillis());
+                if (w == null) return;
+                main.post(() -> main.removeCallbacks(look));
+                MoneyLineService.offer(getApplicationContext(), w, false);
+            } catch (RuntimeException | StackOverflowError e) {
+                android.util.Log.e("StarNet", "withdrawal page not read");
+            }
+        });
+    }
+
     // ---------------------------------------------------------------- service lifecycle
 
     @Override
@@ -258,6 +301,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
     @Override
     public void onDestroy() {
         if (connected == this) connected = null;
+        main.removeCallbacks(look);
         super.onDestroy();
     }
 
@@ -265,6 +309,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
 
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
+        if (event != null && BinanceWatch.isBinance(event.getPackageName())) lookAtBinance();
         if (!recording || event == null || event.getEventType() != AccessibilityEvent.TYPE_VIEW_CLICKED) return;
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !pkg.toString().equals(recordingPackage)) return;

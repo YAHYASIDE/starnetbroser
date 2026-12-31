@@ -198,6 +198,16 @@ public class KastNotificationListener extends NotificationListenerService {
         if (tt != null) PaymentCodeInbox.offer(tt[0], tt[1], at);
     }
 
+    /** 🔶 «USDT Withdrawal Successful»: he is asked whether to write it. */
+    private static void offerWithdrawal(Context context, String[] tt, String id, long at) {
+        try {
+            BinanceWatch.Withdrawal w = BinanceWatch.notice(tt[0], tt[1], id, at);
+            if (w != null) MoneyLineService.offer(context, w, false);
+        } catch (RuntimeException e) {
+            android.util.Log.e("StarNet", "withdrawal notice not read");
+        }
+    }
+
     private void keepBankNotice(StatusBarNotification sbn) {
         keepBankNotice(sbn, false);
     }
@@ -211,6 +221,7 @@ public class KastNotificationListener extends NotificationListenerService {
         final Context context = getApplicationContext();
         final String pkg = sbn.getPackageName();
         final long at = sbn.getPostTime();
+        if ("binance".equals(app) && System.currentTimeMillis() - at < 6 * 60 * 60_000L) offerWithdrawal(context, tt, BankNotice.id(pkg, at, tt[0], tt[1]), at);
         if (now) BankNoticeStore.add(context, app, pkg, tt[0], tt[1], at);
         else WORK.execute(() -> BankNoticeStore.add(context, app, pkg, tt[0], tt[1], at));
     }

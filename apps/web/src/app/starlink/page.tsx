@@ -189,8 +189,8 @@ export default function StarlinkPage() {
     setPaymentCards(loadPaymentCards());
     setFillBook(loadCardFillBook());
     setDeposits(loadCardDeposits());
-    void drainKastDeposits().then((added) => {
-      if (added.length) setDeposits(loadCardDeposits());
+    void drainKastDeposits().then(() => {
+      setDeposits(loadCardDeposits());
     });
     void kastNotificationsEnabled().then(setKastNotifications);
     void kastReading().then(setKastOn);

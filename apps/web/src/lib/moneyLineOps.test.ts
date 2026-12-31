@@ -8,7 +8,7 @@ import { loadBankInbox, pendingSuggestions } from "./bankNotices";
 import type { MoneyAccount } from "./moneyAccounts";
 import { answerNotices, cleanOps, saveQuickOp, shareReceived, usedReceipt, type QuickOp } from "./moneyLineOps";
 import { lineAllowed, readLineChoices, usualChoices } from "./moneyLineRun";
-import { LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
+import { binanceForm, LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
 import { loadIncome } from "./myMoney";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { loadPersonalExpenses } from "./personalExpenses";
@@ -211,6 +211,17 @@ describe("what each icon offers", () => {
     expect(lineForm(input, "b|MRU").to.map((t) => t.id)).toEqual(["cash", "s"]);
     expect(lineForm(input, "b|MRU").said[0]).toMatchObject({ id: "a", dir: "out", amount: 36_000 });
     expect(lineForm(input, "o|SIFA").said[0]!.amount).toBe(1000);
+  });
+  it("🔶 a withdrawal seen in Binance: its place even when it has no icon, and what already left it", () => {
+    const now = AT + 60_000;
+    const out = { id: "n:x", kind: "transfer" as const, place: "n", direction: "out" as const, amount: 45, currency: "USD", date: "2026-12-30", createdAt: new Date(AT).toISOString(), ref: { kind: "card-move", id: "x" }, label: "شحن بطاقة KAST" };
+    const with45 = { ...input, movements: [...input.movements, out, { ...out, id: "n:old", createdAt: "2026-12-01T00:00:00Z" }] };
+    const f = binanceForm(with45, lineChoices(with45), now)!;
+    expect(f.row.id).toBe("n|USD");
+    expect(f.row.form.acts).toContain("topup");
+    expect(f.outs).toHaveLength(1);
+    expect(f.outs[0]).toMatchObject({ v: 45, at: AT });
+    expect(f.outs[0]!.label).toContain("شحن بطاقة KAST");
   });
   it("USDT: his two banks, what left them, what came", () => {
     const u = usdtForm(input, 430.456)!;

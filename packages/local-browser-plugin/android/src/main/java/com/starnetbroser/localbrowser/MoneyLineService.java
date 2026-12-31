@@ -59,6 +59,10 @@ public class MoneyLineService extends Service {
     /** The receipts recorded here: number → {at, id}, until the app's own list says it (ReceiptDesk). */
     private static final String KEY_REFS = "refs";
     private static final long REF_MS = 10 * 60_000L;
+    /** 🔶 Withdrawals from Binance: those seen (BinanceWatch), and those he has not answered yet [{v, at}]. */
+    private static final String KEY_SEEN = "withdrawn";
+    private static final String KEY_OFFERS = "offers";
+    private static final long OFFER_MS = 24 * 60 * 60_000L;
     /** `x_block` / `y_block`: where he put them, as a part of the free room (a turned screen keeps it). */
     private static final String KEY_X = "x_";
     private static final String KEY_Y = "y_";
@@ -234,6 +238,57 @@ public class MoneyLineService extends Service {
         }
     }
 
+    // ---- 🔶 a withdrawal from Binance ----
+
+    private static JSONArray list(Context context, String key) {
+        try {
+            return new JSONArray(prefs(context).getString(key, "[]"));
+        } catch (JSONException e) {
+            return new JSONArray();
+        }
+    }
+
+    /** Asks him about it, once; it waits here until he answers. `again`: he asked for it himself. False = this phone does not write money. Any thread. */
+    static synchronized boolean offer(Context context, BinanceWatch.Withdrawal w, boolean again) {
+        if (!isWanted(context) || state(context).optJSONObject("binance") == null) return false;
+        try {
+            JSONArray seen = list(context, KEY_SEEN);
+            if (!BinanceWatch.isNew(seen, w) && !again) {
+                prefs(context).edit().putString(KEY_SEEN, seen.toString()).commit();
+                return true;
+            }
+            JSONArray offers = list(context, KEY_OFFERS);
+            boolean waits = false;
+            for (int i = 0; again && i < offers.length(); i++) waits |= Math.abs(offers.getJSONObject(i).optDouble("v") - w.amount) < 0.001;
+            if (!waits) offers.put(new JSONObject().put("v", w.amount).put("at", w.at));
+            prefs(context).edit().putString(KEY_SEEN, seen.toString()).putString(KEY_OFFERS, offers.toString()).commit();
+        } catch (JSONException impossible) {
+            return false;
+        }
+        final MoneyLineService service = live;
+        if (service != null) service.main.post(service::nextOffer);
+        else refresh(context);
+        return true;
+    }
+
+    private static synchronized void answered(Context context, JSONObject offer) {
+        JSONArray offers = list(context, KEY_OFFERS);
+        for (int i = offers.length() - 1; i >= 0; i--) if (offers.optJSONObject(i) != null && offers.optJSONObject(i).optLong("at") == offer.optLong("at")) offers.remove(i);
+        prefs(context).edit().putString(KEY_OFFERS, offers.toString()).commit();
+    }
+
+    /** The oldest one he has not answered, when nothing else is open and STAR NET itself is not on the screen. */
+    private void nextOffer() {
+        if (panel != null || appFront || !FloatingAssistantService.canOverlay(this)) return;
+        JSONArray offers = list(this, KEY_OFFERS);
+        for (int i = 0; i < offers.length(); i++) {
+            JSONObject one = offers.optJSONObject(i);
+            if (one == null || System.currentTimeMillis() - one.optLong("at") > OFFER_MS) continue;
+            openPanel("", one);
+            return;
+        }
+    }
+
     private static void tell(Context context, String words) {
         new Handler(Looper.getMainLooper()).post(() -> Toast.makeText(context.getApplicationContext(), words, Toast.LENGTH_LONG).show());
     }
@@ -266,6 +321,7 @@ public class MoneyLineService extends Service {
         service.main.post(() -> {
             if (front) service.closePanel();
             service.draw();
+            service.nextOffer();
         });
         // what he wrote just before leaving: the background page counts it once the app's save is on the disk
         if (!front) LinkBackgroundService.bankNews(2_500);
@@ -295,6 +351,7 @@ public class MoneyLineService extends Service {
         live = this;
         if (intent != null && ACTION_FOLD.equals(intent.getAction())) fold(!folded());
         show();
+        nextOffer();
         return START_STICKY;
     }
 
@@ -758,15 +815,27 @@ public class MoneyLineService extends Service {
 
     /** `id` "" = «＋»: he chooses the place in the window. */
     private void openPanel(String id) {
+        openPanel(id, null);
+    }
+
+    /** `offer`: the withdrawal he is asked about (its place is بينانس). */
+    private void openPanel(String id, JSONObject offer) {
         closePanel();
         final JSONObject state = state();
-        JSONObject row = rowJson(state, id);
-        if (row == null && !id.isEmpty()) return;
-        panel = window(this, windows(), state, row, null, new MoneyPanel.Listener() {
+        JSONObject binance = offer == null ? null : state.optJSONObject("binance");
+        JSONObject row = binance != null ? binance.optJSONObject("row") : rowJson(state, id);
+        if (row == null && (!id.isEmpty() || offer != null)) return;
+        panel = window(this, windows(), state, row, null, offer, new MoneyPanel.Listener() {
+            private void answer() {
+                closePanel();
+                if (offer != null) answered(MoneyLineService.this, offer);
+                main.post(MoneyLineService.this::nextOffer);
+            }
+
             @Override
             public void onSave(List<JSONObject> ops, String said) {
-                closePanel();
                 keep(MoneyLineService.this, ops, said);
+                answer();
             }
 
             @Override
@@ -786,16 +855,20 @@ public class MoneyLineService extends Service {
 
             @Override
             public void onClose() {
-                closePanel();
+                answer();
             }
         });
     }
 
     /** The small window over any app, for the icons and for «كلاص» (a checked receipt); null = Android refused it. */
     static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, MoneyPanel.Listener listener) {
+        return window(context, windows, state, row, receipts, null, listener);
+    }
+
+    private static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, JSONObject offer, MoneyPanel.Listener listener) {
         // the app's own theme: the text fields and their marks are drawn with it
         Context themed = new android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault);
-        View view = new MoneyPanel(themed, state, row, DeviceIndex.load(context), receipts, listener).content();
+        View view = new MoneyPanel(themed, state, row, DeviceIndex.load(context), receipts, offer, listener).content();
         int flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
         WindowManager.LayoutParams at = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(), flags, PixelFormat.TRANSLUCENT);
         at.dimAmount = 0.35f;

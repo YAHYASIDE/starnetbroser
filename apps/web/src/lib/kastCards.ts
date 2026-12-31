@@ -149,6 +149,24 @@ export function mergeCardDeposits(
   return added.length ? [...list, ...added] : list;
 }
 
+/** 🔶 The top-ups he approved when the phone saw the withdrawal in Binance carry this in their id (MoneyPanel.java). */
+export const SEEN_WITHDRAWAL = "binance-";
+
+/** The dollars KAST says it received are such a top-up's own: it is not asked about a second time. Each top-up answers one. */
+export function settleSeenTopUps(list: CardDeposit[], topUps: { id: string; amountUsd: number; createdAt: string; direction?: string }[]): CardDeposit[] {
+  const seen = topUps.filter((t) => t.id.startsWith(SEEN_WITHDRAWAL) && t.direction !== "out").map((t) => ({ amount: t.amountUsd, at: Date.parse(t.createdAt), used: false }));
+  if (seen.length === 0) return list;
+  const mine = new Set<string>();
+  for (const d of [...list].sort((a, b) => a.at - b.at)) {
+    if (d.kind === "spent" || (d.status !== "pending" && d.status !== "recorded")) continue;
+    const t = seen.find((s) => !s.used && Math.abs(s.amount - d.amountUsd) < 0.021 && d.at > s.at - 60 * 60_000 && d.at < s.at + 24 * 60 * 60_000);
+    if (!t) continue;
+    t.used = true;
+    if (d.status === "pending") mine.add(d.id);
+  }
+  return mine.size ? list.map((d) => (mine.has(d.id) ? { ...d, status: "recorded" as const } : d)) : list;
+}
+
 /** Dollars received, waiting to be recorded as a card top-up. */
 export function pendingCardDeposits(list: CardDeposit[]): CardDeposit[] {
   return list.filter((d) => d.status === "pending" && d.kind !== "spent").sort((a, b) => a.at - b.at);

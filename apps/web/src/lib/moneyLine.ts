@@ -301,6 +301,20 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   return { acts, to, said, ...(asks ? { asks } : {}) };
 }
 
+/** 🔶 For a withdrawal the phone sees in Binance (BinanceWatch.java): بينانس in dollars, on the screen or not, and what left it lately - so the
+ * same one is not written twice. */
+export function binanceForm(input: LineInput, choices: LineRow[], now: number): { row: LineRow & { short: string; form: LineForm }; outs: { v: number; at: number; label: string }[] } | null {
+  const binance = input.book.accounts.find(isBinanceAccount);
+  const row = binance && choices.find((c) => c.id === pickKey(binance.id, "USD"));
+  if (!binance || !row) return null;
+  const outs = input.movements
+    .filter((m) => m.place === binance.id && m.currency === "USD" && m.direction === "out" && m.kind !== "correction" && m.createdAt && now - Date.parse(m.createdAt) < OUTS_MS)
+    .map((m) => ({ v: m.amount, at: Date.parse(m.createdAt!), label: `${m.label} · ${clock(Date.parse(m.createdAt!))}` }));
+  return { row: { ...row, short: shortAmount(row.value), form: lineForm(input, row.id) }, outs: outs.slice(-20) };
+}
+
+const OUTS_MS = 36 * 60 * MIN;
+
 /** What takes money out of the place it is written on. */
 export const TAKES: ActKind[] = ["out", "debt", "move", "topup"];
 
