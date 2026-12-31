@@ -128,4 +128,23 @@ public class CardCodeTest {
         assertFalse(read(REDOT, "Login", "Your login code: 073215").payment);
         assertEquals(3, read(REDOT, "Login", "Your login code: 073215").sentAt(3).sent);
     }
+
+    /** «هناك أيضًا رموز تأتي من Rizon»: its real mail was not seen, so its name is enough too. */
+    @Test
+    public void rizonsCodes() {
+        String said = "Your verification code is 482913. It expires in 10 minutes.";
+        is("482913", "Rizon", "رمز التحقق", read("Rizon <no-reply@rizon.app>", "Verification code", said));
+        is("482913", "Rizon", "رمز التحقق", read("no-reply@mail.getrizon.example", "Code", said));
+        is("482913", "Rizon", "تسجيل الدخول", read("Rizon <no-reply@wallet-codes.example>", "482913 is your login code", "Enter it in the app"));
+        is("482913", "Rizon", "تسجيل الدخول", read("<no-reply@wallet-codes.example>", "Your login code for Rizon", "482913"));
+        assertEquals("rizon", read("Rizon <no-reply@rizon.app>", "Code", said).kind());
+        assertTrue(read("Rizon <no-reply@rizon.app>", "Confirm your purchase", "Purchase code: 482913").payment);
+        assertTrue(CardCode.worthReading(mail("Rizon <a@wallet-codes.example>", "x", "", "text/plain", "")));
+        is("482913", "Rizon", "رمز التحقق", CardCode.inNotice("com.rizon.app", false, "Security", said, 7));
+        is("482913", "Rizon", "رمز التحقق", CardCode.inNotice("com.google.android.gm", false, "Rizon", said, 7));
+        for (String other : new String[] { "Verizon <no-reply@verizon.com>", "Horizon <a@horizon.example>", "Demo <a@my.verizon.com>" }) assertNull(read(other, "Your code", said));
+        assertNull(CardCode.inNotice("com.verizon.app", false, "Security", said, 7));
+        assertEquals("", CardCode.appOf("com.verizon.messaging"));
+        assertEquals("rizon", CardCode.appOf("com.rizon.app"));
+    }
 }

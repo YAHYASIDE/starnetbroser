@@ -263,7 +263,7 @@ final class PhoneEyes {
 
     static boolean isBank(String app) {
         String a = app == null ? "" : app.toLowerCase(Locale.ROOT);
-        return BankNotice.appKey(a, "") != null || a.contains("kast") || a.contains("wallet") || a.contains("paypal") || a.contains("bank");
+        return BankNotice.appKey(a, "") != null || !CardCode.appOf(a).isEmpty() || a.contains("wallet") || a.contains("paypal") || a.contains("bank");
     }
 
     static boolean isChat(String app) {

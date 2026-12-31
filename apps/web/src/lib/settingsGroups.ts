@@ -88,7 +88,7 @@ export const SETTINGS_ITEMS: SettingsItem[] = [
   { id: "mail-domain", group: "general", icon: "📮", title: "بريد على نطاقي", summary: "عناوين الأجهزة على نطاقك تصل إلى Gmail", keywords: ["نطاق", "دومين", "domain", "بريد", "إيميل", "اوتلوك", "إنشاء حساب"] },
   { id: "activation-password", group: "general", icon: "🔑", title: "كلمة سر التفعيل", summary: "كلمة واحدة تُكتب وحدها في كل جهاز جديد", keywords: ["كلمة سر", "كلمة مرور", "باسورد", "password", "تفعيل", "واي فاي", "إنشاء حساب"] },
   { id: "card-gmail", group: "general", icon: "💳", title: "بريد رمز البطاقة (Gmail)", summary: "رمز تأكيد البطاقة يُكتب وحده", keywords: ["gmail", "جيميل", "بطاقة", "رمز", "card", "payment", "no-reply", "starlink"] },
-  { id: "card-codes", group: "general", icon: "🔑", title: "رموز KAST وRedotPay", summary: "تظهر فوق أي تطبيق مع زر نسخ", keywords: ["kast", "redotpay", "redot", "كاست", "ريدوت", "رمز", "كود", "gmail", "جيميل", "بريد", "بطاقة", "كلاص", "نسخ"] },
+  { id: "card-codes", group: "general", icon: "🔑", title: "رموز KAST وRedotPay وRizon", summary: "تظهر فوق أي تطبيق مع زر نسخ", keywords: ["kast", "redotpay", "redot", "rizon", "كاست", "ريدوت", "ريزون", "رمز", "كود", "gmail", "جيميل", "بريد", "بطاقة", "كلاص", "نسخ"] },
   { id: "theme", group: "general", icon: "🌓", title: "المظهر", summary: "داكن، فاتح، حسب الجهاز", keywords: ["داكن", "فاتح", "ليلي", "ثيم", "الوان", "ألوان"] },
   { id: "help", group: "general", icon: "💡", title: "المساعدة الذكية", summary: "تلميحات تشرح الشاشات", keywords: ["مساعدة", "شرح", "تلميحات"] },
   { id: "invoice-currency", group: "general", icon: "💱", title: "العملة الافتراضية للفواتير", summary: "عملة كل فاتورة جديدة", keywords: ["عملة", "فاتورة", "اوقية", "أوقية", "دولار"] },

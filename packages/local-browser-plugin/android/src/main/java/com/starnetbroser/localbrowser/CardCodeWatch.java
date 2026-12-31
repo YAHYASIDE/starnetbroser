@@ -168,7 +168,7 @@ final class CardCodeWatch {
         boolean came = offer(found, watch.screen);
         if (came) watch.tell(found);
         String app = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
-        if (came || app.equals("com.google.android.gm") || app.contains("mail") || app.contains("kast") || app.contains("redotpay")) {
+        if (came || app.equals("com.google.android.gm") || app.contains("mail") || !CardCode.appOf(app).isEmpty()) {
             watch.stayAwake();
             hurry();
         }
@@ -321,7 +321,7 @@ final class CardCodeWatch {
     /** ✍️ The code its page waits for: one sent for this page, once. */
     private void write(AssistantAccessibilityService eyes, String card) {
         for (CardCode.Found f : recent(System.currentTimeMillis())) {
-            if (!card.equals(f.card.equals("KAST") ? "kast" : f.card.equals("RedotPay") ? "redot" : "-") || f.sent < pageFrom - BEFORE_PAGE_MS) continue;
+            if (!card.equals(f.own()) || f.sent < pageFrom - BEFORE_PAGE_MS) continue;
             int tries = writes.containsKey(f.code) ? writes.get(f.code) : 0;
             // the newest one only: an older one no longer works
             if (tries >= WRITE_TRIES) return;
@@ -368,7 +368,7 @@ final class CardCodeWatch {
         try {
             work.schedule(() -> {
                 boolean all = true;
-                for (String kind : new String[] { "pay", "kast", "redot", "card" }) all &= CardCodeCloud.clear(context, kind);
+                for (String kind : CardCode.Found.KINDS) all &= CardCodeCloud.clear(context, kind);
                 if (all) prefs(context).edit().remove(KEY_TOLD).apply();
             }, Math.max(1000, told + CardCode.KEEP_MS - System.currentTimeMillis()), TimeUnit.MILLISECONDS);
         } catch (java.util.concurrent.RejectedExecutionException stopped) {

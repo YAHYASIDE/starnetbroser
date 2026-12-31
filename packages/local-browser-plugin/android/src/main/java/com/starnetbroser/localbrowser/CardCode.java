@@ -23,7 +23,7 @@ final class CardCode {
 
     static final class Found {
         final String code;
-        /** «KAST», «RedotPay», or «البطاقة» when the mail names neither. */
+        /** «KAST», «RedotPay», «Rizon», or «البطاقة» when the mail names neither. */
         final String card;
         /** What it is for, only when the words around it say so. */
         final String what;
@@ -51,9 +51,17 @@ final class CardCode {
             return new Found(code, card, what, at, when, payment);
         }
 
-        /** Only the newest of a kind still works: the shop's codes, KAST's own, RedotPay's own. */
+        /** Only the newest of a kind still works: the shop's codes, and each card's own. */
+        static final String[] KINDS = { "pay", "kast", "redot", "rizon", "card" };
+
         String kind() {
-            return payment ? "pay" : card.equals("KAST") ? "kast" : card.equals("RedotPay") ? "redot" : "card";
+            String own = own();
+            return payment ? "pay" : own.isEmpty() ? "card" : own;
+        }
+
+        /** The app this card belongs to (appOf), "" = not said. */
+        String own() {
+            return card.equals("KAST") ? "kast" : card.equals("RedotPay") ? "redot" : card.equals("Rizon") ? "rizon" : "";
         }
     }
 
@@ -61,6 +69,9 @@ final class CardCode {
     private static final Pattern CONFIRM = Pattern.compile("confirm\\s+(?:the\\s+following|your)\\s+payment|verify\\s+(?:this\\s+|your\\s+)?transaction", CI);
     private static final Pattern KAST = Pattern.compile("(?<![a-z])kast(?![a-z])", CI);
     private static final Pattern REDOT = Pattern.compile("redot ?pay", CI);
+    /** Not Verizon, not Horizon. */
+    private static final Pattern RIZON = Pattern.compile("(?<![a-z])rizon(?![a-z])", CI);
+    private static final Pattern RIZON_DOMAIN = Pattern.compile("(?:^|[.-])(?:get|my|use|try|join|go)?rizon", CI);
 
     /** A mail that only says it carries a code: opened, and kept only when its words are about a payment. */
     private static final Pattern ONE_TIME = Pattern.compile("one[- ]?time\\s+(?:pass\\s?code|password|code|pin)", CI);
@@ -76,11 +87,26 @@ final class CardCode {
         return domainOf(from).matches("(?:.+\\.)?apata\\.(?:io|com)");
     }
 
+    private static final Pattern RIZON_APP = Pattern.compile("(?:^|\\.)rizon");
+
+    /** «kast» / «redot» / «rizon» for that card's app, else "". */
+    static String appOf(String app) {
+        String a = app == null ? "" : app.toLowerCase(Locale.ROOT);
+        return a.contains("redotpay") ? "redot" : a.contains("kast") ? "kast" : RIZON_APP.matcher(a).find() ? "rizon" : "";
+    }
+
     /** The card this sender is («From:» header), or null. The address decides, not the name beside it. */
     static String cardOf(String from) {
         String domain = domainOf(from);
         if (domain.equals("redotpay.com") || domain.endsWith(".redotpay.com")) return "RedotPay";
+        if (RIZON_DOMAIN.matcher(domain).find()) return "Rizon";
         return domain.contains("kast") ? "KAST" : null;
+    }
+
+    /** …or a mail that names Rizon in its sender or its subject: such wallets send their codes through another company (his Jan 2027 ask, its mail not seen yet). */
+    private static String cardOf(String from, String subject) {
+        String card = cardOf(from);
+        return card != null || !RIZON.matcher(from.replaceAll("<[^>]*>|\\S+@\\S+", " ") + "\n" + subject).find() ? card : "Rizon";
     }
 
     /** From the headers and the first words alone: only such a mail is opened. */
@@ -89,7 +115,7 @@ final class CardCode {
             JSONObject message = new JSONObject(metadataJson);
             String from = header(message, "from");
             String words = header(message, "subject") + "\n" + message.optString("snippet", "");
-            return cardOf(from) != null || isChecker(from) || CONFIRM.matcher(words).find() || ONE_TIME.matcher(words).find();
+            return cardOf(from, header(message, "subject")) != null || isChecker(from) || CONFIRM.matcher(words).find() || ONE_TIME.matcher(words).find();
         } catch (JSONException e) {
             return false;
         }
@@ -105,7 +131,7 @@ final class CardCode {
             if (payload != null) GmailCodes.appendBody(payload, body);
             body.append('\n').append(message.optString("snippet", ""));
             String from = header(message, "from");
-            String card = cardOf(from);
+            String card = cardOf(from, subject);
             boolean payment = card == null;
             if (payment) {
                 if (!isChecker(from) && !CONFIRM.matcher(subject + "\n" + body).find()) return null;
@@ -123,7 +149,8 @@ final class CardCode {
         String t = title == null ? "" : title;
         String body = text == null ? "" : text;
         String app = pkg == null ? "" : pkg.toLowerCase(Locale.ROOT);
-        String card = app.contains("redotpay") ? "RedotPay" : app.contains("kast") ? "KAST" : REDOT.matcher(t).find() ? "RedotPay" : KAST.matcher(t).find() ? "KAST" : null;
+        String card = app.contains("redotpay") ? "RedotPay" : app.contains("kast") ? "KAST" : appOf(app).equals("rizon") ? "Rizon"
+            : REDOT.matcher(t).find() ? "RedotPay" : KAST.matcher(t).find() ? "KAST" : RIZON.matcher(t).find() ? "Rizon" : null;
         boolean payment = card == null;
         if (payment) {
             if (chat || !CONFIRM.matcher(t + "\n" + body).find()) return null;
@@ -133,7 +160,7 @@ final class CardCode {
     }
 
     private static String named(String all) {
-        return REDOT.matcher(all).find() ? "RedotPay" : KAST.matcher(all).find() ? "KAST" : "البطاقة";
+        return REDOT.matcher(all).find() ? "RedotPay" : KAST.matcher(all).find() ? "KAST" : RIZON.matcher(all).find() ? "Rizon" : "البطاقة";
     }
 
     private static String header(JSONObject message, String name) throws JSONException {
@@ -186,8 +213,8 @@ final class CardCode {
         if (best == null) return null;
         String near = plain(subject) + "\n" + text.substring(Math.max(0, from - 200), from) + " " + text.substring(to, Math.min(text.length(), to + 60));
         String what = what(near);
-        // RedotPay mails its purchases' codes itself; KAST's own codes are never a purchase's
-        return new Found(best, card, what, now, now, payment || (card.equals("RedotPay") && what.startsWith("تأكيد")));
+        // RedotPay (and Rizon, as far as is known) mails its purchases' codes itself; KAST's own codes are never a purchase's
+        return new Found(best, card, what, now, now, payment || (!card.equals("KAST") && what.startsWith("تأكيد")));
     }
 
     private static final Pattern PAYMENT_TO = Pattern.compile("payment of\\s+((?:[A-Z]{3}\\s?)?[€$£]?\\s?\\d[\\d.,]*(?:\\s?[A-Z]{3})?)\\s+to\\s+([^\\n]{2,40}?)\\s+(?:using|with|by)\\b", CI);

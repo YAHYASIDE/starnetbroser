@@ -175,7 +175,7 @@ final class GmailCodes {
 
     /** 🔍 «فحص» of the card codes' mails: the newest mail of a card in the last month. */
     static String cardCheckUrl() {
-        String query = "newer_than:30d (from:kast OR from:redotpay.com OR from:apata.io OR \"confirm your payment\" OR \"confirm the following payment\")";
+        String query = "newer_than:30d (from:kast OR from:redotpay.com OR from:rizon OR subject:rizon OR from:apata.io OR \"confirm your payment\" OR \"confirm the following payment\")";
         try {
             return MESSAGES_URL + "?maxResults=1&includeSpamTrash=true&q=" + URLEncoder.encode(query, StandardCharsets.UTF_8.name());
         } catch (java.io.UnsupportedEncodingException e) {

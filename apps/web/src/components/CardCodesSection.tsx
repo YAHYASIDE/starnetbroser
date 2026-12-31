@@ -46,7 +46,7 @@ export function CardCodesSection() {
     setBusy(false);
     setChecked(
       Object.fromEntries(
-        list.map((m) => [m.email, m.problem ? `⚠️ ${m.problem}` : m.lastAt ? `✓ يعمل. آخر رسالة من البطاقة ${agoLabel(m.lastAt, Date.now())}` : "✓ يعمل، لكن لا رسالة من البطاقتين هنا منذ 30 يومًا"]),
+        list.map((m) => [m.email, m.problem ? `⚠️ ${m.problem}` : m.lastAt ? `✓ يعمل. آخر رسالة من البطاقة ${agoLabel(m.lastAt, Date.now())}` : "✓ يعمل، لكن لا رسالة من البطاقات هنا منذ 30 يومًا"]),
       ),
     );
     void look();
@@ -72,8 +72,8 @@ export function CardCodesSection() {
   const { mails, klas, team, shared, eyes } = state;
   return (
     <section className="section" id="card-codes" data-tour="card-codes">
-      <h2 className="section-title">🔑 رموز KAST وRedotPay</h2>
-      <p className="settings-hint">عندما يصل رمز من إحدى البطاقتين، يظهر خطًا صغيرًا فوق أي تطبيق 10 ثوانٍ، والضغط عليه ينسخه. وبعدها تجده في «كلاص» 5 دقائق. وإن كنت في الصفحة التي تطلبه، يكتبه «كلاص» وحده.</p>
+      <h2 className="section-title">🔑 رموز KAST وRedotPay وRizon</h2>
+      <p className="settings-hint">عندما يصل رمز من إحدى البطاقات، يظهر خطًا صغيرًا فوق أي تطبيق 10 ثوانٍ، والضغط عليه ينسخه. وبعدها تجده في «كلاص» 5 دقائق. وإن كنت في الصفحة التي تطلبه، يكتبه «كلاص» وحده.</p>
       {!android && <p className="settings-hint">⚠️ يعمل داخل تطبيق Android فقط.</p>}
       {android && !klas && (
         <p className="account-card-alert">
@@ -84,7 +84,7 @@ export function CardCodesSection() {
         </p>
       )}
       {android && klas && eyes === false && (
-        <p className="account-card-alert">إذن «كلاص» في إعدادات الهاتف متوقف، فلن يكتب الرمز وحده داخل KAST وRedotPay. اضغط زر «كلاص» ليفتح لك الإذن.</p>
+        <p className="account-card-alert">إذن «كلاص» في إعدادات الهاتف متوقف، فلن يكتب الرمز وحده داخل تطبيق البطاقة. اضغط زر «كلاص» ليفتح لك الإذن.</p>
       )}
       <ul className="my-numbers">
         {mails.map((m) => (

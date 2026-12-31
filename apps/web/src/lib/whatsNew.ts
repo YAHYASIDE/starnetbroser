@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2026-12-31-rizon-codes",
+    date: "2026-12-31",
+    title: "🔑 رموز Rizon أيضًا",
+    steps: [
+      {
+        path: "/settings#card-codes",
+        target: "card-codes",
+        title: "رموز بطاقة Rizon",
+        before: "كان «كلاص» يعرف رموز KAST وRedotPay فقط.",
+        after: "يعرف رموز Rizon أيضًا، ويكتبها في تطبيقها. أضف هنا البريد الذي تصل إليه إن لم يكن مربوطًا.",
+      },
+    ],
+  },
+  {
     id: "2026-12-31-codes-paste",
     date: "2026-12-31",
     title: "🔑 الرمز يُكتب وحده، ويراه كل المسؤولين",

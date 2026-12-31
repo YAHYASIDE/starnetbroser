@@ -10,7 +10,6 @@ import android.view.accessibility.AccessibilityNodeInfo;
 import android.view.accessibility.AccessibilityWindowInfo;
 import java.util.ArrayList;
 import java.util.List;
-import java.util.Locale;
 import java.util.regex.Pattern;
 
 /**
@@ -28,18 +27,12 @@ final class CodePaste {
         Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE);
     private static final Pattern PASTE = Pattern.compile("\\s*(?:paste|paste code|لصق|الصق)\\s*", Pattern.CASE_INSENSITIVE);
 
-    /** «kast» / «redot» for that card's app, else "". */
-    static String cardInFront(String app) {
-        String a = app == null ? "" : app.toLowerCase(Locale.ROOT);
-        return a.contains("redotpay") ? "redot" : a.contains("kast") ? "kast" : "";
-    }
-
     /** The card's app on the screen now. Not «the active window»: a touch on our own line over the app makes ours the active one. */
     static String cardOnScreen(AccessibilityService service) {
         try {
             for (AccessibilityWindowInfo window : service.getWindows()) {
                 AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
-                String card = root == null ? "" : cardInFront(String.valueOf(root.getPackageName()));
+                String card = root == null ? "" : CardCode.appOf(String.valueOf(root.getPackageName()));
                 if (!card.isEmpty()) return card;
             }
         } catch (RuntimeException changing) {
@@ -71,7 +64,7 @@ final class CodePaste {
         for (AccessibilityWindowInfo window : service.getWindows()) {
             if (window.getType() != AccessibilityWindowInfo.TYPE_APPLICATION) continue;
             AccessibilityNodeInfo root = window.getRoot();
-            if (root != null && !cardInFront(String.valueOf(root.getPackageName())).isEmpty()) collect(root, page, left, 0);
+            if (root != null && !CardCode.appOf(String.valueOf(root.getPackageName())).isEmpty()) collect(root, page, left, 0);
         }
         return page;
     }
