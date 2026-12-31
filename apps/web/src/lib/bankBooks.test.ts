@@ -13,7 +13,7 @@ const expense = (o: Partial<PersonalExpense>): PersonalExpense => ({ id: "e1", c
 
 describe("🏦 what the phone compares a bank's statement with", () => {
   it("the balance now and the last days' records, each with its number and its fees", () => {
-    const numbers = recordNumbers({ ledger: { d: [{ id: "p1", receiptRef: "0426123018485570001" }] } as never, incomes: [], expenses: [expense({ id: "e1", feeRefs: ["0426123018485570001F431"] })], adjustments: [], transfers: [] });
+    const numbers = recordNumbers({ ledger: { d: [{ id: "p1", receiptRef: "0426123018485570001" }] } as never, incomes: [], expenses: [expense({ id: "e1", feeRefs: ["0426123018485570001F431"] })], adjustments: [], transfers: [], exchanges: [] });
     const got = placeBooks({ book, movements: [move({}), move({ id: "b:p:1", direction: "in", amount: 500, kind: "collection", party: { kind: "client", name: "زبون تجريبي" }, ref: { kind: "device-payment", id: "p1" }, createdAt: "2026-12-31T11:00:00Z" })] }, "b", numbers, NOW)!;
     expect(got.v).toBe(1400);
     expect(got.moves.map((m) => [m.v, m.in, m.l, m.r, m.f])).toEqual([[500, true, "زبون تجريبي", "0426123018485570001", undefined], [100, false, "مصروف", undefined, ["0426123018485570001F431"]]]);

@@ -100,6 +100,8 @@ final class KlasPanel {
     private boolean inTouch;
     /** The place the receipt's bank is («🟢 بنكيلي»), when this phone records on it; else null. */
     private String place;
+    /** 💱 USDT is bought from it. */
+    private boolean buys;
     private boolean fromList;
     /** 💬 There is a conversation to answer. */
     private boolean replies;
@@ -167,20 +169,26 @@ final class KlasPanel {
     }
 
     /** `place`: see above. `fromList`: it was tapped on a list page. */
-    KlasPanel records(String place, boolean fromList) {
-        this.place = place;
+    KlasPanel records(JSONObject row, boolean fromList) {
+        from(row);
         this.fromList = fromList;
         for (int i = 0; place != null && i < receipt.ops.size(); i++) if (came(i) && canTick(i)) ticked.add(receipt.ops.get(i));
         return this;
     }
 
     /** 🏦 The bank's statement beside «حسابي». `r` null = nothing to compare with (`place` null = the bank is not in «حسابي»). */
-    KlasPanel statement(StatementRead.Page page, StatementCheck.Result r, String place, boolean waits) {
+    KlasPanel statement(StatementRead.Page page, StatementCheck.Result r, JSONObject row, boolean waits) {
         this.page = page;
         this.checked = r;
-        this.place = place;
+        from(row);
         this.waits = waits;
         return this;
+    }
+
+    private void from(JSONObject row) {
+        place = row == null ? null : row.optString("name");
+        JSONObject form = row == null ? null : row.optJSONObject("form");
+        buys = form != null && MoneyPanel.has(form.optJSONArray("acts"), "usdt");
     }
 
     private int dp(float v) {
@@ -383,6 +391,7 @@ final class KlasPanel {
             where.addView(wideButton("➕ أضِف إلى " + place + " فقط", BLUE, v -> listener.onMoney("in", list)), high(6));
         } else {
             where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على زبون · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
+            if (buys) where.addView(wideButton("💱 اشتريت به USDT · يزيد بينانس", Color.parseColor("#8A6A00"), v -> listener.onMoney("usdt", list)), high(6));
             where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
         }
     }

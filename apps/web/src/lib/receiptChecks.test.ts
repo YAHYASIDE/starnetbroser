@@ -75,7 +75,7 @@ describe("what the phone is told of a number", () => {
   const ledger = { d1: [{ id: "e1", kind: "credit", amount: 1500, currency: "MRU", note: "", email: "", date: "2026-12-30", createdAt: "", receiptRef: TRUE }] } as LedgerByAccount;
 
   it("a payment, a rep's request, a check, the bank", () => {
-    const money = moneyWithReceipts({ ledger, incomes: [], expenses: [], adjustments: [], transfers: [], bank: [] }, { device: () => "جهاز تجريبي", client: () => "" });
+    const money = moneyWithReceipts({ ledger, incomes: [], expenses: [], adjustments: [], transfers: [], exchanges: [], bank: [] }, { device: () => "جهاز تجريبي", client: () => "" });
     expect(knownRefs(input({ money }))).toEqual([{ r: TRUE, k: "p", t: "سُجّلت به دفعة على «جهاز تجريبي» يوم 30/12" }]);
     expect(knownRefs(input({ reps: { [`ref:${TRUE}`]: { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" }, "img:x": { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" } } }))[0]!.t).toContain("مندوب تجريبي");
     expect(knownRefs(input({ checks: [check({ phone: "p2" })] }))[0]).toMatchObject({ k: "c", i: "c1" });

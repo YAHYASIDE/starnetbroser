@@ -4,7 +4,7 @@ import { moneyWithReceipts, noticesOf, receiptOuguiya, type ReceiptBooks } from 
 
 const REF = "0526123011200512345";
 const notice = (o: Partial<BankSuggestion> = {}): BankSuggestion => ({ id: "n1", kind: "in", app: "bankily", at: Date.parse("2026-12-30T11:21:00"), amount: 28_000, currencyCode: "MRU", notices: [], status: "pending", ...o });
-const books = (o: Partial<ReceiptBooks>): ReceiptBooks => ({ ledger: {}, incomes: [], expenses: [], adjustments: [], transfers: [], bank: [], ...o });
+const books = (o: Partial<ReceiptBooks>): ReceiptBooks => ({ ledger: {}, incomes: [], expenses: [], adjustments: [], transfers: [], exchanges: [], bank: [], ...o });
 const names = { device: () => "جهاز تجريبي", client: () => "زبون تجريبي" };
 
 describe("💸 money recorded with a receipt", () => {

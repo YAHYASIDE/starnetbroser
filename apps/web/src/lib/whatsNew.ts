@@ -33,8 +33,14 @@ export const WHATS_NEW: WhatsNewRelease[] = [
   {
     id: "2026-12-31-rizon-codes",
     date: "2026-12-31",
-    title: "🔑 رموز Rizon أيضًا",
+    title: "💱 شراء USDT من الإيصال، ورموز Rizon",
     steps: [
+      {
+        path: "/money",
+        title: "الإيصال الذي أرسلته قد يكون شراء USDT",
+        before: "بعد فحص إيصال خرج منك: دين على زبون أو مصروف فقط.",
+        after: "زر جديد «💱 اشتريت به USDT» لبنكيلي وسداد: المبلغ مكتوب من الإيصال، وتكتب كم استلمت من USDT. ينقص البنك ويزيد بينانس.",
+      },
       {
         path: "/settings#card-codes",
         target: "card-codes",

@@ -50,7 +50,7 @@ const MOST = 400;
 export function recordNumbers(x: Omit<ReceiptBooks, "bank">): RecordNumbers {
   const refs = new Map<string, string>();
   const fees = new Map<string, string[]>();
-  for (const list of [...Object.values(x.ledger), x.incomes, x.expenses, x.adjustments, x.transfers]) for (const e of list as { id: string; receiptRef?: string }[]) if (e.receiptRef) refs.set(e.id, e.receiptRef);
+  for (const list of [...Object.values(x.ledger), x.incomes, x.expenses, x.adjustments, x.transfers, x.exchanges]) for (const e of list as { id: string; receiptRef?: string }[]) if (e.receiptRef) refs.set(e.id, e.receiptRef);
   for (const e of x.expenses) if (e.feeRefs) fees.set(e.id, e.feeRefs);
   return { refs, fees };
 }

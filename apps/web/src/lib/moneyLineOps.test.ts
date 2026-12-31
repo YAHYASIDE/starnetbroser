@@ -1,12 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { loadCashEntries } from "./cashStore";
-import { loadExchanges } from "./exchanges";
+import { loadExchanges, updateExchange } from "./exchanges";
 import { loadCardDeposits } from "./kastCards";
 import { loadLedgerStore } from "./ledgerStore";
 import { loadBankInbox, pendingSuggestions } from "./bankNotices";
 import type { MoneyAccount } from "./moneyAccounts";
-import { answerNotices, cleanOps, saveQuickOp, shareReceived, usedReceipt, type QuickOp } from "./moneyLineOps";
+import { answerNotices, cleanOps, receiptOf, saveQuickOp, shareReceived, usedReceipt, type QuickOp } from "./moneyLineOps";
 import { lineAllowed, readLineChoices, usualChoices } from "./moneyLineRun";
 import { binanceForm, LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
 import { loadIncome } from "./myMoney";
@@ -186,6 +186,19 @@ describe("💱 شراء USDT", () => {
     expect(loadExchanges().map((e) => e.received)).toEqual([69.76, 30.23]);
     expect(now().n!.USD).toBe(599.99);
   });
+  it("from a receipt he sent: on its day, with its number, and never twice", () => {
+    const paid = op({ act: "usdt", amount: 43_000, paid: [{ place: "b", amount: 43_000 }], received: 100, ref: "0926122914200000451", bank: "bankily", on: "2026-12-29T14:20:00" });
+    expect(usedReceipt(paid, new Map())).toBeNull();
+    expect(saveQuickOp(paid).ok).toBe(true);
+    expect(usedReceipt(paid, new Map())).toBeNull(); // handed over again: itself
+    expect(saveQuickOp(paid).ok).toBe(true);
+    expect(loadExchanges()).toHaveLength(1);
+    expect(loadExchanges()[0]).toMatchObject({ id: paid.id, date: "2026-12-29", receiptRef: paid.ref, paid: 43_000, received: 100 });
+    expect(receiptOf(paid)).toMatchObject({ out: true, amount: 43_000 });
+    expect(usedReceipt(op({ id: "quick-0099", ref: paid.ref }), new Map())).toMatchObject({ ok: false, text: expect.stringContaining("شراء USDT") });
+    const changed = updateExchange(loadExchanges(), paid.id, { ...loadExchanges()[0]!, received: 101 });
+    expect(changed.ok && changed.exchange.receiptRef).toBe(paid.ref);
+  });
   it("shares always add up", () => {
     expect(shareReceived([1, 1, 1], 10)).toEqual([3.33, 3.33, 3.34]);
   });
@@ -216,7 +229,7 @@ describe("the bank's notification he filled it from", () => {
 describe("what each icon offers", () => {
   const input = { book, movements: [], moves: [{ id: "a", place: "b", currency: "MRU", signed: -36_000, at: AT, who: "DEMO" }, { id: "c", place: "n", currency: "USD", signed: 84, at: AT }, { id: "f", place: "o", currency: "SIFA", signed: 200, at: AT }] };
   it("by place", () => {
-    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "client", "debt", "in", "move", "usdt"]);
+    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "usdt", "client", "debt", "in", "move"]);
     expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "debt", "in", "move"]);
     expect(lineForm(input, "card|USD").acts).toEqual(["topup"]);
     expect(lineForm(input, "card|USD").asks).toMatchObject({ acts: ["topup"], name: "محفظة بينانس", unit: "$" });

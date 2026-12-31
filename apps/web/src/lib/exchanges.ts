@@ -30,6 +30,8 @@ export interface Exchange extends Authored {
   /** Who sold it. */
   seller?: string;
   note?: string;
+  /** 🧾 The bank receipt of what he paid: its number (never recorded twice). */
+  receiptRef?: string;
 }
 
 export type ExchangeList = Exchange[];
@@ -88,7 +90,7 @@ export function updateExchange(list: ExchangeList, id: string, input: ExchangeIn
   if (!current) return { ok: false, message: "العملية غير موجودة" };
   const message = validate(input);
   if (message) return { ok: false, message };
-  const exchange = build(input, current.id, current.createdAt);
+  const exchange: Exchange = { ...build(input, current.id, current.createdAt), ...(current.receiptRef ? { receiptRef: current.receiptRef } : {}) };
   return { ok: true, list: list.map((e) => (e.id === id ? exchange : e)), exchange };
 }
 

@@ -321,7 +321,8 @@ final class MoneyPanel {
         JSONArray acts = form.optJSONArray("acts");
         for (int i = 0; acts != null && i < acts.length(); i++) {
             final String a = acts.optString(i);
-            if (receipts != null && ("usdt".equals(a) || "topup".equals(a))) continue;
+            // 💱 a receipt of what he sent can be a purchase (his Dec 31 2026 ask); what came to him cannot
+            if (receipts != null && ("topup".equals(a) || ("usdt".equals(a) && back()))) continue;
             if (offer != null && ("usdt".equals(a) || "in".equals(a) || "client".equals(a))) continue;
             tabs.addView(chip(actName(a), a.equals(act), v -> pick(a)), gap());
         }
@@ -522,14 +523,19 @@ final class MoneyPanel {
         final TextView rate = text("", 14, Color.parseColor("#FFD666"), true);
         final double average = u.optDouble("average", Double.NaN);
         TextWatcher count = watch(() -> {
-            double sum = 0;
+            say("");
+            double sum = receipts == null ? 0 : Math.max(0, MoneyLineRules.number(amount.getText().toString()));
             for (EditText e : paid) {
                 double v = MoneyLineRules.number(e.getText().toString());
                 if (v > 0) sum += v;
             }
             rate.setText(MoneyLineRules.usdtRate(sum, received == null ? Double.NaN : MoneyLineRules.number(received.getText().toString()), average));
         });
-        for (int i = 0; i < from.length(); i++) {
+        if (receipts != null) {
+            amount = amountField("دفعت من " + row.optString("name") + " (أوقية)", "out");
+            amount.addTextChangedListener(count);
+        }
+        for (int i = 0; i < from.length() && receipts == null; i++) {
             JSONObject a = from.optJSONObject(i);
             if (a == null) continue;
             EditText e = field("دفعت من " + a.optString("name") + " (أوقية)", said(a.optJSONArray("said"), "out"));
@@ -588,8 +594,12 @@ final class MoneyPanel {
                     sum += v;
                     list.put(new JSONObject().put("place", paidFrom.get(i).optString("id")).put("amount", v));
                 }
+                if (receipts != null) {
+                    sum = MoneyLineRules.number(amount.getText().toString());
+                    op.put("amount", sum);
+                }
                 double got = MoneyLineRules.number(received.getText().toString());
-                if (sum <= 0) {
+                if (!(sum > 0)) {
                     say("اكتب كم دفعت");
                     return;
                 }
@@ -597,7 +607,8 @@ final class MoneyPanel {
                     say("اكتب كم استلمت من USDT");
                     return;
                 }
-                op.put("paid", list).put("received", got);
+                if (receipts == null) op.put("paid", list);
+                op.put("received", got);
                 said = "شراء \u2066" + MoneyLineRules.plain(got) + "\u2069 USDT بـ \u2066" + MoneyLineRules.plain(sum) + "\u2069 أوقية";
             } else {
                 double v = MoneyLineRules.number(amount.getText().toString());
@@ -643,7 +654,7 @@ final class MoneyPanel {
         }
     }
 
-    private static boolean has(JSONArray list, String one) {
+    static boolean has(JSONArray list, String one) {
         for (int i = 0; list != null && i < list.length(); i++) if (one.equals(list.optString(i))) return true;
         return false;
     }
@@ -696,10 +707,15 @@ final class MoneyPanel {
     /** One record for each receipt, with its own number, day and amount. */
     private List<JSONObject> each(JSONObject op) throws JSONException {
         List<JSONObject> out = new ArrayList<>();
+        boolean bought = "usdt".equals(op.optString("act"));
+        double[] paidBy = new double[receipts.list.size()];
+        for (int i = 0; i < paidBy.length; i++) paidBy[i] = paidBy.length > 1 ? amountOf(receipts.list.get(i)) : op.optDouble("amount");
+        double[] got = bought ? MoneyLineRules.shares(paidBy, op.optDouble("received")) : null;
         for (ReceiptRead.Receipt r : receipts.list) {
             JSONObject one = new JSONObject(op.toString()).put("id", "quick-" + UUID.randomUUID()).put("ref", r.ref).put("bank", r.bank);
             if (r.on != null) one.put("on", r.on);
             if (receipts.list.size() > 1) one.put("amount", amountOf(r));
+            if (bought) one.put("received", got[out.size()]).put("paid", new JSONArray().put(new JSONObject().put("place", row.optString("id").split("\\|")[0]).put("amount", paidBy[out.size()])));
             out.add(one);
         }
         return out;

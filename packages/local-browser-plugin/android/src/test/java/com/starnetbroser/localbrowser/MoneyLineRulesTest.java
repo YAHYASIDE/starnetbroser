@@ -71,6 +71,13 @@ public class MoneyLineRulesTest {
     }
 
     @Test
+    public void whatCameForSeveralPayments() {
+        org.junit.Assert.assertArrayEquals(new double[] {69.76, 30.23}, MoneyLineRules.shares(new double[] {30000, 13000}, 99.99), 0.0001);
+        org.junit.Assert.assertArrayEquals(new double[] {3.33, 3.33, 3.34}, MoneyLineRules.shares(new double[] {1, 1, 1}, 10), 0.0001);
+        org.junit.Assert.assertArrayEquals(new double[] {100}, MoneyLineRules.shares(new double[] {43000}, 100), 0.0001);
+    }
+
+    @Test
     public void aReceiptInTheUnitOfItsPlace() {
         assertEquals(28000, MoneyLineRules.receiptAmount(2800, "MRU", "أوقية"), 0);
         assertEquals(12345, MoneyLineRules.receiptAmount(1234.5, "MRU", "أوقية"), 0);

@@ -494,7 +494,7 @@ public class FloatingAssistantService extends Service {
         JSONObject row = MoneyLineService.bankRow(this, page.bank);
         boolean waits = MoneyLineService.waits(this);
         StatementCheck.Result r = row == null || !row.has("books") ? null : StatementCheck.compare(page, row, ReceiptDesk.recorded(this), MoneyLineService.skipped(this), waits, System.currentTimeMillis());
-        open(new KlasPanel(this, answers).statement(page, r, row == null ? null : row.optString("name"), waits));
+        open(new KlasPanel(this, answers).statement(page, r, row, waits));
         statement = page;
         if (r != null) MoneyLineService.setChecked(this, page.bank, System.currentTimeMillis());
     }
@@ -572,7 +572,7 @@ public class FloatingAssistantService extends Service {
             ops.add(k);
         }
         JSONObject place = MoneyLineService.bankRow(this, r.ops.isEmpty() ? r.bank : r.ops.get(0).bank);
-        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).records(place == null ? null : place.optString("name"), list != null && r != list && r.ops.isEmpty()));
+        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).records(place, list != null && r != list && r.ops.isEmpty()));
         receipt = r;
         receiptSaid = said(known);
     }

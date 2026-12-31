@@ -122,6 +122,19 @@ final class MoneyLineRules {
         return "\u200F" + ltr("1 USDT") + " = " + ltr(plain(paid / received)) + " أوقية" + (average > 0 ? " · متوسطك " + ltr(plain(average)) : "");
     }
 
+    /** What came in return for several payments, by the share of each (lib/moneyLineOps.ts `shareReceived`): the parts always add up to it. */
+    static double[] shares(double[] paid, double received) {
+        double total = 0;
+        for (double v : paid) total += v;
+        double[] out = new double[paid.length];
+        double left = received;
+        for (int i = 0; i < paid.length; i++) {
+            out[i] = Math.round((i == paid.length - 1 ? left : received * paid[i] / total) * 100) / 100.0;
+            left -= out[i];
+        }
+        return out;
+    }
+
     /** A kept position (0..1 of the free room) → pixels, always whole on the screen. */
     static int spot(float kept, int screen, int size) {
         int room = Math.max(0, screen - size);

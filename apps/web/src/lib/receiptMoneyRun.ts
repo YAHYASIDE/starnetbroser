@@ -2,6 +2,7 @@
 
 import { loadBankInbox } from "./bankNotices";
 import { getClient, loadClientStore } from "./clientStore";
+import { loadExchanges } from "./exchanges";
 import { loadLedgerStore } from "./ledgerStore";
 import { loadAccountsBook } from "./moneyAccounts";
 import { loadIncome } from "./myMoney";
@@ -12,7 +13,7 @@ import { moneyWithReceipts, type ReceiptUsed } from "./receiptMoney";
 export function receiptMoneyNow(deviceName: (accountId: string) => string): Map<string, ReceiptUsed> {
   const clients = loadClientStore();
   return moneyWithReceipts(
-    { ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: loadAccountsBook().transfers ?? [], bank: loadBankInbox().suggestions },
+    { ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: loadAccountsBook().transfers ?? [], exchanges: loadExchanges(), bank: loadBankInbox().suggestions },
     { device: deviceName, client: (id) => getClient(clients, id)?.name ?? "" },
   );
 }

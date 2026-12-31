@@ -213,7 +213,7 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
   const choices = lineChoices(input);
   const picked = lineRows(choices, s.picks);
   // 🏦 what the statement of a bank is compared with
-  const numbers = recordNumbers({ ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: input.book.transfers ?? [] });
+  const numbers = recordNumbers({ ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: input.book.transfers ?? [], exchanges: loadExchanges() });
   const books = (r: LineRow) => (r.bank && (STATEMENT_BANKS as readonly string[]).includes(r.bank) ? { books: placeBooks(input, r.id.split("|")[0]!, numbers, Date.now()) } : {});
   const drawn = (r: LineRow) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id), ...books(r) });
   const rows = picked.map(drawn);

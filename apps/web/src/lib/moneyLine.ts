@@ -296,7 +296,7 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   acts.push("in");
   if (to.length) acts.push("move");
   if (binance && place === binance.id && currency === "USD") acts.unshift("usdt", "topup");
-  else if (binance && currency === "MRU" && usdtSources(input.book).some((a) => a.id === place)) acts.push("usdt");
+  else if (binance && currency === "MRU" && usdtSources(input.book).some((a) => a.id === place)) acts.splice(1, 0, "usdt"); // beside «مصروف»: in sight without pulling the row
   const asks = binance && place === binance.id ? asksFor(input, place, currency, acts.filter((a) => TAKES.includes(a))) : undefined;
   return { acts, to, said, ...(asks ? { asks } : {}) };
 }

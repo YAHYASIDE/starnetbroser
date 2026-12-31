@@ -116,7 +116,7 @@ function customersSifaRate(currency: string): number | undefined {
 /** Its receipt, when it was recorded from one (the amount in the app's own unit). */
 export function receiptOf(op: QuickOp): ReceiptOp | undefined {
   if (!op.ref || !good(op.amount)) return undefined;
-  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || (op.act === "move" && !op.back) };
+  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || op.act === "usdt" || (op.act === "move" && !op.back) };
 }
 
 /** The same receipt never becomes money twice: refused when another record holds its number. */
@@ -238,17 +238,19 @@ function saveUsdt(op: QuickOp, book: AccountsBook, date: string, now: Date, note
   if (!binance) return { ok: false, text: "لا توجد محفظة بينانس في «حسابي»" };
   const paid = (op.paid ?? []).filter((p) => good(p.amount));
   if (paid.length === 0) return { ok: false, text: "اكتب كم دفعت" };
+  if (op.ref && paid.length > 1) return { ok: false, text: "الإيصال من حساب واحد" };
   if (!good(op.received)) return { ok: false, text: "اكتب كم استلمت من USDT" };
   if (paid.some((p) => !book.accounts.some((a) => a.id === p.place && a.currencyCode === "MRU"))) return { ok: false, text: "حساب الدفع لم يعد موجودًا في «حسابي»" };
   const shares = shareReceived(paid.map((p) => p.amount), round(op.received));
   if (shares.some((s) => !(s > 0))) return { ok: false, text: "المبلغ المستلم صغير جدًا" };
   let list = loadExchanges();
   for (const [i, p] of paid.entries()) {
-    const id = `${op.id}-${i + 1}`;
+    // from a receipt it is one payment, under the operation's own id: handed over again it finds itself
+    const id = op.ref ? op.id : `${op.id}-${i + 1}`;
     if (list.some((e) => e.id === id)) continue;
     const made = createExchange(list, { date, fromAccountId: p.place, fromCurrency: "MRU", paid: p.amount, toAccountId: binance.id, toCurrency: "USD", received: shares[i]!, note: [note, paid.length > 1 ? "شراء واحد من حسابين" : ""].filter(Boolean).join(" · ") || undefined }, now);
     if (!made.ok) return { ok: false, text: made.message };
-    list = named(made.list, made.exchange, id);
+    list = named(made.list, made.exchange, id, op.ref ? { receiptRef: op.ref } : {});
   }
   // no الكاش side here: both ends are accounts
   saveExchanges(list);

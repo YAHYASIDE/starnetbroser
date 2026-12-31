@@ -1,10 +1,11 @@
 /**
  * 💸 What was recorded with a bank receipt, whatever it became (his Dec 31 2026 «إضافة المبلغ بعد الفحص إلى بنكيلي أو لزبون أو إزالته عن زبون»): a
- * customer's payment, an income, a debt on a customer, an expense, a transfer - or the bank's own notification, confirmed in «عمليات البنوك».
+ * customer's payment, an income, a debt on a customer, an expense, a transfer, «شراء USDT» - or the bank's own notification, confirmed in «عمليات البنوك».
  * One receipt = one record; deleting that record frees its number. Pure.
  */
 
 import { noticeDay, OLD_OUGUIYA_PER_MRU, type BankSuggestion } from "./bankNotices";
+import type { Exchange } from "./exchanges";
 import type { AccountTransfer } from "./moneyAccounts";
 import type { IncomeRecord } from "./myMoney";
 import type { LedgerByAccount } from "./ledgerStore";
@@ -19,6 +20,7 @@ export interface ReceiptBooks {
   expenses: PersonalExpense[];
   adjustments: PartyAdjustment[];
   transfers: AccountTransfer[];
+  exchanges: Exchange[];
   /** Notifications he confirmed in «عمليات البنوك». */
   bank: BankSuggestion[];
 }
@@ -47,6 +49,7 @@ export function moneyWithReceipts(x: ReceiptBooks, names: UsedNames): Map<string
   for (const i of x.incomes) add(i.receiptRef, i.id, `سُجّل به دخل يوم ${receiptDateLabel(i.date)}`);
   for (const e of x.expenses) add(e.receiptRef, e.id, `سُجّل به مصروف يوم ${receiptDateLabel(e.date)}`);
   for (const t of x.transfers) add(t.receiptRef, t.id, `سُجّل به نقل بين حساباتك يوم ${receiptDateLabel(t.date)}`);
+  for (const e of x.exchanges) add(e.receiptRef, e.id, `سُجّل به شراء ${e.toCurrency === "USD" ? "USDT" : "عملة"} يوم ${receiptDateLabel(e.date)}`);
   for (const s of x.bank) if (s.status === "done") add(s.txId, s.id, `سُجّل من «عمليات البنوك» يوم ${receiptDateLabel(noticeDay(s.at))}${s.outcome ? `: ${s.outcome}` : ""}`);
   return out;
 }

@@ -270,4 +270,4 @@ into the working session) and whenever a task closes - short, the open lines onl
 - NOT tried on a phone. NEXT: his new 🩺 after a hang: (a) the crashJava stack names the class; (b) if «رسوم» is the big part and still grows,
   look for screen pictures / overlays held elsewhere (FloatingAssistantService, MoneyLineService, PhoneHands); (c) if the devices store's
   21 reads still show, cache its parse (callers mutate the result - needs a copy-on-write check first).
-
+- 💳 «هل يمكن أن يفتح لي البطاقة هو نفسه، أي بطاقة أريد، يذهب ويفتحها في الخلفية» (Dec 31 2026), NOT built. His answers: it works in the background; a button he presses; after the payment it asks, then freezes the card again. Android cannot press inside an app that is not in front: the nearest is opening the card's app under a cover of «كلاص» for some seconds, his fingerprint when asked, then back. WAITING for his pictures of KAST's pages (the cards, «إلغاء التجميد» and what comes after it, the freeze button) with the numbers covered: no page of it was ever read by the phone.
