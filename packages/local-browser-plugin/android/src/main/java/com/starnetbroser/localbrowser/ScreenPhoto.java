@@ -77,11 +77,24 @@ final class ScreenPhoto {
         read(service, ScreenPhoto::lines, done);
     }
 
+    /**
+     * What is done with a picture runs on this class's own thread, where a fault would close the whole app - and the buttons on the screen with it
+     * (his Dec 31 2026 report). It only means «not read».
+     */
+    private static void guard(Runnable work, Runnable failed) {
+        try {
+            work.run();
+        } catch (RuntimeException | LinkageError | StackOverflowError | OutOfMemoryError e) {
+            android.util.Log.e("StarNet", "reading the picture failed", e);
+            failed.run();
+        }
+    }
+
     /** 🧾 The rows of the page, a label beside its value (ReceiptRead). */
     static void readRows(AccessibilityService service, Done done) {
         take(service, picture -> {
             if (picture == null) done.tell(null);
-            else text(picture, first -> {
+            else text(picture, first -> guard(() -> {
                 if (first == null) {
                     done.tell(null);
                     return;
@@ -92,7 +105,7 @@ final class ScreenPhoto {
                 // a photo of another phone on its side: read again standing straight. Nothing found: it may lie on a side the reader did not follow
                 if (found && turn == 0) done.tell(rows);
                 else turned(picture, turn != 0 ? new int[] { turn } : new int[] { 1, 3 }, 0, rows, done);
-            });
+            }, () -> done.tell(null)));
         });
     }
 
@@ -114,11 +127,11 @@ final class ScreenPhoto {
             done.tell(rows);
             return;
         }
-        text(straight, result -> {
+        text(straight, result -> guard(() -> {
             List<String> again = result == null ? null : rows(result);
             if (again != null && number(again)) done.tell(again);
             else turned(picture, turns, at + 1, rows, done);
-        });
+        }, () -> done.tell(rows)));
     }
 
     private static void read(AccessibilityService service, Shape shape, Done done) {
@@ -162,10 +175,14 @@ final class ScreenPhoto {
     }
 
     private static void words(Bitmap picture, Shape shape, Done done) {
-        text(picture, result -> done.tell(result == null ? null : shape.of(result)));
+        text(picture, result -> guard(() -> done.tell(result == null ? null : shape.of(result)), () -> done.tell(null)));
     }
 
     private static void text(Bitmap picture, Seen done) {
+        guard(() -> recognize(picture, done), () -> done.tell(null));
+    }
+
+    private static void recognize(Bitmap picture, Seen done) {
         final TextRecognizer recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS);
         recognizer
             .process(InputImage.fromBitmap(picture, 0))

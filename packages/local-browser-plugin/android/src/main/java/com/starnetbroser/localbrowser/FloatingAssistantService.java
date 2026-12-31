@@ -311,7 +311,14 @@ public class FloatingAssistantService extends Service {
         main.postDelayed(() -> AssistantAccessibilityService.readReceipt(rows -> main.post(() -> {
             if (button == null || mine != look) return;
             button.setVisibility(View.VISIBLE);
-            judge(rows == null ? new java.util.ArrayList<>() : rows);
+            // a fault in reading one receipt never closes the app and the buttons with it (his Dec 31 2026 report)
+            try {
+                judge(rows == null ? new java.util.ArrayList<>() : rows);
+            } catch (RuntimeException | LinkageError | StackOverflowError e) {
+                android.util.Log.e("StarNet", "receipt check failed", e);
+                closePanel();
+                Toast.makeText(this, "تعذّر فحص هذه الشاشة. افتح الإيصال كبيرًا وأعد الضغط", Toast.LENGTH_LONG).show();
+            }
         })), 350);
         main.postDelayed(() -> {
             if (button != null) button.setVisibility(View.VISIBLE);

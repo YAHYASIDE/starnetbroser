@@ -100,6 +100,7 @@ final class ReceiptDesk {
             try (FileOutputStream out = new FileOutputStream(next)) {
                 out.write(json.getBytes(StandardCharsets.UTF_8));
             }
+            read = null;
             return next.renameTo(file(context));
         } catch (IOException e) {
             return false;
@@ -112,16 +113,26 @@ final class ReceiptDesk {
         if (f.exists() && !f.delete()) f.deleteOnExit();
     }
 
+    /** The list as it was read last: a page of twenty operations asks for it twenty times. */
+    private static java.lang.ref.SoftReference<JSONObject> read;
+    private static String readOf = "";
+
     private static JSONObject load(Context context) {
         try {
             File f = file(context);
             if (!f.exists()) return null;
+            String now = f.lastModified() + "/" + f.length();
+            JSONObject had = read == null || !now.equals(readOf) ? null : read.get();
+            if (had != null) return had;
             ByteArrayOutputStream bytes = new ByteArrayOutputStream((int) f.length());
             try (FileInputStream in = new FileInputStream(f)) {
                 byte[] part = new byte[16_384];
                 for (int n; (n = in.read(part)) > 0; ) bytes.write(part, 0, n);
             }
-            return new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+            JSONObject all = new JSONObject(new String(bytes.toByteArray(), StandardCharsets.UTF_8));
+            read = new java.lang.ref.SoftReference<>(all);
+            readOf = now;
+            return all;
         } catch (JSONException | IOException e) {
             return null;
         }

@@ -177,9 +177,17 @@ public class AssistantAccessibilityService extends AccessibilityService {
             return;
         }
         ScreenPhoto.readRows(service, rows -> {
-            if (rows != null && ReceiptRead.parse(rows, System.currentTimeMillis()).ref != null) done.tell(rows);
-            else readScreen(words -> done.tell(words != null && ReceiptRead.parse(words, System.currentTimeMillis()).ref != null ? words : rows));
+            if (numbered(rows)) done.tell(rows);
+            else readScreen(words -> done.tell(numbered(words) ? words : rows));
         });
+    }
+
+    private static boolean numbered(List<String> rows) {
+        try {
+            return rows != null && ReceiptRead.parse(rows, System.currentTimeMillis()).ref != null;
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
+            return false;
+        }
     }
 
     private static final int MAX_NODES = 4000;

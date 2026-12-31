@@ -52,6 +52,9 @@ what he means.
 - Native Android code lives in `packages/local-browser-plugin/android/...`. It can't be compiled in
   this container (no Android SDK) - CI compiles it, so keep native changes small and careful, and
   add the TS binding in `definitions.ts` + a stub in `web.ts`.
+  A Java test runs on the computer's regex engine, not on the phone's (ICU): on Dec 31 2026 one pattern the phone refuses
+  («[:.]» with a «:]» later) closed the app on every long press of «كلاص». Check new patterns on ICU too (Python `ctypes` +
+  `libicui18n`, `uregex_open`), and catch `LinkageError` as well as `RuntimeException` around what runs behind the floating buttons.
 - Never put a real password, email, card number, phone or rep code in code, tests or commits - even
   if it appears in his screenshots. Tests use fake values (`DemoPass-1`, `demo-sender`, `1234`).
   The only exception: his own public business contacts he asked to print (see

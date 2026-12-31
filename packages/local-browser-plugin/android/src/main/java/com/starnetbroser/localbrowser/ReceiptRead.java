@@ -189,13 +189,15 @@ final class ReceiptRead {
     private static final Pattern RUN = Pattern.compile("(?<!\\d)\\d{12,30}(?!\\d)");
     static final int SEDAD_DIGITS = 11;
     private static final Pattern SEDAD_REF = re("(?<![a-z0-9])TR\\s?([\\dOoIl|]{9,14})(?![a-z0-9])");
+    private static final Pattern SEDAD_SHAPE = Pattern.compile("TR\\d{" + SEDAD_DIGITS + "}");
     /** 4.320,00 and 200.0, the unit's Arabic word not read. */
     private static final Pattern SEDAD_AMOUNT = Pattern.compile("(?<![\\d.,:/])(\\d{1,3}(?:[.,]\\d{3})+|\\d{1,7})[.,](\\d{2}|0)(?![\\d.,:/])");
     private static final Pattern SPEED = re("[km]?b?/s");
-    private static final Pattern TIME = Pattern.compile("(?<![\\d:])(\\d{1,2}):(\\d{2})(?:[:.](\\d{2}))?(?![\\d:])");
+    /** (a set never starts with «:» here: Android's engine may take it for a named class and refuse the whole - androidRegex.test.ts) */
+    private static final Pattern TIME = Pattern.compile("(?<![\\d:])(\\d{1,2}):(\\d{2})(?:[.:](\\d{2}))?(?![\\d:])");
     private static final Pattern AMOUNT = re("(?<![\\d.,])(?<!\\d[:/\\-])(\\d{1,3}(?:[ .,\\u00a0\\u202f]\\d{3})+|\\d+)(?:[.,](\\d{1,2}))?\\s*(F\\s?CFA|CFA|XOF|MR[UÙÚÜO]|UM)(?![a-z])");
-    private static final Pattern DAY = re("(?<![\\d:])(\\d{1,2})[/.\\- ](\\d{1,2})[/.\\- ](20\\d{2}|\\d{2})(?!\\d)(?:[^\\d]{1,6}(\\d{1,2})[:h](\\d{2})(?:[:.](\\d{2}))?)?");
-    private static final Pattern DAY_ISO = re("(?<!\\d)(20\\d{2})[/.\\-](\\d{1,2})[/.\\-](\\d{1,2})(?!\\d)(?:[^\\d]{1,6}(\\d{1,2})[:h](\\d{2})(?:[:.](\\d{2}))?)?");
+    private static final Pattern DAY = re("(?<![\\d:])(\\d{1,2})[/.\\- ](\\d{1,2})[/.\\- ](20\\d{2}|\\d{2})(?!\\d)(?:[^\\d]{1,6}(\\d{1,2})[h:](\\d{2})(?:[.:](\\d{2}))?)?");
+    private static final Pattern DAY_ISO = re("(?<!\\d)(20\\d{2})[/.\\-](\\d{1,2})[/.\\-](\\d{1,2})(?!\\d)(?:[^\\d]{1,6}(\\d{1,2})[h:](\\d{2})(?:[.:](\\d{2}))?)?");
     private static final Pattern DIGITS = Pattern.compile("^[\\s:.\\-]*([\\dOoIl|][\\dOoIl|\\s]*)");
     private static final Pattern ONLY_DIGITS = Pattern.compile("^[\\dOoIl|\\s]+$");
     private static final Pattern LONG = Pattern.compile("(?<!\\d)\\d[\\d ]{10,30}\\d(?!\\d)");
@@ -713,8 +715,8 @@ final class ReceiptRead {
     /** Sedad's numbers grow with the time: a smaller one cannot be hours later than a bigger one. Null = no quarrel, or nothing to compare. */
     static String outOfOrder(String ref, String on, String otherRef, String otherOn) {
         if (ref == null || otherRef == null || on == null || otherOn == null || on.length() <= 10 || otherOn.length() <= 10 || ref.equals(otherRef)) return null;
-        String shape = "TR\\d{" + SEDAD_DIGITS + "}";
-        if (!ref.matches(shape) || !otherRef.matches(shape)) return null;
+        // (asked for thousands of receipts in a row)
+        if (!ref.startsWith("TR") || !otherRef.startsWith("TR") || !SEDAD_SHAPE.matcher(ref).matches() || !SEDAD_SHAPE.matcher(otherRef).matches()) return null;
         long apart = millis(on) - millis(otherOn);
         boolean bigger = ref.compareTo(otherRef) > 0;
         // a sender in a country beside prints his own hour
