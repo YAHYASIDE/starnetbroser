@@ -20,6 +20,7 @@ import {
   readExpenseTree,
   saveExpenseTree,
   savePersonalExpenses,
+  withBankFees,
   type PersonalExpenseList,
 } from "./personalExpenses";
 
@@ -44,7 +45,7 @@ export function dropOldExpenses(
 /** The category tree - set up the first time (removing the old expenses, his choice). */
 export function loadExpenseTree(): ExpenseCategory[] {
   const stored = readExpenseTree();
-  if (stored) return stored;
+  if (stored) return withBankFees(stored);
   if (typeof window === "undefined") return DEFAULT_EXPENSE_TREE;
   const plan = dropOldExpenses(loadPersonalExpenses(), loadRecurring(), loadOldCustomCategories().map((c) => c.id));
   if (plan.removedIds.length) {

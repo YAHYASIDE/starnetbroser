@@ -225,6 +225,10 @@ public class FloatingAssistantService extends Service {
     }
 
     private void tapped() {
+        if (StatementEyes.isRunning()) {
+            StatementEyes.stop();
+            return;
+        }
         if (working()) {
             stopTask();
             return;
@@ -305,6 +309,80 @@ public class FloatingAssistantService extends Service {
             open(new KlasPanel(this, answers).off());
             return;
         }
+        // 🏦 his own account's page in the bank: checked against «حسابي»; anything else is a receipt
+        AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+        if (eyes != null && MoneyLineService.isWanted(this)) readStatement(eyes);
+        else readReceipt();
+    }
+
+    // ---- 🏦 the bank's statement ----
+
+    /** The statement read last, while its window or the money window over it is open. */
+    private StatementRead.Page statement;
+
+    private void readStatement(AssistantAccessibilityService eyes) {
+        if (StatementEyes.isRunning()) return;
+        final int mine = ++look;
+        button.setText("…");
+        StatementEyes.read(eyes, new StatementEyes.Host() {
+            @Override
+            public void step(int read) {
+                main.post(() -> {
+                    if (button != null && mine == look) button.setText("⏳ " + read);
+                });
+            }
+
+            @Override
+            public void hide(boolean on) {
+                main.post(() -> {
+                    if (button != null) button.setVisibility(on ? View.INVISIBLE : View.VISIBLE);
+                });
+            }
+
+            @Override
+            public void tell(StatementRead.Page page) {
+                main.post(() -> {
+                    if (button == null || mine != look) return;
+                    button.setText("كلاص");
+                    if (page == null) {
+                        readReceipt();
+                        return;
+                    }
+                    try {
+                        showStatement(page);
+                    } catch (RuntimeException | LinkageError | StackOverflowError e) {
+                        android.util.Log.e("StarNet", "statement check failed", e);
+                        closePanel();
+                        Toast.makeText(FloatingAssistantService.this, "تعذّر فحص هذا الكشف. أعد الضغط", Toast.LENGTH_LONG).show();
+                    }
+                });
+            }
+        });
+    }
+
+    private void showStatement(StatementRead.Page page) {
+        JSONObject row = MoneyLineService.bankRow(this, page.bank);
+        boolean waits = MoneyLineService.waits(this);
+        StatementCheck.Result r = row == null || !row.has("books") ? null : StatementCheck.compare(page, row, ReceiptDesk.recorded(this), MoneyLineService.skipped(this), waits, System.currentTimeMillis());
+        open(new KlasPanel(this, answers).statement(page, r, row == null ? null : row.optString("name"), waits));
+        statement = page;
+        if (r != null) MoneyLineService.setChecked(this, page.bank, System.currentTimeMillis());
+    }
+
+    private void saveFees(double amount, List<String> refs) {
+        if (statement == null) return;
+        JSONObject row = MoneyLineService.bankRow(this, statement.bank);
+        if (row == null) return;
+        try {
+            JSONObject op = new JSONObject().put("id", "quick-" + java.util.UUID.randomUUID()).put("at", System.currentTimeMillis()).put("act", "out").put("pick", row.optString("id")).put("amount", amount).put("cat", "bank-fees").put("fees", new JSONArray(refs)).put("said", new JSONArray());
+            MoneyLineService.keep(this, java.util.Collections.singletonList(op), "رسوم البنك \u2066" + MoneyLineRules.plain(amount) + "\u2069 " + row.optString("unit"));
+        } catch (org.json.JSONException impossible) {
+            return;
+        }
+        showStatement(statement);
+    }
+
+    private void readReceipt() {
         final int mine = ++look;
         // without the button over the picture, or it would be read
         button.setVisibility(View.INVISIBLE);
@@ -327,6 +405,7 @@ public class FloatingAssistantService extends Service {
 
     private void judge(List<String> rows) {
         list = null;
+        statement = null;
         // 🔶 Binance's «جاري معالجة السحب»: the same question as when it is seen by itself, also after he said no
         BinanceWatch.Withdrawal out = !AssistantAccessibilityService.binanceInFront() ? null : BinanceWatch.screen(rows, System.currentTimeMillis());
         if (out != null && MoneyLineService.offer(this, out, true)) return;
@@ -380,7 +459,7 @@ public class FloatingAssistantService extends Service {
                 closeMoney();
                 MoneyLineService.keep(FloatingAssistantService.this, ops, said);
                 // the others on that page are still to be recorded
-                if (list != null) backToList();
+                back();
             }
 
             @Override
@@ -397,7 +476,12 @@ public class FloatingAssistantService extends Service {
             @Override
             public void onClose() {
                 closeMoney();
-                if (list != null) backToList();
+                back();
+            }
+
+            private void back() {
+                if (statement != null) showStatement(statement);
+                else if (list != null) backToList();
             }
         });
     }
@@ -494,6 +578,17 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onMoney(String act, List<ReceiptRead.Receipt> receipts) {
             openMoney(act, receipts);
+        }
+
+        @Override
+        public void onFees(double amount, List<String> refs) {
+            saveFees(amount, refs);
+        }
+
+        @Override
+        public void onSkip(List<String> refs, boolean on) {
+            MoneyLineService.skip(FloatingAssistantService.this, refs, on);
+            if (statement != null) showStatement(statement);
         }
 
         @Override

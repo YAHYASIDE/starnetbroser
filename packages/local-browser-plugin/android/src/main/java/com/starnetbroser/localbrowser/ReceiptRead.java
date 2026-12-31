@@ -635,6 +635,11 @@ final class ReceiptRead {
         return c;
     }
 
+    /** An operation's number as the app keeps it (lib/paymentRefs.ts normalizeRef). */
+    static String key(String ref) {
+        return ref == null ? "" : ref.replaceAll("[\\s\\-_.#/\\\\]+", "").toUpperCase(Locale.ROOT);
+    }
+
     /** ms of a «yyyy-mm-ddThh:mm:ss» (the middle of the day without a time). */
     static long millis(String on) {
         Calendar c = Calendar.getInstance();

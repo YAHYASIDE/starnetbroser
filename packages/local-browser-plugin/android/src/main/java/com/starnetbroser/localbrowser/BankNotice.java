@@ -85,7 +85,7 @@ final class BankNotice {
         return MONEY.matcher(all).find() ? "other:" + packageName : null;
     }
 
-    private static boolean isChat(String pkg) {
+    static boolean isChat(String pkg) {
         for (String part : pkg.split("\\.")) for (String c : CHAT) if (part.equals(c)) return true;
         for (String c : CHAT) if (c.length() > 4 && pkg.contains(c)) return true;
         return false;

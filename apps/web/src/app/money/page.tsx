@@ -5,6 +5,8 @@ import { routeSavedBotLoans } from "@/lib/repHandover";
 import Link from "next/link";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { AccountsManager, IncomeTab, RecurringSection, today, WealthLineDetail, WealthLineList } from "@/components/MyMoney";
+import { BankFees } from "@/components/BankFees";
+import { bankFees } from "@/lib/bankBooks";
 import { CurrenciesBody, MoneyAlertsList, MoneySearchBox, MoneySection, SummaryCards } from "@/components/MoneyDashboard";
 import { assembleFinanceDashboard, loadFinanceStores } from "@/lib/financeDashboardData";
 import { buildCustomerDebts, FINE_BUCKET_LABELS } from "@/lib/financeDebts";
@@ -973,6 +975,7 @@ export default function MoneyPage() {
 
       <MoneySection id="wallets" open={isOpen("wallets")} onToggle={() => toggle("wallets")} badge={sectionTotal("wallets")} tour="money-wealth">
         <WealthLineList lines={sectionLines(wealth, "wallets")} onOpen={openLineSheet} isLow={lineIsLow} />
+        <BankFees view={bankFees(expenses, today())} placeName={(id) => { const a = book.accounts.find((x) => x.id === id); return a ? `${a.icon} ${a.name}` : "💵 الكاش"; }} />
         <button type="button" className="text-action money-manage-accounts" onClick={manageAccounts}>
           🏦 إدارة البنوك والمحافظ (إضافة / تصحيح رصيد)
         </button>

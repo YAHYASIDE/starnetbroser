@@ -28,7 +28,7 @@ import { normalizeRef } from "./paymentRefs";
 import { noticesOf, type ReceiptOp } from "./receiptMoney";
 import { receiptMoneyNow } from "./receiptMoneyRun";
 import { addIncome, loadIncome, loadIncomeCategories, saveIncome, syncIncomeCash } from "./myMoney";
-import { addPersonalExpense, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
+import { addPersonalExpense, BANK_FEES_ID, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
 import { loadCardTopUps, recordCardTopUp, saveCardTopUps } from "./starlinkDebt";
 
 export interface QuickOp {
@@ -55,6 +55,10 @@ export interface QuickOp {
   ref?: string;
   bank?: string;
   on?: string;
+  /** 🏦 «رسوم البنك» from the statement: the numbers of the fees it pays (empty = a small gap of older days). */
+  fees?: string[];
+  /** 🔁 The money came here from `to`. */
+  back?: boolean;
 }
 
 /** What a customer's payment was, for the same Telegram message the app sends. */
@@ -89,7 +93,7 @@ export function shareReceived(paid: number[], received: number): number[] {
 }
 
 /** The record under the operation's own id. */
-const named = <T extends { id: string }>(list: T[], made: T, id: string, more: { receiptRef?: string } = {}): T[] => list.map((x) => (x.id === made.id ? { ...x, id, ...more } : x));
+const named = <T extends { id: string }>(list: T[], made: T, id: string, more: { receiptRef?: string; feeRefs?: string[] } = {}): T[] => list.map((x) => (x.id === made.id ? { ...x, id, ...more } : x));
 
 function postCash(id: string, entries: CreateCashEntryInput[]): string | null {
   let cash = removeLinkedCashEntries(loadCashEntries(), id);
@@ -112,7 +116,7 @@ function customersSifaRate(currency: string): number | undefined {
 /** Its receipt, when it was recorded from one (the amount in the app's own unit). */
 export function receiptOf(op: QuickOp): ReceiptOp | undefined {
   if (!op.ref || !good(op.amount)) return undefined;
-  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || op.act === "move" };
+  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || (op.act === "move" && !op.back) };
 }
 
 /** The same receipt never becomes money twice: refused when another record holds its number. */
@@ -159,12 +163,14 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
   if (op.act === "out") {
     const list = loadPersonalExpenses();
     if (list.some((e) => e.id === op.id)) return { ok: true, text: "مسجّلة" };
-    const made = addPersonalExpense(list, { categoryId: op.cat || "other", amount, currencyCode: currency, date, note, fromCash: isCash, ...where }, now);
+    if (op.fees?.some((f) => list.some((e) => e.feeRefs?.includes(f)))) return fail("هذه الرسوم مسجّلة من قبل. أعد فحص الكشف");
+    const made = addPersonalExpense(list, { categoryId: op.fees ? BANK_FEES_ID : op.cat || "other", amount, currencyCode: currency, date, note: note ?? (op.fees ? "رسوم البنك من الكشف" : undefined), fromCash: isCash, ...where }, now);
     if (!made.ok) return fail(made.message);
-    const expense = { ...made.expense, id: op.id, ...receiptRef };
+    const more = { ...receiptRef, ...(op.fees ? { feeRefs: op.fees } : {}) };
+    const expense = { ...made.expense, id: op.id, ...more };
     if (isCash) saveCashEntries(syncExpenseCash(loadCashEntries(), expense, loadExpenseTree()));
-    savePersonalExpenses(named(made.list, made.expense, op.id, receiptRef));
-    return { ok: true, text: "➖ مصروف" };
+    savePersonalExpenses(named(made.list, made.expense, op.id, more));
+    return { ok: true, text: op.fees ? "🧾 رسوم البنك" : "➖ مصروف" };
   }
   if (op.act === "in") {
     const list = loadIncome();
@@ -212,17 +218,18 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
 
   // move
   const other = book.accounts.find((a) => a.id === op.to);
-  if (op.to !== CASH_PLACE && !other) return fail("اختر الحساب الذي ذهب إليه المال");
+  if (op.to !== CASH_PLACE && !other) return fail(op.back ? "اختر الحساب الذي جاء منه المال" : "اختر الحساب الذي ذهب إليه المال");
   if (other && other.currencyCode !== currency) return fail("العملتان مختلفتان");
+  if (op.back && !op.ok && isBinanceAccount(other)) return fail("تنقص بينانس ولم توافق عليها. اكتبها من جديد");
   if (book.transfers?.some((t) => t.id === op.id)) return { ok: true, text: "مسجّلة" };
-  const made = addAccountTransfer(book, { fromAccountId: place, toAccountId: op.to!, amount, currencyCode: currency, date, note }, now);
+  const made = addAccountTransfer(book, { ...(op.back ? { fromAccountId: op.to!, toAccountId: place } : { fromAccountId: place, toAccountId: op.to! }), amount, currencyCode: currency, date, note }, now);
   if (!made.ok) return fail(made.message);
   const transfer = { ...made.transfer, id: op.id };
   const cash = transferCashEntry(transfer, (isCash ? other : account)?.name ?? "");
   const refused = cash ? postCash(op.id, [cash]) : null;
   if (refused) return fail(refused);
   saveAccountsBook({ ...made.book, transfers: named(made.book.transfers ?? [], made.transfer, op.id, receiptRef) });
-  return { ok: true, text: `🔁 تحويل إلى ${other?.name ?? "الكاش"}` };
+  return { ok: true, text: `🔁 تحويل ${op.back ? "من" : "إلى"} ${other?.name ?? "الكاش"}` };
 }
 
 /** «شراء USDT»: one «شراء عملة» for each bank he paid from, the dollars shared by what each paid. */
@@ -270,6 +277,6 @@ export function answerNotices(told: string[], outcome: string, waiting: { notice
 /** What the phone handed over, checked. */
 export function cleanOps(v: unknown): QuickOp[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "move", "usdt", "topup"].includes(o.act));
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "move", "usdt", "topup"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
 }
 

@@ -225,7 +225,15 @@ final class MoneyPanel {
     private String receiptWords() {
         int n = receipts.list.size();
         if (n > 1) return "🧾 " + (n == 2 ? "إيصالان" : n + (n > 10 ? " إيصالًا" : " إيصالات")) + "، كل واحد يُسجَّل وحده برقمه";
-        return "🧾 إيصال رقم \u2066" + receipts.list.get(0).ref + "\u2069";
+        ReceiptRead.Receipt r = receipts.list.get(0);
+        // the bank showed no number: this one is ours
+        if (r.ref.startsWith("ST")) return "🏦 من كشف البنك" + (r.on == null ? "" : " · \u2066" + r.on.replace('T', ' ').substring(0, Math.min(16, r.on.length())) + "\u2069");
+        return "🧾 إيصال رقم \u2066" + r.ref + "\u2069";
+    }
+
+    /** 🔁 It came into this bank: «نقل» is from another place to here. */
+    private boolean back() {
+        return receipts != null && receipts.list.get(0).in;
     }
 
     private double amountOf(ReceiptRead.Receipt r) {
@@ -339,7 +347,7 @@ final class MoneyPanel {
                 break;
             case "move":
                 amount = amountField("المبلغ (" + row.optString("unit") + ")", "out");
-                choices("إلى أين؟", form.optJSONArray("to"), true);
+                choices(back() ? "من أين جاء؟" : "إلى أين؟", form.optJSONArray("to"), true);
                 noteField();
                 save("🔁 سجّل النقل");
                 break;
@@ -598,7 +606,7 @@ final class MoneyPanel {
                     return;
                 }
                 if ("move".equals(act) && to.isEmpty()) {
-                    say("اختر الحساب الذي ذهب إليه المال");
+                    say(back() ? "اختر الحساب الذي جاء منه المال" : "اختر الحساب الذي ذهب إليه المال");
                     return;
                 }
                 if ("client".equals(act) && to.isEmpty()) {
@@ -614,10 +622,11 @@ final class MoneyPanel {
                     return;
                 }
                 op.put("amount", v);
+                if ("move".equals(act) && back()) op.put("back", true);
                 if (!cat.isEmpty()) op.put("cat", cat);
                 if (!to.isEmpty()) op.put("to", to);
                 if (note != null && note.length() > 0) op.put("note", note.getText().toString().trim());
-                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : ("client".equals(act) || "debt".equals(act) ? " على " : " إلى ") + toName);
+                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : ("client".equals(act) || "debt".equals(act) ? " على " : back() ? " من " : " إلى ") + toName);
             }
             JSONArray from = new JSONArray();
             for (Object[] t : taken) if (((EditText) t[0]).getText().toString().equals(t[2])) from.put(t[1]);

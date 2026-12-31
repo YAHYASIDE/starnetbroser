@@ -61,6 +61,7 @@ export const DEFAULT_EXPENSE_TREE: ExpenseCategory[] = [
   c("fun", "fun-games", "🕹️", "ألعاب"),
   c("fun", "fun-media", "🎬", "أفلام وصوتيات"),
   g("fees", "📄", "الرسوم والإشتراكات"),
+  c("fees", "bank-fees", "🏦", "رسوم البنك"),
   g("giving", "🤲", "التبرعات والهدايا"),
   c("giving", "giving-sadaqa", "📦", "الصدقة"),
   c("giving", "giving-zakat", "💚", "الزكاة"),
@@ -70,6 +71,17 @@ export const DEFAULT_EXPENSE_TREE: ExpenseCategory[] = [
 
 /** Phone credit bought (a bank notification «رصيد») is suggested here. */
 export const AIRTIME_CATEGORY_ID = "bills-telecom";
+
+/** 🏦 What the banks take on each operation (his Dec 31 2026 «سطر واحد رسوم البنك»); «🧾 الرسوم» in «حسابي» adds these up (bankBooks.ts). */
+export const BANK_FEES_ID = "bank-fees";
+
+/** A tree set up before that item existed gets it. */
+export function withBankFees(tree: ExpenseCategory[]): ExpenseCategory[] {
+  if (tree.some((x) => x.id === BANK_FEES_ID)) return tree;
+  const item = DEFAULT_EXPENSE_TREE.find((x) => x.id === BANK_FEES_ID)!;
+  const at = tree.findIndex((x) => x.id === item.parentId && !x.hidden);
+  return at < 0 ? [...tree, g(item.id, item.icon, item.name)] : [...tree.slice(0, at + 1), item, ...tree.slice(at + 1)];
+}
 
 /** The categories before the groups (أكل، شرب…) - his old expenses on them were removed. */
 export const OLD_EXPENSE_IDS = ["food", "drink", "medicine", "clothes", "wife", "home", "transport", "phone", "other"];
@@ -104,6 +116,8 @@ export interface PersonalExpense {
   accountId?: string;
   /** 🧾 The bank receipt it was recorded from (lib/receiptMoney.ts): the same receipt is never recorded twice. */
   receiptRef?: string;
+  /** 🏦 The bank's fees it pays, by their numbers on the statement: the same fee is never counted twice. */
+  feeRefs?: string[];
 }
 
 export type PersonalExpenseList = PersonalExpense[];
@@ -209,6 +223,7 @@ export function editPersonalExpense(list: PersonalExpenseList, id: string, input
   const expense: PersonalExpense = {
     ...checked.expense,
     ...(existing.receiptRef ? { receiptRef: existing.receiptRef } : {}),
+    ...(existing.feeRefs ? { feeRefs: existing.feeRefs } : {}),
     id,
     createdAt: existing.createdAt,
     ...(existing.recurringId ? { recurringId: existing.recurringId } : {}),

@@ -204,7 +204,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
         }
     }
 
-    private List<String> screenWords() {
+    List<String> screenWords() {
         List<Word> words = new ArrayList<>();
         int[] left = { MAX_NODES };
         long until = System.currentTimeMillis() + MAX_READ_MS;

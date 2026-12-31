@@ -50,6 +50,12 @@ final class KlasPanel {
         /** Back to the page's list. */
         void onList();
 
+        /** 🏦 «موافق» on the line of the bank's fees. */
+        void onFees(double amount, List<String> refs);
+
+        /** «تجاهل» on operations of the statement, or bring them back. */
+        void onSkip(List<String> refs, boolean on);
+
         void onTurnOn();
 
         void onAppInfo();
@@ -93,6 +99,10 @@ final class KlasPanel {
     /** The operations ticked on a list page: all that came to him, at first. */
     private final java.util.LinkedHashSet<ReceiptRead.Receipt> ticked = new java.util.LinkedHashSet<>();
     private LinearLayout foot;
+    private StatementRead.Page page;
+    private StatementCheck.Result checked;
+    private boolean waits;
+    private final java.util.LinkedHashSet<StatementRead.Op> chosen = new java.util.LinkedHashSet<>();
 
     KlasPanel(Context context, Listener listener) {
         this.context = context;
@@ -144,6 +154,15 @@ final class KlasPanel {
         this.place = place;
         this.fromList = fromList;
         for (int i = 0; place != null && i < receipt.ops.size(); i++) if (came(i) && canTick(i)) ticked.add(receipt.ops.get(i));
+        return this;
+    }
+
+    /** 🏦 The bank's statement beside «حسابي». `r` null = nothing to compare with (`place` null = the bank is not in «حسابي»). */
+    KlasPanel statement(StatementRead.Page page, StatementCheck.Result r, String place, boolean waits) {
+        this.page = page;
+        this.checked = r;
+        this.place = place;
+        this.waits = waits;
         return this;
     }
 
@@ -202,6 +221,12 @@ final class KlasPanel {
         if (receipt != null) {
             tabs.addView(text("🧾 فحص الإيصال", 16, Color.WHITE, true), gap());
             receipt();
+            return;
+        }
+        if (page != null) {
+            String bank = ReceiptRead.bankLabel(page.bank);
+            tabs.addView(text("🏦 كشف " + bank, 16, Color.WHITE, true), gap());
+            statement();
             return;
         }
         boolean ready = busy == null && !off;
@@ -287,6 +312,151 @@ final class KlasPanel {
             where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على زبون · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
             where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
         }
+    }
+
+    // ---- 🏦 the bank's statement (his Dec 31 2026 «يتأكد من كشوف الحساب إن كانت هناك عملية ناقصة») ----
+
+    private static final int LISTED = 8;
+
+    private void statement() {
+        if (checked == null) {
+            if (place == null) banner("❔ هذا البنك ليس في «حسابي»", FIELD, "أضفه في «حسابي» واربطه بطريقة الدفع، ثم أعد الفحص.");
+            else banner("❔ أرقام STAR NET لم تصل بعد", FIELD, "افتح STAR NET مرة واحدة، ثم أعد الفحص.");
+            recheck();
+            return;
+        }
+        StatementCheck.Result r = checked;
+        boolean gap = StatementCheck.smallGap(r);
+        boolean fees = r.feeSum > 0 || gap;
+        int n = r.missing.size();
+        boolean far = !Double.isNaN(r.rest) && Math.abs(r.rest) >= 0.5 && !gap;
+        String read = "قرأت " + count(page.ops.size(), "سطرًا واحدًا", "سطرين", "أسطر", "سطرًا") + since() + ".";
+        if (n > 0) banner("⚠️ " + count(n, "عملية واحدة لم تُسجَّل", "عمليتان لم تُسجَّلا", "عمليات لم تُسجَّل", "عملية لم تُسجَّل"), ORANGE, read);
+        else if (fees) banner("🧾 لا عملية ناقصة، بقيت الرسوم", BLUE, read);
+        else banner(far ? "✅ لا عملية ناقصة هنا" : "✅ كل شيء مسجّل", GREEN, read);
+        if (page.picture) body.addView(text("⚠️ قرأته من صورة الشاشة. راجع المبلغ قبل أن تسجّله.", 13, DIM, false), wide(6));
+        balances(r, gap);
+        if (fees) fees(r, gap);
+        if (n > 0) missing(r);
+        if (!r.extra.isEmpty()) extra(r);
+        if (!r.settled.isEmpty()) body.addView(text("✏️ " + count(r.settled.size(), "عملية واحدة", "عمليتان", "عمليات", "عملية") + " قبل آخر تصحيح للرصيد. هي داخلة فيه فلا تُسجَّل.", 13, DIM, false), wide(10));
+        if (!r.left.isEmpty()) body.addView(wideButton("↩️ أظهر ما تجاهلته (" + r.left.size() + ")", FIELD, v -> listener.onSkip(refs(r.left), false)), high(10));
+        recheck();
+        choices(r);
+    }
+
+    private void recheck() {
+        body.addView(wideButton("🔄 أعد الفحص", FIELD, v -> listener.onReceipt()), high(8));
+    }
+
+    /** «من 30/12 14:20». */
+    private String since() {
+        long at = StatementRead.oldest(page);
+        for (StatementRead.Op op : page.ops) if (op.at == at) return " من " + when(op.on);
+        return "";
+    }
+
+    private static String when(String on) {
+        return "\u2066" + on.substring(8, 10) + "/" + on.substring(5, 7) + (on.length() > 10 ? " " + on.substring(11, 16) : "") + "\u2069";
+    }
+
+    private static String count(int n, String one, String two, String few, String many) {
+        return n == 1 ? one : n == 2 ? two : n + " " + (n <= 10 ? few : many);
+    }
+
+    private String his(double v) {
+        return "\u2066" + MoneyLineRules.plain(v) + "\u2069 " + checked.unit;
+    }
+
+    private void balances(StatementCheck.Result r, boolean gap) {
+        if (Double.isNaN(r.bank)) {
+            if (waits && !Double.isNaN(page.balance)) body.addView(text("⏳ ما سجّلته الآن لم يدخل الحساب بعد. أعد الفحص بعد دقيقة لمقارنة الرصيد.", 13, DIM, false), wide(8));
+            return;
+        }
+        LinearLayout box = column();
+        box.setBackground(box(FIELD, 14, LINE));
+        box.setPadding(dp(12), dp(8), dp(12), dp(10));
+        box.addView(text("🏦 في البنك: " + his(r.bank), 15, Color.WHITE, true));
+        box.addView(text("📒 في STAR NET: " + his(r.books), 15, Color.WHITE, true), wide(3));
+        double gapNow = Math.round((r.bank - r.books) * 100) / 100d;
+        box.addView(text(Math.abs(gapNow) < 0.5 ? "✅ الرصيدان متطابقان" : (gapNow < 0 ? "🔻 البنك أقل بـ " : "🔺 البنك أكثر بـ ") + his(Math.abs(gapNow)), 15, Color.WHITE, true), wide(3));
+        boolean some = !r.missing.isEmpty() || !r.left.isEmpty() || r.feeSum > 0;
+        if (some && !gap && !Double.isNaN(r.rest)) box.addView(text(Math.abs(r.rest) < 0.5 ? "سببه ما لم يُسجَّل هنا والرسوم." : "بعد تسجيل ما هنا يبقى فرق " + his(Math.abs(r.rest)) + ".", 13, DIM, false), wide(3));
+        body.addView(box, wide(8));
+    }
+
+    /** «يجمع رسوم الكشف في سطر واحد، وبضغطة موافق تُسجَّل مصروفًا على حساب البنك». */
+    private void fees(StatementCheck.Result r, boolean gap) {
+        double old = gap ? Math.abs(r.rest) : 0;
+        final double all = Math.round((r.feeSum + old) * 100) / 100d;
+        LinearLayout box = column();
+        box.setBackground(box(FIELD, 14, BLUE));
+        box.setPadding(dp(12), dp(8), dp(12), dp(10));
+        box.addView(text("🧾 رسوم البنك: " + his(all), 16, Color.WHITE, true));
+        if (gap) box.addView(text(r.feeSum > 0 ? "منها " + his(old) + " فرق صغير من رسوم أيام سابقة." : "فرق صغير بين الرصيدين، غالبًا رسوم أيام سابقة.", 13, DIM, false), wide(3));
+        box.addView(wideButton("✅ موافق، سجّلها مصروفًا", BLUE, v -> listener.onFees(all, refs(r.fees))), high(8));
+        body.addView(box, wide(8));
+    }
+
+    private void missing(StatementCheck.Result r) {
+        body.addView(text("اختر بالمربع ثم اضغط نوعها في الأسفل:", 14, Color.WHITE, true), wide(10));
+        for (StatementRead.Op op : r.missing) {
+            LinearLayout row = line();
+            TextView tick = text(chosen.contains(op) ? "☑" : "☐", 26, Color.WHITE, true);
+            tick.setGravity(Gravity.CENTER);
+            row.addView(tick, new LinearLayout.LayoutParams(dp(48), dp(56)));
+            LinearLayout card = column();
+            card.setBackground(box(FIELD, 14, chosen.contains(op) ? Color.WHITE : LINE));
+            card.setPadding(dp(12), dp(8), dp(12), dp(10));
+            card.addView(text((op.way > 0 ? "⬇️ وصلت " : op.way < 0 ? "⬆️ خرجت " : "") + his(StatementCheck.amount(op, page, r.unit)), 16, Color.WHITE, true));
+            card.addView(text(when(op.on) + (op.credit ? " · شحن رصيد" : "") + (op.who == null ? "" : " · " + (op.way > 0 ? "من " : "إلى ") + "\u2068" + op.who + "\u2069"), 13, DIM, false), wide(3));
+            row.addView(card, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+            row.setContentDescription("اختر " + MoneyLineRules.plain(op.amount));
+            row.setOnClickListener(v -> {
+                // what came and what left are not recorded together
+                if (!chosen.isEmpty() && chosen.iterator().next().way != op.way) chosen.clear();
+                if (!chosen.remove(op)) chosen.add(op);
+                draw();
+            });
+            body.addView(row, wide(6));
+        }
+    }
+
+    private void extra(StatementCheck.Result r) {
+        body.addView(text("📒 في STAR NET ولم أجدها في الكشف:", 14, Color.WHITE, true), wide(12));
+        for (int i = 0; i < Math.min(LISTED, r.extra.size()); i++) {
+            org.json.JSONObject m = r.extra.get(i);
+            body.addView(text((m.optBoolean("in") ? "⬇️ " : "⬆️ ") + his(m.optDouble("v")) + " · " + when(m.optString("d")) + " · \u2068" + m.optString("l") + "\u2069", 13, DIM, false), wide(4));
+        }
+        if (r.extra.size() > LISTED) body.addView(text("و" + (r.extra.size() - LISTED) + " غيرها.", 13, DIM, false), wide(4));
+    }
+
+    private static List<String> refs(java.util.Collection<StatementRead.Op> ops) {
+        List<String> out = new ArrayList<>();
+        for (StatementRead.Op op : ops) out.add(op.ref);
+        return out;
+    }
+
+    /** What the chosen ones are: nothing is recorded before he says. */
+    private void choices(StatementCheck.Result r) {
+        chosen.retainAll(r.missing);
+        if (chosen.isEmpty()) return;
+        List<ReceiptRead.Receipt> list = new ArrayList<>();
+        double sum = 0;
+        for (StatementRead.Op op : chosen) {
+            list.add(StatementCheck.receipt(op, page));
+            sum += StatementCheck.amount(op, page, r.unit);
+        }
+        int way = chosen.iterator().next().way;
+        foot.addView(text("☑️ " + count(list.size(), "عملية واحدة", "عمليتان", "عمليات", "عملية") + " · " + his(sum), 14, Color.WHITE, true), wide(8));
+        if (way >= 0) buttons(foot, true, list);
+        if (way <= 0) buttons(foot, false, list);
+        LinearLayout last = line();
+        last.addView(wideButton(way > 0 ? "🔁 من حساب آخر لي" : "🔁 إلى حساب آخر لي", FIELD, v -> listener.onMoney("move", list)), new LinearLayout.LayoutParams(0, dp(44), 3));
+        LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(0, dp(44), 2);
+        beside.setMarginStart(dp(6));
+        last.addView(wideButton("🙈 تجاهل", FIELD, v -> listener.onSkip(refs(chosen), true)), beside);
+        foot.addView(last, wide(6));
     }
 
     /** What is printed on it. */

@@ -22949,3 +22949,39 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .follow-field { display: grid; gap: 4px; }
 .follow-field > span { font-size: 0.82rem; font-weight: 700; }
 .follow-field textarea { font-family: inherit; }
+
+/* 🧾 «الرسوم» in «حسابي» (BankFees.tsx) */
+.bank-fees-total {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 10px 0;
+}
+.bank-fees-total strong {
+  font-size: 1.3rem;
+}
+.bank-fees-total span,
+.bank-fees-list small {
+  color: var(--text-muted);
+}
+.bank-fees-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.bank-fees-list li {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 10px 0;
+  border-top: 1px solid var(--border);
+}
+.bank-fees-list small {
+  display: block;
+  overflow-wrap: anywhere;
+}
+.bank-fees-list strong {
+  white-space: nowrap;
+}

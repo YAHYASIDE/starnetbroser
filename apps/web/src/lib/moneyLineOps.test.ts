@@ -56,6 +56,20 @@ describe("➕ an operation written on the screen is the record he would type", (
     expect([b.b!.MRU, b.s!.MRU, b.cash!.MRU]).toEqual([98_700, 51_000, 300]);
     expect(loadCashEntries()).toHaveLength(1);
   });
+  it("🏦 what came in from another of his places is a transfer the other way", () => {
+    expect(saveQuickOp(op({ act: "move", to: "s", amount: 1000, back: true, ref: "0126123018000010001" }))).toMatchObject({ ok: true });
+    expect([now().b!.MRU, now().s!.MRU]).toEqual([101_000, 49_000]);
+  });
+  it("🧾 the bank's fees are one expense, and never the same fee twice", () => {
+    const fees = op({ amount: 5.17, cat: "bank-fees", fees: ["0426123018485570001F431", "0426123018485570001F86"] });
+    expect(saveQuickOp(fees).ok).toBe(true);
+    expect(saveQuickOp(fees).ok).toBe(true);
+    expect(loadPersonalExpenses()).toHaveLength(1);
+    expect(loadPersonalExpenses()[0]).toMatchObject({ categoryId: "bank-fees", accountId: "b", feeRefs: fees.fees });
+    expect(saveQuickOp({ ...fees, id: "quick-0009", fees: ["0426123018485570001F86"] }).ok).toBe(false);
+    expect(cleanOps([fees, { ...fees, fees: "x" }, { ...fees, act: "in" }])).toHaveLength(1);
+    expect(now().b!.MRU).toBe(99_994.83);
+  });
   it("never between two currencies, to nowhere, or with no amount", () => {
     expect(saveQuickOp(op({ act: "move", to: "n" })).ok).toBe(false);
     expect(saveQuickOp(op({ act: "move", to: "gone" })).ok).toBe(false);

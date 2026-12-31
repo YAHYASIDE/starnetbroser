@@ -69,7 +69,7 @@ final class ReceiptDesk {
     }
 
     static String key(String ref) {
-        return ref == null ? "" : ref.replaceAll("[\\s\\-_.#/\\\\]+", "").toUpperCase(Locale.ROOT);
+        return ReceiptRead.key(ref);
     }
 
     // ---- the app's side ----
@@ -158,6 +158,18 @@ final class ReceiptDesk {
         JSONArray list = all == null ? null : all.optJSONArray("mine");
         for (int i = 0; list != null && i < list.length(); i++) out.add(list.optString(i));
         return out;
+    }
+
+    /** The numbers money is already recorded with (the app's list, and what waits in the icons' line), for a whole page of the bank at once. */
+    static synchronized StatementCheck.Known recorded(Context context) {
+        java.util.Set<String> used = new java.util.HashSet<>();
+        JSONObject all = load(context);
+        JSONArray list = all == null ? null : all.optJSONArray("list");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject k = list.optJSONObject(i);
+            if (k != null && ("p".equals(k.optString("k")) || "r".equals(k.optString("k")))) used.add(k.optString("r"));
+        }
+        return ref -> used.contains(key(ref)) || MoneyLineService.recorded(context, key(ref)) != null;
     }
 
     /** `self` = this very check's id: it is not «before». */

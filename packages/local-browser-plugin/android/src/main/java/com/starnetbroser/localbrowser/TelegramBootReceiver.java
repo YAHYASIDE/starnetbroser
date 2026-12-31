@@ -20,6 +20,7 @@ public class TelegramBootReceiver extends BroadcastReceiver {
             FloatingAssistantService.refresh(context);
             // ⏰ the devices' reminders: alarms are lost on a restart.
             DeviceReminderReceiver.rescheduleAll(context);
+            BankCheckReminder.schedule(context);
             // 🔄 An update can leave the notification reader unbound on some phones.
             if (Intent.ACTION_MY_PACKAGE_REPLACED.equals(action)) KastNotificationListener.forceRebind(context);
         }

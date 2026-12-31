@@ -1,0 +1,210 @@
+package com.starnetbroser.localbrowser;
+
+import android.accessibilityservice.AccessibilityService;
+import android.accessibilityservice.GestureDescription;
+import android.graphics.Path;
+import android.graphics.Rect;
+import android.os.SystemClock;
+import android.util.DisplayMetrics;
+import android.view.accessibility.AccessibilityNodeInfo;
+import android.view.accessibility.AccessibilityWindowInfo;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * 🏦 Reads the bank's statement page while it scrolls it down (his Dec 31 2026 choice «ينزل في الصفحة وحده»): from its top to the operations of
+ * yesterday (or of his last check, when that is older), then it stops. It only scrolls: it presses nothing in the bank. What it reads goes to StatementCheck, and is kept nowhere.
+ */
+final class StatementEyes {
+
+    interface Host {
+        /** So many operations read until now. */
+        void step(int read);
+
+        /** The button is over the picture that is about to be taken. */
+        void hide(boolean on);
+
+        /** Null = no statement on this screen. Not on the main thread. */
+        void tell(StatementRead.Page page);
+    }
+
+    private static final int SCREENS = 40;
+    /** So many moves that bring nothing new = the list has ended. */
+    private static final int STILL = 3;
+    private static final long PAUSE_MS = 450;
+    private static final long SLOW_MS = 700;
+
+    private static volatile boolean running;
+    private static volatile boolean stopped;
+
+    private StatementEyes() {}
+
+    static boolean isRunning() {
+        return running;
+    }
+
+    /** He pressed the button: what was read until now is enough. */
+    static void stop() {
+        stopped = true;
+    }
+
+    static void read(AssistantAccessibilityService service, Host host) {
+        if (running) return;
+        running = true;
+        stopped = false;
+        new Thread(() -> {
+            StatementRead.Page page = null;
+            try {
+                page = new StatementEyes(service, host).all();
+            } catch (RuntimeException | LinkageError | StackOverflowError e) {
+                android.util.Log.e("StarNet", "statement not read", e);
+            } finally {
+                running = false;
+                host.tell(page);
+            }
+        }, "klas-statement").start();
+    }
+
+    private AssistantAccessibilityService service;
+    private Host host;
+    private String app = "";
+    private String hint;
+    /** The bank draws its page as a picture: its words are read from the screen's picture. */
+    private boolean picture;
+
+    private StatementEyes(AssistantAccessibilityService service, Host host) {
+        this.service = service;
+        this.host = host;
+    }
+
+    private StatementRead.Page all() {
+        app = service.currentPackage();
+        if (app.equals(service.getPackageName()) || BankNotice.isChat(app.toLowerCase(java.util.Locale.ROOT))) return null;
+        String key = BankNotice.appKey(app, "");
+        hint = "bankily".equals(key) || "sedad".equals(key) || "orange".equals(key) ? key : null;
+        StatementRead.Page page = StatementRead.parse(service.screenWords(), hint);
+        if (page == null && hint != null && ScreenPhoto.can()) {
+            picture = true;
+            page = look();
+        }
+        if (page == null) return null;
+        hint = page.bank;
+        // he may have been in the middle of the list
+        boolean up = false;
+        for (int i = 0; i < SCREENS && !stopped && move(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD); i++) {
+            up = true;
+            SystemClock.sleep(150);
+        }
+        if (up) {
+            SystemClock.sleep(PAUSE_MS);
+            StatementRead.Page top = look();
+            if (top != null) page = top;
+        }
+        page.picture = picture;
+        host.step(page.ops.size());
+        long until = StatementCheck.until(System.currentTimeMillis(), MoneyLineService.checked(service).optLong(page.bank));
+        int nothing = 0;
+        for (int i = 0; i < SCREENS && !stopped && StatementRead.oldest(page) >= until; i++) {
+            // half a page at a time: a line cut by the edge of one screen is whole on the next
+            if (!swipe()) move(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(PAUSE_MS);
+            // he left the bank: what is on the screen now is not the statement
+            if (!app.equals(service.currentPackage())) break;
+            int added = more(page);
+            if (added == 0) {
+                SystemClock.sleep(SLOW_MS);
+                added = more(page);
+            }
+            nothing = added == 0 ? nothing + 1 : 0;
+            if (nothing >= STILL) {
+                page.end = true;
+                break;
+            }
+            host.step(page.ops.size());
+        }
+        return page;
+    }
+
+    private int more(StatementRead.Page page) {
+        StatementRead.Page next = look();
+        return next == null ? 0 : StatementRead.join(page, next);
+    }
+
+    private StatementRead.Page look() {
+        return StatementRead.parse(picture ? rows() : service.screenWords(), hint);
+    }
+
+    /** The rows of the screen's picture, or none. */
+    private List<String> rows() {
+        final List<String> out = new ArrayList<>();
+        final CountDownLatch done = new CountDownLatch(1);
+        host.hide(true);
+        SystemClock.sleep(250);
+        ScreenPhoto.readRows(service, rows -> {
+            if (rows != null && done.getCount() > 0) out.addAll(rows);
+            done.countDown();
+        });
+        try {
+            if (!done.await(8, TimeUnit.SECONDS)) return new ArrayList<>();
+        } catch (InterruptedException e) {
+            return new ArrayList<>();
+        } finally {
+            host.hide(false);
+        }
+        return out;
+    }
+
+    /** The biggest thing on the page that scrolls. */
+    private boolean move(int way) {
+        AccessibilityNodeInfo[] best = new AccessibilityNodeInfo[1];
+        int[] left = {3000};
+        for (AccessibilityWindowInfo window : service.getWindows()) {
+            if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) biggest(window.getRoot(), best, left, 0);
+        }
+        if (best[0] == null) biggest(service.getRootInActiveWindow(), best, left, 0);
+        return best[0] != null && best[0].performAction(way);
+    }
+
+    private static void biggest(AccessibilityNodeInfo node, AccessibilityNodeInfo[] best, int[] left, int depth) {
+        if (node == null || depth > 80 || left[0]-- <= 0 || !node.isVisibleToUser()) return;
+        if (node.isScrollable() && (best[0] == null || height(node) > height(best[0]))) best[0] = node;
+        for (int i = 0; i < node.getChildCount(); i++) biggest(node.getChild(i), best, left, depth + 1);
+    }
+
+    private static int height(AccessibilityNodeInfo node) {
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        return r.height();
+    }
+
+    /** A finger from the page's lower part up. It shakes in place before it lifts, so the page stops with it. */
+    private boolean swipe() {
+        DisplayMetrics m = service.getResources().getDisplayMetrics();
+        Path path = new Path();
+        path.moveTo(m.widthPixels / 2f, m.heightPixels * 0.78f);
+        float end = m.heightPixels * 0.38f;
+        for (int i = 0; i < 9; i++) path.lineTo(m.widthPixels / 2f, end + (i % 2 == 0 ? 0 : m.density * 6));
+        final CountDownLatch done = new CountDownLatch(1);
+        final boolean[] made = {false};
+        boolean sent = service.dispatchGesture(new GestureDescription.Builder().addStroke(new GestureDescription.StrokeDescription(path, 0, 700)).build(), new AccessibilityService.GestureResultCallback() {
+            @Override
+            public void onCompleted(GestureDescription gesture) {
+                made[0] = true;
+                done.countDown();
+            }
+
+            @Override
+            public void onCancelled(GestureDescription gesture) {
+                done.countDown();
+            }
+        }, null);
+        try {
+            if (sent) done.await(1200, TimeUnit.MILLISECONDS);
+        } catch (InterruptedException ignored) {
+            // it is only a scroll
+        }
+        return made[0];
+    }
+}

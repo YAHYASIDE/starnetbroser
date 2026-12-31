@@ -4,9 +4,10 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { ingestBankNotices, loadBankInbox } from "./bankNotices";
+import { BANK_CHECK_HOUR_KEY, banksToCheck, cleanCheckHour, placeBooks, recordNumbers, STATEMENT_BANKS } from "./bankBooks";
 import { savedToDisk } from "./bigStorage";
 import { getClient, loadClientStore } from "./clientStore";
-import { computeBalanceByCurrency } from "./ledgerStore";
+import { computeBalanceByCurrency, loadLedgerStore } from "./ledgerStore";
 import { methodLabel } from "./payCurrency";
 import { notifyPaymentTelegram } from "./telegram";
 import { loadAccounts } from "./telegramCommands";
@@ -22,6 +23,7 @@ import { loadRates } from "./myMoneyData";
 import { allIncomeCategories, loadIncome, loadIncomeCategories } from "./myMoney";
 import { allCategories, loadPersonalExpenses } from "./personalExpenses";
 import { loadMovements } from "./placeLedgerData";
+import { loadPartyAdjustments } from "./partyBalanceStore";
 import { isRepWorkspace } from "./repMode";
 import { teamSelf } from "./teamSelf";
 import { askMoneyLine, bankWaiting, type LineState } from "./waShots";
@@ -49,6 +51,16 @@ export function saveLineSettings(s: MoneyLineSettings): void {
   } catch {
     // storage full - the banner says so
   }
+}
+
+/** 🏦 «ذكّرني بفحص الكشف»: the hour on this phone, -1 = off. */
+export function checkHour(): number {
+  return cleanCheckHour(window.localStorage.getItem(BANK_CHECK_HOUR_KEY));
+}
+
+export function setCheckHour(hour: number): void {
+  window.localStorage.setItem(BANK_CHECK_HOUR_KEY, String(hour));
+  window.dispatchEvent(new Event(LINE_EVENT));
 }
 
 /** Every place with its number now. The phone's waiting notifications are read, never taken: «حسابي» takes them as before. */
@@ -195,12 +207,15 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
     return askMoneyLine(null);
   }
   const waiting = await bankWaiting();
-  const key = `${writeCount(BOOKS)}|${(waiting?.notices ?? []).map((n) => n.id).join()}|${(waiting?.card ?? []).map((d) => d.id).join()}|${JSON.stringify(s)}`;
+  const key = `${writeCount(BOOKS)}|${(waiting?.notices ?? []).map((n) => n.id).join()}|${(waiting?.card ?? []).map((d) => d.id).join()}|${JSON.stringify(s)}|${checkHour()}`;
   if (!force && key === last.key && Date.now() - last.at < ANYWAY_MS) return null;
   const input = inputFrom(s.since, waiting);
   const choices = lineChoices(input);
   const picked = lineRows(choices, s.picks);
-  const drawn = (r: LineRow) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id) });
+  // 🏦 what the statement of a bank is compared with
+  const numbers = recordNumbers({ ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: input.book.transfers ?? [] });
+  const books = (r: LineRow) => (r.bank && (STATEMENT_BANKS as readonly string[]).includes(r.bank) ? { books: placeBooks(input, r.id.split("|")[0]!, numbers, Date.now()) } : {});
+  const drawn = (r: LineRow) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id), ...books(r) });
   const rows = picked.map(drawn);
   // 🧾 a checked receipt is recorded on its own bank, on the screen or not
   const more = choices.filter((r) => r.bank && !picked.includes(r)).map(drawn);
@@ -208,7 +223,7 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
   if (total) rows.push({ ...total.row, short: total.row.text, form: { acts: [], to: [], said: [], lines: total.lines } });
   // he changed the settings while this was counting: that change has its own look - an old answer must not bring the line back
   if (JSON.stringify(loadLineSettings()) !== JSON.stringify(s)) return null;
-  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, more, binance: binanceForm(input, choices, Date.now()), ...forms(input) });
+  const state = await askMoneyLine({ line: s.line, notice: s.notice, size: s.size, glass: s.glass, rows, more, binance: binanceForm(input, choices, Date.now()), check: { hour: checkHour(), banks: banksToCheck(input.book) }, ...forms(input) });
   if (state) last = { key, at: Date.now() };
   return state;
 }

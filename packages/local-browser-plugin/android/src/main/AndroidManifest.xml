@@ -237,6 +237,11 @@
             android:name="com.starnetbroser.localbrowser.DeviceReminderReceiver"
             android:exported="false" />
 
+        <!-- 🌙 «لم تفحص كشف بنكيلي اليوم» (BankCheckReminder). -->
+        <receiver
+            android:name="com.starnetbroser.localbrowser.BankCheckReminder"
+            android:exported="false" />
+
         <receiver
             android:name="com.starnetbroser.localbrowser.TelegramBootReceiver"
             android:exported="true">

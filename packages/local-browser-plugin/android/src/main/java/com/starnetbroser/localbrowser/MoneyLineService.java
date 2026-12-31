@@ -64,6 +64,13 @@ public class MoneyLineService extends Service {
     private static final String KEY_OFFERS = "offers";
     private static final long OFFER_MS = 24 * 60 * 60_000L;
     /** `x_block` / `y_block`: where he put them, as a part of the free room (a turned screen keeps it). */
+    /** 🏦 When each bank's statement was last checked; the operations he said to leave. */
+    private static final String KEY_CHECKED = "checked";
+    private static final String KEY_SKIPPED = "skipped";
+    private static final int MOST_SKIPPED = 400;
+    /** When the app last wrote his operations into the books, and when it last counted them. */
+    private static final String KEY_WROTE = "wrote";
+    private static final String KEY_COUNTED = "counted";
     private static final String KEY_X = "x_";
     private static final String KEY_Y = "y_";
     private static final String BLOCK = "block";
@@ -110,6 +117,7 @@ public class MoneyLineService extends Service {
             String what = ask == null ? "" : ask.optString("do");
             if (ask == null) {
                 prefs(app).edit().remove(KEY_STATE).apply();
+                BankCheckReminder.schedule(app);
                 if (!FloatingAssistantService.isWanted(app)) DeviceIndex.clear(app);
                 app.stopService(new Intent(app, MoneyLineService.class));
             } else if ("take".equals(what)) {
@@ -126,7 +134,8 @@ public class MoneyLineService extends Service {
                     service.draw();
                 });
             } else {
-                prefs(app).edit().putString(KEY_STATE, arg).apply();
+                prefs(app).edit().putString(KEY_STATE, arg).putLong(KEY_COUNTED, System.currentTimeMillis()).apply();
+                BankCheckReminder.schedule(app);
                 refresh(app);
             }
             out.put("canOverlay", FloatingAssistantService.canOverlay(app));
@@ -157,6 +166,8 @@ public class MoneyLineService extends Service {
             for (JSONObject op : written) {
                 all.put(op);
                 if (op.has("ref")) refs.put(ReceiptDesk.key(op.optString("ref")), new JSONObject().put("at", now).put("id", op.optString("id")));
+                JSONArray fees = op.optJSONArray("fees");
+                for (int i = 0; fees != null && i < fees.length(); i++) refs.put(ReceiptDesk.key(fees.optString(i)), new JSONObject().put("at", now).put("id", op.optString("id")));
             }
         } catch (JSONException impossible) {
             // plain words
@@ -232,10 +243,49 @@ public class MoneyLineService extends Service {
             for (int i = 0; i < kept.length(); i++) waits |= kept.getJSONObject(i).optString("id").equals(r.optString("id"));
             if (!refused && (waits || System.currentTimeMillis() - r.optLong("at") < REF_MS)) still.put(key, r);
         }
-        prefs(context).edit().putString(KEY_OPS, kept.toString()).putString(KEY_REFS, still.toString()).commit();
+        prefs(context).edit().putString(KEY_OPS, kept.toString()).putString(KEY_REFS, still.toString()).putLong(KEY_WROTE, System.currentTimeMillis()).commit();
         for (int k = 0; k < results.length(); k++) {
             if (!results.getJSONObject(k).optBoolean("ok")) tell(context, "⚠️ لم تُسجَّل العملية: " + results.getJSONObject(k).optString("text") + ". تجدها في «حسابي» ← 📌");
         }
+    }
+
+    // ---- 🏦 the bank's statement ----
+
+    /** Something he wrote is not in the numbers the app counted yet: the two balances can't be compared now. */
+    static synchronized boolean waits(Context context) {
+        return ops(context).length() > 0 || prefs(context).getLong(KEY_WROTE, 0) > prefs(context).getLong(KEY_COUNTED, 0);
+    }
+
+    static JSONObject checked(Context context) {
+        try {
+            return new JSONObject(prefs(context).getString(KEY_CHECKED, "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    static synchronized void setChecked(Context context, String bank, long now) {
+        try {
+            prefs(context).edit().putString(KEY_CHECKED, checked(context).put(bank, now).toString()).apply();
+        } catch (JSONException impossible) {
+            // plain words
+        }
+    }
+
+    static synchronized java.util.Set<String> skipped(Context context) {
+        java.util.Set<String> out = new java.util.LinkedHashSet<>();
+        JSONArray all = list(context, KEY_SKIPPED);
+        for (int i = 0; i < all.length(); i++) out.add(all.optString(i));
+        return out;
+    }
+
+    /** «تجاهل», or brought back. */
+    static synchronized void skip(Context context, List<String> refs, boolean on) {
+        java.util.Set<String> all = skipped(context);
+        if (on) all.addAll(refs);
+        else all.removeAll(refs);
+        List<String> kept = new ArrayList<>(all);
+        prefs(context).edit().putString(KEY_SKIPPED, new JSONArray(kept.subList(Math.max(0, kept.size() - MOST_SKIPPED), kept.size())).toString()).commit();
     }
 
     // ---- 🔶 a withdrawal from Binance ----

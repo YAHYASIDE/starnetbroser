@@ -1,5 +1,7 @@
 "use client";
 
+import { BANK_CHECK_HOUR } from "@/lib/bankBooks";
+import { checkHour, lineAllowed, setCheckHour } from "@/lib/moneyLineRun";
 import { exitRepMode, isRepWorkspace, repCan } from "@/lib/repMode";
 import { namedInterval } from "@/lib/workSpans";
 import { isDesktopApp } from "@/lib/desktop";
@@ -450,6 +452,7 @@ export default function SettingsPage() {
         </label>
         <MorningDigestSettings />
         <EveningSummarySettings />
+        {isAndroidApp && lineAllowed() && <BankCheckSettings />}
         {isAndroidApp && (
           <div className="settings-actions" style={{ marginTop: "12px" }}>
             <button className="btn-icon" onClick={() => openNotificationSettings()}>
@@ -2217,6 +2220,40 @@ function EveningSummarySettings() {
       <p className="settings-hint">
         ما تحصّل اليوم، والشحنات، والمصاريف، وما في الكاش، ومن لم يدفع بعد - كل عملة وحدها. تُحدَّث أرقامه كلما فتحت الصفحة الرئيسية، والضغط عليه يفتح التقارير.
       </p>
+    </div>
+  );
+}
+
+/** 🏦 The nightly «لم تفحص كشف بنكيلي اليوم» (his Dec 31 2026 «كل ليلة الساعة 9»); the phone rings it itself (BankCheckReminder.java). */
+function BankCheckSettings() {
+  const [hour, setHour] = useState(BANK_CHECK_HOUR);
+  useEffect(() => setHour(checkHour()), []);
+  const change = (next: number) => {
+    setHour(next);
+    setCheckHour(next);
+  };
+  return (
+    <div className="morning-digest-settings" data-tour="bank-check">
+      <label className="toggle-switch-row">
+        <span>🏦 تذكير فحص كشف البنك</span>
+        <span className={`toggle-switch${hour >= 0 ? " toggle-switch-on" : ""}`}>
+          <input type="checkbox" checked={hour >= 0} onChange={(e) => change(e.target.checked ? BANK_CHECK_HOUR : -1)} />
+          <span className="toggle-switch-thumb" />
+        </span>
+      </label>
+      {hour >= 0 && (
+        <label className="form-field">
+          <span>وقت التذكير</span>
+          <select className="search-input" value={hour} onChange={(e) => change(Number(e.target.value))}>
+            {Array.from({ length: 24 }, (_, h) => (
+              <option key={h} value={h}>
+                {h % 12 || 12}:00 {h < 12 ? "صباحًا" : "مساءً"}
+              </option>
+            ))}
+          </select>
+        </label>
+      )}
+      <p className="settings-hint">يذكر البنوك التي لم تفحص كشفها اليوم فقط (بنكيلي، سداد، أورانج موني). إن فحصتها كلها لا يصل شيء. يحتاج أيقونات الرصيد مفتوحة («حسابي» ← 📌).</p>
     </div>
   );
 }
