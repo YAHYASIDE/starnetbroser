@@ -7,6 +7,7 @@
  */
 
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
+import { askBinance } from "./binanceGuard";
 import { loadCurrencyStore } from "./currencyStore";
 import { loadLedgerStore, type LedgerByAccount } from "./ledgerStore";
 import { addAccountTransfer, CASH_ACCOUNT_ID, loadAccountsBook, saveAccountsBook, transferCashEntry, type MoneyAccount } from "./moneyAccounts";
@@ -58,6 +59,9 @@ export function saveSuggestionChoice(input: SuggestionSaveInput): SuggestionSave
   const { account, direction, amount, currencyCode, date, note, choice } = input;
   const out = direction === "out";
   if (!(amount > 0)) return { ok: false, message: "أدخل المبلغ" };
+  const from = out ? account.id : choice.type === "transfer" ? choice.otherAccount.id : undefined;
+  const refused = askBinance({ accountId: from, amount, currencyCode }, "🏦 عملية من إشعار البنك");
+  if (refused) return { ok: false, message: refused };
 
   switch (choice.type) {
     case "expense": {

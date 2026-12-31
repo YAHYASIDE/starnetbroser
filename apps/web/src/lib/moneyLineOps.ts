@@ -20,7 +20,7 @@ import { createExchange, loadExchanges, saveExchanges } from "./exchanges";
 import { loadLedgerStore, type LedgerByAccount, type LedgerCurrency, type PaymentMethod } from "./ledgerStore";
 import { loadCardDeposits, mergeCardDeposits, saveCardDeposits, setDepositStatus, type CardDeposit } from "./kastCards";
 import { accountDisplayUnit, addAccountTransfer, cardFromBinance, isBinanceAccount, loadAccountsBook, myMoneyNumbers, saveAccountsBook, toAccountAmount, transferCashEntry, type AccountsBook } from "./moneyAccounts";
-import type { ActKind } from "./moneyLine";
+import { TAKES, type ActKind } from "./moneyLine";
 import { CASH_PLACE } from "./moneyMovements";
 import { loadPartyAdjustments, recordPartyAdjustment, savePartyAdjustments } from "./partyBalanceStore";
 import { mruQuoteFor } from "./partyNet";
@@ -47,6 +47,8 @@ export interface QuickOp {
   /** USDT: what he paid from each bank, and what came. */
   paid?: { place: string; amount: number }[];
   received?: number;
+  /** 🔶 It takes from بينانس, and he pressed «موافق». */
+  ok?: boolean;
   /** The notifications he took the amounts from. */
   said?: string[];
   /** 🧾 The checked receipt it is recorded from: its number, its bank, and its printed time. */
@@ -136,6 +138,7 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
 
   if (op.act === "usdt") return saveUsdt(op, book, date, now, note);
   if (!good(op.amount)) return fail("المبلغ غير صحيح");
+  if (!op.ok && (op.act === "topup" || (TAKES.includes(op.act) && isBinanceAccount(account)))) return fail("تنقص بينانس ولم توافق عليها. اكتبها من جديد");
 
   if (op.act === "topup") {
     const binance = book.accounts.find(isBinanceAccount);

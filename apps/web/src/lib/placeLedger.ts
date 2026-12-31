@@ -17,7 +17,13 @@ export interface PlaceLedgerRow {
   amount: number;
   /** The balance in this row's currency right after it. */
   balance: number;
+  /** The record it comes from. */
+  ref: Movement["ref"];
 }
+
+/** ✏️ The records «غيّر العملية» can change or delete right from the statement; any other from its own page. */
+const CHANGED_HERE = ["card-move", "personal-expense", "transfer", "exchange"];
+export const changedHere = (row: Pick<PlaceLedgerRow, "ref">): boolean => CHANGED_HERE.includes(row.ref.kind);
 
 export interface PlaceLedgerCurrency {
   currency: string;
@@ -61,7 +67,7 @@ export function buildPlaceLedger(place: PlaceInfo, movements: Movement[]): Place
       balance = round(balance + (m.direction === "in" ? m.amount : -m.amount));
       if (m.direction === "in") received += m.amount;
       else paid += m.amount;
-      rows.push({ id: m.id, date: m.date, label: m.label, kindLabel: movementKindLabel(m.kind), direction: m.direction, amount: m.amount, balance });
+      rows.push({ id: m.id, date: m.date, label: m.label, kindLabel: movementKindLabel(m.kind), direction: m.direction, amount: m.amount, balance, ref: m.ref });
     }
     return { currency, opening, rows, closing: round(balance), received: round(received), paid: round(paid) };
   });

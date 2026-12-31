@@ -240,6 +240,8 @@ export interface LineForm {
   said: Said[];
   /** Only words to read (the total: from where it came). */
   lines?: string[];
+  /** 🔶 These take from بينانس: the window asks him before it writes them (his Dec 31 2026 rule). `has`: what it holds now. */
+  asks?: { acts: ActKind[]; name: string; has: number; unit: string };
 }
 export interface UsdtForm {
   /** Where he pays from: بنكيلي and سداد (his words), with what each said left it. */
@@ -281,7 +283,7 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   const binance = input.book.accounts.find(isBinanceAccount);
   const said = saidOf(input, place, currency);
   // the card's money goes only to Starlink; what he writes by hand is its top-up
-  if (place === CARD_PLACE) return { acts: binance ? ["topup"] : [], to: [], said: said.filter((x) => x.dir === "in") };
+  if (place === CARD_PLACE) return { acts: binance ? ["topup"] : [], to: [], said: said.filter((x) => x.dir === "in"), ...(binance ? { asks: asksFor(input, binance.id, "USD", ["topup"]) } : {}) };
   const acts: ActKind[] = ["out"];
   const to = moneyPlaces(input.book)
     .filter((p) => p.id !== place && p.id !== CARD_PLACE && (p.id === CASH_PLACE || p.currency === currency))
@@ -295,7 +297,16 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   if (to.length) acts.push("move");
   if (binance && place === binance.id && currency === "USD") acts.unshift("usdt", "topup");
   else if (binance && currency === "MRU" && usdtSources(input.book).some((a) => a.id === place)) acts.push("usdt");
-  return { acts, to, said };
+  const asks = binance && place === binance.id ? asksFor(input, place, currency, acts.filter((a) => TAKES.includes(a))) : undefined;
+  return { acts, to, said, ...(asks ? { asks } : {}) };
+}
+
+/** What takes money out of the place it is written on. */
+export const TAKES: ActKind[] = ["out", "debt", "move", "topup"];
+
+function asksFor(input: LineInput, binance: string, currency: string, acts: ActKind[]): LineForm["asks"] {
+  const row = lineChoices(input).find((c) => c.id === pickKey(binance, currency));
+  return { acts, name: input.book.accounts.find((a) => a.id === binance)!.name, has: row?.value ?? 0, unit: currency === "USD" ? "$" : (row?.unit ?? currency) };
 }
 
 export function usdtForm(input: LineInput, average: number | undefined): UsdtForm | null {

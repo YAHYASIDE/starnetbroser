@@ -4,7 +4,7 @@ import { useState } from "react";
 import { formatAmount } from "@/lib/formatAmount";
 import { cashCurrencyLabel } from "@/lib/cashCurrencies";
 import { accountDisplayUnit, toDisplayAmount, type MoneyAccount } from "@/lib/moneyAccounts";
-import type { PlaceLedger, PlaceLedgerCurrency } from "@/lib/placeLedger";
+import { changedHere, type PlaceLedger, type PlaceLedgerCurrency, type PlaceLedgerRow } from "@/lib/placeLedger";
 import { balanceDifference, explainDifference, type PendingNotice } from "@/lib/balanceMatch";
 
 const PAGE = 60;
@@ -22,6 +22,7 @@ export function PlaceStatement({
   thresholds = {},
   onThreshold,
   onCorrect,
+  onChange,
 }: {
   ledger: PlaceLedger;
   account?: MoneyAccount;
@@ -32,6 +33,8 @@ export function PlaceStatement({
   onThreshold?: (currency: string, value: number | undefined) => void;
   /** Records «تسوية» so the balance becomes `actual`; returns an error or null. */
   onCorrect?: (currency: string, actual: number) => string | null;
+  /** ✏️ «غيّر» on an operation that can be changed from here. */
+  onChange?: (row: PlaceLedgerRow, amount: string) => void;
 }) {
   const [shown, setShown] = useState(PAGE);
   const unit = account ? accountDisplayUnit(account) : null;
@@ -102,6 +105,18 @@ export function PlaceStatement({
                       <small>
                         الرصيد <Money value={r.balance} currency={c.currency} />
                       </small>
+                      {onChange && changedHere(r) && (
+                        <button
+                          type="button"
+                          className="text-action place-ledger-change"
+                          onClick={() => {
+                            const f = fmt(r.amount, c.currency);
+                            onChange(r, `${f.number} ${f.label}`);
+                          }}
+                        >
+                          ✏️ غيّر
+                        </button>
+                      )}
                     </span>
                   </li>
                 ))}
@@ -131,7 +146,7 @@ export function PlaceStatement({
           {ledger.before} حركة قبل يوم الرصيد الافتتاحي لا تُحسب (الرصيد الذي كتبته يشملها).
         </p>
       )}
-      <p className="settings-hint">حركة خاطئة؟ احذفها أو عدّلها من مكانها (الحوالات، المصاريف، الدخل، الزبون…) فيتصحّح الرصيد.</p>
+      <p className="settings-hint">حركة خاطئة؟ اضغط «✏️ غيّر» عليها. والتي بلا زر تُعدَّل من مكانها (الحوالات، الدخل، الزبون…) فيتصحّح الرصيد.</p>
     </div>
   );
 }

@@ -29,6 +29,7 @@ import type { ExpenseCategory } from "@/lib/categoryTree";
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "@/lib/ledgerStore";
 import { monthLabel } from "@/lib/monthClosing";
+import { askBinance } from "@/lib/binanceGuard";
 import { loadRepSettlements, saveRepSettlements, type Representative } from "@/lib/repStore";
 import type { RatesFromUsd } from "@/lib/reportsView";
 import { AuthorMark } from "./AuthorMark";
@@ -194,6 +195,8 @@ export function BusinessExpensesTab({
             onSave={(input) => {
               const result = form.editing ? editBusinessExpense(expenses, form.editing.id, input) : addBusinessExpense(expenses, input);
               if (!result.ok) return result.message;
+              const refused = askBinance(result.expense, "📉 مصروف عمل", form.editing);
+              if (refused) return refused;
               save(result.list, result.expense);
               return null;
             }}

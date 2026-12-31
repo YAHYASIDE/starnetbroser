@@ -7,6 +7,7 @@ import { loadCashEntries, removeLinkedCashEntries, saveCashEntries } from "@/lib
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS, type LedgerCurrency } from "@/lib/ledgerStore";
 import { monthLabel } from "@/lib/monthClosing";
+import { askBinance } from "@/lib/binanceGuard";
 import { CategoryPicker } from "@/components/CategoryPicker";
 import { categoryPath, groupIdOf } from "@/lib/categoryTree";
 import {
@@ -211,6 +212,8 @@ export function PersonalExpensesTab({
             onSave={(input) => {
               const result = form.editing ? editPersonalExpense(expenses, form.editing.id, input) : addPersonalExpense(expenses, input);
               if (!result.ok) return result.message;
+              const refused = askBinance(result.expense, "🧾 مصروف شخصي", form.editing);
+              if (refused) return refused;
               save(result.list, result.expense);
               return null;
             }}
@@ -230,7 +233,8 @@ export function PersonalExpensesTab({
   );
 }
 
-function ExpenseForm({
+/** Also opened from a statement («✏️ غيّر»). */
+export function ExpenseForm({
   accounts,
   categoryId,
   categories,

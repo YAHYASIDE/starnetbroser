@@ -3,7 +3,7 @@ import { balanceDifference, explainDifference } from "./balanceMatch";
 import type { PlaceLedgerRow } from "./placeLedger";
 
 let n = 0;
-const row = (direction: "in" | "out", amount: number, date = "2026-10-10", kindLabel = "حوالة"): PlaceLedgerRow => ({ id: `r${++n}`, date, label: "ديمو", kindLabel, direction, amount, balance: 0 });
+const row = (direction: "in" | "out", amount: number, date = "2026-10-10", kindLabel = "حوالة"): PlaceLedgerRow => ({ id: `r${++n}`, date, label: "ديمو", kindLabel, direction, amount, balance: 0, ref: { kind: "transfer", id: `r${n}` } });
 
 describe("🔍 the difference with the real balance, explained", () => {
   it("real − shown: − when the app shows too much", () => {

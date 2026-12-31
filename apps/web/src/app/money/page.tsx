@@ -8,7 +8,10 @@ import { AccountsManager, IncomeTab, RecurringSection, today, WealthLineDetail, 
 import { CurrenciesBody, MoneyAlertsList, MoneySearchBox, MoneySection, SummaryCards } from "@/components/MoneyDashboard";
 import { assembleFinanceDashboard, loadFinanceStores } from "@/lib/financeDashboardData";
 import { buildCustomerDebts, FINE_BUCKET_LABELS } from "@/lib/financeDebts";
-import { categoryOf } from "@/lib/personalExpenses";
+import { allCategories, categoryOf, deletePersonalExpense, editPersonalExpense } from "@/lib/personalExpenses";
+import { categoryPath } from "@/lib/categoryTree";
+import { confirmClosedMonthChange } from "@/lib/monthClosing";
+import { deleteProof } from "@/lib/paymentProofStore";
 import { homeSearchHref } from "@/lib/homeActions";
 import {
   buildCurrencyHoldings,
@@ -31,6 +34,7 @@ import {
 import { BankInboxCard, BankInboxList, SuggestionConfirm, type ConfirmData, type ConfirmInput } from "@/components/BankInbox";
 import { decideSuggestion, decidedSuggestions, EMPTY_BANK_INBOX, loadBankInbox, pendingSuggestions, reopenSuggestion, saveBankInbox, type BankInbox, type BankSuggestion } from "@/lib/bankNotices";
 import { saveSuggestionChoice } from "@/lib/bankSuggestionSave";
+import { askBinance, askMonthlyBinance, exchangeTakes, remittanceTakes } from "@/lib/binanceGuard";
 import { canLearn, deleteRule, learnRule, loadBankRules, readySuggestions, ruleFor, saveBankRules, type BankRules } from "@/lib/bankRules";
 import { RemittanceSection } from "@/components/RemittanceSection";
 import { ExchangeSection } from "@/components/ExchangeSection";
@@ -56,7 +60,9 @@ import { listSuppliers, loadSupplierStore } from "@/lib/supplierStore";
 import { PartySheet } from "@/components/AccountsSection";
 import { MoneyLineSheet } from "@/components/MoneyLineSheet";
 import { lineAllowed } from "@/lib/moneyLineRun";
-import { PersonalExpensesTab } from "@/components/PersonalExpensesTab";
+import { ExpenseForm, PersonalExpensesTab } from "@/components/PersonalExpensesTab";
+import { ChangeOperation } from "@/components/ChangeOperation";
+import type { PlaceLedgerRow } from "@/lib/placeLedger";
 import { computeCashBalanceByCurrency, hasCashReset, listStandaloneCashEntries, loadCashEntries, recordCashEntry, removeLinkedCashEntries, resetCashToZero, saveCashEntries, undoCashReset } from "@/lib/cashStore";
 import { formatAmount } from "@/lib/formatAmount";
 import { dayPeriod, monthPeriod, periodChoices, samePeriod, type MoneyPeriod } from "@/lib/moneyPeriod";
@@ -109,7 +115,7 @@ import {
   zeroAccountsBalances,
   type AccountsBook,
 } from "@/lib/moneyAccounts";
-import { currentCardBalanceUsd, hasCardReset, loadCardTopUps, saveCardTopUps, undoCardReset, zeroCardBalance } from "@/lib/starlinkDebt";
+import { currentCardBalanceUsd, deleteCardTopUp, hasCardReset, loadCardTopUps, removeCardTopUpCash, saveCardTopUps, undoCardReset, zeroCardBalance } from "@/lib/starlinkDebt";
 import { loadLedgerStore } from "@/lib/ledgerStore";
 import { loadExpenseTree } from "@/lib/expenseTreeStore";
 import { loadBusinessExpenses, loadBusinessTree, type BusinessExpenseList } from "@/lib/businessExpenses";
@@ -268,6 +274,8 @@ export default function MoneyPage() {
     const incomeCustom = loadIncomeCategories();
     // 🔁 the salary / the rent: whatever came due since the last visit records itself now.
     const due = dueRecurring(ruleList, incomeList, expenseList, today());
+    // 🔶 one that takes from بينانس waits for his yes; without it, it is asked about tomorrow
+    due.expenses = due.expenses.filter((e) => askMonthlyBinance(e, e.note || categoryOf(e.categoryId, expenseCustom).name, today()));
     if (due.incomes.length || due.expenses.length) {
       let cash = loadCashEntries();
       for (const income of due.incomes) cash = syncIncomeCash(cash, income, incomeCustom);
@@ -486,6 +494,7 @@ export default function MoneyPage() {
     setRules(result.list);
     // Its first month may already be due (the rule's day is today).
     const due = dueRecurring([result.rule], incomes, expenses, today());
+    due.expenses = due.expenses.filter((e) => askMonthlyBinance(e, e.note || categoryOf(e.categoryId, expenseCats).name, today()));
     if (due.incomes.length || due.expenses.length) {
       updateCash((cash) => {
         let next = cash;
@@ -584,6 +593,43 @@ export default function MoneyPage() {
     return null;
   }
 
+  // ---- ✏️ «غيّر» on a statement's operation (his Dec 31 2026 «يمكن أن نغيّر العملية») ----
+  const [changing, setChanging] = useState<{ row: PlaceLedgerRow; amount: string } | null>(null);
+  const changingExpense = changing?.row.ref.kind === "personal-expense" ? expenses.find((e) => e.id === changing.row.ref.id) : undefined;
+
+  function storeExpenses(list: PersonalExpenseList, expense: PersonalExpenseList[number] | null, removedId?: string) {
+    updateCash((cash) => {
+      const kept = removedId ? removeLinkedCashEntries(cash, removedId) : cash;
+      return expense ? syncExpenseCash(kept, expense, expenseCats) : kept;
+    });
+    savePersonalExpenses(list);
+    setExpenses(list);
+  }
+
+  /** The record goes, and its money is back where it was. */
+  function deleteChanged(row: PlaceLedgerRow) {
+    const { kind, id } = row.ref;
+    if (!confirmClosedMonthChange([row.date])) return;
+    if (kind === "card-move") {
+      saveCardTopUps(deleteCardTopUp(loadCardTopUps(), id));
+      updateCash((cash) => removeCardTopUpCash(cash, id));
+      void deleteProof(id);
+      setInboxVersion((v) => v + 1);
+    } else if (kind === "personal-expense") {
+      // a 🔁 expense deleted: that month stays without it
+      const old = expenses.find((e) => e.id === id);
+      if (old?.recurringId) {
+        const nextRules = skipRecurringMonth(rules, old.recurringId, old.date.slice(0, 7));
+        saveRecurring(nextRules);
+        setRules(nextRules);
+      }
+      storeExpenses(deletePersonalExpense(expenses, id), null, id);
+    }
+    else if (kind === "transfer") removeTransfer(id);
+    else if (kind === "exchange") storeExchanges(deleteExchange(exchanges, id), null, id);
+    setChanging(null);
+  }
+
   // ---- 💸 تحويل الأموال (remittances.ts) ----
   // Its الكاش legs are cash entries carrying the transfer's id: rewritten whole on every change.
   function storeRemittances(next: RemittanceList, changed: Remittance | null, removedId?: string) {
@@ -606,6 +652,8 @@ export default function MoneyPage() {
   function saveTransfer(input: TransferInput): string | null {
     const result = addAccountTransfer(book, input);
     if (!result.ok) return result.message;
+    const refused = askBinance({ ...input, accountId: input.fromAccountId }, "🔁 تحويل بين حساباتك");
+    if (refused) return refused;
     const other = book.accounts.find((a) => a.id === (input.toAccountId === CASH_PLACE ? input.fromAccountId : input.toAccountId));
     const cashInput = transferCashEntry(result.transfer, other?.name ?? "");
     if (cashInput) {
@@ -652,6 +700,8 @@ export default function MoneyPage() {
   function addRemittance(input: Parameters<typeof createRemittance>[1]): string | null {
     const result = createRemittance(remittances, input);
     if (!result.ok) return result.message;
+    const refused = askBinance(remittanceTakes(result.remittance), "💸 حوالة لزبون");
+    if (refused) return refused;
     storeRemittances(result.list, result.remittance);
     return null;
   }
@@ -666,6 +716,8 @@ export default function MoneyPage() {
   function editRemittance(id: string, input: Parameters<typeof createRemittance>[1]): string | null {
     const result = updateRemittance(remittances, id, input);
     if (!result.ok) return result.message;
+    const refused = askBinance(remittanceTakes(result.remittance), "💸 حوالة لزبون", remittanceTakes(remittances.find((r) => r.id === id)));
+    if (refused) return refused;
     storeRemittances(result.list, result.remittance);
     return null;
   }
@@ -941,12 +993,16 @@ export default function MoneyPage() {
           onSave={(input) => {
             const result = createExchange(exchanges, input);
             if (!result.ok) return result.message;
+            const refused = askBinance(exchangeTakes(result.exchange), "💱 شراء عملة");
+            if (refused) return refused;
             storeExchanges(result.list, result.exchange);
             return null;
           }}
           onEdit={(id, input) => {
             const result = updateExchange(exchanges, id, input);
             if (!result.ok) return result.message;
+            const refused = askBinance(exchangeTakes(result.exchange), "💱 شراء عملة", exchangeTakes(exchanges.find((e) => e.id === id)));
+            if (refused) return refused;
             storeExchanges(result.list, result.exchange);
             return null;
           }}
@@ -1045,7 +1101,35 @@ export default function MoneyPage() {
             thresholds={statementThresholds}
             onThreshold={(currency, value) => changeThreshold(statement.place.id, currency, value)}
             onCorrect={statement.place.id === CARD_PLACE ? undefined : (currency, actual) => correctPlace(statement.place.id, currency, actual)}
+            onChange={(row, amount) => setChanging({ row, amount })}
           />
+        </PartySheet>
+      )}
+
+      {changing && statement && (
+        <PartySheet title="✏️ غيّر العملية" onClose={() => setChanging(null)}>
+          {changingExpense ? (
+            <ExpenseForm
+              accounts={book.accounts}
+              categoryId={changingExpense.categoryId}
+              categories={allCategories(expenseCats).map((c) => ({ ...c, name: categoryPath(expenseCats, c.id) }))}
+              editing={changingExpense}
+              onSave={(input) => {
+                const result = editPersonalExpense(expenses, changingExpense.id, input);
+                if (!result.ok) return result.message;
+                const refused = askBinance(result.expense, "🧾 مصروف شخصي", changingExpense);
+                if (refused) return refused;
+                storeExpenses(result.list, result.expense);
+                setChanging(null);
+                return null;
+              }}
+              onDelete={() => {
+                if (window.confirm("حذف هذا المصروف؟ يرجع المال إلى مكانه.")) deleteChanged(changing.row);
+              }}
+            />
+          ) : (
+            <ChangeOperation row={changing.row} amount={changing.amount} place={statement.place.name} onDelete={() => deleteChanged(changing.row)} />
+          )}
         </PartySheet>
       )}
 

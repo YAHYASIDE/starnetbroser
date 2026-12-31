@@ -29,6 +29,7 @@ import { loadCashEntries, saveCashEntries } from "@/lib/cashStore";
 import { deleteProof, getProof, putProof } from "@/lib/paymentProofStore";
 import { resizeImageToDataUrl } from "@/lib/imageUtils";
 import { binanceForCard, cardFromBinance, defaultCardTopUpAccountId, isBinanceAccount, loadAccountsBook, type MoneyAccount } from "@/lib/moneyAccounts";
+import { askBinance, TOPUP_WORDS, topUpTakes } from "@/lib/binanceGuard";
 import { ClientStore, getClient, loadClientStore } from "@/lib/clientStore";
 import { shipmentRepId } from "@/lib/repClients";
 import { CurrencyStore, getCurrency, loadCurrencyStore, rateStepIsBelievable, realRateFromUsd, saveCurrencyStore, setCurrencyRate, type Currency } from "@/lib/currencyStore";
@@ -619,6 +620,8 @@ export default function StarlinkPage() {
     if (!confirmClosedMonthChange([input.date])) return "لم يُحفظ (الشهر مُقفل)";
     const result = recordCardTopUp(topUps, input);
     if (!result.ok) return result.message;
+    const refused = askBinance(topUpTakes(input), TOPUP_WORDS);
+    if (refused) return refused;
     setTopUps(result.list);
     saveCardTopUps(result.list);
     saveCashEntries(postCardTopUpToCash(loadCashEntries(), result.topUp));
@@ -719,11 +722,23 @@ export default function StarlinkPage() {
     setEditTopUp(topUp);
     setSheet("edittopup");
   }
+  // ✏️ From a bank's / بينانس's statement («غيّر العملية»): this very top-up opens to be changed.
+  useEffect(() => {
+    const id = new URLSearchParams(window.location.search).get("topup");
+    const topUp = id ? loadCardTopUps().find((t) => t.id === id) : undefined;
+    if (!topUp) return;
+    window.history.replaceState(window.history.state, "", window.location.pathname);
+    setTab("cards");
+    openEditTopUp(topUp);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
 
   function saveTopUpEdit(topUp: CardTopUp, input: CardTopUpInput, proofDataUrl?: string): string | null {
     if (!confirmClosedMonthChange([topUp.date, input.date])) return "لم يُحفظ (الشهر مُقفل)";
     const result = editCardTopUp(topUps, topUp.id, input);
     if (!result.ok) return result.message;
+    const refused = askBinance(topUpTakes(input), TOPUP_WORDS, topUpTakes(topUp));
+    if (refused) return refused;
     setTopUps(result.list);
     saveCardTopUps(result.list);
     saveCashEntries(replaceCardTopUpCash(loadCashEntries(), result.topUp));

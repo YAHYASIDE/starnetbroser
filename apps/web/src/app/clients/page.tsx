@@ -10,6 +10,7 @@ import { ContactsExport } from "@/components/ContactsExport";
 import { LIVE_SYNC_EVENT } from "@/lib/liveSync";
 import { useRouter } from "next/navigation";
 import { PaymentPickerSheet } from "@/components/HomeFab";
+import { askBinance } from "@/lib/binanceGuard";
 import { homePaymentHref } from "@/lib/homeActions";
 import type { BalanceFormInput } from "@/components/AccountsSection";
 import { saveClientDevicePayment } from "@/lib/clientDevicePaymentSave";
@@ -340,6 +341,8 @@ function ClientsPageInner() {
   function handleAddAdjustment(input: RecordPartyAdjustmentInput, proofDataUrl?: string): string | null {
     const result = recordPartyAdjustment(partyAdjustments, input);
     if (!result.ok) return result.message;
+    const refused = askBinance(input.direction === "owesUs" ? result.adjustment : null, input.partyKind === "client" ? "👤 دفعت لزبون" : "🏭 دفعت لمورد");
+    if (refused) return refused;
     setPartyAdjustments(result.list);
     savePartyAdjustments(result.list);
     if (proofDataUrl) void putProof(result.adjustment.id, proofDataUrl);
@@ -366,6 +369,9 @@ function ClientsPageInner() {
   function handleUpdateAdjustment(adjustmentId: string, input: Omit<BalanceFormInput, "deviceId">, proofDataUrl?: string): string | null {
     const result = updatePartyAdjustment(partyAdjustments, adjustmentId, input);
     if (!result.ok) return result.message;
+    const was = partyAdjustments.find((a) => a.id === adjustmentId);
+    const refused = askBinance(result.adjustment.direction === "owesUs" ? result.adjustment : null, result.adjustment.partyKind === "client" ? "👤 دفعت لزبون" : "🏭 دفعت لمورد", was?.direction === "owesUs" ? was : null);
+    if (refused) return refused;
     setPartyAdjustments(result.list);
     savePartyAdjustments(result.list);
     if (proofDataUrl) void putProof(adjustmentId, proofDataUrl);

@@ -12,6 +12,7 @@ import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
+import android.view.inputmethod.InputMethodManager;
 import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
@@ -77,6 +78,9 @@ final class MoneyPanel {
     private LinearLayout places;
     private LinearLayout tabs;
     private LinearLayout body;
+    private LinearLayout foot;
+    /** 🔶 «سينقص بينانس، موافق؟», over the form while he answers. */
+    private LinearLayout asking;
     private TextView error;
     private String act = "";
     private String cat = "";
@@ -139,7 +143,7 @@ final class MoneyPanel {
         error.setVisibility(View.GONE);
         card.addView(error, wide(dp(6)));
 
-        LinearLayout foot = line();
+        foot = line();
         if (receipts == null) foot.addView(link("🙈 أخفِ الأيقونات", v -> listener.onHideAll()), new LinearLayout.LayoutParams(0, dp(40), 1));
         foot.addView(link("↗️ افتح «حسابي»", v -> listener.onOpenApp()), new LinearLayout.LayoutParams(0, dp(40), 1));
         card.addView(foot, wide(dp(4)));
@@ -158,6 +162,7 @@ final class MoneyPanel {
 
     /** One of his places: its name, its number, and what can be written on it. Null = he chooses. */
     private void open(JSONObject next) {
+        unask();
         row = next;
         JSONObject f = row == null ? null : row.optJSONObject("form");
         form = f == null ? new JSONObject() : f;
@@ -554,10 +559,74 @@ final class MoneyPanel {
             JSONArray from = new JSONArray();
             for (Object[] t : taken) if (((EditText) t[0]).getText().toString().equals(t[2])) from.put(t[1]);
             op.put("said", from);
-            listener.onSave(receipts == null ? java.util.Collections.singletonList(op) : each(op), said);
+            JSONObject asks = form.optJSONObject("asks");
+            if (asks != null && has(asks.optJSONArray("acts"), act)) ask(asks, op, said);
+            else listener.onSave(receipts == null ? java.util.Collections.singletonList(op) : each(op), said);
         } catch (JSONException impossible) {
             say("تعذّر الحفظ");
         }
+    }
+
+    private static boolean has(JSONArray list, String one) {
+        for (int i = 0; list != null && i < list.length(); i++) if (one.equals(list.optString(i))) return true;
+        return false;
+    }
+
+    /** 🔶 Nothing leaves بينانس without his yes (his Dec 31 2026 rule). «غيّر العملية» is back in the form with all he typed. */
+    private void ask(JSONObject asks, final JSONObject op, final String said) {
+        unask();
+        say("");
+        View focus = card.findFocus();
+        if (focus != null) {
+            InputMethodManager keys = (InputMethodManager) context.getSystemService(Context.INPUT_METHOD_SERVICE);
+            if (keys != null) keys.hideSoftInputFromWindow(focus.getWindowToken(), 0);
+        }
+        double v = op.optDouble("amount", 0);
+        double has = asks.optDouble("has", 0);
+        String unit = asks.optString("unit");
+        asking = column();
+        asking.addView(text("🔶 سينقص " + asks.optString("name"), 18, Color.parseColor("#FFD666"), true), wide(0));
+        asking.addView(text("\u200F" + said, 15, Color.WHITE, true), wide(dp(8)));
+        asking.addView(text("\u200Fالرصيد: \u2066" + MoneyLineRules.plain(has) + "\u2069 ← \u2066" + MoneyLineRules.plain(has - v) + "\u2069 " + unit, 15, Color.WHITE, false), wide(dp(6)));
+        if ("topup".equals(act)) asking.addView(text("إن دفعت لجهاز فهذه ليست دفعته. سدّد D الجهاز في STAR NET، فتنقص البطاقة وحدها.", 13, DIM, false), wide(dp(8)));
+        TextView yes = text("✅ موافق، انقص منها", 16, Color.WHITE, true);
+        yes.setGravity(Gravity.CENTER);
+        yes.setBackground(box(Color.parseColor("#0E7A3D"), dp(12), 0));
+        yes.setOnClickListener(x -> {
+            try {
+                op.put("ok", true);
+                listener.onSave(receipts == null ? java.util.Collections.singletonList(op) : each(op), said);
+            } catch (JSONException impossible) {
+                unask();
+                say("تعذّر الحفظ");
+            }
+        });
+        LinearLayout.LayoutParams at = wide(dp(12));
+        at.height = dp(50);
+        asking.addView(yes, at);
+        TextView no = text("✏️ لا، غيّر العملية", 16, Color.WHITE, true);
+        no.setGravity(Gravity.CENTER);
+        no.setBackground(box(FIELD, dp(12), LINE));
+        no.setOnClickListener(x -> unask());
+        LinearLayout.LayoutParams under = wide(dp(8));
+        under.height = dp(50);
+        asking.addView(no, under);
+        show(View.GONE);
+        card.addView(asking, wide(dp(6)));
+    }
+
+    private void unask() {
+        if (asking == null) return;
+        card.removeView(asking);
+        asking = null;
+        show(View.VISIBLE);
+    }
+
+    private void show(int how) {
+        ((View) places.getParent()).setVisibility(how);
+        ((View) tabs.getParent()).setVisibility(how);
+        body.setVisibility(how);
+        foot.setVisibility(how);
     }
 
     /** One record for each receipt, with its own number, day and amount. */

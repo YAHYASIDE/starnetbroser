@@ -64,11 +64,18 @@ describe("➕ an operation written on the screen is the record he would type", (
     expect(now().b!.MRU).toBe(100_000);
   });
   it("the card's top-up from بينانس loses 0.01", () => {
-    saveQuickOp(op({ act: "topup", pick: "card|USD", amount: 50 }));
-    saveQuickOp(op({ act: "topup", pick: "card|USD", amount: 50 }));
+    saveQuickOp(op({ act: "topup", pick: "card|USD", amount: 50, ok: true }));
+    saveQuickOp(op({ act: "topup", pick: "card|USD", amount: 50, ok: true }));
     expect(loadCardTopUps()).toHaveLength(1);
     expect(now().card!.USD).toBe(49.99);
     expect(now().n!.USD).toBe(450);
+  });
+  it("🔶 nothing leaves بينانس without his yes, whatever comes from the phone", () => {
+    for (const o of [{ act: "topup", pick: "card|USD" }, { act: "out", pick: "n|USD" }, { act: "move", pick: "n|USD", to: "cash" }] as Partial<QuickOp>[]) expect(saveQuickOp(op({ ...o, amount: 12 })).ok).toBe(false);
+    expect(now().n!.USD).toBe(500);
+    expect(saveQuickOp(op({ act: "in", pick: "n|USD", amount: 12 })).ok).toBe(true);
+    expect(saveQuickOp(op({ id: "quick-0002", act: "out", pick: "n|USD", amount: 12, ok: true })).ok).toBe(true);
+    expect(now().n!.USD).toBe(500);
   });
 });
 
@@ -198,6 +205,9 @@ describe("what each icon offers", () => {
     expect(lineForm(input, "b|MRU").acts).toEqual(["out", "client", "debt", "in", "move", "usdt"]);
     expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "debt", "in", "move"]);
     expect(lineForm(input, "card|USD").acts).toEqual(["topup"]);
+    expect(lineForm(input, "card|USD").asks).toMatchObject({ acts: ["topup"], name: "محفظة بينانس", unit: "$" });
+    expect(lineForm(input, "n|USD").asks!.acts).toEqual(["topup", "out", "debt", "move"]);
+    expect(lineForm(input, "b|MRU").asks).toBeUndefined();
     expect(lineForm(input, "b|MRU").to.map((t) => t.id)).toEqual(["cash", "s"]);
     expect(lineForm(input, "b|MRU").said[0]).toMatchObject({ id: "a", dir: "out", amount: 36_000 });
     expect(lineForm(input, "o|SIFA").said[0]!.amount).toBe(1000);

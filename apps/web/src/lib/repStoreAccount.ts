@@ -10,6 +10,7 @@
  * It is on the operator's screens only: what the rep gets (his app, the bot, the statement sent to him) is made as before.
  */
 
+import { askBinance, settlementTakes } from "./binanceGuard";
 import { loadCashEntries, postRepSettlementToCash, removeLinkedCashEntries, saveCashEntries } from "./cashStore";
 import { getCurrency, loadCurrencyStore } from "./currencyStore";
 import type { DeletedOp } from "./deletedOps";
@@ -202,6 +203,8 @@ export function saveRepStoreMoney(rep: Pick<Representative, "id" | "name">, inpu
   const settlements = loadRepSettlements();
   const result = id ? updateRepSettlement(settlements, id, value) : recordRepSettlement(settlements, { representativeId: rep.id, ...value });
   if (!result.ok) return result.message;
+  const refused = askBinance(settlementTakes(result.settlement), `🤝 دفعت للمندوب ${rep.name}`, settlementTakes(settlements.find((s) => s.id === id)));
+  if (refused) return refused;
   saveRepSettlements(result.settlements);
   const cash = loadCashEntries();
   saveCashEntries(postRepSettlementToCash(id ? removeLinkedCashEntries(cash, id) : cash, result.settlement, rep.name));

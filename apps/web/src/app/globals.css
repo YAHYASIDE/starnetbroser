@@ -15365,6 +15365,19 @@ button.today-tile {
   text-align: end;
 }
 
+.place-ledger-change {
+  justify-self: end;
+  min-height: 40px;
+  padding: 4px 8px;
+  font-size: 0.8rem;
+}
+
+.change-operation .dialog-primary {
+  display: grid;
+  place-items: center;
+  text-decoration: none;
+}
+
 .place-ledger-in {
   color: var(--green);
 }

@@ -153,6 +153,7 @@ import {
   type RepBookEntry,
 } from "@/lib/repClients";
 import { recordRepMoneyHandover } from "@/lib/repClientsSave";
+import { askBinance, settlementTakes } from "@/lib/binanceGuard";
 import { RepAccountsPage } from "@/components/RepAccountsPage";
 import { repRowText, settlementText } from "@/lib/repRowText";
 import { loadGoodsBook, NO_GOODS, repGoodsRows, withoutGoods, type GoodsBook } from "@/lib/repGoods";
@@ -478,6 +479,8 @@ function RepresentativesPageInner() {
     }
     const result = recordRepSettlement(settlements, { representativeId, ...input, rates: lockedRates(input.currencyCode) });
     if (!result.ok) return result.message;
+    const refused = askBinance(settlementTakes(result.settlement), "🤝 دفعت للمندوب");
+    if (refused) return refused;
     saveSettlementList(result.settlements);
     saveCashEntries(postRepSettlementToCash(loadCashEntries(), result.settlement, representativeStore[representativeId]?.name ?? ""));
     return null;
@@ -489,6 +492,8 @@ function RepresentativesPageInner() {
     if (!confirmClosedMonthChange([current?.date, input.date])) return "لم يُحفظ التعديل (الشهر مُقفل)";
     const result = updateRepSettlement(settlements, settlementId, { ...input, rates: lockedRates(input.currencyCode) });
     if (!result.ok) return result.message;
+    const refused = askBinance(settlementTakes(result.settlement), "🤝 دفعت للمندوب", settlementTakes(current));
+    if (refused) return refused;
     saveSettlementList(result.settlements);
     const repName = representativeStore[result.settlement.representativeId]?.name ?? "";
     saveCashEntries(postRepSettlementToCash(removeLinkedCashEntries(loadCashEntries(), settlementId), result.settlement, repName));
