@@ -164,10 +164,10 @@ public class AssistantAccessibilityService extends AccessibilityService {
     }
 
     /** The words inside a picture on the screen (ScreenPhoto). */
-    static void readPhoto(Words done) {
+    static void readPhoto(ScreenPhoto.Read done) {
         AssistantAccessibilityService service = connected;
-        if (service == null) done.tell(null);
-        else ScreenPhoto.read(service, done::tell);
+        if (service == null) done.tell(null, new ArrayList<>());
+        else ScreenPhoto.read(service, done);
     }
 
     /** 🧾 The rows of the receipt on the screen: from its picture, and from the page's own text when there is no number in the picture (a bank's app). */

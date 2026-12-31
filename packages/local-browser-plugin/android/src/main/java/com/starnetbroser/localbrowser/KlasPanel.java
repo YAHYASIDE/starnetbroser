@@ -13,6 +13,7 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import java.util.ArrayList;
 import java.util.Calendar;
 import java.util.List;
 import org.json.JSONArray;
@@ -75,6 +76,8 @@ final class KlasPanel {
     private List<ScreenRead.Item> items;
     private DeviceIndex.Found found;
     private boolean photo;
+    /** What the squares and bars printed in the picture say. */
+    private List<String> codes = new ArrayList<>();
     private boolean off;
     private String busy;
     private ReceiptRead.Receipt receipt;
@@ -111,6 +114,11 @@ final class KlasPanel {
 
     KlasPanel busy(String words) {
         busy = words;
+        return this;
+    }
+
+    KlasPanel printed(List<String> said) {
+        codes = said;
         return this;
     }
 
@@ -462,7 +470,10 @@ final class KlasPanel {
             body.addView(row, wide(6));
         }
         if (items.size() > 1) body.addView(copy("📋 انسخ الكل", ScreenRead.all(items), FIELD), high(8));
-        if (photo) body.addView(text("قُرئت من الصورة: راجع الحروف المتشابهة مثل O و0 قبل استعمالها.", 12, DIM, false), wide(8));
+        List<String> numbers = new ArrayList<>();
+        for (ScreenRead.Item item : items) numbers.add(item.text);
+        if (photo && PrintedCode.sure(numbers, codes)) body.addView(text("🔳 الرقم مأخوذ من المربع المطبوع نفسه، فهو مطابق.", 12, DIM, false), wide(8));
+        else if (photo) body.addView(text("قُرئت من الصورة: راجع الحروف المتشابهة مثل O و0 قبل استعمالها.", 12, DIM, false), wide(8));
     }
 
     private void devices() {

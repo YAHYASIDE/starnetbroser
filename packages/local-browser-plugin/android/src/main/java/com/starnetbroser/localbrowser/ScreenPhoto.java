@@ -73,8 +73,22 @@ final class ScreenPhoto {
         return Build.VERSION.SDK_INT >= Build.VERSION_CODES.R;
     }
 
-    static void read(AccessibilityService service, Done done) {
-        read(service, ScreenPhoto::lines, done);
+    interface Read {
+        /** `lines` as in Done; `codes`: what the squares and bars printed in it say. */
+        void tell(List<String> lines, List<String> codes);
+    }
+
+    static void read(AccessibilityService service, Read done) {
+        take(service, picture -> {
+            if (picture == null) {
+                done.tell(null, new ArrayList<>());
+                return;
+            }
+            words(picture, ScreenPhoto::lines, lines -> {
+                List<String> codes = ScreenCodes.read(picture);
+                done.tell(lines == null && codes.isEmpty() ? null : PrintedCode.fix(lines == null ? new ArrayList<>() : lines, codes), codes);
+            });
+        });
     }
 
     /**
@@ -132,13 +146,6 @@ final class ScreenPhoto {
             if (again != null && number(again)) done.tell(again);
             else turned(picture, turns, at + 1, rows, done);
         }, () -> done.tell(rows)));
-    }
-
-    private static void read(AccessibilityService service, Shape shape, Done done) {
-        take(service, picture -> {
-            if (picture == null) done.tell(null);
-            else words(picture, shape, done);
-        });
     }
 
     private static void take(AccessibilityService service, Taken done) {

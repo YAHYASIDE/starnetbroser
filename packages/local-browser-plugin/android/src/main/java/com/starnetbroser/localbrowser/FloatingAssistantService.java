@@ -260,13 +260,13 @@ public class FloatingAssistantService extends Service {
             List<ScreenRead.Item> items = ScreenRead.pick(lines == null ? new java.util.ArrayList<>() : lines);
             // nothing written as text (a picture, a game-like app): it looks at the picture by itself
             if (items.isEmpty() && ScreenPhoto.can()) photo();
-            else show(items, false);
+            else show(items, false, new java.util.ArrayList<>());
         }));
     }
 
-    private void show(List<ScreenRead.Item> items, boolean fromPhoto) {
+    private void show(List<ScreenRead.Item> items, boolean fromPhoto, List<String> codes) {
         JSONArray index = DeviceIndex.load(this);
-        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).replies(overConversation()));
+        open(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).replies(overConversation()));
     }
 
     /** 📷 Without the panel and the button over the screen, or it would read them. */
@@ -274,11 +274,11 @@ public class FloatingAssistantService extends Service {
         closePanel();
         final int mine = ++look;
         button.setVisibility(View.INVISIBLE);
-        main.postDelayed(() -> AssistantAccessibilityService.readPhoto(lines -> main.post(() -> {
+        main.postDelayed(() -> AssistantAccessibilityService.readPhoto((lines, codes) -> main.post(() -> {
             if (button == null || mine != look) return;
             button.setVisibility(View.VISIBLE);
             if (lines == null) Toast.makeText(this, "هذه الشاشة محمية أو لا يسمح الهاتف بقراءة صورتها", Toast.LENGTH_LONG).show();
-            else show(ScreenRead.pick(lines), true);
+            else show(ScreenRead.pick(lines), true, codes);
         })), 350);
         // whatever happens, the button comes back
         main.postDelayed(() -> {

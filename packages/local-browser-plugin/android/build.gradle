@@ -80,6 +80,10 @@ dependencies {
     implementation "com.google.android.gms:play-services-auth:$playServicesAuthVersion"
     // 📷 «البحث بصورة»: reads the text of a picture on the phone itself (bundled model, no internet).
     implementation "com.google.mlkit:text-recognition:16.0.1"
+    // 🔳 The square / bars printed beside a KIT or serial number: exact where the letters are read wrong (offline). Its camera part is not used.
+    implementation("io.github.zxing-cpp:android:3.0.2") {
+        exclude group: "androidx.camera"
+    }
     testImplementation "junit:junit:$junitVersion"
     // PendingSyncStoreTest exercises org.json.JSONObject/JSONArray directly. Android's compile-time
     // android.jar (also what testDebugUnitTest runs against by default) stubs every org.json.*

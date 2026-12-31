@@ -197,7 +197,7 @@ final class ScreenRead {
         boolean latin = line.charAt(0) < 0x250;
         // one word alone is only believed when it is written as a name
         if (words.length == 1 && (!latin || !Character.isUpperCase(line.charAt(0)) || line.equals(line.toUpperCase(Locale.ROOT)))) return false;
-        for (String word : words) if (TALK.contains(fold(word))) return false;
+        for (String word : words) if (TALK.contains(fold(word)) || fold(word).endsWith("kit")) return false;
         return true;
     }
 

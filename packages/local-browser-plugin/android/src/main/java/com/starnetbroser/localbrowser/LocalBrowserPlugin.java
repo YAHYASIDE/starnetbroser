@@ -538,10 +538,12 @@ public class LocalBrowserPlugin extends Plugin {
         recognizer
             .process(com.google.mlkit.vision.common.InputImage.fromBitmap(bitmap, 0))
             .addOnSuccessListener(result -> {
-                JSObject ret = new JSObject();
-                ret.put("text", result.getText());
-                call.resolve(ret);
                 recognizer.close();
+                new Thread(() -> {
+                    JSObject ret = new JSObject();
+                    ret.put("text", String.join("\n", PrintedCode.fix(java.util.Arrays.asList(result.getText().split("\n")), ScreenCodes.read(bitmap))));
+                    call.resolve(ret);
+                }, "starnet-picture-codes").start();
             })
             .addOnFailureListener(e -> {
                 call.reject("تعذّرت قراءة النص من الصورة");

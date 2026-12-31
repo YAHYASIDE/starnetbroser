@@ -98,10 +98,11 @@ final class DeviceIndex {
             if (ScreenRead.NAME.equals(item.kind)) continue;
             boolean phone = ScreenRead.PHONE.equals(item.kind);
             String key = ScreenRead.key(item);
+            boolean number = ScreenRead.KIT.equals(item.kind) || ScreenRead.SERIAL.equals(item.kind);
             boolean hit = false;
             for (int i = 0; i < index.length(); i++) {
                 JSONObject device = index.optJSONObject(i);
-                if (device == null || !has(device.optJSONArray(phone ? "p" : "k"), key)) continue;
+                if (device == null || !(has(device.optJSONArray(phone ? "p" : "k"), key) || (number && alike(device.optJSONArray("k"), key)))) continue;
                 if (inTrash(device)) {
                     found.trashed.put(key, device.optString("n"));
                     continue;
@@ -120,6 +121,16 @@ final class DeviceIndex {
         for (Map.Entry<String, JSONObject> e : byPhone.entrySet()) sure.putIfAbsent(e.getKey(), e.getValue());
         found.devices.addAll(sure.values());
         return found;
+    }
+
+    /** The same number with an O for a 0 or an I for a 1, on either side: some were typed or read so. */
+    private static boolean alike(JSONArray keys, String key) {
+        for (int i = 0; keys != null && i < keys.length(); i++) if (keys.optString(i).indexOf('@') < 0 && same(keys.optString(i)).equals(same(key))) return true;
+        return false;
+    }
+
+    private static String same(String number) {
+        return number.replace('O', '0').replace('I', '1');
     }
 
     private static boolean inTrash(JSONObject device) {
