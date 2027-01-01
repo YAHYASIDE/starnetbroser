@@ -9,7 +9,7 @@ tokens each chat starts fresh and reads ONLY its own section here + `followups.m
 
 - His Nov 20 2026 rule: «عندما أطرح عليك أي تعديل، دلّني دائمًا في أي محادثة أرسله لكي يعدّلها». A request that
   belongs to another chat's section → don't build it here: name that chat («تطوير التطبيق»، «الأجهزة وزباين
-  والمندوب»، «تسويق وإعلانات»، «دراسات وأفكار»، «ملفات المهارات») and give him a ready message to paste there.
+  والمندوب»، «تسويق وإعلانات»، «دراسات وأفكار»، «ملفات المهارات»، «كلاس») and give him a ready message to paste there.
 
 - FIRST: `git fetch origin claude/app-control-wnkqnh && git checkout claude/app-control-wnkqnh` - this file and
   every decision live on that branch only (the default branch does not have them).
@@ -229,6 +229,20 @@ His words: «أضف شات لتطوير حالات الواتس وصور إعل�
 - Ideas: a skill for the security audit checklist; a skill for «رابط الزبائن» setup / support; trimming
   `business.md` (3,600+ lines) into topic files so each chat reads less.
 
+## 6. 👁 «كلاس» / «كلاص» (his Jan 2 2027 ask)
+
+His words: «أنشئ لي محادثة جديدة اسمها كلاس وفيها كل شيء يخص كلاس». Everything about the floating assistant belongs to that
+chat: the button and its windows, «قل له ماذا يعمل هنا», «رد عليه», reading the screen, receipts and bank statements, card codes
+over the screen, «علّمني» / «وصفاتي», «إنشاء حساب», its memory, its design, and the idea of a phone of its own for the card.
+Another chat that gets such a request → send him there.
+
+- His decisions: in `business.md`, `grep -n "^## .*\(كلاص\|إيصال\|كشف البنك\|رموز KAST\|الوصفات\|المتابعات\|SL-KIT\|المندوبين من\)"` and read
+  each of those sections before changing it. Open trials: `followups.md`, `grep -n "كلاص"`.
+- CLASS-000 (Jan 2 2027): a full technical audit was written and given to him, to plan the next version with. The chat has it.
+  **His rule: «لا تبدأ أي تطوير حتى تتم مراجعة التقرير»** - nothing is built for it before he comes back with the plan.
+- Code: `apps/web/src/lib/klas*.ts`, `assistant*.ts`, `receipt*.ts`, `moneyLine*.ts`; Java `FloatingAssistantService`, `Klas*`,
+  `Phone*`, `Receipt*`, `Statement*`, `Lesson*`, `CardCode*`.
+
 ## 📝 The prompts he pastes to open each chat (Nov 20 2026)
 
 1. 🛠️ «اقرأ `.claude/skills/starnet/references/workstreams.md` القسم 1 (التطوير والأمان) واعمل على الفرع
@@ -243,4 +257,5 @@ His words: «أضف شات لتطوير حالات الواتس وصور إعل�
    ذكّرني بالأفكار المفتوحة، واستعمل المجلس للأفكار الكبيرة.»
 5. 🧩 «اقرأ `.claude/skills/starnet/references/workstreams.md` القسم 5 (المهارات) على الفرع `claude/app-control-wnkqnh`. حسّن ملفات `.claude/skills` فقط،
    واقترح أولًا ما ستغيّره وانتظر موافقتي.»
-
+6. 👁 «اقرأ `.claude/skills/starnet/references/workstreams.md` القسم 6 (كلاس) على الفرع `claude/app-control-wnkqnh`.
+   ذكّرني بالمفتوح فيه باختصار، ثم انتظر طلبي. لا تبدأ أي تطوير قبل موافقتي.»
