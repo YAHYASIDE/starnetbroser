@@ -44,10 +44,11 @@ final class MoneyPanel {
         void onClose();
     }
 
-    private static final int CARD = Color.parseColor("#F20F1630");
-    private static final int FIELD = Color.parseColor("#1B2547");
-    private static final int LINE = Color.parseColor("#33406B");
-    private static final int DIM = Color.parseColor("#A9B5D3");
+    private static final int CARD = Color.parseColor("#CC0F1630");
+    private static final float SMALL = 0.86f;
+    private static final int FIELD = Color.parseColor("#A61B2547");
+    private static final int LINE = Color.parseColor("#AA33406B");
+    private static final int DIM = Color.parseColor("#C9D3EC");
     private static final int BLUE = Color.parseColor("#2F7BF5");
     private static final int RED = Color.parseColor("#FF6B81");
 
@@ -73,6 +74,9 @@ final class MoneyPanel {
     /** His devices with their customers, and the customers with no device (DeviceIndex), or null. */
     private final JSONArray people;
     private final Listener listener;
+    /** 👤 The customers the receipt is likely from, the best first. */
+    private List<WhoIsIt.Guess> who = new ArrayList<>();
+    private String first = "";
     private final float density;
 
     private LinearLayout card;
@@ -107,7 +111,14 @@ final class MoneyPanel {
         this.people = people;
         this.receipts = receipts;
         this.listener = listener;
-        this.density = context.getResources().getDisplayMetrics().density;
+        this.density = context.getResources().getDisplayMetrics().density * SMALL;
+    }
+
+    /** `first`: the operation he asked for, or "". */
+    MoneyPanel who(List<WhoIsIt.Guess> likely, String first) {
+        if (likely != null) who = likely;
+        this.first = first;
+        return this;
     }
 
     private int dp(float v) {
@@ -154,7 +165,7 @@ final class MoneyPanel {
         ScrollView page = new ScrollView(context);
         page.setVerticalScrollBarEnabled(false);
         page.addView(card);
-        int width = Math.min(context.getResources().getDisplayMetrics().widthPixels - dp(16), dp(400));
+        int width = Math.min(Math.round(context.getResources().getDisplayMetrics().widthPixels * 0.92f), dp(420));
         FrameLayout.LayoutParams at = new FrameLayout.LayoutParams(width, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.TOP | Gravity.CENTER_HORIZONTAL);
         at.topMargin = dp(36);
         root.addView(page, at);
@@ -219,7 +230,7 @@ final class MoneyPanel {
             if (chips.size() % 2 == 1) pair.addView(new View(context), new LinearLayout.LayoutParams(0, dp(46), 1));
         } else if (lines != null) for (int i = 0; i < lines.length(); i++) body.addView(text("\u200F" + lines.optString(i), 15, Color.WHITE, false), wide(dp(6)));
         else if (acts == null || acts.length() == 0) body.addView(text("لا توجد عملية تُكتب من هنا.", 14, DIM, false));
-        else pick(receipts != null ? receipts.act : offer != null && has(acts, "topup") ? "topup" : acts.optString(0));
+        else pick(receipts != null ? receipts.act : offer != null && has(acts, "topup") ? "topup" : has(acts, first) ? first : acts.optString(0));
     }
 
     private String receiptWords() {
@@ -471,8 +482,32 @@ final class MoneyPanel {
         find(ask, "🔍 الاسم أو الهاتف أو الإيميل أو KIT", people);
     }
 
+    /** 👤 One customer with the devices under them, or one line alone (a rep, a device with no customer). */
+    private static final class Group {
+        JSONObject head;
+        final List<JSONObject> devices = new ArrayList<>();
+    }
+
+    private List<Group> groups(JSONArray people) {
+        java.util.Map<String, Group> all = new java.util.LinkedHashMap<>();
+        for (int i = 0; i < people.length(); i++) {
+            JSONObject d = people.optJSONObject(i);
+            if (d != null && d.optInt("c") == 1) all.computeIfAbsent(d.optString("id"), k -> new Group()).head = d;
+        }
+        for (int i = 0; i < people.length(); i++) {
+            JSONObject d = people.optJSONObject(i);
+            if (d == null || d.optInt("c") == 1 || d.optInt("x") == 1 || !lineOf(d, "🗄").isEmpty()) continue; // in the trash, or the archive
+            Group his = all.get(d.optString("g"));
+            if (his != null) his.devices.add(d);
+            else all.computeIfAbsent(d.optString("id"), k -> new Group()).head = d;
+        }
+        // له or عليه first, then the one with the newest operation
+        for (Group g : all.values()) g.devices.sort((a, b) -> a.optInt("o") != b.optInt("o") ? b.optInt("o") - a.optInt("o") : Long.compare(b.optLong("t"), a.optLong("t")));
+        return new ArrayList<>(all.values());
+    }
+
     private void find(String ask, String hint, final JSONArray people) {
-        body.addView(text(ask, 13, DIM, true), wide(dp(8)));
+        body.addView(text(ask, 13, DIM, true), wide(dp(6)));
         search = input(hint);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
@@ -480,43 +515,88 @@ final class MoneyPanel {
         final LinearLayout found = column();
         body.addView(found, wide(0));
         final EditText from = search;
+        final List<Group> all = groups(people);
+        final java.util.Set<String> unfolded = new java.util.HashSet<>();
+        final boolean reps = act.startsWith("rep");
         final Runnable[] draw = new Runnable[1];
         draw[0] = () -> {
             found.removeAllViews();
             String query = from.getText().toString();
+            boolean nothing = query.trim().isEmpty();
             int more = 0;
             int shown = 0;
-            for (int i = 0; i < people.length(); i++) {
-                final JSONObject d = people.optJSONObject(i);
-                if (d != null && d.optInt("x") == 1) continue; // in the trash
-                if (d == null || !lineOf(d, "🗄").isEmpty()) continue;
-                final String id = d.optString("id");
-                boolean on = !to.isEmpty() && to.equals(id);
-                if (to.isEmpty() ? !(d.optInt("c") == 2 && query.trim().isEmpty()) && !MoneyLineRules.matches(query, words(d)) : !on) continue;
+            for (Group g : ordered(all, nothing && !reps)) {
+                String id = g.head.optString("id");
+                boolean mine = false;
+                for (JSONObject d : g.devices) mine |= to.equals(d.optString("id"));
+                boolean his = (nothing && (reps || guess(id) != null)) || MoneyLineRules.matches(query, words(g.head));
+                List<JSONObject> match = new ArrayList<>();
+                if (!his) for (JSONObject d : g.devices) if (MoneyLineRules.matches(query, words(d))) match.add(d);
+                if (to.isEmpty() ? !his && match.isEmpty() : !mine && !to.equals(id)) continue;
                 if (shown >= FOUND_MOST) {
                     more++;
                     continue;
                 }
                 shown++;
-                found.addView(person(d, on, v -> {
-                    // a second tap: another one
-                    to = on ? "" : id;
-                    toName = on ? "" : d.optString("n");
-                    nobody = !on && lineOf(d, "👤").contains("غير محدد");
-                    say("");
+                // what he looked for is a device of theirs: it is in sight
+                boolean open = unfolded.contains(id) || mine || (!his && to.isEmpty());
+                final boolean chosen = mine || to.equals(id);
+                found.addView(person(g, open, v -> {
+                    take(chosen ? null : pick(g));
                     draw[0].run();
-                }), wide(dp(4)));
+                }, v -> {
+                    if (!unfolded.remove(id)) unfolded.add(id);
+                    draw[0].run();
+                }), wide(dp(3)));
+                if (to.equals(id) && !g.devices.isEmpty() && "client".equals(act)) found.addView(text("على حساب الزبون كله. لجهاز معيّن اضغط 📡", 12, DIM, false), wide(dp(2)));
+                if (!open) continue;
+                for (JSONObject d : his || !to.isEmpty() || unfolded.contains(id) ? g.devices : match) {
+                    boolean on = to.equals(d.optString("id"));
+                    if (mine && !on && !unfolded.contains(id)) continue;
+                    LinearLayout.LayoutParams in = wide(dp(2));
+                    in.setMarginStart(dp(18));
+                    found.addView(device(d, on, v -> {
+                        take(on ? null : d);
+                        draw[0].run();
+                    }), in);
+                }
             }
             if (more > 0) found.addView(text("و" + more + " غيرهم. اكتب أكثر.", 12, DIM, false), wide(dp(4)));
             else if (shown == 0 && query.trim().length() > 1) found.addView(text("لا أحد بهذا الاسم.", 13, DIM, false), wide(dp(4)));
         };
+        if (!reps && !who.isEmpty() && who.get(0).sure) for (Group g : all) if (g.head.optString("id").equals(who.get(0).id())) take(pick(g));
         search.addTextChangedListener(watch(() -> {
-            to = "";
-            toName = "";
+            take(null);
             draw[0].run();
         }));
-        // the reps are few: all of them in sight before he types
+        // the reps are few, and a guess is ready: in sight before he types
         draw[0].run();
+    }
+
+    /** A payment of a customer who has one device is that device's; else it is on their own account. */
+    private JSONObject pick(Group g) {
+        return "client".equals(act) && g.devices.size() == 1 ? g.devices.get(0) : g.head;
+    }
+
+    private void take(JSONObject d) {
+        to = d == null ? "" : d.optString("id");
+        toName = d == null ? "" : d.optString("n");
+        nobody = d != null && d.optInt("c") == 0 && lineOf(d, "👤").contains("غير محدد");
+        say("");
+    }
+
+    private WhoIsIt.Guess guess(String id) {
+        for (WhoIsIt.Guess g : who) if (g.id().equals(id)) return g;
+        return null;
+    }
+
+    /** The guessed ones in their own order, before the rest. */
+    private List<Group> ordered(List<Group> all, boolean guesses) {
+        if (!guesses || who.isEmpty()) return all;
+        List<Group> out = new ArrayList<>();
+        for (WhoIsIt.Guess w : who) for (Group g : all) if (g.head.optString("id").equals(w.id())) out.add(g);
+        for (Group g : all) if (guess(g.head.optString("id")) == null) out.add(g);
+        return out;
     }
 
     /** All it is found by, made once for each device. */
@@ -538,26 +618,52 @@ final class MoneyPanel {
         return made;
     }
 
-    private static String lineOf(JSONObject d, String mark) {
+    static String lineOf(JSONObject d, String mark) {
         JSONArray lines = d.optJSONArray("l");
         StringBuilder out = new StringBuilder();
         for (int i = 0; lines != null && i < lines.length(); i++) if (lines.optString(i).startsWith(mark)) out.append(out.length() == 0 ? "" : " · ").append(lines.optString(i));
         return out.toString();
     }
 
-    /** Two lines: the device, then its customer with what they owe. */
-    private View person(JSONObject d, boolean on, View.OnClickListener tap) {
+    /** The customer with what they owe in all, and beside it the button that unfolds their devices. */
+    private View person(Group g, boolean open, View.OnClickListener tap, View.OnClickListener fold) {
+        JSONObject d = g.head;
+        boolean on = to.equals(d.optString("id"));
+        LinearLayout row = line();
         LinearLayout one = column();
-        one.setPadding(dp(10), dp(6), dp(10), dp(6));
-        one.setMinimumHeight(dp(46));
-        one.setBackground(box(on ? color() : FIELD, dp(12), on ? Color.WHITE : LINE));
-        TextView name = text((on ? "✓ " : d.optInt("c") == 2 ? "🧑‍💼 " : d.optInt("c") == 1 ? "👤 " : "📡 ") + d.optString("n") + (on ? "  ·  غيّر" : ""), 14, Color.WHITE, true);
-        one.addView(name);
+        one.setPadding(dp(10), dp(5), dp(10), dp(5));
+        one.setMinimumHeight(dp(44));
+        one.setGravity(Gravity.CENTER_VERTICAL);
+        one.setBackground(box(on ? color() : FIELD, dp(11), on ? Color.WHITE : LINE));
         String owes = lineOf(d, "💰");
-        TextView who = text("\u200F" + lineOf(d, "👤") + (owes.isEmpty() ? "" : "\n\u200F" + owes), 12, on ? Color.WHITE : DIM, false);
-        one.addView(who);
+        one.addView(text((on ? "✓ " : d.optInt("c") == 2 ? "🧑‍💼 " : d.optInt("c") == 1 ? "👤 " : "📡 ") + d.optString("n") + (on ? "  ·  غيّر" : ""), 14, Color.WHITE, true));
+        WhoIsIt.Guess w = guess(d.optString("id"));
+        one.addView(text("\u200F" + (owes.isEmpty() ? lineOf(d, "👤") : owes) + (w == null ? "" : "\n\u200F💡 " + w.why), 12, on ? Color.WHITE : DIM, false));
         one.setOnClickListener(tap);
-        return one;
+        row.addView(one, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+        if (!g.devices.isEmpty()) {
+            TextView b = text("📡 " + g.devices.size() + (open ? " ▴" : " ▾"), 13, Color.WHITE, true);
+            b.setGravity(Gravity.CENTER);
+            b.setBackground(box(FIELD, dp(11), LINE));
+            b.setContentDescription(open ? "اطوِ أجهزته" : "أظهر أجهزته");
+            b.setOnClickListener(fold);
+            LinearLayout.LayoutParams at = new LinearLayout.LayoutParams(dp(62), ViewGroup.LayoutParams.MATCH_PARENT);
+            at.setMarginStart(dp(4));
+            row.addView(b, at);
+        }
+        return row;
+    }
+
+    /** One small line: the device, and what is on it. */
+    private View device(JSONObject d, boolean on, View.OnClickListener tap) {
+        String owes = lineOf(d, "💰").replace("💰 ", "");
+        TextView t = text((on ? "✓ " : "📡 ") + d.optString("n") + (owes.isEmpty() ? "" : "  ·  \u2067" + owes + "\u2069"), 13, Color.WHITE, on);
+        t.setGravity(Gravity.CENTER_VERTICAL);
+        t.setMinHeight(dp(38));
+        t.setPadding(dp(10), dp(3), dp(10), dp(3));
+        t.setBackground(box(on ? color() : FIELD, dp(10), on ? Color.WHITE : LINE));
+        t.setOnClickListener(tap);
+        return t;
     }
 
     private void usdt() {
@@ -923,7 +1029,8 @@ final class MoneyPanel {
     private TextView text(String words, float size, int color, boolean bold) {
         TextView t = new TextView(context);
         t.setText(words);
-        t.setTextSize(size);
+        t.setTextSize(Math.max(10.5f, size * SMALL));
+        t.setShadowLayer(3f, 0, 1f, Color.BLACK);
         t.setTextColor(color);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);
         return t;

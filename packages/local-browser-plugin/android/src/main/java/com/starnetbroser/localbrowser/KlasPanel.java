@@ -62,6 +62,9 @@ final class KlasPanel {
         /** «لا فلتر، اختفت فعلًا»: these are told until he looks at them. */
         void onVanishedSure(List<org.json.JSONObject> which);
 
+        /** 👤 The conversation's customer, with no receipt: «client» = they paid, «debt» = on them. */
+        void onPerson(String act, List<WhoIsIt.Guess> who);
+
         /** 🔑 «نسخ» on a card's code. */
         void onCode(CardCode.Found code);
 
@@ -72,18 +75,20 @@ final class KlasPanel {
         void onClose();
     }
 
-    private static final int CARD = Color.parseColor("#F50F1630");
+    private static final int CARD = Color.parseColor("#C40F1630");
     /** 🔑 The code's thin line: about a tenth of a background. */
     private static final int THIN_BACK = Color.parseColor("#590F1630");
     private static final int THIN_WORDS = Color.parseColor("#F2FFFFFF");
     private static final int THIN_SHADE = Color.parseColor("#FF000000");
-    private static final int FIELD = Color.parseColor("#1B2547");
-    private static final int LINE = Color.parseColor("#33406B");
-    private static final int DIM = Color.parseColor("#A9B5D3");
-    private static final int BLUE = Color.parseColor("#2F7BF5");
-    private static final int GREEN = Color.parseColor("#1E9E5A");
-    private static final int RED = Color.parseColor("#C62F3E");
-    private static final int ORANGE = Color.parseColor("#B8650A");
+    private static final int FIELD = Color.parseColor("#991B2547");
+    private static final int LINE = Color.parseColor("#9933406B");
+    private static final int DIM = Color.parseColor("#C9D3EC");
+    private static final int BLUE = Color.parseColor("#D92F7BF5");
+    private static final int GREEN = Color.parseColor("#D91E9E5A");
+    private static final int RED = Color.parseColor("#E0C62F3E");
+    private static final int ORANGE = Color.parseColor("#E0B8650A");
+    /** «صغّره واجعله شفافًا» (his Jan 1 2027 words): everything in it at this size. */
+    static final float SMALL = 0.82f;
 
     private final Context context;
     private final Listener listener;
@@ -120,6 +125,7 @@ final class KlasPanel {
     private StatementRead.Page page;
     private StatementCheck.Result checked;
     private boolean waits;
+    private List<WhoIsIt.Guess> who = new ArrayList<>();
     /** ⛔ Seen in the bank before and there no more; those only he can say; and the receipts he checked that are not on the page. */
     private List<org.json.JSONObject> gone;
     private List<org.json.JSONObject> unsure = new ArrayList<>();
@@ -129,7 +135,7 @@ final class KlasPanel {
     KlasPanel(Context context, Listener listener) {
         this.context = context;
         this.listener = listener;
-        this.density = context.getResources().getDisplayMetrics().density;
+        this.density = context.getResources().getDisplayMetrics().density * SMALL;
     }
 
     /** The screen could not be read: Android has the reading switched off. */
@@ -200,6 +206,12 @@ final class KlasPanel {
         this.gone = gone;
         this.unsure = unsure;
         this.unseen = unseen;
+        return this;
+    }
+
+    /** 👤 Who it is likely from, the best first. */
+    KlasPanel who(List<WhoIsIt.Guess> who) {
+        this.who = who;
         return this;
     }
 
@@ -292,6 +304,7 @@ final class KlasPanel {
             box.setBackground(box(FIELD, 14, GREEN));
             body.addView(box, wide(6));
         }
+        if (ready && !who.isEmpty()) person();
         if (mailLost) body.addView(wideButton("⚠️ توقفت قراءة رموز البطاقات. أعد الربط", ORANGE, v -> listener.onRoute("/settings#card-codes")), high(8));
         if (!ready) tabs.addView(chip("🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice")), gap());
         if (busy != null) body.addView(text(busy, 15, Color.WHITE, true), wide(6));
@@ -300,6 +313,26 @@ final class KlasPanel {
         else texts();
         if (ready && replies) body.addView(wideButton("💬 رد عليه", GREEN, v -> listener.onReply()), high(12));
         if (ready) body.addView(wideButton("🎙️ قل له ماذا يعمل هنا", BLUE, v -> listener.onTalk()), high(12));
+    }
+
+    /** «كلاص» over a customer's conversation (his Jan 1 2027 ask): who it is, and their payment or debt in one tap. */
+    private void person() {
+        for (WhoIsIt.Guess g : who.get(0).sure ? who.subList(0, 1) : who) {
+            LinearLayout card = column();
+            card.setBackground(box(FIELD, 14, GREEN));
+            card.setPadding(dp(12), dp(8), dp(12), dp(10));
+            String owes = MoneyPanel.lineOf(g.who, "💰");
+            card.addView(text("👤 " + g.name(), 16, Color.WHITE, true));
+            card.addView(text((owes.isEmpty() ? "" : owes + "\n") + "💡 " + g.why, 13, DIM, false), wide(2));
+            LinearLayout two = line();
+            LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(42), 1);
+            half.setMarginEnd(dp(6));
+            List<WhoIsIt.Guess> him = java.util.Collections.singletonList(g);
+            two.addView(wideButton("👤 دفعة منه", GREEN, v -> listener.onPerson("client", him)), half);
+            two.addView(wideButton("📈 دين عليه", ORANGE, v -> listener.onPerson("debt", him)), new LinearLayout.LayoutParams(0, dp(42), 1));
+            card.addView(two, wide(6));
+            body.addView(card, wide(6));
+        }
     }
 
     // ---- 🔑 a card's code ----
@@ -331,7 +364,7 @@ final class KlasPanel {
         for (CardCode.Found f : found) {
             String who = f.payment ? "الدفع" : f.card.equals("البطاقة") ? f.card : "\u2066" + f.card + "\u2069";
             String words = "🔑 " + who + "  \u2066" + f.code + "\u2069" + (f.code.equals(copied) ? "  ✓ نُسخ" : "");
-            TextView line = text(words, 15, THIN_WORDS, true);
+            TextView line = text(words, 15 / SMALL, THIN_WORDS, true);
             line.setSingleLine(true);
             line.setGravity(Gravity.CENTER);
             // no box to speak of: the letters carry their own shade, so they are read on white too
@@ -410,12 +443,17 @@ final class KlasPanel {
 
     private void buttons(LinearLayout where, boolean came, List<ReceiptRead.Receipt> list) {
         boolean many = list.size() > 1;
+        WhoIsIt.Guess one = many || who.isEmpty() || !who.get(0).sure ? null : who.get(0);
+        if (one != null) {
+            String owes = MoneyPanel.lineOf(one.who, "💰");
+            where.addView(text("💡 \u2068" + one.name() + "\u2069 · " + one.why + (owes.isEmpty() ? "" : "\n" + owes), 14, Color.WHITE, true), wide(8));
+        }
         if (came) {
-            where.addView(wideButton(many ? "👤 كلها من زبون واحد · ينقص دينه" : "👤 دفعة من زبون · ينقص دينه", GREEN, v -> listener.onMoney("client", list)), high(8));
+            where.addView(wideButton(many ? "👤 كلها من زبون واحد · ينقص دينه" : "👤 دفعة من " + (one == null ? "زبون" : "«\u2068" + one.name() + "\u2069»") + " · ينقص دينه", GREEN, v -> listener.onMoney("client", list)), high(8));
             where.addView(wideButton("🧑‍💼 من مندوب · ينقص ما عليه", BLUE, v -> listener.onMoney("repin", list)), high(6));
             where.addView(wideButton("➕ أضِف إلى " + place + " فقط", BLUE, v -> listener.onMoney("in", list)), high(6));
         } else {
-            where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على زبون · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
+            where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على " + (one == null ? "زبون" : "«\u2068" + one.name() + "\u2069»") + " · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
             where.addView(wideButton("🧑‍💼 دفعت لمندوب", BLUE, v -> listener.onMoney("repout", list)), high(6));
             if (buys) where.addView(wideButton("💱 اشتريت به USDT · يزيد بينانس", Color.parseColor("#8A6A00"), v -> listener.onMoney("usdt", list)), high(6));
             where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
@@ -937,7 +975,9 @@ final class KlasPanel {
     private TextView text(String words, float size, int color, boolean bold) {
         TextView t = new TextView(context);
         t.setText(words);
-        t.setTextSize(size);
+        t.setTextSize(Math.max(10.5f, size * SMALL));
+        // read over whatever is behind it
+        t.setShadowLayer(3f, 0, 1f, Color.BLACK);
         t.setTextColor(color);
         t.setTextDirection(View.TEXT_DIRECTION_RTL);
         if (bold) t.setTypeface(Typeface.DEFAULT_BOLD);

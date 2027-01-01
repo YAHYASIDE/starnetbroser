@@ -96,10 +96,21 @@ public class MoneyLineService extends Service {
     private Map<String, Double> moved = new HashMap<>();
     /** The amounts are on the icons now (a tap, for PEEK_MS). */
     private boolean peek;
-    private final Runnable cover = () -> {
+    /** The ten seconds are over: the amounts go, and the icons with them, into the small ball (his Jan 1 2027 ask). */
+    private final Runnable cover = this::cover;
+    private boolean covering;
+
+    private void cover() {
+        // not from under his finger
+        if (block != null && block.dragging) {
+            main.postDelayed(cover, 1_000L);
+            return;
+        }
+        covering = false;
         peek = false;
-        draw();
-    };
+        fold(true);
+        show();
+    }
     private final Runnable calm = () -> {
         moved = new HashMap<>();
         draw();
@@ -404,8 +415,8 @@ public class MoneyLineService extends Service {
         }
         if (live == null) VanishedMoney.tell(this, false);
         live = this;
-        if (intent != null && ACTION_FOLD.equals(intent.getAction())) fold(!folded());
-        show();
+        if (intent != null && ACTION_FOLD.equals(intent.getAction())) flip();
+        else show();
         nextOffer();
         return START_STICKY;
     }
@@ -525,6 +536,21 @@ public class MoneyLineService extends Service {
         return prefs(this).getBoolean(KEY_FOLDED, false);
     }
 
+    /** The ball opens into the icons with their amounts, for ten seconds; the icons go back into the ball. */
+    private void flip() {
+        boolean open = folded();
+        peek = open;
+        fold(!open);
+        if (open) later();
+        show();
+    }
+
+    private void later() {
+        covering = true;
+        main.removeCallbacks(cover);
+        main.postDelayed(cover, PEEK_MS);
+    }
+
     private void fold(boolean on) {
         prefs(this).edit().putBoolean(KEY_FOLDED, on).apply();
     }
@@ -565,6 +591,8 @@ public class MoneyLineService extends Service {
         boolean fresh = block == null;
         if (fresh) block = new Block();
         boolean dot = folded();
+        // names alone do not stay either
+        if (!dot && !covering) later();
         block.fill(state, dot);
         block.place();
         try {
@@ -587,8 +615,7 @@ public class MoneyLineService extends Service {
 
     private void peek() {
         peek = true;
-        main.removeCallbacks(cover);
-        main.postDelayed(cover, PEEK_MS);
+        later();
         draw();
     }
 
@@ -612,7 +639,7 @@ public class MoneyLineService extends Service {
             View dot = new View(context);
             back.setShape(GradientDrawable.OVAL);
             back.setColor(Color.parseColor("#991668E3"));
-            back.setStroke(Math.round(1.5f * d), Color.parseColor("#CCFFFFFF"));
+            back.setStroke(Math.round((by == null ? 1.5f : 2.5f) * d), by == null ? Color.parseColor("#CCFFFFFF") : by > 0 ? GREEN : by < 0 ? RED : YELLOW);
             dot.setBackground(back);
             box.addView(dot, new LinearLayout.LayoutParams(Math.round(16 * d), Math.round(16 * d)));
             return;
@@ -711,9 +738,7 @@ public class MoneyLineService extends Service {
         private boolean held;
         private final Runnable hold = () -> {
             held = true;
-            peek = false;
-            fold(!folded());
-            show();
+            flip();
         };
 
         Block() {
@@ -732,12 +757,22 @@ public class MoneyLineService extends Service {
             return getResources().getDisplayMetrics().heightPixels;
         }
 
+        /** What the ball's edge says: green or red = an account just moved, yellow (0) = the bank said something not written yet; null = nothing. */
+        private Double news() {
+            Double out = null;
+            for (MoneyLineRules.Row row : rows) {
+                if (moved.get(row.id) != null) return moved.get(row.id);
+                if (!row.open.isEmpty()) out = 0d;
+            }
+            return out;
+        }
+
         void fill(JSONObject state, boolean dot) {
             view.removeAllViews();
             pieces.clear();
             if (dot) {
                 LinearLayout one = new LinearLayout(MoneyLineService.this);
-                fillIcon(one, null, null, null, state, false);
+                fillIcon(one, null, null, news(), state, false);
                 pieces.put(one, DOT);
                 view.addView(one);
                 return;
@@ -844,8 +879,7 @@ public class MoneyLineService extends Service {
                             .apply();
                     } else if (!held) {
                         if (DOT.equals(touched)) {
-                            fold(false);
-                            show();
+                            flip();
                         } else if (ADD.equals(touched)) openPanel("");
                         else if (!touched.isEmpty() && !peek) peek();
                         else if (!touched.isEmpty()) openPanel(touched);
@@ -880,7 +914,7 @@ public class MoneyLineService extends Service {
         JSONObject binance = offer == null ? null : state.optJSONObject("binance");
         JSONObject row = binance != null ? binance.optJSONObject("row") : rowJson(state, id);
         if (row == null && (!id.isEmpty() || offer != null)) return;
-        panel = window(this, windows(), state, row, null, offer, new MoneyPanel.Listener() {
+        panel = window(this, windows(), state, row, null, offer, null, new MoneyPanel.Listener() {
             private void answer() {
                 closePanel();
                 if (offer != null) answered(MoneyLineService.this, offer);
@@ -917,16 +951,30 @@ public class MoneyLineService extends Service {
 
     /** The small window over any app, for the icons and for «كلاص» (a checked receipt); null = Android refused it. */
     static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, MoneyPanel.Listener listener) {
-        return window(context, windows, state, row, receipts, null, listener);
+        return window(context, windows, state, row, receipts, null, null, listener);
     }
 
-    private static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, JSONObject offer, MoneyPanel.Listener listener) {
+    /** 👤 From a customer's conversation: no receipt, he chooses where the money is; `act` is ready. */
+    static View person(Context context, WindowManager windows, String act, java.util.List<WhoIsIt.Guess> who, MoneyPanel.Listener listener) {
+        return window(context, windows, state(context), null, null, null, who, act, listener);
+    }
+
+    /** `who`: the customers the receipt is likely from, the best first. */
+    static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, java.util.List<WhoIsIt.Guess> who, MoneyPanel.Listener listener) {
+        return window(context, windows, state, row, receipts, null, who, listener);
+    }
+
+    private static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, JSONObject offer, java.util.List<WhoIsIt.Guess> who, MoneyPanel.Listener listener) {
+        return window(context, windows, state, row, receipts, offer, who, "", listener);
+    }
+
+    private static View window(Context context, WindowManager windows, JSONObject state, JSONObject row, MoneyPanel.Receipts receipts, JSONObject offer, java.util.List<WhoIsIt.Guess> who, String act, MoneyPanel.Listener listener) {
         // the app's own theme: the text fields and their marks are drawn with it
         Context themed = new android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault);
-        View view = new MoneyPanel(themed, state, row, DeviceIndex.load(context), receipts, offer, listener).content();
+        View view = new MoneyPanel(themed, state, row, DeviceIndex.load(context), receipts, offer, listener).who(who, act).content();
         int flags = WindowManager.LayoutParams.FLAG_DIM_BEHIND;
         WindowManager.LayoutParams at = new WindowManager.LayoutParams(WindowManager.LayoutParams.MATCH_PARENT, WindowManager.LayoutParams.MATCH_PARENT, overlayType(), flags, PixelFormat.TRANSLUCENT);
-        at.dimAmount = 0.35f;
+        at.dimAmount = 0.12f;
         at.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE;
         try {
             windows.addView(view, at);

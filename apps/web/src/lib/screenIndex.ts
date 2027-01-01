@@ -30,6 +30,12 @@ export interface IndexedDevice {
   r?: string;
   /** The page of its card. */
   u: string;
+  /** Its customer (the id in `IndexedClient`), so the money windows put it under them. */
+  g?: string;
+  /** Its last operation (ms): the newest stands first under its customer. */
+  t?: number;
+  /** It has له or عليه. */
+  o?: 1;
 }
 
 /** A device in the trash: «كلاص» says «في سلة المحذوفات» instead of «ليس في STAR NET»; no card, no customer. */
@@ -40,7 +46,8 @@ export interface TrashedDevice {
   x: 1;
 }
 
-/** 👤 A customer with no device in use (his Jan 1 2027 report: «لماذا لم يظهر زبون…»): «دفعة زبون» and «دين على زبون» find them too. «كلاص» looks for devices only. */
+/** 👤 Every customer, with a device or without (his Jan 1 2027 «أظهر أولًا الزبون ثم تحته أجهزته»): «دفعة زبون» and «دين على زبون» list them, their devices folded
+ * under them. «كلاص» answers with devices only. */
 export interface IndexedClient {
   /** `client:<id>` (clientOfPick). */
   id: string;
@@ -95,18 +102,21 @@ function owedLines(byCurrency: Record<string, number | undefined>): string[] {
   return some([debts.length ? `💰 عليه ${money(debts)}` : "", credits.length ? `💰 له ${money(credits)}` : ""]);
 }
 
-/** `owes`: what a customer owes per currency, asked only for those with no device. */
+const devicesWord = (n: number) => (n === 0 ? "بلا جهاز" : n === 1 ? "جهاز واحد" : n === 2 ? "جهازان" : n <= 10 ? `${n} أجهزة` : `${n} جهازًا`);
+
+/** `owes`: what a customer owes per currency. */
 export function indexClients(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, owes: (clientId: string) => Record<string, number>): IndexedClient[] {
   const hidden = hiddenRepIds(reps);
-  const onDevice = new Set(accounts.filter((a) => !a.deletedAt && !a.archivedAt).map((a) => a.clientId));
+  const devices = new Map<string, number>();
+  for (const a of accounts) if (a.clientId && !a.deletedAt && !a.archivedAt) devices.set(a.clientId, (devices.get(a.clientId) ?? 0) + 1);
   return Object.values(clients)
-    .filter((c) => !onDevice.has(c.id) && !isHiddenRepClient(c, hidden))
+    .filter((c) => !isHiddenRepClient(c, hidden))
     .map((c) => ({
       id: CLIENT_PICK + c.id,
       n: c.name,
       k: [],
       p: [phoneKey(c.phone)].filter((p) => p.length === 8),
-      l: [`👤 زبون بلا جهاز${c.phone && !c.noName ? ` · ${ltr(c.phone)}` : ""}`, ...owedLines(owes(c.id))],
+      l: [`👤 زبون · ${devicesWord(devices.get(c.id) ?? 0)}${c.phone && !c.noName ? ` · ${ltr(c.phone)}` : ""}`, ...owedLines(owes(c.id))],
       u: "/clients",
       c: 1 as const,
     }));
@@ -124,6 +134,9 @@ export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: Cl
     const shown = presentServiceStatus(status);
     const plan = cleanPlanName(a.planName);
     const r = isoDay(a.rechargeDate);
+    const entries = ledger[a.id] ?? [];
+    const last = entries.reduce((n, e) => Math.max(n, Date.parse(e.createdAt) || Date.parse(e.date) || 0), 0);
+    const due = owedLines(cardDueByCurrency(entries));
     return {
       id: a.id,
       n: a.name || client?.name || email || "جهاز",
@@ -135,12 +148,15 @@ export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: Cl
         a.isRestricted === true ? "⛔ مقيّد خارج منطقته" : "",
         client ? `👤 ${client.name}${client.phone ? ` · ${ltr(client.phone)}` : ""}` : "👤 الزبون غير محدد",
         rep ? `🤝 ${rep.name}` : "",
-        ...owedLines(cardDueByCurrency(ledger[a.id] ?? [])),
+        ...due,
         a.balanceDue && !isBalanceDueZero(a.balanceDue) ? `🧾 مطلوب في Starlink ${ltr(a.balanceDue)}` : "",
         email ? `📧 ${ltr(email)}` : "",
         a.kitNumber ? `📡 ${ltr(a.kitNumber)}` : "",
       ]),
       ...(r ? { r } : {}),
+      ...(client ? { g: CLIENT_PICK + client.id } : {}),
+      ...(last ? { t: last } : {}),
+      ...(due.length ? { o: 1 as const } : {}),
       u: homeSearchHref(email || a.name || a.kitNumber || ""),
     };
   });

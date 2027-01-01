@@ -334,6 +334,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
     @Override
     public void onAccessibilityEvent(AccessibilityEvent event) {
         if (event != null && BinanceWatch.isBinance(event.getPackageName())) lookAtBinance();
+        if (event != null && ChatEyes.isChat(event.getPackageName())) ChatEyes.look(this, event.getEventType() == AccessibilityEvent.TYPE_VIEW_CLICKED);
         if (!recording || event == null || event.getEventType() != AccessibilityEvent.TYPE_VIEW_CLICKED) return;
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !pkg.toString().equals(recordingPackage)) return;
@@ -785,6 +786,17 @@ public class AssistantAccessibilityService extends AccessibilityService {
         AccessibilityNodeInfo root = getRootInActiveWindow();
         if (root == null || root.getPackageName() == null) return "";
         return root.getPackageName().toString();
+    }
+
+    /** The page of the app on the screen, also when our own button or window is the active one; or null. */
+    AccessibilityNodeInfo pageOnScreen() {
+        AccessibilityNodeInfo active = getRootInActiveWindow();
+        if (active != null && active.getPackageName() != null && !getPackageName().contentEquals(active.getPackageName())) return active;
+        for (AccessibilityWindowInfo window : getWindows()) {
+            AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
+            if (root != null && root.getPackageName() != null) return root;
+        }
+        return null;
     }
 
     /** The app on the screen, also when the phone names no active window or names our own button. "" = not known. */

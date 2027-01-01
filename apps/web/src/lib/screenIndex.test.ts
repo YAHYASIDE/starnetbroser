@@ -55,17 +55,25 @@ describe("👁 the list «كلاص» searches on the screen", () => {
 
 describe("👤 customers with no device in use, for «دفعة زبون»", () => {
   const all = { c1: { id: "c1", name: "زبون تجريبي" }, c2: { id: "c2", name: "مجموعة تجريبية", phone: "+222 90000009" }, c3: { id: "c3", name: "+22290000003", phone: "+22290000003", noName: true }, c4: { id: "c4", name: "زبون المندوب", repSegments: [{ repId: "r1", from: "2026-01-01", carry: true }] } } as unknown as ClientStore;
-  it("only those with none, with what they owe", () => {
+  it("every customer with how many devices they have and what they owe", () => {
     const list = indexClients([device({}), device({ id: "d2", clientId: "c3", archivedAt: "2026-12-01" })], all, { r1: { id: "r1", name: "م", customersHidden: true } } as unknown as RepresentativeStore, (id) => (id === "c2" ? { MRU: 15000, SIFA: -20 } : {}) as Record<string, number>);
-    expect(list.map((c) => c.n)).toEqual(expect.arrayContaining(["مجموعة تجريبية", "+22290000003"]));
-    // on a device, or of a rep whose customers he hid
-    expect(list).toHaveLength(2);
+    // not one of a rep whose customers he hid
+    expect(list.map((c) => c.id).sort()).toEqual(["client:c1", "client:c2", "client:c3"]);
+    expect(list.find((c) => c.id === "client:c1")!.l[0]).toContain("👤 زبون · جهاز واحد");
     const two = list.find((c) => c.id === "client:c2")!;
     expect(two).toMatchObject({ p: ["90000009"], k: [], c: 1 });
-    expect(two.l[0]).toContain("👤 زبون بلا جهاز");
+    expect(two.l[0]).toContain("👤 زبون · بلا جهاز");
     expect(two.l[1]).toMatch(/عليه .*15,000/);
     expect(two.l[2]).toMatch(/له .*20/);
     expect(clientOfPick(two.id)).toBe("c2");
     expect(clientOfPick("d1")).toBeUndefined();
+  });
+  it("a device carries its customer, its last operation and whether it has له or عليه", () => {
+    const ledger = { d1: [{ id: "e1", direction: "gave", amount: 50, currency: "MRU", date: "2026-12-01", createdAt: "2026-12-02T10:00:00.000Z" }, { id: "e2", direction: "gave", amount: 50, currency: "MRU", date: "2026-11-01", createdAt: "2026-11-02T10:00:00.000Z" }] } as unknown as LedgerByAccount;
+    const [one, two] = buildScreenIndex([device({}), device({ id: "d2", clientId: undefined })], clients, reps, ledger);
+    expect(one).toMatchObject({ g: "client:c1", t: Date.parse("2026-12-02T10:00:00.000Z") });
+    expect(one!.o).toBe(one!.l.some((l) => l.startsWith("💰")) ? 1 : undefined);
+    expect(two).not.toHaveProperty("g");
+    expect(two).not.toHaveProperty("t");
   });
 });

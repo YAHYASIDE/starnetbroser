@@ -277,19 +277,46 @@ public class FloatingAssistantService extends Service {
         }
         final int mine = ++look;
         button.setText("…");
-        AssistantAccessibilityService.readScreen(lines -> main.post(() -> {
-            if (button == null || mine != look) return;
-            button.setText("كلاص");
-            List<ScreenRead.Item> items = ScreenRead.pick(lines == null ? new java.util.ArrayList<>() : lines);
-            // nothing written as text (a picture, a game-like app): it looks at the picture by itself
-            if (items.isEmpty() && ScreenPhoto.can()) photo();
-            else show(items, false, new java.util.ArrayList<>());
-        }));
+        AssistantAccessibilityService.readScreen(lines -> {
+            // here, not on the drawing thread: it reads the conversation once more
+            person(lines);
+            main.post(() -> {
+                if (button == null || mine != look) return;
+                button.setText("كلاص");
+                List<ScreenRead.Item> items = ScreenRead.pick(lines == null ? new java.util.ArrayList<>() : lines);
+                // nothing written as text (a picture, a game-like app): it looks at the picture by itself
+                if (items.isEmpty() && ScreenPhoto.can()) photo();
+                else show(items, false, new java.util.ArrayList<>());
+            });
+        });
+    }
+
+    /** The customer whose conversation is on the screen: only where money is recorded from (his own phone). */
+    private List<WhoIsIt.Guess> chatWho = new java.util.ArrayList<>();
+    private String talkingIn = "";
+
+    private void person(List<String> lines) {
+        chatWho = new java.util.ArrayList<>();
+        talkingIn = "";
+        AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+        if (eyes == null || lines == null || !MoneyLineService.isWanted(this) || !ChatEyes.isChat(eyes.appOnScreen())) return;
+        try {
+            WhoIsIt.Clues c = clues(eyes, lines);
+            // the list of conversations names many: only inside one of them
+            if (c == null || c.title.isEmpty()) return;
+            c.mine = ReceiptDesk.mine(this);
+            JSONArray index = DeviceIndex.load(this);
+            if (index == null) return;
+            chatWho = WhoIsIt.guess(index, c);
+            talkingIn = c.title;
+        } catch (RuntimeException | LinkageError | StackOverflowError changed) {
+            // the page moved: the texts are shown without it
+        }
     }
 
     private void show(List<ScreenRead.Item> items, boolean fromPhoto, List<String> codes) {
         JSONArray index = DeviceIndex.load(this);
-        open(withCode(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).replies(overConversation())));
+        open(withCode(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).who(chatWho).replies(overConversation())));
     }
 
     // ---- 🔑 the codes of his cards (CardCodeWatch) ----
@@ -560,8 +587,69 @@ public class FloatingAssistantService extends Service {
         showStatement(statement);
     }
 
+    /** 👤 What is around the receipt: the conversation it is in or was opened from. Null = the bank's own app, or nothing known. */
+    private volatile WhoIsIt.Clues around;
+
+    private void readAround() {
+        around = null;
+        AssistantAccessibilityService.readScreen(lines -> {
+            AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+            if (eyes == null || lines == null) return;
+            try {
+                around = clues(eyes, lines);
+            } catch (RuntimeException | LinkageError changed) {
+                // the page moved: the receipt is checked without it
+            }
+        });
+    }
+
+    private WhoIsIt.Clues clues(AssistantAccessibilityService eyes, List<String> lines) {
+        String app = eyes.appOnScreen();
+        if (BankNotice.bankInFront(app, PhoneHands.label(this, app)) != null || app.equals(getPackageName())) return null;
+        WhoIsIt.Clues c = new WhoIsIt.Clues();
+        c.lines = new java.util.ArrayList<>(lines);
+        ChatEyes.Chat chat = ChatEyes.read(eyes);
+        if (chat == null) chat = ChatEyes.behind(app);
+        if (chat != null) {
+            c.title = chat.title;
+            c.lines.addAll(chat.lines);
+            c.before = ChatEyes.before(this, chat.title);
+        }
+        return c;
+    }
+
+    /** Who the money is from (or for): only a choice made ready. */
+    private List<WhoIsIt.Guess> guesses(List<ReceiptRead.Receipt> receipts) {
+        try {
+            JSONArray index = DeviceIndex.load(this);
+            if (index == null || receipts.isEmpty()) return new java.util.ArrayList<>();
+            WhoIsIt.Clues c = new WhoIsIt.Clues();
+            WhoIsIt.Clues near = statement == null ? around : null;
+            if (near != null) {
+                c.title = near.title;
+                c.lines = near.lines;
+                c.before = near.before;
+            }
+            c.mine = ReceiptDesk.mine(this);
+            for (ReceiptRead.Receipt r : receipts) {
+                String other = r.in || (r.to != null && ReceiptDesk.look(this, r, receiptId).mine) ? r.from : r.to;
+                // several receipts of different people: no number of one of them speaks for all
+                if (other == null || (c.number != null && !c.number.equals(other))) {
+                    c.number = null;
+                    break;
+                }
+                c.number = other;
+            }
+            return WhoIsIt.guess(index, c);
+        } catch (RuntimeException | LinkageError | StackOverflowError e) {
+            android.util.Log.e("StarNet", "no guess", e);
+            return new java.util.ArrayList<>();
+        }
+    }
+
     private void readReceipt() {
         final int mine = ++look;
+        readAround();
         // without the button over the picture, or it would be read
         aside(true);
         main.postDelayed(() -> AssistantAccessibilityService.readReceipt(rows -> main.post(() -> {
@@ -620,7 +708,7 @@ public class FloatingAssistantService extends Service {
             ops.add(k);
         }
         JSONObject place = MoneyLineService.bankRow(this, r.ops.isEmpty() ? r.bank : r.ops.get(0).bank);
-        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).records(place, list != null && r != list && r.ops.isEmpty()));
+        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).who(r.ops.isEmpty() && place != null ? guesses(java.util.Collections.singletonList(r)) : new java.util.ArrayList<>()).records(place, list != null && r != list && r.ops.isEmpty()));
         receipt = r;
         receiptSaid = said(known);
     }
@@ -629,12 +717,15 @@ public class FloatingAssistantService extends Service {
     private void openMoney(String act, List<ReceiptRead.Receipt> receipts) {
         JSONObject row = MoneyLineService.bankRow(this, receipts.get(0).bank);
         if (row == null) return;
+        List<WhoIsIt.Guess> who = guesses(receipts);
+        final String chat = statement == null && around != null ? around.title : "";
         closePanel();
         closeMoney();
-        money = MoneyLineService.window(this, windowManager, MoneyLineService.state(this), row, new MoneyPanel.Receipts(act, receipts), new MoneyPanel.Listener() {
+        money = MoneyLineService.window(this, windowManager, MoneyLineService.state(this), row, new MoneyPanel.Receipts(act, receipts), who, new MoneyPanel.Listener() {
             @Override
             public void onSave(List<JSONObject> ops, String said) {
                 closeMoney();
+                learn(chat, ops);
                 MoneyLineService.keep(FloatingAssistantService.this, ops, said);
                 // the others on that page are still to be recorded
                 back();
@@ -662,6 +753,22 @@ public class FloatingAssistantService extends Service {
                 else if (list != null) backToList();
             }
         });
+    }
+
+    /** The next receipt of this conversation finds its customer by itself. */
+    private void learn(String chat, List<JSONObject> ops) {
+        if (chat.isEmpty() || ops.isEmpty()) return;
+        String act = ops.get(0).optString("act");
+        if (!"client".equals(act) && !"debt".equals(act)) return;
+        String to = ops.get(0).optString("to");
+        JSONArray index = DeviceIndex.load(this);
+        for (int i = 0; index != null && i < index.length(); i++) {
+            JSONObject d = index.optJSONObject(i);
+            if (d != null && to.equals(d.optString("id"))) {
+                ChatEyes.learned(this, chat, WhoIsIt.owner(d));
+                return;
+            }
+        }
     }
 
     private void closeMoney() {
@@ -693,7 +800,7 @@ public class FloatingAssistantService extends Service {
     private void open(KlasPanel next) {
         closePanel();
         android.util.DisplayMetrics m = getResources().getDisplayMetrics();
-        int width = Math.min(m.widthPixels - dp(16), dp(420));
+        int width = Math.min(Math.round(m.widthPixels * 0.88f), dp(360));
         // not focusable: the keyboard and what he was typing under it stay as they are
         WindowManager.LayoutParams params = window(width, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
         params.x = (m.widthPixels - width) / 2;
@@ -757,6 +864,37 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onMoney(String act, List<ReceiptRead.Receipt> receipts) {
             openMoney(act, receipts);
+        }
+
+        @Override
+        public void onPerson(String act, List<WhoIsIt.Guess> who) {
+            final String chat = talkingIn;
+            closePanel();
+            closeMoney();
+            money = MoneyLineService.person(FloatingAssistantService.this, windowManager, act, who, new MoneyPanel.Listener() {
+                @Override
+                public void onSave(List<JSONObject> ops, String said) {
+                    closeMoney();
+                    learn(chat, ops);
+                    MoneyLineService.keep(FloatingAssistantService.this, ops, said);
+                }
+
+                @Override
+                public void onHideAll() {
+                    closeMoney();
+                }
+
+                @Override
+                public void onOpenApp() {
+                    closeMoney();
+                    openApp("/money");
+                }
+
+                @Override
+                public void onClose() {
+                    closeMoney();
+                }
+            });
         }
 
         @Override
