@@ -29,6 +29,7 @@ import { allCategories, loadPersonalExpenses } from "./personalExpenses";
 import { loadMovements } from "./placeLedgerData";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { isRepWorkspace } from "./repMode";
+import { loadRepresentativeStore, loadRepSettlements } from "./repStore";
 import { teamSelf } from "./teamSelf";
 import { askMoneyLine, bankWaiting, type LineState } from "./waShots";
 
@@ -102,6 +103,7 @@ function forms(input: LineInput) {
   return {
     outCats: usualChoices(names(allCategories(tree), tree), loadPersonalExpenses(), now),
     inCats: usualChoices(names(allIncomeCategories(incomes), incomes), loadIncome(), now),
+    reps: Object.values(loadRepresentativeStore()).map((r) => ({ id: r.id, n: r.name, p: [(r.phone ?? "").replace(/\D/g, "").slice(-8)], l: [`👤 مندوب${r.phone ? ` · \u2066${r.phone}\u2069` : ""}`], c: 2 })),
     usdt: usdtForm(input, averageCost(loadExchanges(), "USD", day)?.mruPerUnit),
   };
 }
@@ -175,7 +177,7 @@ export async function takeQuickOps(before: () => Promise<void>): Promise<number>
   if (ops.length === 0) return 0;
   await before();
   // 👤 the devices his customers paid on; not loaded now (no network, signed out) = those payments wait on the phone for the next turn
-  const onPeople = (o: QuickOp) => o.act === "client" || o.act === "debt";
+  const onPeople = (o: QuickOp) => o.act === "client" || o.act === "debt" || o.act === "repin";
   const devices = ops.some(onPeople) ? await loadAccounts() : [];
   const waiting = await bankWaiting();
   const names = new Map(devices.map((d) => [d.id, d.name]));
@@ -213,6 +215,7 @@ const BOOKS = [
   "starnet_store_invoices_v1",
   "starnet_party_adjustments_v1",
   "starnet_rep_settlements_v1",
+  "starnet_representatives_v1",
   "starnet_rep_ledgers_v1",
   "starnet_cash_entries_v1",
   "starnet_cash_closings_v1",
@@ -248,7 +251,7 @@ export async function refreshMoneyLine(force = false): Promise<LineState | null>
   const choices = lineChoices(input);
   const picked = lineRows(choices, s.picks);
   // 🏦 what the statement of a bank is compared with
-  const numbers = recordNumbers({ ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: input.book.transfers ?? [], exchanges: loadExchanges() });
+  const numbers = recordNumbers({ ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: input.book.transfers ?? [], exchanges: loadExchanges(), settlements: loadRepSettlements() });
   const books = (r: LineRow) => (r.bank && (STATEMENT_BANKS as readonly string[]).includes(r.bank) ? { books: placeBooks(input, r.id.split("|")[0]!, numbers, Date.now()) } : {});
   const drawn = (r: LineRow) => ({ ...r, short: shortAmount(r.value), form: lineForm(input, r.id), ...books(r) });
   const rows = picked.map(drawn);

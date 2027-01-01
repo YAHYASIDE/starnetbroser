@@ -64,13 +64,16 @@ export function previewRepMoneyHandover(
 
 export function recordRepMoneyHandover(
   repId: string,
-  input: { amount: number; currencyCode: string; date: string; note?: string; rates?: Record<string, number>; paymentMethod?: PaymentMethod; botId?: string },
+  input: { amount: number; currencyCode: string; date: string; note?: string; rates?: Record<string, number>; paymentMethod?: PaymentMethod; botId?: string; opId?: string; receiptRef?: string },
   accounts: StarlinkAccountSummary[] = loadStoredAccounts(),
 ): RepHandoverOutcome | { ok: false; message: string } {
   if (!Number.isFinite(input.amount) || input.amount <= 0) return { ok: false, message: "المبلغ يجب أن يكون أكبر من صفر" };
   // 🔒 The council's Oct 22 2026 finding: one bot message approved twice was recorded twice. Its parts
   // carry the message's botId - a second approval finds them and records nothing.
   if (input.botId && isBotMessageRecorded(input.botId, loadLedgerStore(), loadRepSettlements())) return { ok: true, toDevices: 0, remainder: 0, alreadyRecorded: true };
+  // 📌 Written from the icons or «كلاص»: the first part carries the operation's own id, so the same one is never written twice.
+  if (input.opId && (loadRepSettlements().some((s) => s.id === input.opId) || Object.values(loadLedgerStore()).some((entries) => entries.some((e) => e.id === input.opId)))) return { ok: true, toDevices: 0, remainder: 0, alreadyRecorded: true };
+  let first = { ...(input.opId ? { id: input.opId } : {}), ...(input.receiptRef ? { receiptRef: input.receiptRef } : {}) };
   // 🏦 Sent through an app of «حسابي» (his Oct 11 2026 report: 70,000 فرانك on أورانج and 130,000 on نيتا
   // from his rep landed in الكاش): the money goes to that account, not to الكاش.
   const method = input.paymentMethod && input.paymentMethod !== "cash" ? input.paymentMethod : undefined;
@@ -100,8 +103,11 @@ export function recordRepMoneyHandover(
         heldByRepId: repId,
         handoverId,
         ...(input.botId ? { botId: input.botId } : {}),
+        ...(first.id ? { entryId: first.id } : {}),
+        ...(first.receiptRef ? { receiptRef: first.receiptRef } : {}),
       });
       if (!result.ok) return result;
+      first = {};
       ledger = result.ledgerStore;
       toDevices += amount;
     }
@@ -118,6 +124,7 @@ export function recordRepMoneyHandover(
       handoverId,
       ...(input.botId ? { botId: input.botId } : {}),
       ...(moneyAccountId ? { accountId: moneyAccountId } : {}),
+      ...first,
     });
     if (!result.ok) return result;
     saveRepSettlements(result.settlements);

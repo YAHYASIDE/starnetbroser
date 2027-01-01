@@ -172,6 +172,34 @@ final class ReceiptDesk {
         return ref -> used.contains(key(ref)) || MoneyLineService.recorded(context, key(ref)) != null;
     }
 
+    /** The receipts the team checked, with the bank, amount and time printed on them (not those found forged): looked for in the bank's statement. */
+    static synchronized List<ReceiptRead.Receipt> sent(Context context) {
+        List<ReceiptRead.Receipt> out = new ArrayList<>();
+        JSONObject all = load(context);
+        JSONArray list = all == null ? null : all.optJSONArray("list");
+        for (int i = 0; list != null && i < list.length(); i++) {
+            JSONObject k = list.optJSONObject(i);
+            if (k != null && "c".equals(k.optString("k")) && k.has("b")) out.add(sent(k, k.optString("r"), k.optString("b"), k.optDouble("a", 0), k.optString("u"), k.optString("o")));
+        }
+        JSONArray here = waiting(context);
+        for (int i = 0; i < here.length(); i++) {
+            JSONObject c = here.optJSONObject(i);
+            if (c != null && !ReceiptRead.FAKE.equals(c.optString("level"))) out.add(sent(c, c.optString("ref"), c.optString("bank"), c.optDouble("amount", 0), c.optString("unit"), c.optString("on")));
+        }
+        return out;
+    }
+
+    private static ReceiptRead.Receipt sent(JSONObject from, String ref, String bank, double amount, String unit, String on) {
+        ReceiptRead.Receipt r = new ReceiptRead.Receipt();
+        r.ref = ref;
+        r.bank = bank;
+        r.amount = amount;
+        r.unit = unit;
+        r.on = on.length() >= 10 ? on : null;
+        r.to = from.has("to") ? from.optString("to") : null;
+        return r;
+    }
+
     /** `self` = this very check's id: it is not «before». */
     static synchronized Known look(Context context, ReceiptRead.Receipt r, String self) {
         Known out = new Known();

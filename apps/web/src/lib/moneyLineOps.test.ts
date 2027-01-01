@@ -12,6 +12,7 @@ import { binanceForm, LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, s
 import { loadIncome } from "./myMoney";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { loadPersonalExpenses } from "./personalExpenses";
+import { loadRepSettlements } from "./repStore";
 import { loadCardTopUps } from "./starlinkDebt";
 import { loadPlaceBalances } from "./placeLedgerData";
 
@@ -69,6 +70,56 @@ describe("➕ an operation written on the screen is the record he would type", (
     expect(saveQuickOp({ ...fees, id: "quick-0009", fees: ["0426123018485570001F86"] }).ok).toBe(false);
     expect(cleanOps([fees, { ...fees, fees: "x" }, { ...fees, act: "in" }])).toHaveLength(1);
     expect(now().b!.MRU).toBe(99_994.83);
+  });
+  describe("🧑‍💼 a rep's money", () => {
+    const REP = { id: "r1", name: "مندوب تجريبي", commissionPercent: 50, createdAt: "", updatedAt: "" };
+    const setup = () => localStorage.setItem("starnet_representatives_v1", JSON.stringify({ r1: REP }));
+    it("what they handed over comes into the bank, once, with its receipt", () => {
+      setup();
+      const got = op({ act: "repin", to: "r1", amount: 700, ref: "0126123018000010009" });
+      expect(saveQuickOp(got)).toMatchObject({ ok: true });
+      expect(saveQuickOp(got).ok).toBe(true);
+      expect(loadRepSettlements()).toHaveLength(1);
+      expect(loadRepSettlements()[0]).toMatchObject({ id: "quick-0001", kind: "cashHandover", accountId: "b", amount: 700, receiptRef: "0126123018000010009" });
+      expect(now().b!.MRU).toBe(100_700);
+      expect(usedReceipt(got, new Map())).toBeNull();
+      expect(usedReceipt({ ...got, id: "quick-0002" }, new Map())).toMatchObject({ ok: false, text: expect.stringContaining("مندوب تجريبي") });
+    });
+    it("first it pays what they owe for their customers' device, the rest is theirs", () => {
+      setup();
+      localStorage.setItem("starnet_customer_ledger_v1", JSON.stringify({ d1: [{ id: "x", kind: "debit", category: "renewal", amount: 300, currencyCode: "MRU", date: "2026-12-01", createdAt: "2026-12-01T00:00:00Z" }] }));
+      const devices = [{ id: "d1", name: "جهاز", representativeId: "r1" }] as unknown as StarlinkAccountSummary[];
+      const got = op({ act: "repin", to: "r1", amount: 700 });
+      expect(saveQuickOp(got, devices).ok).toBe(true);
+      expect(saveQuickOp(got, devices).ok).toBe(true);
+      const onDevice = (loadLedgerStore().d1 ?? []).filter((e) => e.kind === "credit").reduce((n, e) => n + e.amount, 0);
+      const rest = loadRepSettlements().reduce((n, s) => n + s.amount, 0);
+      expect(onDevice + rest).toBe(700);
+      expect(loadPlaceBalances(devices).b!.MRU).toBe(100_700);
+    });
+    it("what he paid them: «عليه», or out of their profit", () => {
+      setup();
+      saveQuickOp(op({ act: "repout", to: "r1", amount: 400 }));
+      saveQuickOp(op({ id: "quick-0002", act: "repout", to: "r1", amount: 100, cat: "profit" }));
+      expect(loadRepSettlements().map((s) => [s.kind, s.amount, s.accountId])).toEqual(expect.arrayContaining([["manualDebit", 400, "b"], ["commissionPayout", 100, "b"]]));
+      expect(now().b!.MRU).toBe(99_500);
+    });
+    it("from الكاش: its entry goes with it, once", () => {
+      setup();
+      const got = op({ act: "repout", to: "r1", pick: "cash|MRU", amount: 400 });
+      saveQuickOp(got);
+      saveQuickOp(got);
+      saveQuickOp(op({ id: "quick-0002", act: "repin", to: "r1", pick: "cash|MRU", amount: 90 }));
+      expect(loadCashEntries().map((e) => [e.kind, e.amount, e.category])).toEqual(expect.arrayContaining([["out", 400, "سلفة مندوب"], ["in", 90, "تسليم مندوب"]]));
+      expect(loadCashEntries()).toHaveLength(2);
+      expect(now().cash!.MRU).toBe(-310);
+    });
+    it("nobody, or out of بينانس with no yes: nothing is written", () => {
+      setup();
+      expect(saveQuickOp(op({ act: "repin", to: "gone" })).ok).toBe(false);
+      expect(saveQuickOp(op({ act: "repout", to: "r1", pick: "n|USD", amount: 5 })).ok).toBe(false);
+      expect(loadRepSettlements()).toHaveLength(0);
+    });
   });
   it("never between two currencies, to nowhere, or with no amount", () => {
     expect(saveQuickOp(op({ act: "move", to: "n" })).ok).toBe(false);
@@ -245,11 +296,11 @@ describe("the bank's notification he filled it from", () => {
 describe("what each icon offers", () => {
   const input = { book, movements: [], moves: [{ id: "a", place: "b", currency: "MRU", signed: -36_000, at: AT, who: "DEMO" }, { id: "c", place: "n", currency: "USD", signed: 84, at: AT }, { id: "f", place: "o", currency: "SIFA", signed: 200, at: AT }] };
   it("by place", () => {
-    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "usdt", "client", "debt", "in", "move"]);
-    expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "debt", "in", "move"]);
+    expect(lineForm(input, "b|MRU").acts).toEqual(["out", "usdt", "client", "debt", "repin", "repout", "in", "move"]);
+    expect(lineForm(input, "n|USD").acts).toEqual(["usdt", "topup", "out", "debt", "repout", "in", "move"]);
     expect(lineForm(input, "card|USD").acts).toEqual(["topup"]);
     expect(lineForm(input, "card|USD").asks).toMatchObject({ acts: ["topup"], name: "محفظة بينانس", unit: "$" });
-    expect(lineForm(input, "n|USD").asks!.acts).toEqual(["topup", "out", "debt", "move"]);
+    expect(lineForm(input, "n|USD").asks!.acts).toEqual(["topup", "out", "debt", "repout", "move"]);
     expect(lineForm(input, "b|MRU").asks).toBeUndefined();
     expect(lineForm(input, "b|MRU").to.map((t) => t.id)).toEqual(["cash", "s"]);
     expect(lineForm(input, "b|MRU").said[0]).toMatchObject({ id: "a", dir: "out", amount: 36_000 });

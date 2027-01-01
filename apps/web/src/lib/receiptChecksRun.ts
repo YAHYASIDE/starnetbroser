@@ -32,6 +32,7 @@ const STORES = [
   "starnet_personal_income_v1",
   "starnet_personal_expenses_v1",
   "starnet_party_adjustments_v1",
+  "starnet_rep_settlements_v1",
   MY_NUMBERS_KEY,
 ] as const;
 

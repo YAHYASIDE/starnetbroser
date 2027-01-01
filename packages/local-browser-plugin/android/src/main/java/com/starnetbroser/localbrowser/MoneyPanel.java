@@ -138,7 +138,7 @@ final class MoneyPanel {
         places = line();
         card.addView(scroll(places), wide(dp(4)));
 
-        tabs = line();
+        tabs = column();
         card.addView(scroll(tabs), wide(dp(4)));
         body = column();
         card.addView(body, wide(dp(6)));
@@ -291,6 +291,8 @@ final class MoneyPanel {
             case "in": return "➕ دخل";
             case "client": return "👤 دفعة زبون";
             case "debt": return "📈 دين على زبون";
+            case "repin": return "🧑‍💼 استلمت من مندوب";
+            case "repout": return "🧑‍💼 دفعت لمندوب";
             case "move": return "🔁 نقل";
             case "usdt": return "💱 شراء USDT";
             default: return "💳 شحن البطاقة";
@@ -319,13 +321,21 @@ final class MoneyPanel {
         clear();
         tabs.removeAllViews();
         JSONArray acts = form.optJSONArray("acts");
+        List<View> chips = new ArrayList<>();
         for (int i = 0; acts != null && i < acts.length(); i++) {
             final String a = acts.optString(i);
             // 💱 a receipt of what he sent can be a purchase (his Dec 31 2026 ask); what came to him cannot
             if (receipts != null && ("topup".equals(a) || ("usdt".equals(a) && back()))) continue;
-            if (offer != null && ("usdt".equals(a) || "in".equals(a) || "client".equals(a))) continue;
-            tabs.addView(chip(actName(a), a.equals(act), v -> pick(a)), gap());
+            if (offer != null && ("usdt".equals(a) || "in".equals(a) || "client".equals(a) || "repin".equals(a))) continue;
+            chips.add(chip(actName(a), a.equals(act), v -> pick(a)));
         }
+        // more than four: two rows, so the last ones are not hidden at the far end
+        int first = chips.size() > 4 ? (chips.size() + 1) / 2 : chips.size();
+        LinearLayout row1 = line();
+        LinearLayout row2 = line();
+        for (int i = 0; i < chips.size(); i++) (i < first ? row1 : row2).addView(chips.get(i), gap());
+        tabs.addView(row1);
+        if (first < chips.size()) tabs.addView(row2, wide(dp(4)));
         body.removeAllViews();
         switch (act) {
             case "usdt":
@@ -345,6 +355,19 @@ final class MoneyPanel {
                 customer("على أي زبون؟");
                 noteField();
                 save("📈 سجّل الدين · يزيد ما عليه");
+                break;
+            case "repin":
+                amount = amountField("سلّمك المندوب (" + row.optString("unit") + ")", "in");
+                reps("من أي مندوب؟");
+                noteField();
+                save("🧑‍💼 سجّل ما استلمت · ينقص ما عليه");
+                break;
+            case "repout":
+                amount = amountField("دفعت للمندوب (" + row.optString("unit") + ")", "out");
+                reps("لأي مندوب؟");
+                choices("على ماذا؟", owing(), false);
+                noteField();
+                save("🧑‍💼 سجّل الدفعة للمندوب");
                 break;
             case "move":
                 amount = amountField("المبلغ (" + row.optString("unit") + ")", "out");
@@ -421,14 +444,36 @@ final class MoneyPanel {
 
     private static final int FOUND_MOST = 6;
 
+    /** What he gives a rep: they owe it (as «سلفة»), or it is their own profit. */
+    private static JSONArray owing() {
+        JSONArray out = new JSONArray();
+        try {
+            out.put(new JSONObject().put("id", "owes").put("name", "📈 يزيد ما عليه"));
+            out.put(new JSONObject().put("id", "profit").put("name", "💰 من ربحه"));
+        } catch (JSONException impossible) {
+            // texts always go in
+        }
+        return out;
+    }
+
+    private void reps(String ask) {
+        JSONArray all = state.optJSONArray("reps");
+        if (all == null || all.length() == 0) body.addView(text("لا مندوب في STAR NET، أو لم تصل القائمة بعد. افتح STAR NET مرة ثم ارجع.", 13, DIM, false), wide(dp(8)));
+        else find(ask, "🔍 اسم المندوب أو هاتفه", all);
+    }
+
     /** «دفعة زبون»: he writes a part of the name, the phone, the email or the KIT and taps the device; the payment (or the debt) goes on its customer's account. */
     private void customer(String ask) {
         if (people == null || people.length() == 0) {
             body.addView(text("قائمة الزبائن لم تصل بعد. افتح STAR NET مرة ثم ارجع.", 13, DIM, false), wide(dp(8)));
             return;
         }
+        find(ask, "🔍 الاسم أو الهاتف أو الإيميل أو KIT", people);
+    }
+
+    private void find(String ask, String hint, final JSONArray people) {
         body.addView(text(ask, 13, DIM, true), wide(dp(8)));
-        search = input("🔍 الاسم أو الهاتف أو الإيميل أو KIT");
+        search = input(hint);
         search.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS);
         search.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
         body.addView(search, wideTall());
@@ -447,7 +492,7 @@ final class MoneyPanel {
                 if (d == null || !lineOf(d, "🗄").isEmpty()) continue;
                 final String id = d.optString("id");
                 boolean on = !to.isEmpty() && to.equals(id);
-                if (to.isEmpty() ? !MoneyLineRules.matches(query, words(d)) : !on) continue;
+                if (to.isEmpty() ? !(d.optInt("c") == 2 && query.trim().isEmpty()) && !MoneyLineRules.matches(query, words(d)) : !on) continue;
                 if (shown >= FOUND_MOST) {
                     more++;
                     continue;
@@ -470,6 +515,8 @@ final class MoneyPanel {
             toName = "";
             draw[0].run();
         }));
+        // the reps are few: all of them in sight before he types
+        draw[0].run();
     }
 
     /** All it is found by, made once for each device. */
@@ -504,7 +551,7 @@ final class MoneyPanel {
         one.setPadding(dp(10), dp(6), dp(10), dp(6));
         one.setMinimumHeight(dp(46));
         one.setBackground(box(on ? color() : FIELD, dp(12), on ? Color.WHITE : LINE));
-        TextView name = text((on ? "✓ " : d.optInt("c") == 1 ? "👤 " : "📡 ") + d.optString("n") + (on ? "  ·  غيّر" : ""), 14, Color.WHITE, true);
+        TextView name = text((on ? "✓ " : d.optInt("c") == 2 ? "🧑‍💼 " : d.optInt("c") == 1 ? "👤 " : "📡 ") + d.optString("n") + (on ? "  ·  غيّر" : ""), 14, Color.WHITE, true);
         one.addView(name);
         String owes = lineOf(d, "💰");
         TextView who = text("\u200F" + lineOf(d, "👤") + (owes.isEmpty() ? "" : "\n\u200F" + owes), 12, on ? Color.WHITE : DIM, false);
@@ -628,6 +675,14 @@ final class MoneyPanel {
                     say("ابحث عن الزبون واختره");
                     return;
                 }
+                if (act.startsWith("rep") && to.isEmpty()) {
+                    say("اختر المندوب");
+                    return;
+                }
+                if ("repout".equals(act) && cat.isEmpty()) {
+                    say("اختر: يزيد ما عليه، أو من ربحه");
+                    return;
+                }
                 if ("debt".equals(act) && nobody) {
                     say("هذا الجهاز بلا زبون. اربطه بزبون في STAR NET أولًا");
                     return;
@@ -637,7 +692,7 @@ final class MoneyPanel {
                 if (!cat.isEmpty()) op.put("cat", cat);
                 if (!to.isEmpty()) op.put("to", to);
                 if (note != null && note.length() > 0) op.put("note", note.getText().toString().trim());
-                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : ("client".equals(act) || "debt".equals(act) ? " على " : back() ? " من " : " إلى ") + toName);
+                said = actName(act) + " \u2066" + MoneyLineRules.plain(v) + "\u2069 " + ("topup".equals(act) ? "$" : row.optString("unit")) + (to.isEmpty() ? "" : ("client".equals(act) || "debt".equals(act) ? " على " : act.startsWith("rep") ? " · " : back() ? " من " : " إلى ") + toName);
             }
             JSONArray from = new JSONArray();
             for (Object[] t : taken) if (((EditText) t[0]).getText().toString().equals(t[2])) from.put(t[1]);
@@ -782,12 +837,14 @@ final class MoneyPanel {
                         say("");
                     } else {
                         cat = id;
+                        say("");
                     }
                     draw[0].run();
                 }), gap());
             }
         };
-        if (!where) {
+        // what a rep owes and their profit are not the same money: he says which
+        if (!where && !"repout".equals(act)) {
             // «أخرى» comes first and is taken unless he picks another
             cat = all.optJSONObject(0) == null ? "" : all.optJSONObject(0).optString("id");
         }

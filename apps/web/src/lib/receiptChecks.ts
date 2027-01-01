@@ -105,6 +105,10 @@ export interface KnownRef {
   a?: number;
   u?: string;
   d?: string;
+  /** Only on a check, to be looked for in the bank's statement: the bank, the time printed, who it went to (`a` / `u` its amount). */
+  b?: string;
+  o?: string;
+  to?: string;
 }
 
 export interface KnownInput {
@@ -125,6 +129,8 @@ const MOST = 6000;
 /** With its seconds, as the phone reads a time. */
 const madeAt = (ref: string, on: string | undefined): { d?: string } => (on && on.length >= 16 && SEDAD_REF_SHAPE.test(normalizeRef(ref)) ? { d: on.length === 16 ? `${on}:00` : on } : {});
 
+const printed = (c: ReceiptCheck): Partial<KnownRef> => ({ b: c.bank, ...(c.amount ? { a: c.amount, ...(c.unit ? { u: c.unit } : {}) } : {}), ...(c.on ? { o: c.on } : {}), ...(c.to ? { to: c.to } : {}) });
+
 export function knownRefs(x: KnownInput): KnownRef[] {
   const out: KnownRef[] = [];
   const from = x.now - KEEP_DAYS * DAY;
@@ -135,7 +141,7 @@ export function knownRefs(x: KnownInput): KnownRef[] {
     out.push({ r: normalizeRef(key.slice(4)), k: "r", t: `موجود في طلب المندوب${name ? ` ${name}` : ""} يوم ${receiptDateLabel(use.at.slice(0, 10))}` });
   }
   for (const u of x.refs) out.push({ r: normalizeRef(u.key.split("|")[1] ?? u.ref), k: "r", t: usedRefText(u) });
-  for (const c of firstChecks(x.checks)) out.push({ r: normalizeRef(c.ref), k: "c", i: c.id, t: checkedText(c, c.phone === x.phone), ...(c.level === "fake" ? {} : madeAt(c.ref, c.on)) });
+  for (const c of firstChecks(x.checks)) out.push({ r: normalizeRef(c.ref), k: "c", i: c.id, t: checkedText(c, c.phone === x.phone), ...(c.level === "fake" ? {} : { ...madeAt(c.ref, c.on), ...printed(c) }) });
   const first = firstUses(x.whatsapp);
   for (const w of x.whatsapp) {
     // a number the phone only guessed is not said

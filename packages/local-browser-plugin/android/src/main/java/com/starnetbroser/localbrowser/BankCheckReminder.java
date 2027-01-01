@@ -18,6 +18,9 @@ public class BankCheckReminder extends BroadcastReceiver {
 
     @Override
     public void onReceive(Context context, Intent intent) {
+        // ⛔ what vanished from the bank stays told until he looked at it
+        VanishedMoney.tell(context, false);
+        if (intent != null && VanishedMoney.ACTION_AGAIN.equals(intent.getAction())) return;
         String words = StatementCheck.reminder(check(context), MoneyLineService.checked(context), System.currentTimeMillis());
         if (words != null) AppEventNotifier.post(context, words, "/money");
         schedule(context);

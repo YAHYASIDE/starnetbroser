@@ -33,7 +33,8 @@ final class StatementRead {
         /** The bank's own fee or tax, not an operation of his. */
         boolean fee;
 
-        private String base;
+        /** What makes it the same operation on another screen. */
+        String base;
     }
 
     static final class Page {
@@ -50,6 +51,8 @@ final class StatementRead {
         boolean picture;
         /** The list was read to its end (it did not stop at an older day). */
         boolean end;
+        /** What was missing of the operations seen before was looked for a second time (StatementPast). */
+        boolean twice;
     }
 
     private static final int CI = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;

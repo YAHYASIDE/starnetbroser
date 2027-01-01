@@ -40,6 +40,8 @@ export interface PlaceBooks {
 export interface RecordNumbers {
   refs: Map<string, string>;
   fees: Map<string, string[]>;
+  /** What a rep handed over in one sum is several records (his devices, then his account): each one's sum. */
+  sums: Map<string, string>;
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -50,9 +52,15 @@ const MOST = 400;
 export function recordNumbers(x: Omit<ReceiptBooks, "bank">): RecordNumbers {
   const refs = new Map<string, string>();
   const fees = new Map<string, string[]>();
-  for (const list of [...Object.values(x.ledger), x.incomes, x.expenses, x.adjustments, x.transfers, x.exchanges]) for (const e of list as { id: string; receiptRef?: string }[]) if (e.receiptRef) refs.set(e.id, e.receiptRef);
+  const sums = new Map<string, string>();
+  for (const list of [...Object.values(x.ledger), x.incomes, x.expenses, x.adjustments, x.transfers, x.exchanges, x.settlements]) {
+    for (const e of list as { id: string; receiptRef?: string; handoverId?: string }[]) {
+      if (e.receiptRef) refs.set(e.id, e.receiptRef);
+      if (e.handoverId) sums.set(e.id, e.handoverId);
+    }
+  }
   for (const e of x.expenses) if (e.feeRefs) fees.set(e.id, e.feeRefs);
-  return { refs, fees };
+  return { refs, fees, sums };
 }
 
 export function placeBooks(input: Pick<LineInput, "book" | "movements">, placeId: string, numbers: RecordNumbers, now: number): PlaceBooks | null {
@@ -68,13 +76,15 @@ export function placeBooks(input: Pick<LineInput, "book" | "movements">, placeId
     if (m.place !== placeId || m.currency !== account.currencyCode) continue;
     const written = Date.parse(m.createdAt ?? "") || 0;
     if (written < old && Date.parse(`${m.date}T23:59:59`) < old) continue;
-    const key = `${m.ref.kind}|${m.ref.id}|${m.direction}`;
+    const sum = numbers.sums.get(m.ref.id);
+    const key = `${sum ?? `${m.ref.kind}|${m.ref.id}`}|${m.direction}`;
     const had = one.get(key);
+    const ref = numbers.refs.get(m.ref.id);
     if (had) {
       had.v += m.amount;
+      if (ref && !had.r) had.r = ref;
       continue;
     }
-    const ref = numbers.refs.get(m.ref.id);
     const fees = numbers.fees.get(m.ref.id);
     one.set(key, { v: m.amount, in: m.direction === "in", d: m.date, t: written, l: (m.party?.name || m.label).slice(0, 40), ...(ref ? { r: ref } : {}), ...(m.kind === "correction" ? { c: true as const } : {}), ...(fees ? { f: fees } : {}) });
   }

@@ -35,6 +35,8 @@ final class StatementCheck {
         final List<JSONObject> extra = new ArrayList<>();
         /** The bank's fees that no record holds yet. */
         final List<StatementRead.Op> fees = new ArrayList<>();
+        /** The record each operation was written as. */
+        final java.util.Map<StatementRead.Op, JSONObject> records = new java.util.IdentityHashMap<>();
         int matched;
         /** In the place's unit (أوقية, فرانك): the fees; both balances and what is left between them after `missing` and `fees` - NaN when not known. */
         double feeSum;
@@ -42,6 +44,11 @@ final class StatementCheck {
         double books = Double.NaN;
         double rest = Double.NaN;
         String unit = "";
+
+        private void record(StatementRead.Op op, Move m) {
+            m.used = true;
+            records.put(op, m.json);
+        }
     }
 
     /** Less than this between the balances is the small fees of older days (100 MRU), so it can go with them. */
@@ -100,12 +107,12 @@ final class StatementCheck {
         }
         Set<StatementRead.Op> found = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         // 1. by its number
-        for (StatementRead.Op op : open) for (Move m : moves) if (!m.used && m.ref.equals(ReceiptRead.key(op.ref)) && found.add(op)) m.used = true;
+        for (StatementRead.Op op : open) for (Move m : moves) if (!m.used && m.ref.equals(ReceiptRead.key(op.ref)) && found.add(op)) out.record(op, m);
         for (StatementRead.Op op : open) {
             if (found.contains(op) || !known.used(op.ref)) continue;
             found.add(op);
             Move m = nearest(op, moves, amount(op, page, out.unit));
-            if (m != null) m.used = true;
+            if (m != null) out.record(op, m);
         }
         // 2. by its amount: the nearest in time first
         List<Object[]> pairs = new ArrayList<>();
@@ -125,7 +132,7 @@ final class StatementCheck {
             StatementRead.Op op = (StatementRead.Op) p[1];
             Move m = (Move) p[2];
             if (m.used || !found.add(op)) continue;
-            m.used = true;
+            out.record(op, m);
             if ((Boolean) p[3]) out.fees.removeIf(f -> f.ref.startsWith(op.ref + "F"));
         }
         // 3. one transfer written on several devices, or several written as one
@@ -134,13 +141,13 @@ final class StatementCheck {
             List<Move> parts = parts(op, moves, amount(op, page, out.unit));
             if (parts == null) continue;
             found.add(op);
-            for (Move m : parts) m.used = true;
+            for (Move m : parts) out.record(op, m);
         }
         for (Move m : moves) {
             if (m.used) continue;
             List<StatementRead.Op> parts = together(m, open, found, page, out.unit);
             if (parts == null) continue;
-            m.used = true;
+            for (StatementRead.Op op : parts) out.record(op, m);
             found.addAll(parts);
         }
 
@@ -184,10 +191,10 @@ final class StatementCheck {
     /** The books come with their last six days (lib/bankBooks.ts); a line older than this is not looked at. */
     static final int DAYS = 5;
 
-    /** How far back a page is read: to yesterday, or to the day of his last check. */
+    /** How far back a page is read: to yesterday, or to the day before his last check, so each operation is looked for again after it was first seen. */
     static long until(long now, long checked) {
         long yesterday = day(now, -1);
-        return checked <= 0 ? yesterday : Math.max(day(now, -DAYS), Math.min(yesterday, day(checked, 0)));
+        return checked <= 0 ? yesterday : Math.max(day(now, -DAYS), Math.min(yesterday, day(checked, -1)));
     }
 
     // ---- 🌙 the reminder ----

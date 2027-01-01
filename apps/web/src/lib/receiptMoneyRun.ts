@@ -9,11 +9,13 @@ import { loadIncome } from "./myMoney";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { loadPersonalExpenses } from "./personalExpenses";
 import { moneyWithReceipts, type ReceiptUsed } from "./receiptMoney";
+import { loadRepresentativeStore, loadRepSettlements } from "./repStore";
 
 export function receiptMoneyNow(deviceName: (accountId: string) => string): Map<string, ReceiptUsed> {
   const clients = loadClientStore();
+  const reps = loadRepresentativeStore();
   return moneyWithReceipts(
-    { ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: loadAccountsBook().transfers ?? [], exchanges: loadExchanges(), bank: loadBankInbox().suggestions },
-    { device: deviceName, client: (id) => getClient(clients, id)?.name ?? "" },
+    { ledger: loadLedgerStore(), incomes: loadIncome(), expenses: loadPersonalExpenses(), adjustments: loadPartyAdjustments(), transfers: loadAccountsBook().transfers ?? [], exchanges: loadExchanges(), settlements: loadRepSettlements(), bank: loadBankInbox().suggestions },
+    { device: deviceName, client: (id) => getClient(clients, id)?.name ?? "", rep: (id) => reps[id]?.name ?? "" },
   );
 }

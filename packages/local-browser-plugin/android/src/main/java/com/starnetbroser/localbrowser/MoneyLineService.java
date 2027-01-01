@@ -402,6 +402,7 @@ public class MoneyLineService extends Service {
             stopSelf();
             return START_NOT_STICKY;
         }
+        if (live == null) VanishedMoney.tell(this, false);
         live = this;
         if (intent != null && ACTION_FOLD.equals(intent.getAction())) fold(!folded());
         show();

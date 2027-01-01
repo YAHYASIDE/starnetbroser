@@ -308,6 +308,10 @@ export interface RepSettlement extends Authored {
   expenseId?: string;
   /** 🏬 It belongs to his account in the store, not to that of his devices (repStoreAccount.ts). */
   store?: boolean;
+  /** manualDebit only: what he borrowed left الكاش (written from «كلاص» / the icons) - its الكاش entry goes with it. */
+  fromCash?: boolean;
+  /** 🧾 The bank receipt it was recorded from (lib/receiptMoney.ts). */
+  receiptRef?: string;
   createdAt: string;
 }
 
@@ -352,6 +356,10 @@ export interface RecordRepSettlementInput {
   botId?: string;
   /** 🏬 His account in the store (see RepSettlement.store). On an edit: absent = as it was. */
   store?: boolean;
+  fromCash?: boolean;
+  receiptRef?: string;
+  /** The operation's own id: handed over again it finds itself. */
+  id?: string;
 }
 
 export type RecordRepSettlementResult =
@@ -366,7 +374,7 @@ export function recordRepSettlement(
     return { ok: false, message: "المبلغ يجب أن يكون أكبر من صفر" };
   }
   const settlement: RepSettlement = {
-    id: typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `rep-settle-${Date.now()}-${Math.random()}`,
+    id: input.id ?? (typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `rep-settle-${Date.now()}-${Math.random()}`),
     representativeId: input.representativeId,
     kind: input.kind,
     amount: input.amount,
@@ -380,6 +388,8 @@ export function recordRepSettlement(
     ...(input.swap ? { swap: input.swap } : {}),
     ...(input.botId ? { botId: input.botId } : {}),
     ...(input.store ? { store: true } : {}),
+    ...(input.kind === "manualDebit" && input.fromCash ? { fromCash: true } : {}),
+    ...(input.receiptRef ? { receiptRef: input.receiptRef } : {}),
     createdAt: new Date().toISOString(),
   };
   return { ok: true, settlements: [...settlements, settlement], settlement };

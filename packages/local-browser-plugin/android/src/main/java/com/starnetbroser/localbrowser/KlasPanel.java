@@ -56,6 +56,12 @@ final class KlasPanel {
         /** «تجاهل» on operations of the statement, or bring them back. */
         void onSkip(List<String> refs, boolean on);
 
+        /** ⛔ «راجعتها» on an operation that vanished from the bank. */
+        void onVanished(org.json.JSONObject one);
+
+        /** «لا فلتر، اختفت فعلًا»: these are told until he looks at them. */
+        void onVanishedSure(List<org.json.JSONObject> which);
+
         /** 🔑 «نسخ» on a card's code. */
         void onCode(CardCode.Found code);
 
@@ -114,6 +120,10 @@ final class KlasPanel {
     private StatementRead.Page page;
     private StatementCheck.Result checked;
     private boolean waits;
+    /** ⛔ Seen in the bank before and there no more; those only he can say; and the receipts he checked that are not on the page. */
+    private List<org.json.JSONObject> gone;
+    private List<org.json.JSONObject> unsure = new ArrayList<>();
+    private List<ReceiptRead.Receipt> unseen = new ArrayList<>();
     private final java.util.LinkedHashSet<StatementRead.Op> chosen = new java.util.LinkedHashSet<>();
 
     KlasPanel(Context context, Listener listener) {
@@ -185,6 +195,14 @@ final class KlasPanel {
         return this;
     }
 
+    /** On the bank's window, or alone (from the notification). */
+    KlasPanel vanished(List<org.json.JSONObject> gone, List<org.json.JSONObject> unsure, List<ReceiptRead.Receipt> unseen) {
+        this.gone = gone;
+        this.unsure = unsure;
+        this.unseen = unseen;
+        return this;
+    }
+
     private void from(JSONObject row) {
         place = row == null ? null : row.optString("name");
         JSONObject form = row == null ? null : row.optJSONObject("form");
@@ -251,7 +269,13 @@ final class KlasPanel {
         if (page != null) {
             String bank = ReceiptRead.bankLabel(page.bank);
             tabs.addView(text("🏦 كشف " + bank, 16, Color.WHITE, true), gap());
+            gone();
             statement();
+            return;
+        }
+        if (gone != null) {
+            tabs.addView(text("⛔ اختفت من البنك", 16, Color.WHITE, true), gap());
+            gone();
             return;
         }
         boolean ready = busy == null && !off;
@@ -388,9 +412,11 @@ final class KlasPanel {
         boolean many = list.size() > 1;
         if (came) {
             where.addView(wideButton(many ? "👤 كلها من زبون واحد · ينقص دينه" : "👤 دفعة من زبون · ينقص دينه", GREEN, v -> listener.onMoney("client", list)), high(8));
+            where.addView(wideButton("🧑‍💼 من مندوب · ينقص ما عليه", BLUE, v -> listener.onMoney("repin", list)), high(6));
             where.addView(wideButton("➕ أضِف إلى " + place + " فقط", BLUE, v -> listener.onMoney("in", list)), high(6));
         } else {
             where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على زبون · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
+            where.addView(wideButton("🧑‍💼 دفعت لمندوب", BLUE, v -> listener.onMoney("repout", list)), high(6));
             if (buys) where.addView(wideButton("💱 اشتريت به USDT · يزيد بينانس", Color.parseColor("#8A6A00"), v -> listener.onMoney("usdt", list)), high(6));
             where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
         }
@@ -399,6 +425,61 @@ final class KlasPanel {
     // ---- 🏦 the bank's statement (his Dec 31 2026 «يتأكد من كشوف الحساب إن كانت هناك عملية ناقصة») ----
 
     private static final int LISTED = 8;
+
+    /** ⛔ First of all: money that was in the bank and is not. */
+    private void gone() {
+        if (gone != null && !gone.isEmpty()) {
+            banner("⛔ " + count(gone.size(), "عملية اختفت من البنك", "عمليتان اختفتا من البنك", "عمليات اختفت من البنك", "عملية اختفت من البنك"), RED, "رأيتها في الكشف من قبل، والآن ليست فيه. ربما استرد صاحبها المال.");
+            for (org.json.JSONObject e : gone) {
+                LinearLayout card = column();
+                card.setBackground(box(FIELD, 14, RED));
+                card.setPadding(dp(12), dp(8), dp(12), dp(10));
+                if (page == null) card.addView(text("🏦 " + ReceiptRead.bankLabel(e.optString("bank")), 13, DIM, true));
+                lostLines(card, e);
+                LinearLayout act = line();
+                String number = VanishedMoney.number(e) != null ? VanishedMoney.number(e) : e.has("n") ? e.optString("n") : null;
+                act.addView(wideButton("✅ راجعتها، أخفِ التنبيه", FIELD, v -> listener.onVanished(e)), new LinearLayout.LayoutParams(0, dp(44), 3));
+                if (number != null) {
+                    LinearLayout.LayoutParams beside = new LinearLayout.LayoutParams(0, dp(44), 2);
+                    beside.setMarginStart(dp(6));
+                    act.addView(wideButton("📋 نسخ الرقم", FIELD, v -> listener.onCopy(number)), beside);
+                }
+                card.addView(act, wide(8));
+                body.addView(card, wide(6));
+            }
+        }
+        if (!unsure.isEmpty()) {
+            LinearLayout box = column();
+            box.setBackground(box(FIELD, 14, ORANGE));
+            box.setPadding(dp(12), dp(8), dp(12), dp(10));
+            box.addView(text("🟠 " + count(unsure.size(), "عملية رأيتها من قبل لا تظهر الآن", "عمليتان رأيتهما من قبل لا تظهران الآن", "عمليات رأيتها من قبل لا تظهر الآن", "عملية رأيتها من قبل لا تظهر الآن"), 15, Color.WHITE, true));
+            box.addView(text(page.twice ? "هل في الصفحة فلتر أو بحث، أو هذا حساب آخر؟" : "لم أكمل القراءة. أعد الفحص لأتأكد.", 14, Color.WHITE, false), wide(3));
+            for (org.json.JSONObject e : unsure.subList(0, Math.min(LISTED, unsure.size()))) box.addView(text("• " + VanishedMoney.line(e), 13, DIM, false), wide(4));
+            if (unsure.size() > LISTED) box.addView(text("و" + (unsure.size() - LISTED) + " غيرها.", 13, DIM, false), wide(4));
+            if (page.twice) box.addView(wideButton("لا فلتر، اختفت فعلًا: ثبّت التنبيه", RED, v -> listener.onVanishedSure(unsure)), high(8));
+            body.addView(box, wide(8));
+        }
+        if (!unseen.isEmpty()) {
+            LinearLayout box = column();
+            box.setBackground(box(FIELD, 14, ORANGE));
+            box.setPadding(dp(12), dp(8), dp(12), dp(10));
+            box.addView(text("🧾 " + count(unseen.size(), "إيصال فحصته ولا أجده", "إيصالان فحصتهما ولا أجدهما", "إيصالات فحصتها ولا أجدها", "إيصالًا فحصتها ولا أجدها") + " في هذا الكشف", 15, Color.WHITE, true));
+            List<String> refs = new ArrayList<>();
+            for (ReceiptRead.Receipt r : unseen) {
+                refs.add(ReceiptRead.key(r.ref));
+                if (refs.size() <= LISTED) box.addView(text("• " + (r.amount > 0 ? inOuguiya(r.amount, r.unit) + " · " : "") + (r.on == null ? "" : when(r.on) + " · ") + "رقم \u2066" + r.ref + "\u2069", 13, DIM, false), wide(4));
+            }
+            box.addView(wideButton("🙈 تجاهل", FIELD, v -> listener.onSkip(refs, true)), high(8));
+            body.addView(box, wide(8));
+        }
+        if (page != null && body.getChildCount() > 0) body.addView(text("باقي الكشف:", 14, Color.WHITE, true), wide(12));
+    }
+
+    private void lostLines(LinearLayout card, org.json.JSONObject e) {
+        card.addView(text(VanishedMoney.line(e), 16, Color.WHITE, true));
+        card.addView(text(VanishedMoney.record(e), 14, Color.WHITE, false), wide(4));
+        if (VanishedMoney.number(e) != null) card.addView(text("رقم العملية: \u2066" + VanishedMoney.number(e) + "\u2069", 13, DIM, false), wide(3));
+    }
 
     private void statement() {
         if (checked == null) {

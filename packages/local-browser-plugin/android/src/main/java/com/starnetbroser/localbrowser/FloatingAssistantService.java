@@ -136,7 +136,9 @@ public class FloatingAssistantService extends Service {
         CrashNote.install(this);
         // Must call startForeground first, even when we stop right after (Android kills the app otherwise).
         startAsForeground();
-        if (!canOverlay(this)) {
+        boolean vanished = intent != null && VanishedMoney.ACTION_SHOW.equals(intent.getAction());
+        if (!canOverlay(this) || (vanished && !isWanted(this))) {
+            if (vanished) openApp("/money");
             stopSelf();
             return START_NOT_STICKY;
         }
@@ -144,6 +146,7 @@ public class FloatingAssistantService extends Service {
             showButton();
             watchCodes();
         }
+        if (vanished) showVanished();
         return START_STICKY;
     }
 
@@ -474,6 +477,8 @@ public class FloatingAssistantService extends Service {
 
     /** The statement read last, while its window or the money window over it is open. */
     private StatementRead.Page statement;
+    /** ⛔ What only he can say of it: a filter on the page, or gone. */
+    private List<JSONObject> unsure = new java.util.ArrayList<>();
 
     private void readStatement(AssistantAccessibilityService eyes) {
         if (StatementEyes.isRunning()) return;
@@ -504,6 +509,7 @@ public class FloatingAssistantService extends Service {
                         return;
                     }
                     try {
+                        unsure = VanishedMoney.read(FloatingAssistantService.this, page, MoneyLineService.bankRow(FloatingAssistantService.this, page.bank), System.currentTimeMillis());
                         showStatement(page);
                     } catch (RuntimeException | LinkageError | StackOverflowError e) {
                         android.util.Log.e("StarNet", "statement check failed", e);
@@ -519,9 +525,26 @@ public class FloatingAssistantService extends Service {
         JSONObject row = MoneyLineService.bankRow(this, page.bank);
         boolean waits = MoneyLineService.waits(this);
         StatementCheck.Result r = row == null || !row.has("books") ? null : StatementCheck.compare(page, row, ReceiptDesk.recorded(this), MoneyLineService.skipped(this), waits, System.currentTimeMillis());
-        open(new KlasPanel(this, answers).statement(page, r, row, waits));
+        List<JSONObject> gone = VanishedMoney.open(this, page.bank);
+        // what is told in red above is not told again as «in STAR NET and not in the bank»
+        if (r != null && !r.extra.isEmpty() && !gone.isEmpty()) r.extra.removeAll(StatementPast.records(gone, page, row, ReceiptDesk.recorded(this), System.currentTimeMillis()).values());
+        open(new KlasPanel(this, answers).statement(page, r, row, waits).vanished(gone, unsure, StatementPast.unseen(page, ReceiptDesk.sent(this), ReceiptDesk.mine(this), MoneyLineService.skipped(this), System.currentTimeMillis())));
         statement = page;
         if (r != null) MoneyLineService.setChecked(this, page.bank, System.currentTimeMillis());
+    }
+
+    /** ⛔ From the notification. */
+    private void showVanished() {
+        if (working()) return;
+        statement = null;
+        unsure = new java.util.ArrayList<>();
+        List<JSONObject> gone = VanishedMoney.open(this, null);
+        if (gone.isEmpty()) {
+            closePanel();
+            VanishedMoney.tell(this, false);
+            return;
+        }
+        open(new KlasPanel(this, answers).vanished(gone, unsure, new java.util.ArrayList<>()));
     }
 
     private void saveFees(double amount, List<String> refs) {
@@ -745,6 +768,21 @@ public class FloatingAssistantService extends Service {
         public void onSkip(List<String> refs, boolean on) {
             MoneyLineService.skip(FloatingAssistantService.this, refs, on);
             if (statement != null) showStatement(statement);
+        }
+
+        @Override
+        public void onVanished(JSONObject one) {
+            VanishedMoney.answered(FloatingAssistantService.this, one.optString("bank"), one);
+            if (statement != null) showStatement(statement);
+            else showVanished();
+        }
+
+        @Override
+        public void onVanishedSure(List<JSONObject> which) {
+            if (statement == null) return;
+            VanishedMoney.sure(FloatingAssistantService.this, statement.bank, which, System.currentTimeMillis());
+            unsure = new java.util.ArrayList<>();
+            showStatement(statement);
         }
 
         @Override

@@ -10,7 +10,7 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { decideSuggestion, ingestBankNotices, loadBankInbox, saveBankInbox, type RawBankNotice } from "./bankNotices";
-import { loadCashEntries, postPartyAdjustmentToCash, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
+import { loadCashEntries, postPartyAdjustmentToCash, postRepSettlementToCash, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
 import { getClient, loadClientStore } from "./clientStore";
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
 import { getCurrency, loadCurrencyStore } from "./currencyStore";
@@ -30,6 +30,8 @@ import { receiptMoneyNow } from "./receiptMoneyRun";
 import { addIncome, loadIncome, loadIncomeCategories, saveIncome, syncIncomeCash } from "./myMoney";
 import { addPersonalExpense, BANK_FEES_ID, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
 import type { StatementOf } from "./statementOffer";
+import { recordRepMoneyHandover } from "./repClientsSave";
+import { loadRepresentativeStore, loadRepSettlements, recordRepSettlement, saveRepSettlements } from "./repStore";
 import { clientOfPick } from "./screenIndex";
 import { loadCardTopUps, recordCardTopUp, saveCardTopUps } from "./starlinkDebt";
 
@@ -42,8 +44,9 @@ export interface QuickOp {
   pick: string;
   /** In the unit he reads (فرانك for أورانج and نيتا). */
   amount?: number;
+  /** The kind of an expense or an income; «دفعت لمندوب»: `profit` = out of his profit, else he owes it. */
   cat?: string;
-  /** The place the money went to; for «دفعة زبون» the device it is on, or `client:<id>` (a customer with no device). */
+  /** The place the money went to; for «دفعة زبون» the device it is on, or `client:<id>` (a customer with no device); for a rep's money the rep. */
   to?: string;
   note?: string;
   /** USDT: what he paid from each bank, and what came. */
@@ -109,6 +112,12 @@ function postCash(id: string, entries: CreateCashEntryInput[]): string | null {
   return null;
 }
 
+/** The rates locked on a rep's record (as on their card). */
+function ratesNow(currency: string): Record<string, number> {
+  const store = loadCurrencyStore();
+  return Object.fromEntries(["MRU", "SIFA", currency].flatMap((c) => (c === "USD" ? [[c, 1]] : store[c]?.rateFromUsd ? [[c, store[c]!.rateFromUsd]] : [])));
+}
+
 /** The customers' سيفا rate now, locked on what is written («سعر سيفا للزبائن»). */
 function customersSifaRate(currency: string): number | undefined {
   if (currency !== "SIFA") return undefined;
@@ -119,7 +128,7 @@ function customersSifaRate(currency: string): number | undefined {
 /** Its receipt, when it was recorded from one (the amount in the app's own unit). */
 export function receiptOf(op: QuickOp): ReceiptOp | undefined {
   if (!op.ref || !good(op.amount)) return undefined;
-  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || op.act === "usdt" || (op.act === "move" && !op.back) };
+  return { ref: op.ref, bank: op.bank, on: op.on, amount: op.amount, out: op.act === "out" || op.act === "debt" || op.act === "repout" || op.act === "usdt" || (op.act === "move" && !op.back) };
 }
 
 /** The same receipt never becomes money twice: refused when another record holds its number. */
@@ -221,6 +230,28 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
     return typeof made === "string" ? fail(made) : { ok: true, text: `📈 دين على ${made.name}`, ...(made.fresh ? { of: { clientId } } : {}) };
   }
 
+  if (op.act === "repin" || op.act === "repout") {
+    const rep = op.to ? loadRepresentativeStore()[op.to] : undefined;
+    if (!rep) return fail("المندوب لم يعد موجودًا");
+    const rates = ratesNow(currency);
+    if (op.act === "repin") {
+      const method = isCash ? "cash" : account!.method;
+      if (!method) return fail("هذا الحساب غير مربوط بطريقة دفع");
+      // as «استلمت منه» on their card: first what they owe for their own customers' devices, the rest on their account
+      const made = recordRepMoneyHandover(rep.id, { amount, currencyCode: currency, date, note, rates, paymentMethod: method, opId: op.id, ...receiptRef }, devices);
+      return made.ok ? { ok: true, text: `🧑‍💼 سلّمك المندوب ${rep.name}` } : fail(made.message);
+    }
+    const list = loadRepSettlements();
+    const profit = op.cat === "profit";
+    const text = `🧑‍💼 دفعت للمندوب ${rep.name}${profit ? " من ربحه" : " · عليه"}`;
+    if (list.some((s) => s.id === op.id)) return { ok: true, text };
+    const made = recordRepSettlement(list, { id: op.id, representativeId: rep.id, kind: profit ? "commissionPayout" : "manualDebit", amount, currencyCode: currency, date, note, rates, ...where, ...(isCash ? { fromCash: true } : {}), ...receiptRef });
+    if (!made.ok) return fail(made.message);
+    saveRepSettlements(made.settlements);
+    if (isCash) saveCashEntries(postRepSettlementToCash(removeLinkedCashEntries(loadCashEntries(), op.id), made.settlement, rep.name));
+    return { ok: true, text };
+  }
+
   /** One «رصيد» on the customer's own account; a text = why not. Not `fresh` = it was written before. */
   function onClient(clientId: string, direction: "owesUs" | "weOwe", method: PaymentMethod | undefined, words: string): string | { name: string; fresh: boolean } {
     const client = getClient(loadClientStore(), clientId);
@@ -298,6 +329,6 @@ export function answerNotices(told: string[], outcome: string, waiting: { notice
 /** What the phone handed over, checked. */
 export function cleanOps(v: unknown): QuickOp[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "move", "usdt", "topup"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "repin", "repout", "move", "usdt", "topup"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
 }
 

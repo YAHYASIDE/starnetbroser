@@ -12,10 +12,11 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.concurrent.CountDownLatch;
 import java.util.concurrent.TimeUnit;
+import org.json.JSONObject;
 
 /**
  * 🏦 Reads the bank's statement page while it scrolls it down (his Dec 31 2026 choice «ينزل في الصفحة وحده»): from its top to the operations of
- * yesterday (or of his last check, when that is older), then it stops. It only scrolls: it presses nothing in the bank. What it reads goes to StatementCheck, and is kept nowhere.
+ * yesterday (or of his last check, when that is older), then it stops. It only scrolls: it presses nothing in the bank. What it reads goes to StatementCheck; its operations are remembered on this phone only (VanishedMoney).
  */
 final class StatementEyes {
 
@@ -123,7 +124,38 @@ final class StatementEyes {
             }
             host.step(page.ops.size());
         }
+        again(page);
         return page;
+    }
+
+    /** ⛔ Something he saw here before is not here: the page is read once more before it is said (a line can slip between two screens). */
+    private void again(StatementRead.Page page) {
+        List<JSONObject> lost = StatementPast.lost(VanishedMoney.past(service, page.bank), page).all();
+        if (lost.isEmpty()) {
+            page.twice = true;
+            return;
+        }
+        long oldest = StatementRead.oldest(page);
+        for (int i = 0; i < SCREENS && !stopped && move(AccessibilityNodeInfo.ACTION_SCROLL_BACKWARD); i++) SystemClock.sleep(150);
+        SystemClock.sleep(SLOW_MS);
+        String before = "";
+        int nothing = 0;
+        for (int i = 0; i < 2 * SCREENS && !stopped; i++) {
+            if (!app.equals(service.appOnScreen())) return;
+            StatementRead.Page screen = look();
+            if (screen != null) StatementPast.found(lost, screen, page);
+            StringBuilder seen = new StringBuilder();
+            if (screen != null) for (StatementRead.Op op : screen.ops) seen.append(op.ref).append(' ');
+            nothing = seen.toString().equals(before) ? nothing + 1 : 0;
+            before = seen.toString();
+            if (lost.isEmpty() || nothing >= STILL || (screen != null && StatementRead.oldest(screen) <= oldest)) {
+                page.twice = true;
+                return;
+            }
+            host.step(page.ops.size());
+            if (!swipe()) move(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+            SystemClock.sleep(PAUSE_MS);
+        }
     }
 
     /** The name under the app's icon. */

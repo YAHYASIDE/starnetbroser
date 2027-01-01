@@ -247,7 +247,8 @@ export function postPartyAdjustmentToCash(cash: CashEntryList, adjustment: Party
  * their commission ("commissionPayout") takes it out. Manual credit/debit adjustments are
  * bookkeeping corrections, not cash, so they never touch الكاش. */
 export function postRepSettlementToCash(cash: CashEntryList, settlement: RepSettlement, repName: string): CashEntryList {
-  if (settlement.kind !== "cashHandover" && settlement.kind !== "commissionPayout") return cash;
+  const loan = settlement.kind === "manualDebit" && !!settlement.fromCash;
+  if (settlement.kind !== "cashHandover" && settlement.kind !== "commissionPayout" && !loan) return cash;
   // Its money is in a bank / wallet of «حسابي» (أورانج، نيتا، كاش سيفا…), not in الكاش.
   if (settlement.accountId) return cash;
   const isHandover = settlement.kind === "cashHandover";
@@ -256,7 +257,7 @@ export function postRepSettlementToCash(cash: CashEntryList, settlement: RepSett
     amount: settlement.amount,
     currencyCode: settlement.currencyCode,
     date: settlement.date,
-    category: isHandover ? "تسليم مندوب" : "عمولة مندوب",
+    category: isHandover ? "تسليم مندوب" : loan ? "سلفة مندوب" : "عمولة مندوب",
     note: settlement.note ? `${repName} - ${settlement.note}` : repName,
     sourceId: settlement.id,
     sourceKind: "rep-settlement",

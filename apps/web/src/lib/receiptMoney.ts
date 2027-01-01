@@ -13,6 +13,7 @@ import type { PartyAdjustment } from "./partyBalanceStore";
 import { normalizeRef } from "./paymentRefs";
 import type { PersonalExpense } from "./personalExpenses";
 import { receiptDateLabel } from "./receiptCheck";
+import type { RepSettlement } from "./repStore";
 
 export interface ReceiptBooks {
   ledger: LedgerByAccount;
@@ -21,6 +22,7 @@ export interface ReceiptBooks {
   adjustments: PartyAdjustment[];
   transfers: AccountTransfer[];
   exchanges: Exchange[];
+  settlements: RepSettlement[];
   /** Notifications he confirmed in «عمليات البنوك». */
   bank: BankSuggestion[];
 }
@@ -34,6 +36,7 @@ export interface ReceiptUsed {
 export interface UsedNames {
   device: (accountId: string) => string;
   client: (clientId: string) => string;
+  rep: (repId: string) => string;
 }
 
 /** Each receipt's number → what it was recorded as. */
@@ -50,6 +53,7 @@ export function moneyWithReceipts(x: ReceiptBooks, names: UsedNames): Map<string
   for (const e of x.expenses) add(e.receiptRef, e.id, `سُجّل به مصروف يوم ${receiptDateLabel(e.date)}`);
   for (const t of x.transfers) add(t.receiptRef, t.id, `سُجّل به نقل بين حساباتك يوم ${receiptDateLabel(t.date)}`);
   for (const e of x.exchanges) add(e.receiptRef, e.id, `سُجّل به شراء ${e.toCurrency === "USD" ? "USDT" : "عملة"} يوم ${receiptDateLabel(e.date)}`);
+  for (const s of x.settlements) add(s.receiptRef, s.id, `${s.kind === "cashHandover" ? "سُجّل به ما سلّمه المندوب" : "سُجّلت به دفعة للمندوب"}${names.rep(s.representativeId) ? ` «${names.rep(s.representativeId)}»` : ""} يوم ${receiptDateLabel(s.date)}`);
   for (const s of x.bank) if (s.status === "done") add(s.txId, s.id, `سُجّل من «عمليات البنوك» يوم ${receiptDateLabel(noticeDay(s.at))}${s.outcome ? `: ${s.outcome}` : ""}`);
   return out;
 }

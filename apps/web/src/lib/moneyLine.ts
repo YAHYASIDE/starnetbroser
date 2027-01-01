@@ -221,7 +221,7 @@ export function cleanLineSettings(v: unknown): MoneyLineSettings | null {
 
 // ---- ➕ the small window an icon opens: what can be written from it, ready for the phone to draw ----
 
-export type ActKind = "out" | "in" | "client" | "debt" | "move" | "usdt" | "topup";
+export type ActKind = "out" | "in" | "client" | "debt" | "repin" | "repout" | "move" | "usdt" | "topup";
 export interface Choice {
   id: string;
   name: string;
@@ -293,6 +293,9 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   if (place === CASH_PLACE ? LEDGER_CURRENCIES.includes(currency as LedgerCurrency) : account?.method && account.currencyCode === currency) acts.push("client");
   // 📈 he paid for a customer: it leaves here, and the customer owes it (his Dec 31 2026 «إضافة… على زبون يعني عليه أكبر»)
   if (LEDGER_CURRENCIES.includes(currency as LedgerCurrency) && (place === CASH_PLACE || account?.currencyCode === currency)) acts.push("debt");
+  // 🧑‍💼 what a rep handed over (into the same places a customer pays), and what he paid a rep
+  if (acts.includes("client")) acts.push("repin");
+  if (acts.includes("debt")) acts.push("repout");
   acts.push("in");
   if (to.length) acts.push("move");
   if (binance && place === binance.id && currency === "USD") acts.unshift("usdt", "topup");
@@ -316,7 +319,7 @@ export function binanceForm(input: LineInput, choices: LineRow[], now: number): 
 const OUTS_MS = 36 * 60 * MIN;
 
 /** What takes money out of the place it is written on. */
-export const TAKES: ActKind[] = ["out", "debt", "move", "topup"];
+export const TAKES: ActKind[] = ["out", "debt", "repout", "move", "topup"];
 
 function asksFor(input: LineInput, binance: string, currency: string, acts: ActKind[]): LineForm["asks"] {
   const row = lineChoices(input).find((c) => c.id === pickKey(binance, currency));

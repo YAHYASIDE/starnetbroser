@@ -238,7 +238,7 @@ public class StatementReadTest {
     public void howFarBack() throws Exception {
         assertEquals(ReceiptRead.millis("2026-12-30T00:00:00"), StatementCheck.until(NOW, 0));
         assertEquals(ReceiptRead.millis("2026-12-30T00:00:00"), StatementCheck.until(NOW, NOW));
-        assertEquals(ReceiptRead.millis("2026-12-28T00:00:00"), StatementCheck.until(NOW, ReceiptRead.millis("2026-12-28T21:00:00")));
+        assertEquals(ReceiptRead.millis("2026-12-27T00:00:00"), StatementCheck.until(NOW, ReceiptRead.millis("2026-12-28T21:00:00")));
         assertEquals(ReceiptRead.millis("2026-12-26T00:00:00"), StatementCheck.until(NOW, ReceiptRead.millis("2026-10-01T21:00:00")));
         // a line older than the books that came with it is not called missing
         assertEquals(0, StatementCheck.compare(StatementRead.parse(BANKILY, null), row(0), x -> false, Collections.emptySet(), false, NOW + 9 * 86_400_000L).missing.size());
