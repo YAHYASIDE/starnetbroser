@@ -30,6 +30,9 @@ final class KlasTalk {
     interface Listener {
         void onSay(String words);
 
+        /** ➕ «إنشاء حساب»: a new Starlink account from what this screen says. */
+        void onAccount();
+
         void onStop();
 
         void onAnswer(boolean yes);
@@ -121,6 +124,7 @@ final class KlasTalk {
         });
         card.addView(words, wide(6));
         LinearLayout ready = line();
+        ready.addView(chip("➕ إنشاء حساب", v -> account()), gap());
         ready.addView(chip("💬 رد عليه", v -> listener.onReply()), gap());
         for (String r : READY) ready.addView(chip(r, v -> say(r)), gap());
         HorizontalScrollView more = new HorizontalScrollView(context);
@@ -158,8 +162,17 @@ final class KlasTalk {
     private void say(String words) {
         String w = words.trim();
         if (w.isEmpty()) return;
+        if (NewAccountRead.asked(w)) {
+            account();
+            return;
+        }
         draft = "";
         listener.onSay(w);
+    }
+
+    private void account() {
+        draft = "";
+        listener.onAccount();
     }
 
     /** One line at the top: he watches the app under it. */

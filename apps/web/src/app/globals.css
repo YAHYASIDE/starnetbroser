@@ -11236,6 +11236,28 @@ a[href],
   background: var(--brand);
   color: #fff;
 }
+.creation-toggle.is-three {
+  grid-template-columns: repeat(3, 1fr);
+}
+/* ➕ «إنشاء حساب» from «كلاص»: what it took, and what he still writes. */
+.seen-account {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 10px 12px;
+  border: 1px solid var(--orange);
+  border-radius: var(--radius-md);
+  background: var(--orange-bg);
+  font-size: 0.82rem;
+  line-height: 1.6;
+}
+.seen-account.is-ready {
+  border-color: var(--green);
+  background: var(--green-bg);
+}
+.add-field.is-asked {
+  border: 2px solid var(--orange);
+}
 .creation-steps {
   margin: 0;
   font-size: 0.74rem;

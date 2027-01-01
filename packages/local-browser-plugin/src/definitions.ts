@@ -608,6 +608,8 @@ export interface LocalBrowserPlugin {
   pinShortcut(options: { id: string; label: string; route: string; emoji?: string; color?: string }): Promise<{ pinned: boolean; unsupported: boolean }>;
   /** The page a 📌 shortcut opened the app on (once), or null. */
   takeShortcutRoute(): Promise<{ route: string | null }>;
+  /** ➕ «إنشاء حساب» in «كلاص»: what it read on the screen for the new account's form (once), or null. */
+  takeSeenAccount(): Promise<{ seen: { name?: string; phone?: string; mail?: string; kit?: string; fromPhoto?: boolean; many?: boolean; ownPhone?: boolean; app?: string } | null }>;
   /** 🔔 An app event (a rep's request, a sync report, money on KAST...) in the phone's notification
    * bar - first line the title; tapping it opens the app on `route` (like a 📌 shortcut). */
   postAppEvent(options: { text: string; route?: string }): Promise<{ posted: boolean }>;

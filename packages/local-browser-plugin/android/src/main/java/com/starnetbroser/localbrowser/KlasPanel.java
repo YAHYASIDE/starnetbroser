@@ -91,6 +91,9 @@ final class KlasPanel {
         /** ▶️ One of them: `kind` = "new" (a new account) | "lesson" (in a device's browser) | "recipe" (in another app); `how` = "do" | "guide" | "form". */
         void onRun(String kind, String id, String how);
 
+        /** ➕ «إنشاء حساب»: the form, with what this screen says already in it. */
+        void onAccount();
+
         /** 🔑 «نسخ» on a card's code. */
         void onCode(CardCode.Found code);
 
@@ -401,6 +404,7 @@ final class KlasPanel {
         if (ready && replies) body.addView(wideButton("💬 رد عليه", GREEN, v -> listener.onReply()), high(12));
         if (ready) body.addView(wideButton("🎙️ قل له ماذا يعمل هنا", BLUE, v -> listener.onTalk()), high(12));
         if (busy != null) return;
+        if (ready) foot.addView(wideButton("➕ إنشاء حساب", GREEN, v -> listener.onAccount()), high(8));
         // 🎓 his Jan 1 2027 ask: teaching starts from here, and what he taught is one tap away
         pair(foot, "🎓 علّمني", FIELD, v -> listener.onTeach(false), "📚 وصفاتي", FIELD, v -> listener.onRecipes(true));
     }

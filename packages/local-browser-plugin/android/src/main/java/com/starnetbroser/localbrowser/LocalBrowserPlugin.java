@@ -625,6 +625,14 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve(ret);
     }
 
+    /** ➕ What «كلاص» read for the new account's form. */
+    @PluginMethod
+    public void takeSeenAccount(PluginCall call) {
+        JSObject ret = new JSObject();
+        ret.put("seen", FloatingAssistantService.takeSeen());
+        call.resolve(ret);
+    }
+
     /** In front, the app answers Telegram itself with live data; behind, TelegramReplyService does. */
     @Override
     protected void handleOnResume() {

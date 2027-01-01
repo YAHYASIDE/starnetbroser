@@ -500,6 +500,92 @@ public class FloatingAssistantService extends Service {
         }, 6000);
     }
 
+    // ---- ➕ «إنشاء حساب»: the name, the phone, the email and the KIT of this conversation, in STAR NET's form ----
+
+    private static final long SEEN_MS = 10 * 60_000;
+    /** What the form is opened with: kept in memory only, taken once. */
+    private static JSONObject seen;
+    private static long seenAt;
+
+    static synchronized JSONObject takeSeen() {
+        JSONObject was = System.currentTimeMillis() - seenAt < SEEN_MS ? seen : null;
+        seen = null;
+        return was;
+    }
+
+    private static synchronized void keepSeen(JSONObject next) {
+        seen = next;
+        seenAt = System.currentTimeMillis();
+    }
+
+    /** `how`: do | guide | teach | form; null = by itself once he taught it, else teaching. */
+    private void account(String how) {
+        final String then = how != null ? how : LessonFiles.newAccount(getFilesDir()) != null ? "do" : "teach";
+        final int mine = ++look;
+        keepSeen(null);
+        AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+        final String app = eyes == null ? "" : eyes.appOnScreen();
+        // STAR NET's own pages and the banks are full of other people's numbers
+        if (app.isEmpty() || app.equals(getPackageName()) || BankNotice.bankInFront(app, PhoneHands.label(this, app)) != null) {
+            form(new NewAccountRead.Found(), "", then);
+            return;
+        }
+        button.setText("…");
+        AssistantAccessibilityService.readScreen(lines -> {
+            NewAccountRead.Found read;
+            try {
+                List<String> all = new java.util.ArrayList<>();
+                ChatEyes.Chat chat = ChatEyes.read(eyes);
+                // a picture of the box opened from the conversation: what was written there counts too
+                if (chat == null) {
+                    chat = ChatEyes.behind(app);
+                    if (chat != null) all.addAll(chat.lines);
+                }
+                if (lines != null) all.addAll(lines);
+                read = NewAccountRead.read(all, chat == null ? "" : chat.title, ReceiptDesk.mine(this));
+            } catch (RuntimeException | LinkageError | StackOverflowError changed) {
+                read = new NewAccountRead.Found();
+            }
+            final NewAccountRead.Found found = read;
+            main.post(() -> {
+                if (button == null || mine != look) return;
+                button.setText("كلاص");
+                if (found.kit != null || !ScreenPhoto.can()) form(found, app, then);
+                else kitPhoto(found, app, then, mine);
+            });
+        });
+    }
+
+    /** The KIT is often sent as a picture of its box. */
+    private void kitPhoto(NewAccountRead.Found found, String app, String how, int mine) {
+        aside(true);
+        final boolean[] over = { false };
+        final Runnable go = () -> {
+            if (over[0]) return;
+            over[0] = true;
+            aside(false);
+            if (button != null && mine == look) form(found, app, how);
+        };
+        main.postDelayed(() -> AssistantAccessibilityService.readPhoto((lines, codes) -> main.post(() -> {
+            if (!over[0]) NewAccountRead.photo(found, lines);
+            go.run();
+        })), 350);
+        // whatever happens, the form opens
+        main.postDelayed(go, 6000);
+    }
+
+    private void form(NewAccountRead.Found found, String app, String how) {
+        if (!found.isEmpty()) {
+            try {
+                keepSeen(new JSONObject().putOpt("name", found.name).putOpt("phone", found.phone).putOpt("mail", found.mail).putOpt("kit", found.kit)
+                        .put("fromPhoto", found.fromPhoto).put("many", found.many).put("ownPhone", found.ownPhone).put("app", PhoneHands.label(this, app)));
+            } catch (JSONException impossible) {
+                // plain words
+            }
+        }
+        openApp(how.equals("form") ? "/?action=new-account" : "/?action=new-account-" + how);
+    }
+
     // ---- 🧾 a long press: the bank receipt on the screen ----
 
     /** What the open panel is about, to answer again when the team's news come. */
@@ -960,7 +1046,7 @@ public class FloatingAssistantService extends Service {
         public void onTeach(boolean fresh) {
             closePanel();
             if (fresh) {
-                openApp("/?action=new-account-teach");
+                account("teach");
                 return;
             }
             if (AccountBrowserActivity.teachHere()) return;
@@ -1007,9 +1093,15 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onRun(String kind, String id, String how) {
             closePanel();
-            if (kind.equals("new")) openApp(how.equals("form") ? "/?action=new-account" : "/?action=new-account-" + how);
+            if (kind.equals("new")) account(how);
             else if (kind.equals("recipe")) openApp("/?action=recipes&recipe=" + android.net.Uri.encode(id));
             else if (!AccountBrowserActivity.runHere(id, how.equals("guide"))) Toast.makeText(FloatingAssistantService.this, "افتح متصفح الجهاز، ثم اضغط «كلاص» من هناك", Toast.LENGTH_LONG).show();
+        }
+
+        @Override
+        public void onAccount() {
+            closePanel();
+            account(null);
         }
 
         @Override
@@ -1244,6 +1336,9 @@ public class FloatingAssistantService extends Service {
         public void onSay(String words) {}
 
         @Override
+        public void onAccount() {}
+
+        @Override
         public void onStop() {
             AssistantAccessibilityService.stopRun();
         }
@@ -1328,6 +1423,12 @@ public class FloatingAssistantService extends Service {
             talk().close();
             talk().work("⏳ يفكّر…");
             begin(new Task(words, null));
+        }
+
+        @Override
+        public void onAccount() {
+            closeTalk();
+            account(null);
         }
 
         @Override

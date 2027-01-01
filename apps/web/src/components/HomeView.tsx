@@ -113,6 +113,7 @@ const DayActionsSheet = dynamic(() => import("./DayActionsSheet").then((m) => m.
 const TravelCheckSheet = dynamic(() => import("./TravelCheckSheet").then((m) => m.TravelCheckSheet), { ssr: false });
 const ClientSearchSheet = dynamic(() => import("@/components/ClientSearchSheet").then((m) => m.ClientSearchSheet), { ssr: false });
 
+import type { SeenAccount } from "@/lib/seenAccount";
 import { lessonOfAction, type LessonHow, takeHomeAction, HOME_ACTION_EVENT, HOME_OPEN_EVENT, takeHomeOpen, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
@@ -316,6 +317,9 @@ type DialogState = {
   startCreating?: boolean;
   /** 🎓 «كلاص» ← «حساب جديد»: how his lesson finishes it on Starlink after «إنشاء». */
   lesson?: LessonHow;
+  /** ➕ What «كلاص» read for it in the conversation; `asked` = when, so a new ask is a new form. */
+  seen?: SeenAccount | null;
+  asked?: number;
   /** ⚡ «شحن / تفعيل» of a «غير مفعّل» device: its account (new or existing), then its first charge. */
   activating?: boolean;
 } | null;
@@ -2642,7 +2646,7 @@ export function HomeView({
   const homeActionRef = useRef<(action: HomeAction, recipe?: string | null) => void>(() => {});
   homeActionRef.current = (action, recipe) => {
     const lesson = lessonOfAction(action);
-    if (lesson !== undefined) setDialog({ mode: "add", startCreating: true, ...(lesson ? { lesson } : {}) });
+    if (lesson !== undefined) void import("@/lib/assistantNative").then((m) => m.takeSeenAccount()).then((seen) => setDialog({ mode: "add", startCreating: true, seen, asked: Date.now(), ...(lesson ? { lesson } : {}) }));
     else if (action === "add-account") setDialog({ mode: "add" });
     else if (action === "sync") void handleSyncNow();
     else if (action === "recipes") {
@@ -4375,11 +4379,14 @@ export function HomeView({
 
       {dialog && (
         <AccountDialog
+          key={dialog.asked ?? 0}
           mode={dialog.mode}
           account={dialog.account}
           prefill={dialog.prefill}
           startCreating={dialog.startCreating}
           lesson={dialog.lesson}
+          onLesson={(lesson) => setDialog((d) => (d ? { ...d, lesson } : d))}
+          seen={dialog.seen}
           activating={dialog.activating}
           clients={clients}
           onCreateClient={handleCreateClient}

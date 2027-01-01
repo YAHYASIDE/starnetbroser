@@ -1,6 +1,7 @@
 "use client";
 
 import type { LessonHow } from "@/lib/homeActions";
+import { askedFields, askedText, mailOnDomain, seenNotes, seenPhone, type AskedField, type SeenAccount } from "@/lib/seenAccount";
 import { fallbackDeviceName } from "@/lib/deviceDisplay";
 import { emailBaseFor, suggestEmail, suggestPassword } from "@/lib/emailSuggest";
 import { isValidWifiCode, loadWifiDefault, saveWifiDefault } from "@/lib/wifiDefault";
@@ -11,7 +12,7 @@ import { cardLabel, loadPaymentCards } from "@/lib/kastCards";
 import { shareText } from "@/lib/shareText";
 import { buildFullDeviceMessage } from "@/lib/whatsapp";
 import { DateInput } from "./DateInput";
-import { FormEvent, useMemo, useRef, useState } from "react";
+import { FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { DeviceStatus, StarlinkAccountSummary } from "@starnet/shared";
 import { formatRelativeTime, RENEWAL_DATE_UNREAD } from "@/lib/date";
 import { emailsMismatch } from "@/lib/emailMatch";
@@ -51,6 +52,9 @@ interface Props {
   startCreating?: boolean;
   /** 🎓 From «كلاص» ← «حساب جديد»: what happens on Starlink after «إنشاء». */
   lesson?: LessonHow;
+  onLesson?: (how: LessonHow) => void;
+  /** ➕ «إنشاء حساب» in «كلاص»: what it read in the conversation - the form asks for the rest. */
+  seen?: SeenAccount | null;
   /** ⚡ «شحن / تفعيل» of a «غير مفعّل» device (lib/saleDevices.ts): the add forms («جهاز له حساب» /
    * «🆕 إنشاء حساب جديد») on this same device - its customer and KIT already there. */
   activating?: boolean;
@@ -119,6 +123,8 @@ export function AccountDialog({
   prefill,
   startCreating = false,
   lesson,
+  onLesson,
+  seen,
   activating = false,
   clients,
   onCreateClient,
@@ -138,7 +144,7 @@ export function AccountDialog({
   const [repLocked] = useState(() => isRepWorkspace());
   const [lockedRepId] = useState(() => (isRepWorkspace() ? loadRepCopy()?.repId ?? null : null));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  const initial = useMemo(() => account ?? { ...createBlankAccount(), ...prefill, ...(simpleRep ? { representativeId: simpleRep } : lockedRepId ? { representativeId: lockedRepId } : {}) }, [account]);
+  const initial = useMemo(() => account ?? { ...createBlankAccount(), ...prefill, ...(seen ? { phone: seenPhone(seen.phone), kitNumber: seen.kit ?? "", expectedEmail: mailOnDomain(seen.mail, loadMailDomain()) } : {}), ...(simpleRep ? { representativeId: simpleRep } : lockedRepId ? { representativeId: lockedRepId } : {}) }, [account]);
   const [draft, setDraft] = useState(initial);
   const [paymentCards] = useState(() => loadPaymentCards());
   // The passwords used most on the other devices - one tap to fill a field.
@@ -236,6 +242,18 @@ export function AccountDialog({
     const wifiStart = activationPassword || wifiDefault;
     if (name.trim() && !draft.wifiPassword && wifiStart) update("wifiPassword", wifiStart);
   }
+
+  // ➕ the name read in the conversation, as if he typed it (its password and Wi-Fi code come with it)
+  const seenTaken = useRef(false);
+  useEffect(() => {
+    if (!seen || seenTaken.current) return;
+    seenTaken.current = true;
+    if (seen.name) changeCreationName(seen.name);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  const fromKlas = Boolean(lesson || seen);
+  const asked = fromKlas ? askedFields({ name: creationName, phone: draft.phone, kit: draft.kitNumber, repId: draft.representativeId }) : [];
+  const ask = (field: AskedField) => (asked.includes(field) ? " is-asked" : "");
 
   function takenCodes(): string[] {
     return (existingAccounts ?? []).flatMap((a) => [a.starlinkPassword, a.expectedEmailPassword]).filter((v): v is string => Boolean(v));
@@ -539,24 +557,39 @@ export function AccountDialog({
           // to make - then Microsoft's signup and «تفعيل Starlink» open, already filled in.
           <form className="account-form add-device-form" onSubmit={submitCreation}>
             <CreationToggle creating onChange={setCreating} />
+            {fromKlas && (
+              <div className={`seen-account${asked.length ? "" : " is-ready"}`} role="status">
+                {seenNotes(seen ?? {}).map((n) => <span key={n}>{n}</span>)}
+                <strong>{asked.length ? "✍️ " : ""}{askedText(asked)}</strong>
+              </div>
+            )}
+            {lesson && onLesson && (
+              <div className="creation-toggle is-three" role="tablist" aria-label="كيف يُكمل كلاص في ستارلينك">
+                {(["teach", "do", "guide"] as const).map((how) => (
+                  <button key={how} type="button" role="tab" aria-selected={lesson === how} className={lesson === how ? "active" : ""} onClick={() => onLesson(how)}>
+                    {how === "teach" ? "🎓 أعلّمه" : how === "do" ? "🤖 وحده" : "🧭 يرشدني"}
+                  </button>
+                ))}
+              </div>
+            )}
             {lesson && (
               <p className="sync-choice-hint">
                 {lesson === "do" ? "🤖 بعد «إنشاء» يُكمل كلاص الحساب في ستارلينك وحده." : lesson === "guide" ? "🧭 بعد «إنشاء» يرشدك كلاص في ستارلينك: يكتب، وأنت تضغط." : "🎓 بعد «إنشاء» علّم كلاص كيف تُكمل الحساب في ستارلينك."}
               </p>
             )}
             {/* His Oct 17 2026 order: name · phone · KIT/SN · Wi-Fi · email + its code · customer (optional) · rep. */}
-            <label className="form-field add-field add-field-name">
+            <label className={`form-field add-field add-field-name${ask("name")}`}>
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">1</b> اسم الحساب الكامل *</span>
               <input value={creationName} onChange={(e) => changeCreationName(e.target.value)} placeholder="الاسم والعائلة" autoComplete="off" />
             </label>
 
-            <div className="form-field add-field add-field-phone">
+            <div className={`form-field add-field add-field-phone${ask("phone")}`}>
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">2</b> رقم الهاتف</span>
               <PhoneField dialCode={phoneDialCode} localNumber={phoneLocalNumber} onChange={updatePhone} placeholder="رقم الهاتف" />
               <FieldDuplicate hits={duplicates} field="phone" />
             </div>
 
-            <label className="form-field add-field add-field-kit">
+            <label className={`form-field add-field add-field-kit${ask("kit")}`}>
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">3</b> رقم KIT أو SN *</span>
               <input dir="ltr" value={draft.kitNumber} onChange={(e) => update("kitNumber", e.target.value)} placeholder="KIT…" autoCapitalize="characters" />
               <FieldDuplicate hits={duplicates} field="kit" />
@@ -607,7 +640,7 @@ export function AccountDialog({
             </div>
 
             {!repLocked && (
-            <div className="form-field add-field add-field-rep">
+            <div className={`form-field add-field add-field-rep${ask("rep")}`}>
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">8</b> المندوب</span>
               <RepresentativePicker
                 representatives={representatives}

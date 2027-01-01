@@ -3,6 +3,7 @@
 import { LocalBrowser, type RecipeEvent, type RecipeNativeStep } from "@starnet/local-browser-plugin";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import type { AssistantRecipe, RecipeStep } from "@/lib/assistantRecipes";
+import type { SeenAccount } from "@/lib/seenAccount";
 
 /** 📝 The phone side of recipes: teaching (record), running, and the service's progress. Every call
  * fails soft: off Android, or with the service off, it says so instead of throwing. */
@@ -91,6 +92,11 @@ export async function recipeTakeRecording(): Promise<{ steps: RecipeStep[]; pack
 }
 
 /** 📚 The recipes' names, for «وصفاتي» in the floating «كلاص»'s window (the steps stay here). */
+export async function takeSeenAccount(): Promise<SeenAccount | null> {
+  if (!isRunningInAndroidApp()) return null;
+  return LocalBrowser.takeSeenAccount().then((r) => r.seen ?? null).catch(() => null);
+}
+
 export function pushRecipeNames(recipes: AssistantRecipe[]): void {
   if (!isRunningInAndroidApp()) return;
   void LocalBrowser.setRecipeNames({ recipes: recipes.map((r) => ({ id: r.id, name: r.name, app: r.appLabel })) }).catch(() => {});
