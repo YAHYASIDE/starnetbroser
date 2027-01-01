@@ -1,3 +1,4 @@
+import { HisassSyncRunner } from "@/components/HisassSyncRunner";
 import type { Metadata, Viewport } from "next";
 import "@fontsource/ibm-plex-sans-arabic/400.css";
 import "@fontsource/ibm-plex-sans-arabic/500.css";
@@ -99,6 +100,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <>
               <BackgroundPart part="link" runner="deviceLink"><DeviceLinkRunner /></BackgroundPart>
               <BackgroundPart part="link" runner="repSync"><RepSyncRunner /></BackgroundPart>
+              <HisassSyncRunner />
               {/* ⏰ a reminder written on another phone gets its alarm here with the app closed */}
               <ReminderAlarmRunner />
               {/* 📱 «كلاص» working over the other apps: this page is its head */}
@@ -169,6 +171,7 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
         <BackgroundPart part="chat" runner="chat"><ChatRunner /></BackgroundPart>
         <BackgroundPart part="chat" runner="call"><CallManager /></BackgroundPart>
         {/* 🗓️ the automatic backups: any page, after 60 s of quiet (lib/backupSchedule.ts) */}
+        <HisassSyncRunner />
         <BackupRunner />
         {/* 📈 a memory sample a minute, for 🩺 (lib/memTrace.ts) */}
         <MemTraceRunner />

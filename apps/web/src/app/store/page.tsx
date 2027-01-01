@@ -1,4 +1,5 @@
 "use client";
+import { HisassBridgePanel } from "@/components/HisassBridgePanel";
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
@@ -216,6 +217,7 @@ export default function StorePage() {
       {repSheet && <RepStoreSheet rep={repSheet.rep} account={repSheet.account} items={shown.items} onChanged={reload} onClose={() => setRepOpen(null)} />}
       <PosBackup accounts={data && isDemoMode() ? data.accounts : null} />
 
+      {data && atHome && <HisassBridgePanel />}
       {data && atHome && (
         <StoreHome
           data={shown}
