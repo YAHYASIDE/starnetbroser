@@ -147,9 +147,9 @@ public class StatementPastTest {
         JSONObject first = new JSONObject("{v:5000,in:true,d:'2026-12-30',l:'زبون أ'}").put("t", ReceiptRead.millis("2026-12-30T10:50:00"));
         JSONObject second = new JSONObject("{v:5000,in:true,d:'2026-12-30',l:'زبون ب'}").put("t", ReceiptRead.millis("2026-12-30T09:33:00"));
         JSONObject row = new JSONObject().put("unit", "فرانك").put("books", new JSONObject().put("from", "2020-01-01").put("moves", new JSONArray(Arrays.asList(first, second))));
-        Map<JSONObject, JSONObject> records = StatementPast.records(gone, page, row, r -> false, NOW);
+        Map<JSONObject, JSONObject> records = StatementPast.records(gone, page, row, r -> false, NOW, new JSONArray());
         assertEquals("زبون ب", records.get(gone.get(0)).getString("l"));
-        assertTrue(StatementPast.records(gone, page, null, r -> false, NOW).isEmpty());
+        assertTrue(StatementPast.records(gone, page, null, r -> false, NOW, new JSONArray()).isEmpty());
     }
 
     private static ReceiptRead.Receipt receipt(String ref, double amount, String on, String to) {

@@ -580,10 +580,13 @@ public class FloatingAssistantService extends Service {
     private void showStatement(StatementRead.Page page, boolean typing) {
         JSONObject row = MoneyLineService.bankRow(this, page.bank);
         boolean waits = MoneyLineService.waits(this);
-        StatementCheck.Result r = row == null || !row.has("books") ? null : StatementCheck.compare(page, row, ReceiptDesk.recorded(this), MoneyLineService.skipped(this), waits, System.currentTimeMillis());
+        JSONArray past = VanishedMoney.past(this, page.bank);
+        StatementCheck.Result r = row == null || !row.has("books") ? null : StatementCheck.compare(page, row, ReceiptDesk.recorded(this), MoneyLineService.skipped(this), waits, System.currentTimeMillis(), past);
+        // what he wrote a moment ago is not among the records yet: another of the same amount would be taken for it
+        if (r != null && !waits) VanishedMoney.settled(this, r);
         List<JSONObject> gone = VanishedMoney.open(this, page.bank);
         // what is told in red above is not told again as «in STAR NET and not in the bank»
-        if (r != null && !r.extra.isEmpty() && !gone.isEmpty()) StatementCheck.vanished(r, StatementPast.records(gone, page, row, ReceiptDesk.recorded(this), System.currentTimeMillis()).values());
+        if (r != null && !r.extra.isEmpty() && !gone.isEmpty()) StatementCheck.vanished(r, StatementPast.records(gone, page, row, ReceiptDesk.recorded(this), System.currentTimeMillis(), past).values());
         if (r != null && !r.extra.isEmpty()) for (String bank : new String[] {page.bank, "bankily", "sedad", "orange"}) StatementCheck.elsewhere(r, bank, VanishedMoney.past(this, bank), MoneyLineService.bankRow(this, bank));
         KlasPanel next = new KlasPanel(this, answers).statement(page, r, row, waits).typing(typing).deep(statementDeep).vanished(gone, unsure, StatementPast.unseen(page, ReceiptDesk.sent(this), ReceiptDesk.mine(this), MoneyLineService.skipped(this), System.currentTimeMillis()));
         open(next, typing);

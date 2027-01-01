@@ -14,7 +14,7 @@ import org.json.JSONObject;
 /**
  * ⛔ The operations «كلاص» read on a bank's page before, beside what the page shows now (his Jan 1 2027 ask: with Orange «الزبون ممكن يرسل لك أموال ولكن
  * يستعيدها، فتختفي العملية من عندك بدون أي رسالة»). One kept = {b: base, r: number, v, u, w: way, o: «yyyy-MM-ddTHH:mm:ss», a: its ms, n: who, s: last
- * seen, p: read from a picture, g: since when it is gone, x: he answered, l: the record it was written as}. Pure Java, JUnit-tested; VanishedMoney keeps them.
+ * seen, p: read from a picture, g: since when it is gone, x: he answered, l: the record it was written as, k: {record: amount} it was found to be}. Pure Java, JUnit-tested; VanishedMoney keeps them.
  */
 final class StatementPast {
 
@@ -177,7 +177,7 @@ final class StatementPast {
     }
 
     /** The records of his books that these were written as. */
-    static Map<JSONObject, JSONObject> records(List<JSONObject> gone, StatementRead.Page page, JSONObject row, StatementCheck.Known known, long now) {
+    static Map<JSONObject, JSONObject> records(List<JSONObject> gone, StatementRead.Page page, JSONObject row, StatementCheck.Known known, long now, JSONArray past) {
         Map<JSONObject, JSONObject> out = new IdentityHashMap<>();
         if (row == null || !row.has("books") || gone.isEmpty()) return out;
         // with the page's own: a record of an operation that is there is not taken for one that is not
@@ -198,9 +198,28 @@ final class StatementPast {
             both.ops.add(op);
             of.put(op, e);
         }
-        StatementCheck.Result r = StatementCheck.compare(both, row, known, new HashSet<>(), true, now);
+        StatementCheck.Result r = StatementCheck.compare(both, row, known, new HashSet<>(), true, now, past);
         for (Map.Entry<StatementRead.Op, JSONObject> m : r.records.entrySet()) if (of.containsKey(m.getKey())) out.put(of.get(m.getKey()), m.getValue());
         return out;
+    }
+
+    /** Keeps with each operation the records it was found to be, so the next comparison starts from there. True = something new. */
+    static boolean pair(JSONArray past, StatementCheck.Result r) throws JSONException {
+        Map<String, JSONObject> by = new HashMap<>();
+        for (Map.Entry<StatementRead.Op, List<JSONObject>> p : r.pairs.entrySet()) {
+            JSONObject k = new JSONObject();
+            for (JSONObject m : p.getValue()) if (!m.optString("i").isEmpty()) k.put(m.optString("i"), m.optDouble("v"));
+            if (k.length() == p.getValue().size()) by.put(p.getKey().ref, k);
+        }
+        boolean news = false;
+        for (int i = 0; i < past.length(); i++) {
+            JSONObject e = past.optJSONObject(i);
+            JSONObject k = e == null || e.has("g") ? null : by.get(e.optString("r"));
+            if (k == null || k.toString().equals(String.valueOf(e.optJSONObject("k")))) continue;
+            e.put("k", k);
+            news = true;
+        }
+        return news;
     }
 
     // ---- 🧾 the receipts he checked ----

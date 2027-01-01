@@ -27,6 +27,8 @@ describe("🏦 what the phone compares a bank's statement with", () => {
     const part = (id: string, kind: string, amount: number) => move({ id, direction: "in", amount, kind: "collection", ref: { kind, id } });
     const got = placeBooks({ book, movements: [part("s1", "rep-settlement", 50), part("q2", "device-payment", 30), part("q1", "device-payment", 20)] }, "b", numbers, NOW)!;
     expect(got.moves.map((m) => [m.v, m.in, m.r])).toEqual([[100, true, "0426123018485570009"]]);
+    // what the phone remembers it by: the one sum, whatever its parts
+    expect(got.moves[0]!.i).toBe(`${numbers.sums.get("s1")}|in`);
   });
   it("⚖️ the phone hears when the corrected page was read, and where each later record is changed", () => {
     const numbers = recordNumbers({ ledger: { "dev-1": [{ id: "p1" }] } as never, incomes: [], expenses: [], adjustments: [], transfers: [], exchanges: [], settlements: [] });

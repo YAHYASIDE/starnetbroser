@@ -37,6 +37,8 @@ final class StatementCheck {
         final List<StatementRead.Op> fees = new ArrayList<>();
         /** The record each operation was written as. */
         final java.util.Map<StatementRead.Op, JSONObject> records = new java.util.IdentityHashMap<>();
+        /** All the records of each (a transfer written in parts has several): what is remembered of this comparison. */
+        final java.util.Map<StatementRead.Op, List<JSONObject>> pairs = new java.util.IdentityHashMap<>();
         int matched;
         /** In the place's unit (أوقية, فرانك): the fees; both balances and what is left between them after `missing` and `fees` - NaN when not known. */
         double feeSum;
@@ -61,6 +63,7 @@ final class StatementCheck {
         private void record(StatementRead.Op op, Move m) {
             m.used = true;
             records.put(op, m.json);
+            pairs.computeIfAbsent(op, k -> new ArrayList<>()).add(m.json);
         }
     }
 
@@ -77,11 +80,20 @@ final class StatementCheck {
         long day;
         long at;
         String ref;
+        String id;
         boolean used;
     }
 
-    /** `row`: the place ({unit, books: {v, from, moves: [{v, in, d, t, l, r, c, f}]}}). `skip`: what he said to leave. `waits`: he wrote on this place, and the app has not kept it yet. */
     static Result compare(StatementRead.Page page, JSONObject row, Known known, Set<String> skip, boolean waits, long now) {
+        return compare(page, row, known, skip, waits, now, new JSONArray());
+    }
+
+    /**
+     * `row`: the place ({unit, books: {v, from, moves: [{v, in, d, t, l, r, c, f, i}]}}). `skip`: what he said to leave. `waits`: he wrote on this place, and the
+     * app has not kept it yet. `past`: what was seen of this bank before (StatementPast), each with the records it was found to be: they are never looked for
+     * again, nor taken for another operation (his Jan 1 2027 ask: «أن يحفظ كل تلك العمليات السابقة وأن لا يتلخبط عليه فيها»).
+     */
+    static Result compare(StatementRead.Page page, JSONObject row, Known known, Set<String> skip, boolean waits, long now, JSONArray past) {
         Result out = new Result();
         out.page = page;
         out.unit = row.optString("unit");
@@ -111,6 +123,7 @@ final class StatementCheck {
             x.day = noon(m.optString("d"));
             x.at = m.optLong("t");
             x.ref = m.has("r") ? ReceiptRead.key(m.optString("r")) : "";
+            x.id = m.optString("i");
             moves.add(x);
         }
 
@@ -124,6 +137,8 @@ final class StatementCheck {
         Set<StatementRead.Op> found = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
         // 1. by its number
         for (StatementRead.Op op : open) for (Move m : moves) if (!m.used && m.ref.equals(ReceiptRead.key(op.ref)) && found.add(op)) out.record(op, m);
+        // what was settled in an earlier comparison stays so
+        remembered(out, page, past, open, moves, found);
         for (StatementRead.Op op : open) {
             if (found.contains(op) || !known.used(op.ref)) continue;
             found.add(op);
@@ -206,6 +221,37 @@ final class StatementCheck {
             if (sure && !Double.isNaN(out.bank)) out.rest = cents(out.bank - out.books - out.coming + out.feeSum);
         }
         weigh(out);
+        return out;
+    }
+
+    private static void remembered(Result out, StatementRead.Page page, JSONArray past, List<StatementRead.Op> open, List<Move> moves, Set<StatementRead.Op> found) {
+        java.util.Map<String, Move> by = new java.util.HashMap<>();
+        for (Move m : moves) if (!m.id.isEmpty() && !m.used) by.put(m.id, m);
+        java.util.Map<String, StatementRead.Op> here = new java.util.HashMap<>();
+        for (StatementRead.Op op : open) here.put(op.ref, op);
+        long oldest = StatementRead.oldest(page) / MINUTE;
+        for (int i = 0; i < past.length(); i++) {
+            JSONObject e = past.optJSONObject(i);
+            List<Move> its = e == null ? null : its(e, by);
+            if (its == null) continue;
+            StatementRead.Op op = here.get(e.optString("r"));
+            // the page does not go back to it: its record is not another's, nor one the bank has not
+            if (op == null && !e.has("g") && e.optLong("a") / MINUTE <= oldest) for (Move m : its) m.used = true;
+            if (op != null && found.add(op)) for (Move m : its) out.record(op, m);
+        }
+    }
+
+    /** The records this one was found to be, all there and as they were; null = one was deleted or changed, so it is looked for again. */
+    private static List<Move> its(JSONObject e, java.util.Map<String, Move> by) {
+        JSONObject k = e.optJSONObject("k");
+        if (k == null || k.length() == 0) return null;
+        List<Move> out = new ArrayList<>();
+        for (java.util.Iterator<String> ids = k.keys(); ids.hasNext(); ) {
+            String id = ids.next();
+            Move m = by.get(id);
+            if (m == null || Math.abs(m.v - k.optDouble(id)) >= 0.5 || (e.optInt("w") != 0 && e.optInt("w") > 0 != m.in)) return null;
+            out.add(m);
+        }
         return out;
     }
 
@@ -383,10 +429,27 @@ final class StatementCheck {
     /** The same way, written on its day or up to two days later; not one that says another number. */
     private static boolean near(StatementRead.Op op, Move m) {
         if (m.used || (op.way != 0 && op.way > 0 != m.in)) return false;
-        // a Masrvi receipt with no number says nothing against the bank's own
-        if (!m.ref.isEmpty() && m.ref.length() > 10 && !MasrviRead.marked(m.ref) && (m.ref.startsWith("ST") == op.ref.startsWith("ST"))) return false;
+        if (!m.ref.isEmpty() && against(m.ref, ReceiptRead.key(op.ref))) return false;
         long later = Math.round((m.day - noon(op.on)) / (double) DAY);
-        return (later >= 0 && later <= 2) || (m.at > 0 && Math.abs(m.at - op.at) <= 60 * MINUTE);
+        return (later >= (wired(op) ? -WIRE_DAYS : 0) && later <= 2) || (m.at > 0 && Math.abs(m.at - op.at) <= 60 * MINUTE);
+    }
+
+    /** A transfer between two banks reaches the account some days after its receipt. */
+    private static final int WIRE_DAYS = 3;
+
+    /** بنكيلي «Virement»: its number on the statement («100 - …») is not the one on the receipt, whichever bank made it. */
+    private static boolean wired(StatementRead.Op op) {
+        return !op.ref.startsWith("ST") && ReceiptRead.stamp(op.ref) == null;
+    }
+
+    /** Two numbers of the same kind that are not the same: two operations. Of two kinds (a receipt's and a «Virement»'s), they say nothing. */
+    private static boolean against(String a, String b) {
+        if (MasrviRead.marked(a) || a.equals(b)) return false;
+        boolean made = a.startsWith("ST");
+        if (made || b.startsWith("ST")) return made && b.startsWith("ST");
+        boolean own = ReceiptRead.stamp(a) != null;
+        if (own != (ReceiptRead.stamp(b) != null)) return false;
+        return own || (a.length() == b.length() && a.length() > 3 && a.startsWith(b.substring(0, 3)));
     }
 
     private static boolean fits(StatementRead.Op op, Move m, double v) {

@@ -31,6 +31,8 @@ export interface BookMove {
   f?: string[];
   /** On a correction made from the bank's own page: when the page was read (ms). */
   s?: number;
+  /** The record (or the one sum of several) it is: the phone remembers by it which operation of the bank it was found to be. */
+  i?: string;
   /** Where in the app it is changed (only those written after the last correction: the phone may ask about them). */
   o?: string;
 }
@@ -110,7 +112,7 @@ export function placeBooks(input: Pick<LineInput, "book" | "movements">, placeId
     const fees = numbers.fees.get(m.ref.id);
     const seen = m.kind === "correction" ? Date.parse(input.book.adjustments.find((a) => a.id === m.ref.id)?.seenAt ?? "") : NaN;
     const open = m.kind !== "correction" && !fees && written > fixed;
-    one.set(key, { v: m.amount, in: m.direction === "in", d: m.date, t: written, l: (m.party?.name || m.label).slice(0, 40), ...(ref ? { r: ref } : {}), ...(m.kind === "correction" ? { c: true as const } : {}), ...(fees ? { f: fees } : {}), ...(seen ? { s: seen } : {}), ...(open ? { o: whereItIs(m, placeId, numbers) } : {}) });
+    one.set(key, { i: key, v: m.amount, in: m.direction === "in", d: m.date, t: written, l: (m.party?.name || m.label).slice(0, 40), ...(ref ? { r: ref } : {}), ...(m.kind === "correction" ? { c: true as const } : {}), ...(fees ? { f: fees } : {}), ...(seen ? { s: seen } : {}), ...(open ? { o: whereItIs(m, placeId, numbers) } : {}) });
   }
   const moves = [...one.values()].sort((a, b) => b.t - a.t).slice(0, MOST);
   return { v: show(placeBalance(place, input.movements, "9999-12-31")[account.currencyCode] ?? 0), from: place.from, moves: moves.map((m) => ({ ...m, v: show(m.v) })) };

@@ -60,7 +60,7 @@ final class VanishedMoney {
                 unsure = lost.all();
                 gone = new ArrayList<>();
             }
-            name(context, lost.all(), page, row, now);
+            name(context, lost.all(), page, row, now, past);
             save(context, page.bank, StatementPast.remember(past, page, gone, now));
             if (!gone.isEmpty()) tell(context, true);
             else tell(context, false);
@@ -70,9 +70,20 @@ final class VanishedMoney {
         return unsure;
     }
 
+    /** 🧠 What this comparison settled is kept (not from a picture: a figure may be wrong). */
+    static synchronized void settled(Context context, StatementCheck.Result r) {
+        if (r.page.picture) return;
+        try {
+            JSONArray past = past(context, r.page.bank);
+            if (StatementPast.pair(past, r)) save(context, r.page.bank, past);
+        } catch (JSONException impossible) {
+            // plain words
+        }
+    }
+
     /** What each was written as in his books. */
-    private static void name(Context context, List<JSONObject> lost, StatementRead.Page page, JSONObject row, long now) throws JSONException {
-        Map<JSONObject, JSONObject> records = StatementPast.records(lost, page, row, ReceiptDesk.recorded(context), now);
+    private static void name(Context context, List<JSONObject> lost, StatementRead.Page page, JSONObject row, long now, JSONArray past) throws JSONException {
+        Map<JSONObject, JSONObject> records = StatementPast.records(lost, page, row, ReceiptDesk.recorded(context), now, past);
         for (JSONObject e : lost) {
             JSONObject m = records.get(e);
             if (m == null) continue;

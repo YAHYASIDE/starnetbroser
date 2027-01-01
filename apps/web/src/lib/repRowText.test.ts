@@ -15,6 +15,10 @@ describe("📂 how a profit operation reads (his Nov 1 2026 report)", () => {
     expect(repRowText(row(st({ note: "🧹 تصفير الربح" })), () => "")).toBe("🧹 تصفير الربح");
     expect(repRowText(row(st({ kind: "profitCredit", note: "🧹 تصفير الربح" })), () => "")).toBe("🧹 تصفير الربح");
   });
+  it("what came to the bank is not called cash (his Jan 1 2027 screenshot)", () => {
+    expect(settlementText(st({ kind: "cashHandover", accountId: "b" }))).toBe("➕ له · استلمت منه على حسابي");
+    expect(settlementText(st({ kind: "cashHandover" }))).toBe("➕ له · استلمت منه نقدًا");
+  });
   it("into his account stays «↪️ من ربحه إلى حساب …»", () => {
     expect(settlementText(st({ toDebt: true } as Partial<RepSettlement>))).toBe("↪️ من ربحه إلى حساب أوقية");
   });

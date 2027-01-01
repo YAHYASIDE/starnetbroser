@@ -208,6 +208,80 @@ public class StatementReadTest {
         assertEquals(2, check(row(0, move(5_000, true, "2026-12-30", "2026-12-30T19:00:00").put("r", "0526123018201199999"))).missing.size());
     }
 
+    // ---- a transfer between two banks, and what was settled before (his Jan 1 2027 «كلاص ينسى العمليات») ----
+
+    private static final String WIRE = "100 - 1234500000";
+
+    private static List<String> wire(String way, String mru, String on, String id) {
+        return Arrays.asList("Virement Recu From 00099...", way + " " + mru + " MRU", "00099000000000000000002", on, "00099000000000000000001", "Trs id: " + id);
+    }
+
+    private static List<String> transfer(String mru, String on, String id) {
+        return Arrays.asList("BKL-Tranfsert Argent Client", "Cr " + mru + " MRU", "44000009", "22000001", on, "Trs id: " + id);
+    }
+
+    @SafeVarargs
+    private static StatementRead.Page page(List<String>... ops) {
+        List<String> words = new java.util.ArrayList<>(Arrays.asList("Comptes", "Solde", "9 000 MRU"));
+        for (List<String> op : ops) words.addAll(op);
+        return StatementRead.parse(words, "bankily");
+    }
+
+    private static StatementCheck.Result check(StatementRead.Page p, JSONObject row, JSONArray past) throws Exception {
+        return StatementCheck.compare(p, row, x -> false, Collections.emptySet(), false, NOW, past);
+    }
+
+    @Test
+    public void aTransferBetweenBanksHasAnotherNumberOnItsReceipt() throws Exception {
+        // recorded from the receipts: one printed by بنكيلي, one by the sender's bank two days before
+        JSONObject out = move(30_000, false, "2026-12-31", "2026-12-31T10:20:00").put("r", "0526123110154412345");
+        JSONObject in = move(50_000, true, "2026-12-29", "2026-12-29T10:20:00").put("r", "FT2636300001");
+        StatementRead.Page p = page(wire("Dr", "3 000", "31-12-26 10:12:00", "100 - 1234500001"), wire("Cr", "5 000", "31-12-26 09:02:00", WIRE));
+        StatementCheck.Result r = check(p, row(0, out, in), new JSONArray());
+        assertTrue(r.missing.isEmpty() && r.extra.isEmpty());
+        assertEquals(2, r.matched);
+        // another «Virement»'s number, or the other way: not it
+        assertEquals(2, check(p, row(0, new JSONObject(in.toString()).put("r", "1001234599999"), new JSONObject(out.toString()).put("in", true)), new JSONArray()).missing.size());
+        // بنكيلي's own transfers keep their number
+        assertEquals(1, check(page(transfer("5 000", "31-12-26 09:02:00", "0126123109020012345")), row(0, new JSONObject(in.toString()).put("d", "2026-12-31").put("r", "0126123109020099999")), new JSONArray()).missing.size());
+    }
+
+    @Test
+    public void whatWasSettledStaysSo() throws Exception {
+        String one = "0126123109000012345", two = "0226123110300012345";
+        JSONObject first = move(4_000, true, "2026-12-31", "2026-12-31T10:28:00").put("i", "device-payment|p1");
+        StatementRead.Page p = page(transfer("400", "31-12-26 09:00:00", one));
+        JSONArray past = StatementPast.remember(new JSONArray(), p, Collections.emptyList(), NOW);
+        assertTrue(StatementPast.pair(past, check(p, row(0, first), past)));
+        assertFalse(StatementPast.pair(past, check(p, row(0, first), past)));
+        // another of the same amount comes, nearer to the record's time: it is the one not recorded
+        p = page(transfer("400", "31-12-26 10:30:00", two), transfer("400", "31-12-26 09:00:00", one));
+        assertEquals(one, check(p, row(0, first), new JSONArray()).missing.get(0).ref);
+        past = StatementPast.remember(past, p, Collections.emptyList(), NOW);
+        StatementCheck.Result r = check(p, row(0, first), past);
+        assertEquals(1, r.missing.size());
+        assertEquals(two, r.missing.get(0).ref);
+        // the page does not go back to it: its record is neither the new one's nor told as not in the bank
+        r = check(page(transfer("400", "31-12-26 10:30:00", two)), row(0, first), past);
+        assertEquals(1, r.missing.size());
+        assertTrue(r.extra.isEmpty());
+        // he deleted the record, or changed its amount: it is looked for again
+        assertEquals(2, check(p, row(0), past).missing.size());
+        assertEquals(2, check(p, row(0, new JSONObject(first.toString()).put("v", 9_000)), past).missing.size());
+    }
+
+    @Test
+    public void settledInPartsToo() throws Exception {
+        JSONObject a = move(4_000, false, "2026-12-30", "2026-12-30T23:50:00").put("i", "a"), b = move(6_000, false, "2026-12-30", "2026-12-30T23:51:00").put("i", "b");
+        StatementRead.Page p = StatementRead.parse(BANKILY, null);
+        JSONArray past = StatementPast.remember(new JSONArray(), p, Collections.emptyList(), NOW);
+        StatementPast.pair(past, check(p, row(0, a, b), past));
+        StatementCheck.Result r = check(p, row(0, a, b), past);
+        assertEquals(1, r.missing.size());
+        assertEquals(2, r.pairs.values().iterator().next().size());
+        assertEquals(2, check(p, row(0, a), past).missing.size());
+    }
+
     @Test
     public void aCorrectionHoldsWhatCameBefore() throws Exception {
         StatementCheck.Result r = check(row(0, move(0, true, "2026-12-30", "2026-12-30T20:00:00").put("c", true)));

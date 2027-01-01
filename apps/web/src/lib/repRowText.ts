@@ -31,6 +31,8 @@ export function settlementText(s: RepSettlement): string {
   if (s.kind === "profitTransfer") return s.toDebt ? `↪️ من ربحه إلى حساب ${currencyLabel(s.currencyCode)}` : s.note?.startsWith("🧹") ? "🧹 تصفير الربح" : "➖ عليه في ربحه";
   if (s.kind === "commissionPayout") return "💸 دفعت له من ربحه";
   if (s.kind === "profitCredit") return s.note?.startsWith("🧹") ? "🧹 تصفير الربح" : "➕ له في ربحه";
+  // it came to بنكيلي or another account of his (his Jan 1 2027 screenshot: money sent to the bank read «نقدًا»)
+  if (s.kind === "cashHandover" && s.accountId) return "➕ له · استلمت منه على حسابي";
   return SETTLEMENT_LABELS[s.kind];
 }
 
