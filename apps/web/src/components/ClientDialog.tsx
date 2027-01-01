@@ -1,5 +1,6 @@
 "use client";
 
+import { PartyName } from "./AccountsSection";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
 import { formatProfitMru, sumProfitMru } from "@/lib/profitMru";
 import { useMruRate } from "@/lib/useMruRate";
@@ -198,7 +199,7 @@ export function ClientDialog({ client, devices, ledgerStore, allocationStore, al
               <div className="party-card-head">
                 <span className="party-avatar" aria-hidden="true">{partyInitials(client.name)}</span>
                 <div className="party-card-title">
-                  <strong>{client.name}</strong>
+                  <PartyName party={client} isClient />
                   <span dir="ltr">{client.phone || "بدون هاتف"}</span>
                 </div>
                 <span className={`party-status ${status.className}`}>{status.label}</span>

@@ -597,6 +597,22 @@ public class LocalBrowserPlugin extends Plugin {
         }
     }
 
+    /** 📇 The phone's contacts (PhoneContacts.apply) - resolves {answer}; «ask» opens Android's question, `status` is read again when he comes back. */
+    @PluginMethod
+    public void phoneContacts(PluginCall call) {
+        final String arg = call.getString("arg", "");
+        if (arg.contains("\"do\":\"ask\"")) {
+            Activity activity = getActivity();
+            if (activity != null) activity.runOnUiThread(() -> PhoneContacts.ask(activity));
+        }
+        final Context context = getContext();
+        new Thread(() -> {
+            JSObject ret = new JSObject();
+            ret.put("answer", PhoneContacts.apply(context, arg));
+            call.resolve(ret);
+        }, "contacts").start();
+    }
+
     /** 📥 Asks for Android's «الصور» permission; read `status` again when he comes back. */
     @PluginMethod
     public void askPhotoAccess(PluginCall call) {

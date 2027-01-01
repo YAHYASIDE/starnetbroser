@@ -7,6 +7,7 @@
 
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { cardDueByCurrency } from "./cardDue";
+import { numberedName, type ClientNumbers } from "./clientNumbers";
 import { getClient, type ClientStore } from "./clientStore";
 import { formatAmount } from "./formatAmount";
 import { homeSearchHref } from "./homeActions";
@@ -57,6 +58,8 @@ export interface IndexedClient {
   l: string[];
   u: string;
   c: 1;
+  /** 🔢 Their number: «SL-KIT 57» over a conversation is them (WhoIsIt.java). */
+  q?: number;
 }
 
 const CLIENT_PICK = "client:";
@@ -105,7 +108,7 @@ function owedLines(byCurrency: Record<string, number | undefined>): string[] {
 const devicesWord = (n: number) => (n === 0 ? "بلا جهاز" : n === 1 ? "جهاز واحد" : n === 2 ? "جهازان" : n <= 10 ? `${n} أجهزة` : `${n} جهازًا`);
 
 /** `owes`: what a customer owes per currency. */
-export function indexClients(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, owes: (clientId: string) => Record<string, number>): IndexedClient[] {
+export function indexClients(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, owes: (clientId: string) => Record<string, number>, numbers: ClientNumbers = {}): IndexedClient[] {
   const hidden = hiddenRepIds(reps);
   const devices = new Map<string, number>();
   for (const a of accounts) if (a.clientId && !a.deletedAt && !a.archivedAt) devices.set(a.clientId, (devices.get(a.clientId) ?? 0) + 1);
@@ -113,16 +116,17 @@ export function indexClients(accounts: StarlinkAccountSummary[], clients: Client
     .filter((c) => !isHiddenRepClient(c, hidden))
     .map((c) => ({
       id: CLIENT_PICK + c.id,
-      n: c.name,
+      n: numberedName(c, numbers[c.id]?.n),
       k: [],
       p: [phoneKey(c.phone)].filter((p) => p.length === 8),
       l: [`👤 زبون · ${devicesWord(devices.get(c.id) ?? 0)}${c.phone && !c.noName ? ` · ${ltr(c.phone)}` : ""}`, ...owedLines(owes(c.id))],
       u: "/clients",
       c: 1 as const,
+      ...(numbers[c.id] ? { q: numbers[c.id]!.n } : {}),
     }));
 }
 
-export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, ledger: LedgerByAccount): (IndexedDevice | TrashedDevice)[] {
+export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, ledger: LedgerByAccount, numbers: ClientNumbers = {}): (IndexedDevice | TrashedDevice)[] {
   const hidden = hiddenRepIds(reps);
   return accounts.map((a) => {
     if (a.deletedAt) return { id: a.id, n: a.name || a.expectedEmail || "جهاز", k: deviceKeys(a), x: 1 as const };
@@ -146,7 +150,7 @@ export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: Cl
         a.archivedAt ? "🗄️ في الأرشيف" : "",
         shown ? `${DOTS[status ?? ""] ?? "⚪"} ${shown.label}${plan ? ` · ${plan}` : ""}` : plan ? `⚪ ${plan}` : "",
         a.isRestricted === true ? "⛔ مقيّد خارج منطقته" : "",
-        client ? `👤 ${client.name}${client.phone ? ` · ${ltr(client.phone)}` : ""}` : "👤 الزبون غير محدد",
+        client ? `👤 ${numberedName(client, numbers[client.id]?.n)}${client.phone ? ` · ${ltr(client.phone)}` : ""}` : "👤 الزبون غير محدد",
         rep ? `🤝 ${rep.name}` : "",
         ...due,
         a.balanceDue && !isBalanceDueZero(a.balanceDue) ? `🧾 مطلوب في Starlink ${ltr(a.balanceDue)}` : "",

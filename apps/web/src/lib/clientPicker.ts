@@ -1,4 +1,5 @@
 import type { StarlinkAccountSummary } from "@starnet/shared";
+import { codeOf } from "./clientNumbers";
 import type { Client, CreateClientInput } from "./clientStore";
 import { computeBalanceByCurrency, getAccountEntries, type LedgerByAccount, type LedgerCurrency } from "./ledgerStore";
 
@@ -23,11 +24,12 @@ export function newClientInput(name: string, phone: string): CreateClientInput |
   return { name: phone, phone, noName: true };
 }
 
-/** Phone search that ignores «+», spaces and dashes. */
-export function clientMatches(client: Client, query: string): boolean {
+/** By name, by «SL-KIT 57» (`n`), or by phone without «+», spaces and dashes. */
+export function clientMatches(client: Client, query: string, n?: number): boolean {
   const q = query.trim().toLowerCase();
   if (!q) return true;
   if (client.name.toLowerCase().includes(q)) return true;
+  if (n !== undefined && `${codeOf(n)} ${client.name}`.toLowerCase().includes(q)) return true;
   const digits = q.replace(/\D/g, "");
   return digits.length >= 3 && (client.phone ?? "").replace(/\D/g, "").includes(digits);
 }

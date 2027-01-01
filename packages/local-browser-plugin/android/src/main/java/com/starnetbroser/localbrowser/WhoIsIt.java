@@ -9,6 +9,8 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Set;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
 import org.json.JSONArray;
 import org.json.JSONObject;
 
@@ -34,6 +36,8 @@ final class WhoIsIt {
         Collection<String> mine = new ArrayList<>();
         /** Who he recorded from this conversation before. */
         String before;
+        /** The phones of the contact the conversation is named after (PhoneContacts). */
+        List<String> phones = new ArrayList<>();
     }
 
     static final class Guess {
@@ -67,11 +71,13 @@ final class WhoIsIt {
         Map<String, Set<String>> byPhone = new HashMap<>();
         Map<String, Set<String>> byKey = new HashMap<>();
         Map<String, Set<String>> byName = new HashMap<>();
+        Map<Integer, String> byCode = new HashMap<>();
         for (int i = 0; i < index.length(); i++) {
             JSONObject d = index.optJSONObject(i);
             if (d == null || d.optInt("x") == 1) continue;
             String id = owner(d);
             if (id.equals(d.optString("id"))) people.put(id, d);
+            if (d.optInt("q") > 0) byCode.put(d.optInt("q"), id);
             put(byPhone, d.optJSONArray("p"), id);
             put(byKey, d.optJSONArray("k"), id);
             String name = name(d.optString("n"));
@@ -82,8 +88,12 @@ final class WhoIsIt {
 
         Map<String, Integer> score = new HashMap<>();
         Map<String, String> why = new HashMap<>();
+        // «SL-KIT 57»: one number for one customer, nothing is surer
+        int code = code(c.title);
+        if (byCode.containsKey(code)) add(score, why, Collections.singleton(byCode.get(code)), 130, "رقمه SL-KIT " + two(code));
         if (c.before != null) add(score, why, Collections.singleton(c.before), 100, "سجّلت له من هذه المحادثة من قبل");
         phone(c.title, byPhone, mine, score, why, 95, "رقم المحادثة");
+        for (String p : c.phones) phone(p, byPhone, mine, score, why, 95, "رقمه في جهات الاتصال");
         phone(c.number, byPhone, mine, score, why, 90, "رقمه في الإيصال");
         String title = name(c.title);
         if (title.length() > 2) {
@@ -102,6 +112,8 @@ final class WhoIsIt {
         Set<String> seen = new HashSet<>();
         for (String line : c.lines) {
             String n = line == null || line.length() > 40 ? "" : name(line);
+            int said = line == null || line.length() > 40 ? 0 : code(line);
+            if (said != code && byCode.containsKey(said) && seen.add("#" + said)) add(score, why, Collections.singleton(byCode.get(said)), 70, "رقمه في المحادثة");
             if (n.length() > 3 && !n.equals(title) && seen.add(n)) add(score, why, byName.get(n), 60, "اسمه في المحادثة");
         }
 
@@ -149,10 +161,29 @@ final class WhoIsIt {
 
     private static final Set<String> NOT_NAMES = new HashSet<>(java.util.Arrays.asList("ستارلينك", "ستار", "نت", "starlink", "star", "net", "زبون", "client", "الزبون"));
 
-    /** As it is compared: the letters alike, no signs, and none of the words he adds to every customer. */
+    /** «SL-KIT 57» with any sign or space between (as lib/clientNumbers.ts): a longer number is a phone or a real KIT. */
+    private static final Pattern CODE = Pattern.compile("(?<![a-z0-9])sl[\\s._\u2013-]*kit(?![a-z])(?:[\\s._#:\u2013-]*([0-9]{1,5})(?![0-9a-z]))?", Pattern.CASE_INSENSITIVE);
+
+    /** The customer's number in a name, or 0. */
+    static int code(String text) {
+        Matcher m = CODE.matcher(text == null ? "" : ScreenRead.latin(text));
+        while (m.find()) if (m.group(1) != null) return Integer.parseInt(m.group(1));
+        return 0;
+    }
+
+    /** The name without it, as he wrote it. */
+    static String bare(String text) {
+        return CODE.matcher(text == null ? "" : ScreenRead.latin(text)).replaceAll(" ").replaceAll("\\s+", " ").replaceAll("^[\\s._:,\u2013-]+|[\\s._:,\u2013-]+$", "");
+    }
+
+    static String two(int code) {
+        return code < 10 ? "0" + code : String.valueOf(code);
+    }
+
+    /** As it is compared: the letters alike, no signs, no «SL-KIT 57», and none of the words he adds to every customer. */
     static String name(String text) {
         StringBuilder out = new StringBuilder();
-        for (String word : MoneyLineRules.plainWords(text).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim().split(" ")) if (!word.isEmpty() && !NOT_NAMES.contains(word)) out.append(out.length() == 0 ? "" : " ").append(word);
+        for (String word : MoneyLineRules.plainWords(bare(text)).replaceAll("[^\\p{L}\\p{Nd}]+", " ").trim().split(" ")) if (!word.isEmpty() && !NOT_NAMES.contains(word)) out.append(out.length() == 0 ? "" : " ").append(word);
         return out.toString();
     }
 

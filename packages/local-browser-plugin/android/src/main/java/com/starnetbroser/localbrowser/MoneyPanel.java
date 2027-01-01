@@ -526,11 +526,12 @@ final class MoneyPanel {
             boolean nothing = query.trim().isEmpty();
             int more = 0;
             int shown = 0;
-            for (Group g : ordered(all, nothing && !reps)) {
+            final int code = MoneyLineRules.codeAsked(query);
+            for (Group g : coded(ordered(all, nothing && !reps), code)) {
                 String id = g.head.optString("id");
                 boolean mine = false;
                 for (JSONObject d : g.devices) mine |= to.equals(d.optString("id"));
-                boolean his = (nothing && (reps || guess(id) != null)) || MoneyLineRules.matches(query, words(g.head));
+                boolean his = (nothing && (reps || guess(id) != null)) || MoneyLineRules.matches(query, words(g.head)) || (code > 0 && g.head.optInt("q") == code);
                 List<JSONObject> match = new ArrayList<>();
                 if (!his) for (JSONObject d : g.devices) if (MoneyLineRules.matches(query, words(d))) match.add(d);
                 if (to.isEmpty() ? !his && match.isEmpty() : !mine && !to.equals(id)) continue;
@@ -598,6 +599,18 @@ final class MoneyPanel {
         for (WhoIsIt.Guess w : who) for (Group g : all) if (g.head.optString("id").equals(w.id())) out.add(g);
         for (Group g : all) if (guess(g.head.optString("id")) == null) out.add(g);
         return out;
+    }
+
+    /** «57»: the customer whose number it is stands first. */
+    private static List<Group> coded(List<Group> all, int code) {
+        for (Group g : all) {
+            if (code <= 0 || g.head.optInt("q") != code) continue;
+            List<Group> out = new ArrayList<>(all);
+            out.remove(g);
+            out.add(0, g);
+            return out;
+        }
+        return all;
     }
 
     /** All it is found by, made once for each device. */

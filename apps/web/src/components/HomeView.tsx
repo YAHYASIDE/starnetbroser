@@ -1,5 +1,6 @@
 "use client";
 
+import { clientHint, codeFirst, loadClientNumbers, numberedName } from "@/lib/clientNumbers";
 import { LowNetButton } from "@/components/LowNetButton";
 import { useKeptState } from "@/lib/dataReload";
 import { ensureStatementSent, loadStatementSent, STATEMENT_SENT_EVENT, unsentAccountIds, type StatementSentMarks } from "@/lib/statementSent";
@@ -853,6 +854,11 @@ export function HomeView({
   /** The customer the operator sees on a device (none for a hidden rep's device). */
   const visibleClientOf = (account: { clientId?: string; representativeId?: string }, store: ClientStore = clientStore) =>
     isHiddenRepDevice(account, hiddenRepsRef.current) ? undefined : getClient(store, account.clientId);
+  /** The same with «SL-KIT 57» before the name, for the search. */
+  const numberedClientOf = (account: { clientId?: string; representativeId?: string }) => {
+    const c = visibleClientOf(account);
+    return c && { name: numberedName(c, loadClientNumbers()[c.id]?.n), phone: c.phone };
+  };
   /** Who a device's messages go to: its customer, or its rep when his customers are hidden. */
   const messagePhoneOf = (account: StarlinkAccountSummary, store: ClientStore = clientStore) =>
     isHiddenRepDevice(account, hiddenRepsRef.current)
@@ -2834,13 +2840,13 @@ export function HomeView({
       const found = (fuzzy: boolean) =>
         list.filter(
           (a) =>
-            deviceMatchesQuery(listQuery, a, visibleClientOf(a), fuzzy) ||
+            deviceMatchesQuery(listQuery, a, numberedClientOf(a), fuzzy) ||
             (!fuzzy && noteMatchesQuery(deviceNotes[a.id], listQuery)) ||
             deviceMatchesQuery(listQuery, { name: getRepresentative(representativeStore, a.representativeId)?.name ?? "", kitNumber: "", serialNumber: "" }, undefined, fuzzy),
         );
       const exact = found(false);
       // 🔤 Nothing exact: the devices one typo away («مخمد» → «محمد»), marked as such.
-      if (exact.length > 0) return { list: exact, fuzzy: false };
+      if (exact.length > 0) return { list: codeFirst(exact, listQuery, (a) => a.clientId, loadClientNumbers()), fuzzy: false };
       return { list: found(true), fuzzy: true };
     }
     return { list, fuzzy: false };
@@ -2850,7 +2856,7 @@ export function HomeView({
   const hiddenMatches = useMemo(
     () =>
       viewMode === "active" && listQuery.trim()
-        ? accounts.filter((a) => a.archivedAt && !a.deletedAt && deviceMatchesQuery(listQuery, a, visibleClientOf(a), false)).slice(0, 5)
+        ? accounts.filter((a) => a.archivedAt && !a.deletedAt && deviceMatchesQuery(listQuery, a, numberedClientOf(a), false)).slice(0, 5)
         : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [viewMode, listQuery, accounts, clientStore],
@@ -3044,7 +3050,7 @@ export function HomeView({
   const searchResults = useMemo(
     () =>
       searchEverything(query, {
-        clients,
+        clients: codeFirst(clients, query, (c) => c.id, loadClientNumbers()).map((c) => ({ ...c, name: numberedName(c, loadClientNumbers()[c.id]?.n) })),
         suppliers: listSuppliers(supplierStore),
         representatives,
         items: listStoreItems(storeItems),
@@ -3719,7 +3725,7 @@ export function HomeView({
     { filter: "faulty", label: "معطلة", value: overview.faulty, tone: "calm" },
   ];
   const deskStatusOptions = (Object.keys(STAT_FILTER_TITLES) as StatFilterKind[]).filter((k) => k !== "rep").map((k) => ({ id: k, label: STAT_FILTER_TITLES[k] }));
-  const deskClientOptions = clients.map((c) => ({ id: c.id, name: c.name, hint: c.phone })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
+  const deskClientOptions = clients.map((c) => ({ id: c.id, name: c.name, hint: clientHint(c, loadClientNumbers()) })).sort((a, b) => a.name.localeCompare(b.name, "ar"));
   const deskCategories = useMemo(() => loadClientCategories().map((c) => ({ id: c.id, name: c.name })), []);
   const deskShowDevices = desk && (deskPage === "devices" || query.trim() !== "");
   function deskOpen(account: StarlinkAccountSummary) {

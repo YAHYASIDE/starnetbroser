@@ -11,7 +11,10 @@
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import { decideSuggestion, ingestBankNotices, loadBankInbox, saveBankInbox, type RawBankNotice } from "./bankNotices";
 import { loadCashEntries, postPartyAdjustmentToCash, postRepSettlementToCash, recordCashEntry, removeLinkedCashEntries, saveCashEntries, type CreateCashEntryInput } from "./cashStore";
-import { getClient, loadClientStore } from "./clientStore";
+import { giveNumbers, loadClientNumbers, numbersStarted, parseCode, plainName, saveClientNumbers } from "./clientNumbers";
+import { commitClientStore, createClient, getClient, loadClientStore } from "./clientStore";
+import { samePhone } from "./contactPlan";
+import { internationalPhone } from "./contactsExport";
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
 import { getCurrency, loadCurrencyStore } from "./currencyStore";
 import { customerSifaRateForForm } from "./customerSifaRate";
@@ -40,7 +43,8 @@ export interface QuickOp {
   id: string;
   /** ms - when he pressed «سجّل». */
   at: number;
-  act: ActKind;
+  /** «person» = ➕ a new customer from «كلاص». */
+  act: ActKind | "person";
   /** `<place>|<currency>` of the icon it was opened from. */
   pick: string;
   /** In the unit he reads (فرانك for أورانج and نيتا). */
@@ -63,6 +67,10 @@ export interface QuickOp {
   on?: string;
   /** 🏦 «رسوم البنك» from the statement: the numbers of the fees it pays (empty = a small gap of older days). */
   fees?: string[];
+  /** ➕ The new customer, and the name over their conversation («SL-KIT 01» keeps its number). */
+  name?: string;
+  phone?: string;
+  chat?: string;
   /** 🔁 The money came here from `to`. */
   back?: boolean;
   /** ⚖️ «اجعله مثل البنك»: when the bank's page was read (ms). `amount` is the balance on it. */
@@ -143,6 +151,7 @@ export function usedReceipt(op: QuickOp, names: Map<string, string>): OpResult |
 
 /** Writes one operation. Safe to call again with the same one. `devices`: needed for «دفعة زبون» only. */
 export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = []): OpResult {
+  if (op.act === "person") return savePerson(op);
   const [place, currency] = op.pick.split("|") as [string, string];
   const book = loadAccountsBook();
   const now = new Date(op.at);
@@ -321,6 +330,23 @@ function saveUsdt(op: QuickOp, book: AccountsBook, date: string, now: Date, note
   return { ok: true, text: `💱 شراء ${round(op.received)} USDT` };
 }
 
+/** ➕ «زبون جديد» written over a conversation. One with this phone is not added twice. */
+function savePerson(op: QuickOp): OpResult {
+  const name = plainName(op.name ?? "");
+  const phone = internationalPhone(op.phone)?.replace(/\D/g, "");
+  if (!name && !phone) return { ok: false, text: "زبون جديد بلا اسم ولا رقم" };
+  const base = loadClientStore();
+  const had = Object.values(base).find((c) => (phone ? samePhone(c.phone, phone) : c.name.trim() === name));
+  if (had) return { ok: true, text: `👤 موجود من قبل: ${had.name}` };
+  const made = createClient(base, { name: name || phone!, phone, ...(name ? {} : { noName: true }) });
+  const store = commitClientStore(base, made.store);
+  const numbers = loadClientNumbers();
+  const n = parseCode(op.chat);
+  // his own contact may carry its number already
+  if (numbersStarted(numbers)) saveClientNumbers(giveNumbers(numbers, [store[made.client.id] ?? made.client], new Date(op.at).toISOString(), new Map(n ? [[made.client.id, n]] : [])));
+  return { ok: true, text: `👤 زبون جديد: ${made.client.name}` };
+}
+
 /** The notifications he filled the amounts from are answered: «عمليات البنوك» does not ask about them again. */
 export function answerNotices(told: string[], outcome: string, waiting: { notices: RawBankNotice[]; card?: Omit<CardDeposit, "status">[] } | null, receipt?: ReceiptOp): void {
   if (told.length === 0 && !receipt) return;
@@ -343,6 +369,6 @@ export function answerNotices(told: string[], outcome: string, waiting: { notice
 /** What the phone handed over, checked. */
 export function cleanOps(v: unknown): QuickOp[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "repin", "repout", "move", "usdt", "topup", "fix"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "repin", "repout", "move", "usdt", "topup", "fix", "person"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
 }
 

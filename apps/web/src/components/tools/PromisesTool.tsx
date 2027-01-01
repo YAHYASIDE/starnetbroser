@@ -1,5 +1,6 @@
 "use client";
 
+import { clientHint, loadClientNumbers } from "@/lib/clientNumbers";
 import { DateInput } from "@/components/DateInput";
 import { SearchSelect } from "@/components/SearchSelect";
 import { useMemo, useState } from "react";
@@ -38,7 +39,7 @@ export function PromisesTool({ data }: { data: ToolsData }) {
   const label = currencyLabelFor(data.currencies);
   const buckets = useMemo(() => bucketPromises(list, today), [list, today]);
   const reliability = useMemo(() => reliabilityByClient(list), [list]);
-  const clients = useMemo(() => listClients(data.clients).map((c) => ({ id: c.id, name: c.name, hint: c.phone })), [data.clients]);
+  const clients = useMemo(() => listClients(data.clients).map((c) => ({ id: c.id, name: c.name, hint: clientHint(c, loadClientNumbers()) })), [data.clients]);
 
   function update(next: PaymentPromise[]) {
     savePromises(next);

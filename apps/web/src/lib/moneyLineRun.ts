@@ -206,6 +206,12 @@ export async function takeQuickOps(before: () => Promise<void>): Promise<number>
     if (last && statement) void makePicture(last.id, statement);
     else if (last && !inLinkBg()) offerStatement(last.of);
   }
+  // ➕ a new customer: in his contacts and on «كلاص» at once
+  if (ops.some((o) => o.act === "person" && results.some((r) => r.id === o.id && r.ok))) {
+    const [contacts, index] = await Promise.all([import("./contactSync"), import("./screenIndexRun")]);
+    await contacts.contactRound(true).catch(() => false);
+    await index.refreshScreenIndex(true).catch(() => false);
+  }
   return results.filter((r) => r.ok).length;
 }
 

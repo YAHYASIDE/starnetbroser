@@ -40,6 +40,33 @@ public class WhoIsItTest {
     }
 
     @Test
+    public void theCustomersOwnNumber() throws Exception {
+        JSONArray numbered = new JSONArray("[{id:'client:a',n:'SL-KIT 57 أحمد التجريبي',q:57,k:[],p:['33000001'],l:[],c:1},{id:'client:b',n:'SL-KIT 05 أحمد التجريبي',q:5,k:[],p:['33000002'],l:[],c:1}]");
+        for (String title : new String[] {"SL-KIT 57 أحمد التجريبي", "sl kit-57", "\u202ASL\u2013KIT \u0665\u0667\u202C", "SL-KIT 57 اسم آخر"}) {
+            WhoIsIt.Clues c = in(title);
+            // what he recorded from there before belongs to the time without numbers
+            c.before = "client:b";
+            List<WhoIsIt.Guess> g = WhoIsIt.guess(numbered, c);
+            assertEquals(title, "client:a", g.get(0).id());
+            assertTrue(title, g.get(0).sure);
+        }
+        assertEquals("رقمه SL-KIT 05", WhoIsIt.guess(numbered, in("SL-KIT 5")).get(0).why);
+        // one that is nobody's says nothing of its own
+        assertTrue(WhoIsIt.guess(numbered, in("SL-KIT 99")).isEmpty());
+        // the name alone fits both: he chooses
+        assertFalse(WhoIsIt.guess(numbered, in("أحمد التجريبي")).get(0).sure);
+        // the contact's phone, when the name over the conversation is another
+        WhoIsIt.Clues phone = in("صاحب السوق");
+        phone.phones = Arrays.asList("22233000002");
+        assertTrue(WhoIsIt.guess(numbered, phone).get(0).sure);
+        assertEquals("client:b", WhoIsIt.guess(numbered, phone).get(0).id());
+        assertEquals(0, WhoIsIt.code("SL-KIT 33000001"));
+        assertEquals(0, WhoIsIt.code("KIT00000123GBK"));
+        assertEquals("محمد سالم", WhoIsIt.bare("SL-KIT 02 - محمد سالم"));
+        assertEquals("", WhoIsIt.bare("SL-KIT 02"));
+    }
+
+    @Test
     public void theName() throws Exception {
         assertEquals("client:a!", said(in("احمد التجريبي ستارلينك")));
         // near it: shown, not chosen

@@ -295,10 +295,13 @@ public class FloatingAssistantService extends Service {
     /** The customer whose conversation is on the screen: only where money is recorded from (his own phone). */
     private List<WhoIsIt.Guess> chatWho = new java.util.ArrayList<>();
     private String talkingIn = "";
+    /** ➕ {name, phone} of the one he talks with when they are no customer for sure; null = nobody to add. */
+    private String[] newcomer;
 
     private void person(List<String> lines) {
         chatWho = new java.util.ArrayList<>();
         talkingIn = "";
+        newcomer = null;
         AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
         if (eyes == null || lines == null || !MoneyLineService.isWanted(this) || !ChatEyes.isChat(eyes.appOnScreen())) return;
         try {
@@ -310,14 +313,23 @@ public class FloatingAssistantService extends Service {
             if (index == null) return;
             chatWho = WhoIsIt.guess(index, c);
             talkingIn = c.title;
+            if (chatWho.isEmpty() || !chatWho.get(0).sure) newcomer = newcomer(c);
         } catch (RuntimeException | LinkageError | StackOverflowError changed) {
             // the page moved: the texts are shown without it
         }
     }
 
+    private static String[] newcomer(WhoIsIt.Clues c) {
+        String title = ScreenRead.latin(c.title).trim();
+        // not in the contacts: WhatsApp writes the number itself
+        boolean number = title.matches("[\\d\\s+()-]{8,}");
+        String phone = number ? title.replaceAll("\\D", "") : c.phones.isEmpty() ? "" : c.phones.get(0);
+        return new String[] {number ? "" : WhoIsIt.bare(title), phone};
+    }
+
     private void show(List<ScreenRead.Item> items, boolean fromPhoto, List<String> codes) {
         JSONArray index = DeviceIndex.load(this);
-        open(withCode(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).who(chatWho).replies(overConversation())));
+        open(withCode(new KlasPanel(this, answers).show(items, index == null ? null : DeviceIndex.find(index, items).asOf(DeviceIndex.savedAt(this)), fromPhoto).printed(codes).who(chatWho).newcomer(newcomer, false).replies(overConversation())));
     }
 
     // ---- 🔑 the codes of his cards (CardCodeWatch) ----
@@ -467,8 +479,9 @@ public class FloatingAssistantService extends Service {
         main.postDelayed(() -> AssistantAccessibilityService.readPhoto((lines, codes) -> main.post(() -> {
             if (button == null || mine != look) return;
             aside(false);
-            if (lines == null) Toast.makeText(this, "هذه الشاشة محمية أو لا يسمح الهاتف بقراءة صورتها", Toast.LENGTH_LONG).show();
-            else show(ScreenRead.pick(lines), true, codes);
+            // inside a conversation it knows who it is (or can add them) without the picture
+            if (lines == null && talkingIn.isEmpty()) Toast.makeText(this, "هذه الشاشة محمية أو لا يسمح الهاتف بقراءة صورتها", Toast.LENGTH_LONG).show();
+            else show(ScreenRead.pick(lines == null ? new java.util.ArrayList<>() : lines), lines != null, codes == null ? new java.util.ArrayList<>() : codes);
         })), 350);
         // whatever happens, the button comes back
         main.postDelayed(() -> {
@@ -669,6 +682,7 @@ public class FloatingAssistantService extends Service {
             c.title = chat.title;
             c.lines.addAll(chat.lines);
             c.before = ChatEyes.before(this, chat.title);
+            c.phones = PhoneContacts.phonesOf(this, chat.title);
         }
         return c;
     }
@@ -684,6 +698,7 @@ public class FloatingAssistantService extends Service {
                 c.title = near.title;
                 c.lines = near.lines;
                 c.before = near.before;
+                c.phones = near.phones;
             }
             c.mine = ReceiptDesk.mine(this);
             for (ReceiptRead.Receipt r : receipts) {
@@ -979,6 +994,27 @@ public class FloatingAssistantService extends Service {
                     closeMoney();
                 }
             });
+        }
+
+        @Override
+        public void onNewPerson(boolean write) {
+            String[] them = newcomer;
+            closePanel();
+            if (write && them != null) open(new KlasPanel(FloatingAssistantService.this, answers).newcomer(them, true), true);
+        }
+
+        @Override
+        public void onAddPerson(String name, String phone) {
+            final String chat = talkingIn;
+            closePanel();
+            try {
+                JSONObject op = new JSONObject().put("id", "person-" + java.util.UUID.randomUUID()).put("at", System.currentTimeMillis()).put("act", "person").put("pick", "|")
+                    .put("name", name).put("phone", phone).put("chat", chat);
+                MoneyLineService.keep(FloatingAssistantService.this, java.util.Collections.singletonList(op), "زبون جديد" + (name.isEmpty() ? "" : ": " + name));
+            } catch (JSONException impossible) {
+                // plain words
+            }
+            newcomer = null;
         }
 
         @Override

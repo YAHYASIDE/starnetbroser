@@ -1,5 +1,6 @@
 "use client";
 
+import { codeFirst, loadClientNumbers, withNumbers } from "@/lib/clientNumbers";
 import { FrancHint, FrancUnit } from "./FrancHint";
 import { francToSifa, isFrancAccount } from "@/lib/payCurrency";
 import { useMemo, useState } from "react";
@@ -326,9 +327,11 @@ export function SuggestionConfirm({
   const openDebts = data.debts.debts.filter((d) => d.kind === (direction === "out" ? "borrowed" : "lent") && debtRemaining(data.debts, d.id) > 0);
   const matches = useMemo(() => {
     if (choice !== "customer" || query.trim().length < 2) return [];
-    return data.devices
-      .filter((d) => !d.deletedAt && !d.archivedAt && deviceMatchesQuery(query, d, d.clientId ? data.clients[d.clientId] : undefined))
-      .slice(0, 6);
+    const numbers = loadClientNumbers();
+    const named = withNumbers(data.clients, numbers);
+    const found = data.devices
+      .filter((d) => !d.deletedAt && !d.archivedAt && deviceMatchesQuery(query, d, d.clientId ? named[d.clientId] : undefined));
+    return codeFirst(found, query, (d) => d.clientId, numbers).slice(0, 6);
   }, [choice, query, data.devices, data.clients]);
   const device = data.devices.find((d) => d.id === deviceId);
 

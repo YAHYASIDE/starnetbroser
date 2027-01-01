@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { Client, CreateClientInput } from "@/lib/clientStore";
+import { codeFirst, loadClientNumbers, numberedName } from "@/lib/clientNumbers";
 import { clientMatches, isPhoneQuery, newClientInput, type ClientPickerInfo } from "@/lib/clientPicker";
 import { formatAmount } from "@/lib/formatAmount";
 import { LEDGER_CURRENCY_LABELS } from "@/lib/ledgerStore";
@@ -47,7 +48,8 @@ export function ClientPicker({ clients, selectedClientId, onSelect, onCreateClie
     [showNewForm, newName, newPhoneDialCode, newPhoneLocalNumber, clients],
   );
 
-  const matches = useMemo(() => clients.filter((c) => clientMatches(c, query)), [clients, query]);
+  const numbers = loadClientNumbers();
+  const matches = useMemo(() => codeFirst(clients.filter((c) => clientMatches(c, query, numbers[c.id]?.n)), query, (c) => c.id, numbers), [clients, query, numbers]);
 
   const newInput = newClientInput(newName, combinePhoneNumber(newPhoneDialCode, newPhoneLocalNumber));
 
@@ -119,7 +121,7 @@ export function ClientPicker({ clients, selectedClientId, onSelect, onCreateClie
       <div className="client-picker">
         <div className="client-picker-selected">
           <span className="client-picker-selected-name">
-            {selected.noName ? <bdi dir="ltr">{selected.name}</bdi> : selected.name}
+            {selected.noName ? <bdi dir="ltr">{selected.name}</bdi> : numberedName(selected, numbers[selected.id]?.n)}
             {selected.noName && <span className="client-picker-noname">بلا اسم</span>}
           </span>
           {selected.phone && !selected.noName && <span className="client-picker-selected-phone" dir="ltr">{selected.phone}</span>}
@@ -150,7 +152,7 @@ export function ClientPicker({ clients, selectedClientId, onSelect, onCreateClie
             <button key={c.id} type="button" className="client-picker-option" onClick={() => onSelect(c.id)}>
               <span className="client-picker-option-main">
                 <span>
-                  {c.noName ? <bdi dir="ltr">{c.name}</bdi> : c.name}
+                  {c.noName ? <bdi dir="ltr">{c.name}</bdi> : numberedName(c, numbers[c.id]?.n)}
                   {c.noName && <span className="client-picker-noname">بلا اسم</span>}
                 </span>
                 {info && (

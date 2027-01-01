@@ -73,7 +73,7 @@ export function buildCards(clients: Client[], devices: { clientId?: string }[], 
 
 /** vCard text values: backslash, comma, semicolon and line breaks escaped. */
 function esc(text: string): string {
-  return text.replace(/\\/g, "\\\\").replace(/;/g, "\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
+  return text.replace(/\\/g, "\\\\").replace(/;/g, "\\;").replace(/,/g, "\\,").replace(/\r?\n/g, "\\n");
 }
 
 /** One .vcf (vCard 3.0, UTF-8, CRLF lines) with every card. */

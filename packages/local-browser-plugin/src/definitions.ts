@@ -583,6 +583,8 @@ export interface LocalBrowserPlugin {
   moneyLine(options: { arg: string }): Promise<{ canOverlay: boolean; canNotify: boolean; running: boolean }>;
   /** 👁 The floating «كلاص»: "" = is it on; else the devices it searches, as JSON (lib/screenIndex.ts). */
   klasScreen(options: { arg: string }): Promise<{ on: boolean }>;
+  /** 📇 The phone's contacts, as JSON {do: status | ask | read | write, items} (lib/contactSync.ts). */
+  phoneContacts(options: { arg: string }): Promise<{ answer: Record<string, unknown> }>;
   /** 📥 Android's «الصور» permission; ask `status` again when he comes back. */
   askPhotoAccess(): Promise<void>;
 

@@ -5,6 +5,7 @@
 
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import { remainingNow } from "./clientStatement";
+import { CLIENT_NUMBERS_KEY, loadClientNumbers } from "./clientNumbers";
 import { loadClientStore } from "./clientStore";
 import { loadLedgerStore } from "./ledgerStore";
 import { writeCount } from "./linkDirty";
@@ -14,7 +15,7 @@ import { loadRepresentativeStore } from "./repStore";
 import { buildScreenIndex, indexClients } from "./screenIndex";
 import { loadAccounts } from "./telegramCommands";
 
-const STORES = ["starnet_demo_accounts_v1", "starnet_clients_v1", "starnet_representatives_v1", "starnet_customer_ledger_v1", "starnet_party_adjustments_v1", "starnet_store_invoices_v1"] as const;
+const STORES = ["starnet_demo_accounts_v1", "starnet_clients_v1", CLIENT_NUMBERS_KEY, "starnet_representatives_v1", "starnet_customer_ledger_v1", "starnet_party_adjustments_v1", "starnet_store_invoices_v1"] as const;
 
 type Bridge = { klasScreen?: (arg: string) => string };
 
@@ -55,7 +56,8 @@ export async function refreshScreenIndex(force = false): Promise<boolean> {
   if (accounts.length === 0) return false;
   const clients = loadClientStore();
   const reps = loadRepresentativeStore();
-  const list = [...buildScreenIndex(accounts, clients, reps, loadLedgerStore()), ...indexClients(accounts, clients, reps, remainingNow(accounts))];
+  const numbers = loadClientNumbers();
+  const list = [...buildScreenIndex(accounts, clients, reps, loadLedgerStore(), numbers), ...indexClients(accounts, clients, reps, remainingNow(accounts), numbers)];
   const ok = await askKlas(JSON.stringify(list));
   // the phone could not keep it (full): tried again on the next turn
   if (!ok || ok.saved === false) return false;

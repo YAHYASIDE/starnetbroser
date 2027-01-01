@@ -1,5 +1,6 @@
 "use client";
 
+import { codeOf, codeQuery, loadClientNumbers, numberedName, plainName } from "@/lib/clientNumbers";
 import { opMoney, opMoneyLine } from "@/lib/opMoney";
 import { customerSifaRateForForm } from "@/lib/customerSifaRate";
 import { isUsableSifaRate, sifaToMru } from "@/lib/sifaMru";
@@ -229,6 +230,7 @@ export function PartyDirectory({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [query, setQuery] = useState("");
+  const numbers = loadClientNumbers();
   const [showAdd, setShowAdd] = useState(false);
   const [editingPartyId, setEditingPartyId] = useState<string | null>(null);
   // 👤 / 🤝 whose customers are shown (repDebts.ts) - clients tab only. «زبائني» first and default
@@ -353,17 +355,20 @@ export function PartyDirectory({
     // 🤝 a rep's category holds all his customers, whoever they belong to now. 🔍 A typed name or number finds
     // every customer, the reps' too (his Nov 1 2026 report: «مطاحن الوسطي» - a rep's customer - wasn't found).
     const base = category.startsWith("rep:") || q ? rows : ownerRows;
+    const asked = isClients ? codeQuery(q) : null;
+    const codeIs = (id: string) => asked !== null && numbers[id]?.n === asked;
     let matching = q
-      ? base.filter((r) => r.party.name.toLowerCase().includes(q) || (r.party.phone ?? "").includes(q))
+      ? base.filter((r) => codeIs(r.party.id) || (isClients ? numberedName(r.party, numbers[r.party.id]?.n) : r.party.name).toLowerCase().includes(q) || r.party.name.toLowerCase().includes(q) || (r.party.phone ?? "").includes(q))
       : base;
     // 🏷️ The category, then the standing (مدينون لنا / لهم رصيد / حساب متوازن).
     if (isClients && category !== "all") matching = matching.filter((r) => r.categories.includes(category));
     if (isClients) matching = matching.filter((r) => matchesStanding(r.standing, balance));
     // Customers: the last one worked on first (his Oct 2026 choice). Suppliers: who still owe / are
     // owed first, then alphabetical.
-    if (isClients) return [...matching].sort((a, b) => byLastActivity({ activity: a.activity, name: a.party.name }, { activity: b.activity, name: b.party.name }));
+    // 🔢 «57»: the customer whose number it is, before all
+    if (isClients) return [...matching].sort((a, b) => Number(codeIs(b.party.id)) - Number(codeIs(a.party.id)) || byLastActivity({ activity: a.activity, name: a.party.name }, { activity: b.activity, name: b.party.name }));
     return [...matching].sort((a, b) => (a.due === b.due ? a.party.name.localeCompare(b.party.name, "ar") : a.due ? -1 : 1));
-  }, [rows, ownerRows, query, isClients, balance, category]);
+  }, [rows, ownerRows, query, isClients, balance, category, numbers]);
   // 📍 the customer he worked on moves to the top; the screen stays where he was (his Jan 1 2027 ask)
   const cardList = useRef<HTMLUListElement>(null);
   useKeepScrollOnReorder(
@@ -533,7 +538,7 @@ export function PartyDirectory({
         <input
           className="search-input"
           type="search"
-          placeholder={`🔍 ابحث عن ${partyWord} بالاسم أو الهاتف`}
+          placeholder={`🔍 ابحث عن ${partyWord} بالاسم أو الهاتف${isClients ? " أو رقمه" : ""}`}
           value={query}
           onChange={(e) => setQuery(e.target.value)}
         />
@@ -1043,9 +1048,9 @@ function PartyCard({
       style={{ "--party-hue": partyHue(party.id) } as CSSProperties}
     >
       <div className="party-card-head">
-        <span className="party-avatar" aria-hidden="true">{partyInitials(party.name)}</span>
+        <span className="party-avatar" aria-hidden="true">{partyInitials((isClient && plainName(party.name)) || party.name)}</span>
         <div className="party-card-title">
-          <strong>{party.name}</strong>
+          <PartyName party={party} isClient={isClient} />
           <span className="party-card-sub">
             <bdi dir="ltr">{party.phone ? dropDoubledCode(party.phone) : "بدون هاتف"}</bdi>
             {isClient && devices.length > 0 && <span className="party-mini-chip">📡 {devices.length}</span>}
@@ -1645,6 +1650,20 @@ function PairRateEdit({ quote, onSave }: { quote: PairQuote; onSave?: (quote: Pa
         إلغاء
       </button>
     </span>
+  );
+}
+
+/** 🔢 «SL-KIT 57 محمد», as over their WhatsApp conversation (lib/clientNumbers.ts). */
+export function PartyName({ party, isClient }: { party: { id: string; name: string }; isClient: boolean }) {
+  const n = isClient ? loadClientNumbers()[party.id]?.n : undefined;
+  if (n === undefined) return <strong>{party.name}</strong>;
+  return (
+    <strong>
+      <bdi className="party-code" dir="ltr" data-tour="party-code">
+        {codeOf(n)}
+      </bdi>{" "}
+      {plainName(party.name)}
+    </strong>
   );
 }
 

@@ -73,6 +73,12 @@ final class MoneyLineRules {
         return out.toString().trim();
     }
 
+    /** «57», «SL-KIT 57», «kit 57», «#57»: a customer's number is asked for; 0 = no. */
+    static int codeAsked(String query) {
+        String q = plainWords(query).replaceAll("^(?:(?:sl)?[\\s._-]*kit[\\s._#:-]*|#\\s*)", "");
+        return q.matches("[0-9]{1,5}") ? Integer.parseInt(q) : 0;
+    }
+
     /** Every word he wrote is somewhere in it («plainWords» of it). */
     static boolean matches(String query, String plain) {
         String q = plainWords(query);

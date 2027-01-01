@@ -187,7 +187,7 @@ public class MoneyLineService extends Service {
             // plain words
         }
         prefs(context).edit().putString(KEY_OPS, all.toString()).putString(KEY_REFS, refs.toString()).commit();
-        tell(context, "✓ " + said + (LinkBackgroundService.isRunning() ? "" : "\nتدخل «حسابي» حين تفتح STAR NET"));
+        tell(context, "✓ " + said + (LinkBackgroundService.isRunning() ? "" : (written.size() == 1 && "person".equals(written.get(0).optString("act")) ? "\nيُضاف حين تفتح STAR NET" : "\nتدخل «حسابي» حين تفتح STAR NET")));
         LinkBackgroundService.bankNews();
     }
 

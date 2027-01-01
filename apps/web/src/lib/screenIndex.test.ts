@@ -67,6 +67,10 @@ describe("👤 customers with no device in use, for «دفعة زبون»", () =
     expect(two.l[2]).toMatch(/له .*20/);
     expect(clientOfPick(two.id)).toBe("c2");
     expect(clientOfPick("d1")).toBeUndefined();
+    // 🔢 «SL-KIT 57» over a conversation is them
+    const [named] = indexClients([], { c1: all.c1! }, {}, () => ({}), { c1: { n: 57, at: "2027-01-01" } });
+    expect(named).toMatchObject({ n: "SL-KIT 57 زبون تجريبي", q: 57 });
+    expect(list[0]).not.toHaveProperty("q");
   });
   it("a device carries its customer, its last operation and whether it has له or عليه", () => {
     const ledger = { d1: [{ id: "e1", direction: "gave", amount: 50, currency: "MRU", date: "2026-12-01", createdAt: "2026-12-02T10:00:00.000Z" }, { id: "e2", direction: "gave", amount: 50, currency: "MRU", date: "2026-11-01", createdAt: "2026-11-02T10:00:00.000Z" }] } as unknown as LedgerByAccount;

@@ -175,6 +175,30 @@ describe("➕ an operation written on the screen is the record he would type", (
   });
 });
 
+describe("➕ a new customer from «كلاص» (his Jan 1 2027 ask)", () => {
+  const person = (o: Partial<QuickOp>) => op({ id: "person-0001", act: "person", pick: "|", amount: undefined, ...o });
+  const clients = () => Object.values(JSON.parse(window.localStorage.getItem("starnet_clients_v1") ?? "{}") as Record<string, { id: string; name: string; phone?: string; noName?: boolean }>);
+  const numbers = () => JSON.parse(window.localStorage.getItem("starnet_client_numbers_v1") ?? "{}") as Record<string, { n: number }>;
+
+  it("is added once, with the number their contact has already", () => {
+    window.localStorage.setItem("starnet_client_numbers_v1", JSON.stringify({ "held:7": { n: 7, at: "2026-12-01" }, old: { n: 1, at: "2026-12-01" } }));
+    const o = person({ name: "SL-KIT 07 زبون تجريبي", phone: "33000001", chat: "SL-KIT 07 زبون تجريبي" });
+    expect(cleanOps([o])).toHaveLength(1);
+    expect(saveQuickOp(o)).toMatchObject({ ok: true });
+    expect(saveQuickOp(o).text).toContain("موجود من قبل");
+    expect(clients()).toHaveLength(1);
+    expect(clients()[0]).toMatchObject({ name: "زبون تجريبي", phone: "22233000001" });
+    expect(numbers()[clients()[0]!.id]!.n).toBe(7);
+  });
+
+  it("with the phone alone; and no number before he agreed to the numbering", () => {
+    expect(saveQuickOp(person({ name: "", phone: "22233000002" })).ok).toBe(true);
+    expect(clients()[0]).toMatchObject({ name: "22233000002", noName: true });
+    expect(numbers()).toEqual({});
+    expect(saveQuickOp(person({ name: " ", phone: "" })).ok).toBe(false);
+  });
+});
+
 describe("📈 a debt on a customer, and money from a checked receipt", () => {
   const REF = "0526123011200512345";
   const devices = [{ id: "d1", name: "جهاز تجريبي", clientId: "c1" }, { id: "d2", name: "بلا زبون" }] as StarlinkAccountSummary[];

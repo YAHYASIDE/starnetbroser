@@ -41,7 +41,7 @@ describe("📇 the customers as phone contacts (his Nov 27 2026)", () => {
     expect(vcf.startsWith("BEGIN:VCARD\r\nVERSION:3.0\r\n")).toBe(true);
     expect(vcf.match(/BEGIN:VCARD/g)).toHaveLength(2);
     expect(vcf.match(/END:VCARD/g)).toHaveLength(2);
-    expect(vcf).toContain("FN:أحمد\\, سالم\; ولد\\\\x");
+    expect(vcf).toContain("FN:أحمد\\, سالم\\; ولد\\\\x");
     expect(vcf).toContain("TEL;TYPE=CELL:+22222205105");
     expect(toVcf([])).toBe("");
   });

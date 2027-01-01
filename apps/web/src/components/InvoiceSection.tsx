@@ -1,5 +1,6 @@
 "use client";
 
+import { clientHint, loadClientNumbers } from "@/lib/clientNumbers";
 import { useMemo, useState } from "react";
 import { type Client, type ClientStore } from "@/lib/clientStore";
 import { formatAmount } from "@/lib/formatAmount";
@@ -188,7 +189,7 @@ export function InvoiceSection({ data, showWarehouse, clients, clientStore, supp
             invoice={editing}
             currencyLabel={currencyLabel(editing.currencyCode)}
             lock={invoiceLockReason(invoices, editing.id)}
-            parties={(editing.kind === "sale" ? clients : suppliers).map((p) => ({ id: p.id, name: p.name, hint: p.phone }))}
+            parties={(editing.kind === "sale" ? clients : suppliers).map((p) => ({ id: p.id, name: p.name, hint: clientHint(p, loadClientNumbers()) }))}
             onSave={(input: InvoiceEditInput) => {
               const result = saveInvoiceEdit(editing.id, input);
               if (!result.ok) return result.message;

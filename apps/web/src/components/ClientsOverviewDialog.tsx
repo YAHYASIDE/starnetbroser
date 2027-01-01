@@ -2,6 +2,7 @@
 
 import { useMemo, useState } from "react";
 import { StarlinkAccountSummary } from "@starnet/shared";
+import { codeFirst, loadClientNumbers, withNumbers } from "@/lib/clientNumbers";
 import { Client, ClientStore, searchClients } from "@/lib/clientStore";
 import { BalanceByCurrency, computeBalanceByCurrency, getAccountEntries, LedgerByAccount, LedgerCurrency, LEDGER_CURRENCIES, LEDGER_CURRENCY_LABELS } from "@/lib/ledgerStore";
 import { formatAmount } from "@/lib/formatAmount";
@@ -29,7 +30,8 @@ interface Props {
  */
 export function ClientsOverviewDialog({ clientStore, accounts, ledgerStore, onClose, onOpenLedger, onOpenClient }: Props) {
   const [query, setQuery] = useState("");
-  const matches = useMemo(() => searchClients(clientStore, query), [clientStore, query]);
+  const numbers = loadClientNumbers();
+  const matches = useMemo(() => codeFirst(searchClients(withNumbers(clientStore, numbers), query), query, (c) => c.id, numbers), [clientStore, query, numbers]);
 
   return (
     <div className="dialog-backdrop" role="presentation" onMouseDown={(event) => {

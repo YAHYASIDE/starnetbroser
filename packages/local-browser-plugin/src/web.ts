@@ -369,6 +369,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { on: false };
   }
 
+  async phoneContacts(): Promise<{ answer: Record<string, unknown> }> {
+    return { answer: { error: "no phone" } };
+  }
+
   async askPhotoAccess(): Promise<void> {
     return;
   }

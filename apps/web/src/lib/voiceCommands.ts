@@ -30,6 +30,7 @@ export type VoiceCommand =
 export const VOICE_TARGETS: VoiceTarget[] = [
   { route: "/", label: "الرئيسية", phrases: ["الرئيسية", "الصفحة الرئيسية"] },
   { route: "/clients", label: "الزبائن", phrases: ["الزبائن", "زبائن", "العملاء", "عملاء"] },
+  { route: "/contacts", label: "ربط جهات الاتصال", phrases: ["ربط جهات الاتصال", "جهات الاتصال", "أرقام الزبائن"] },
   { route: "/store", label: "المخزن", phrases: ["المخزن", "مخزن", "المتجر"] },
   { route: "/representatives", label: "المندوبون", phrases: ["المندوبين", "المندوبون", "المندوب", "مندوب"] },
   { route: "/reports", label: "التقارير", phrases: ["التقارير", "تقارير"] },

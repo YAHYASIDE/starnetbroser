@@ -1,5 +1,7 @@
 "use client";
 
+import Link from "next/link";
+import { clientHint, loadClientNumbers } from "@/lib/clientNumbers";
 import { RepClientsView } from "@/components/RepInboxViews";
 
 import { useKeptState } from "@/lib/dataReload";
@@ -215,7 +217,7 @@ function ClientsPageInner() {
   }
 
   const transferHandler: TransferHandler = {
-    clients: Object.values(clientStore).map((c) => ({ id: c.id, name: c.name, hint: c.phone })),
+    clients: Object.values(clientStore).map((c) => ({ id: c.id, name: c.name, hint: clientHint(c, loadClientNumbers()) })),
     planFor: planTransferFor,
     apply: applyTransfer,
   };
@@ -453,6 +455,9 @@ function ClientsPageInner() {
       </div>
       {moreOpen && (
         <div className="clients-more-menu">
+          <Link href="/contacts" className="dialog-primary contacts-open" data-tour="contacts-open">
+            📇 اربط الزبائن بجهات الاتصال
+          </Link>
           <ContactsExport clientStore={clientStore} devices={accounts} />
           <ClientImport
             clientStore={clientStore}

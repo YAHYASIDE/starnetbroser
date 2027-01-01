@@ -16,6 +16,12 @@ public class MoneyLineRulesTest {
     }
 
     @Test
+    public void aCustomersNumberIsAsked() {
+        for (String q : new String[] {"57", " 57", "\u0665\u0667", "SL-KIT 57", "kit57", "#57", "057"}) assertEquals(q, 57, MoneyLineRules.codeAsked(q));
+        for (String q : new String[] {"33000001", "محمد", "57 محمد", "", "KITP00000123"}) assertEquals(q, 0, MoneyLineRules.codeAsked(q));
+    }
+
+    @Test
     public void onlyWhatMoved() {
         List<MoneyLineRules.Row> before = Arrays.asList(row("a", 100, "100", "أوقية", ""), row("b", 5, "5", "$", ""));
         Map<String, Double> moved = MoneyLineRules.moved(before, Arrays.asList(row("a", 80, "80", "أوقية", ""), row("b", 5, "5", "$", ""), row("c", 9, "9", "$", "")));

@@ -26,7 +26,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
   );
 }
 
-const ACT_NAMES = { out: "مصروف", in: "دخل", client: "دفعة زبون", debt: "دين على زبون", repin: "استلمت من مندوب", repout: "دفعت لمندوب", move: "نقل", usdt: "شراء USDT", topup: "شحن البطاقة", fix: "مثل البنك" } as const;
+const ACT_NAMES = { out: "مصروف", in: "دخل", client: "دفعة زبون", debt: "دين على زبون", repin: "استلمت من مندوب", repout: "دفعت لمندوب", move: "نقل", usdt: "شراء USDT", topup: "شحن البطاقة", fix: "مثل البنك", person: "زبون جديد" } as const;
 
 function Steps({ label, names, value, onPick }: { label: string; names: [string, string, string]; value: 1 | 2 | 3; onPick: (v: 1 | 2 | 3) => void }) {
   return (
@@ -161,7 +161,7 @@ export function MoneyLineSheet({ onClose }: { onClose: () => void }) {
             {failed.map(({ op, why }) => (
               <div key={op.id}>
                 <span>
-                  {ACT_NAMES[op.act]} <bdi dir="ltr">{formatAmount(op.amount ?? (op.paid ?? []).reduce((n, p) => n + p.amount, 0))}</bdi> · {why}
+                  {ACT_NAMES[op.act]} <bdi dir="ltr">{op.act === "person" ? op.name || op.phone : formatAmount(op.amount ?? (op.paid ?? []).reduce((n, p) => n + p.amount, 0))}</bdi> · {why}
                 </span>
                 <button
                   type="button"

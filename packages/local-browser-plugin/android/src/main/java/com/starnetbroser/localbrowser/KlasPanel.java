@@ -76,6 +76,12 @@ final class KlasPanel {
         /** 👤 The conversation's customer, with no receipt: «client» = they paid, «debt» = on them. */
         void onPerson(String act, List<WhoIsIt.Guess> who);
 
+        /** ➕ «زبون جديد»: the window with the keyboard, or back from it. */
+        void onNewPerson(boolean write);
+
+        /** They are a customer now. */
+        void onAddPerson(String name, String phone);
+
         /** 🔑 «نسخ» on a card's code. */
         void onCode(CardCode.Found code);
 
@@ -141,6 +147,8 @@ final class KlasPanel {
     private boolean typing;
     private boolean deep;
     private List<WhoIsIt.Guess> who = new ArrayList<>();
+    private String[] newcomer;
+    private boolean adding;
     /** ⛔ Seen in the bank before and there no more; those only he can say; and the receipts he checked that are not on the page. */
     private List<org.json.JSONObject> gone;
     private List<org.json.JSONObject> unsure = new ArrayList<>();
@@ -247,6 +255,13 @@ final class KlasPanel {
         return this;
     }
 
+    /** ➕ The one he talks with is no customer: {name, phone} as known here (either may be empty); `write` = the window to add them is open. */
+    KlasPanel newcomer(String[] them, boolean write) {
+        newcomer = them;
+        adding = write && them != null;
+        return this;
+    }
+
     private void from(JSONObject row) {
         place = row == null ? null : row.optString("name");
         JSONObject form = row == null ? null : row.optJSONObject("form");
@@ -330,6 +345,11 @@ final class KlasPanel {
             gone();
             return;
         }
+        if (adding) {
+            tabs.addView(text("➕ زبون جديد", 16, Color.WHITE, true), gap());
+            add();
+            return;
+        }
         boolean ready = busy == null && !off;
         int devices = found == null ? 0 : found.devices.size();
         if (ready) {
@@ -345,6 +365,7 @@ final class KlasPanel {
             body.addView(box, wide(6));
         }
         if (ready && !who.isEmpty()) person();
+        if (ready && newcomer != null) body.addView(wideButton("➕ أضفه زبونًا جديدًا", GREEN, v -> listener.onNewPerson(true)), high(8));
         if (mailLost) body.addView(wideButton("⚠️ توقفت قراءة رموز البطاقات. أعد الربط", ORANGE, v -> listener.onRoute("/settings#card-codes")), high(8));
         if (!ready) tabs.addView(chip("🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice")), gap());
         if (busy != null) body.addView(text(busy, 15, Color.WHITE, true), wide(6));
@@ -362,7 +383,7 @@ final class KlasPanel {
             card.setBackground(box(FIELD, 14, GREEN));
             card.setPadding(dp(12), dp(8), dp(12), dp(10));
             String owes = MoneyPanel.lineOf(g.who, "💰");
-            card.addView(text("👤 " + g.name(), 16, Color.WHITE, true));
+            card.addView(text("\u200F👤 " + g.name(), 16, Color.WHITE, true));
             card.addView(text((owes.isEmpty() ? "" : owes + "\n") + "💡 " + g.why, 13, DIM, false), wide(2));
             LinearLayout two = line();
             LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(42), 1);
@@ -373,6 +394,43 @@ final class KlasPanel {
             card.addView(two, wide(6));
             body.addView(card, wide(6));
         }
+    }
+
+    /** ➕ His name and number, and no more: the customer's number «SL-KIT» and the contact come by themselves. */
+    private void add() {
+        final android.widget.EditText name = field("اسم الزبون", newcomer[0], false);
+        final android.widget.EditText phone = field("رقم هاتفه", newcomer[1], true);
+        body.addView(text("الاسم", 13, DIM, true), wide(6));
+        body.addView(name, high(4));
+        body.addView(text("رقم الهاتف", 13, DIM, true), wide(8));
+        body.addView(phone, high(4));
+        final TextView wrong = text("", 13, Color.parseColor("#FFB86B"), true);
+        body.addView(wrong, wide(4));
+        body.addView(wideButton("✅ أضفه", GREEN, v -> {
+            String n = name.getText().toString().trim();
+            String p = ScreenRead.latin(phone.getText().toString()).replaceAll("\\D", "");
+            if (p.length() > 0 && p.length() < 8) wrong.setText("الرقم ناقص");
+            else if (n.isEmpty() && p.isEmpty()) wrong.setText("اكتب الاسم أو الرقم");
+            else listener.onAddPerson(n, p);
+        }), high(8));
+        body.addView(wideButton("↩️ ارجع", FIELD, v -> listener.onNewPerson(false)), high(8));
+    }
+
+    private android.widget.EditText field(String hint, String words, boolean number) {
+        android.widget.EditText f = new android.widget.EditText(new android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault));
+        f.setHint(hint);
+        f.setHintTextColor(DIM);
+        f.setTextColor(Color.WHITE);
+        f.setTextSize(16);
+        f.setSingleLine(true);
+        f.setPadding(dp(12), dp(8), dp(12), dp(8));
+        f.setBackground(box(FIELD, 12, LINE));
+        f.setInputType(number ? android.text.InputType.TYPE_CLASS_PHONE : android.text.InputType.TYPE_CLASS_TEXT);
+        if (number) f.setTextDirection(View.TEXT_DIRECTION_LTR);
+        f.setGravity(Gravity.RIGHT | Gravity.CENTER_VERTICAL);
+        f.setText(words);
+        f.setSelection(f.length());
+        return f;
     }
 
     // ---- 🔑 a card's code ----
@@ -490,7 +548,7 @@ final class KlasPanel {
         WhoIsIt.Guess one = many || who.isEmpty() || !who.get(0).sure ? null : who.get(0);
         if (one != null) {
             String owes = MoneyPanel.lineOf(one.who, "💰");
-            where.addView(text("💡 \u2068" + one.name() + "\u2069 · " + one.why + (owes.isEmpty() ? "" : "\n" + owes), 14, Color.WHITE, true), wide(8));
+            where.addView(text("\u200F💡 \u2068" + one.name() + "\u2069 · " + one.why + (owes.isEmpty() ? "" : "\n" + owes), 14, Color.WHITE, true), wide(8));
         }
         if (came) {
             where.addView(wideButton(many ? "👤 كلها من زبون واحد · ينقص دينه" : "👤 دفعة من " + (one == null ? "زبون" : "«\u2068" + one.name() + "\u2069»") + " · ينقص دينه", GREEN, v -> listener.onMoney("client", list)), high(8));

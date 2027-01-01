@@ -94,14 +94,20 @@ final class ChatEyes {
         return context.getSharedPreferences("starnet_chat_who", Context.MODE_PRIVATE);
     }
 
+    /** «SL-KIT 57» alone is a whole name: two of them are two conversations. */
+    private static String key(String title) {
+        int code = WhoIsIt.code(title);
+        return (code > 0 ? "#" + code + " " : "") + WhoIsIt.name(title);
+    }
+
     static String before(Context context, String title) {
-        String key = WhoIsIt.name(title);
+        String key = key(title);
         String who = key.isEmpty() ? null : prefs(context).getString(key, null);
         return who == null || who.equals(MANY) ? null : who;
     }
 
     static void learned(Context context, String title, String customer) {
-        String key = WhoIsIt.name(title);
+        String key = key(title);
         if (key.isEmpty() || customer == null || customer.isEmpty()) return;
         SharedPreferences p = prefs(context);
         String had = p.getString(key, null);

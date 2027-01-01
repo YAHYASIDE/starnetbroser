@@ -1,5 +1,6 @@
 "use client";
 
+import { codeFirst, loadClientNumbers, withNumbers } from "@/lib/clientNumbers";
 import { useMemo, useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { ClientStore } from "@/lib/clientStore";
@@ -38,7 +39,11 @@ export function PaymentPickerSheet({
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
-  const targets = useMemo(() => listPaymentTargets(accounts, clientStore, ledgerStore, query), [accounts, clientStore, ledgerStore, query]);
+  const numbers = loadClientNumbers();
+  const targets = useMemo(
+    () => codeFirst(listPaymentTargets(accounts, withNumbers(clientStore, numbers), ledgerStore, query), query, (t) => t.account.clientId, numbers),
+    [accounts, clientStore, ledgerStore, query, numbers],
+  );
   return (
     <PartySheet title="💵 دفعة من زبون - اختر الجهاز" onClose={onClose}>
       <input

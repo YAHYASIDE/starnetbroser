@@ -57,7 +57,7 @@ final class MasrviRead {
     private static final Pattern ROUND = Pattern.compile("(?<=[\\d.,])[oO]{1,3}(?![A-Za-z])");
     private static final Pattern LOOSE = Pattern.compile("(?<=\\d)\\s?([.,])\\s?(?=\\d{2,3}(?!\\d))");
 
-    /** «8.1OO, 00» → «8.100,00»: as the reader writes a zero, and the space it puts after a comma. */
+    /** «6.4OO, 00» → «6.400,00»: as the reader writes a zero, and the space it puts after a comma. */
     private static String figures(String row) {
         StringBuilder out = new StringBuilder(row);
         Matcher m = ROUND.matcher(row);

@@ -1,5 +1,6 @@
 "use client";
 
+import { codeFirst, loadClientNumbers, withNumbers } from "@/lib/clientNumbers";
 import { getCurrency, loadCurrencyStore } from "@/lib/currencyStore";
 import { customerSifaRateForForm } from "@/lib/customerSifaRate";
 import { mruQuoteFor } from "@/lib/partyNet";
@@ -65,9 +66,11 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
 
   const matches = useMemo(() => {
     if (query.trim().length < 2) return [];
-    return data.accounts
-      .filter((a) => !a.deletedAt && !a.archivedAt && deviceMatchesQuery(query, a, a.clientId ? data.clients[a.clientId] : undefined))
-      .slice(0, 8);
+    const numbers = loadClientNumbers();
+    const named = withNumbers(data.clients, numbers);
+    const found = data.accounts
+      .filter((a) => !a.deletedAt && !a.archivedAt && deviceMatchesQuery(query, a, a.clientId ? named[a.clientId] : undefined));
+    return codeFirst(found, query, (a) => a.clientId, numbers).slice(0, 8);
   }, [query, data.accounts, data.clients]);
 
   function pick(a: StarlinkAccountSummary) {

@@ -294,6 +294,12 @@ public class LinkBackgroundService extends Service {
             return FloatingAssistantService.apply(LinkBackgroundService.this, arg).toString();
         }
 
+        /** 📇 The phone's contacts (PhoneContacts.apply), answered at once: a few at a time. */
+        @JavascriptInterface
+        public String phoneContacts(String arg) {
+            return PhoneContacts.apply(LinkBackgroundService.this, arg).toString();
+        }
+
         /** 📱 «كلاص» over any app (FloatingAssistantService.phone); the answer comes as window.__starnetKlas(ticket, answer). */
         @JavascriptInterface
         public void klasPhone(String arg, int ticket) {

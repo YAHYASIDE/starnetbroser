@@ -2,6 +2,7 @@
 const STORE_NAMES: Record<string, string> = {
   starnet_demo_accounts_v1: "الأجهزة",
   starnet_clients_v1: "الزبائن",
+  starnet_client_numbers_v1: "أرقام الزبائن SL-KIT",
   starnet_customer_ledger_v1: "عمليات الأجهزة",
   starnet_store_invoices_v1: "الفواتير",
   starnet_store_items_v1: "أصناف المتجر",

@@ -1,5 +1,6 @@
 "use client";
 
+import { clientHint, loadClientNumbers } from "@/lib/clientNumbers";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
 import type { StarlinkAccountSummary } from "@starnet/shared";
@@ -338,7 +339,7 @@ function FollowForm({ old, devices, clients, onClose, onSaved }: { old: FollowUp
   const [v, setV] = useState<FollowInput>(() => (old ? { ...old } : { with: "support", turn: "us" }));
   const [error, setError] = useState("");
   const deviceOptions = useMemo(() => byName(devices.map((d) => ({ id: d.id, name: d.name, hint: d.clientId ? clients[d.clientId]?.name : undefined }))), [devices, clients]);
-  const clientOptions = useMemo(() => byName(Object.values(clients).map((c) => ({ id: c.id, name: c.name, hint: c.phone }))), [clients]);
+  const clientOptions = useMemo(() => byName(Object.values(clients).map((c) => ({ id: c.id, name: c.name, hint: clientHint(c, loadClientNumbers()) }))), [clients]);
   const set = (more: FollowInput) => {
     setV((x) => ({ ...x, ...more }));
     setError("");

@@ -24,7 +24,7 @@ export interface MasrviRead {
   top?: number;
 }
 
-/** «8.1OO, 00» → «8.100,00»: as the reader writes a zero, and the space it puts after a comma. */
+/** «6.4OO, 00» → «6.400,00»: as the reader writes a zero, and the space it puts after a comma. */
 const figures = (row: string) => row.replace(/(?<=[\d.,])o{1,3}(?![a-z])/gi, (o) => "0".repeat(o.length)).replace(/(?<=\d)\s?([.,])\s?(?=\d{2,3}(?!\d))/g, "$1");
 
 /** What arrived (cents) of the page's figures; 0 = it was not read, null = not its page. A fee is never taken for the money: native MasrviRead.settle. */
