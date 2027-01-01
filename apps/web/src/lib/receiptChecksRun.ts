@@ -13,6 +13,7 @@ import { MY_NUMBERS_KEY } from "./myNumbers";
 import { digitsOnly } from "./receiptCheck";
 import { addChecks, cleanChecks, knownRefs, loadReceiptChecks, RECEIPT_CHECKS_KEY, saveReceiptChecks } from "./receiptChecks";
 import { receiptMoneyNow } from "./receiptMoneyRun";
+import { picsRound } from "./receiptPics";
 import { isRepWorkspace } from "./repMode";
 import { askKlas } from "./screenIndexRun";
 import { loadAccounts } from "./telegramCommands";
@@ -51,6 +52,7 @@ export async function receiptChecksRound(before: () => Promise<void>): Promise<n
   const phone = await askKlas(JSON.stringify({ synced: heardAt() }));
   // an older build answers without `have`
   if (!phone || typeof phone.have !== "boolean") return 0;
+  await picsRound();
   let kept = 0;
   const fresh = cleanChecks(phone.checks, currentAuthor(), shotsPhoneId());
   if (fresh.length > 0) {

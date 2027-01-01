@@ -14,11 +14,12 @@ import { CFA_PER_SIFA, receiptDateLabel } from "@/lib/receiptCheck";
 import { firstChecks, loadReceiptChecks, saveReceiptChecks, type CheckLevel, type ReceiptCheck, type ReceiptPay } from "@/lib/receiptChecks";
 import { receiptOuguiya } from "@/lib/receiptMoney";
 import { receiptMoneyNow } from "@/lib/receiptMoneyRun";
+import { removePic } from "@/lib/receiptPics";
 import { loadAccounts } from "@/lib/telegramCommands";
 import { amountText, dayTime, SHOT_BANK_LABELS } from "@/lib/waReceipts";
 import { shotsPhoneId } from "@/lib/waReceiptsDeps";
 
-const LEVEL: Record<CheckLevel, { icon: string; label: string; look: string }> = {
+export const LEVEL: Record<CheckLevel, { icon: string; label: string; look: string }> = {
   ok: { icon: "✅", label: "سليم", look: "good" },
   warn: { icon: "🟠", label: "انتبه", look: "doubt" },
   fake: { icon: "🔴", label: "غالبًا مزوّر", look: "fake" },
@@ -27,7 +28,7 @@ const LEVEL: Record<CheckLevel, { icon: string; label: string; look: string }> =
 
 const PAGE = 40;
 
-function useDevices(): StarlinkAccountSummary[] | null {
+export function useDevices(): StarlinkAccountSummary[] | null {
   const [accounts, setAccounts] = useState<StarlinkAccountSummary[] | null>(null);
   useEffect(() => void loadAccounts().then(setAccounts), []);
   return accounts;
@@ -80,6 +81,16 @@ export function ReceiptPaySheet({ pay, onClose }: { pay: ReceiptPay; onClose: ()
   );
 }
 
+/** The check and its picture; null = he said no. */
+export function removeReceiptCheck(c: ReceiptCheck): ReceiptCheck[] | null {
+  if (!window.confirm("حذف هذا الفحص وصورته من هواتفكم؟ إن جاء الإيصال مرة أخرى سيظهر كأنه لم يُفحص. (نسخة الصورة في Google Drive تبقى)")) return null;
+  const ref = normalizeRef(c.ref);
+  const next = loadReceiptChecks().filter((x) => normalizeRef(x.ref) !== ref);
+  saveReceiptChecks(next);
+  void removePic(c.ref);
+  return next;
+}
+
 /** 🧾 Every receipt «كلاص» checked, on any phone of the team. */
 export function ReceiptChecksSheet({ onClose, onPay }: { onClose: () => void; onPay: (p: ReceiptPay) => void }) {
   const [list, setList] = useState<ReceiptCheck[]>(loadReceiptChecks);
@@ -95,11 +106,8 @@ export function ReceiptChecksSheet({ onClose, onPay }: { onClose: () => void; on
   }, [list, query]);
 
   function remove(c: ReceiptCheck) {
-    if (!window.confirm("حذف هذا الفحص؟ إن جاء الإيصال مرة أخرى سيظهر كأنه لم يُفحص.")) return;
-    const ref = normalizeRef(c.ref);
-    const next = loadReceiptChecks().filter((x) => normalizeRef(x.ref) !== ref);
-    saveReceiptChecks(next);
-    setList(next);
+    const next = removeReceiptCheck(c);
+    if (next) setList(next);
   }
 
   return (

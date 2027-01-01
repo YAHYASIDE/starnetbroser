@@ -194,15 +194,15 @@ public class AssistantAccessibilityService extends AccessibilityService {
     }
 
     /** 🧾 The rows of the receipt on the screen: from its picture, and from the page's own text when there is no number in the picture (a bank's app). */
-    static void readReceipt(Words done) {
+    static void readReceipt(ScreenPhoto.Page done) {
         AssistantAccessibilityService service = connected;
         if (service == null) {
-            done.tell(null);
+            done.tell(null, null);
             return;
         }
-        ScreenPhoto.readRows(service, rows -> {
-            if (numbered(rows)) done.tell(rows);
-            else readScreen(words -> done.tell(numbered(words) || binanceInFront() ? words : rows));
+        ScreenPhoto.readRows(service, (rows, small) -> {
+            if (numbered(rows)) done.tell(rows, small);
+            else readScreen(words -> done.tell(numbered(words) || binanceInFront() ? words : rows, null));
         });
     }
 

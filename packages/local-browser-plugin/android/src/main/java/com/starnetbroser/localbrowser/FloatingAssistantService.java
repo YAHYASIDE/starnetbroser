@@ -113,6 +113,7 @@ public class FloatingAssistantService extends Service {
             if (!on) ask.remove("known");
             ReceiptDesk.apply(context, ask, answer);
             answer.put("on", on);
+            if (ask.has("pics")) answer.put("pics", ReceiptShelf.apply(context, ask.getJSONObject("pics")));
             final FloatingAssistantService service = live;
             if (service != null && ask.has("known")) service.main.post(service::receiptNews);
         } catch (JSONException e) {
@@ -652,12 +653,14 @@ public class FloatingAssistantService extends Service {
         readAround();
         // without the button over the picture, or it would be read
         aside(true);
-        main.postDelayed(() -> AssistantAccessibilityService.readReceipt(rows -> main.post(() -> {
+        main.postDelayed(() -> AssistantAccessibilityService.readReceipt((rows, small) -> main.post(() -> {
             if (button == null || mine != look) return;
             aside(false);
             // a fault in reading one receipt never closes the app and the buttons with it (his Dec 31 2026 report)
             try {
+                picture = small;
                 judge(rows == null ? new java.util.ArrayList<>() : rows);
+                picture = null;
             } catch (RuntimeException | LinkageError | StackOverflowError e) {
                 android.util.Log.e("StarNet", "receipt check failed", e);
                 closePanel();
@@ -667,6 +670,16 @@ public class FloatingAssistantService extends Service {
         main.postDelayed(() -> {
             aside(false);
         }, 6000);
+    }
+
+    /** 🗂️ The receipt's small picture, while it is judged. */
+    private byte[] picture;
+
+    /** Into the archive: a receipt he was sent - not a page of his own bank, whose balance the other managers would see. */
+    private void shelve(ReceiptRead.Receipt r, long now) {
+        if (picture == null) return;
+        String app = AssistantAccessibilityService.live() == null ? "" : AssistantAccessibilityService.live().appOnScreen();
+        if (BankNotice.bankInFront(app, PhoneHands.label(this, app)) == null) ReceiptShelf.put(this, r, picture, now);
     }
 
     private void judge(List<String> rows) {
@@ -685,6 +698,7 @@ public class FloatingAssistantService extends Service {
         receiptId = "";
         if (!r.many && r.ref != null) {
             receiptId = keepNow(r, ReceiptDesk.look(this, r, ""), now);
+            shelve(r, now);
             if (!receiptId.isEmpty()) LinkBackgroundService.receiptChecked();
         }
         showReceipt(r, ReceiptDesk.look(this, r, receiptId), now);

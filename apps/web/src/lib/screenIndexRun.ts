@@ -24,6 +24,8 @@ export interface KlasAnswer {
   /** 🧾 The receipts' side (lib/receiptChecksRun.ts): is their list on the phone, and what was checked and not kept yet. */
   have?: boolean;
   checks?: unknown;
+  /** 🗂️ The receipts' pictures (lib/receiptPics.ts). */
+  pics?: unknown;
 }
 
 /** "" = is the list wanted? Else the list, kept beside it. Null = not on a phone, or an older build. */

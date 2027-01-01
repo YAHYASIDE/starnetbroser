@@ -22823,6 +22823,22 @@ html.chat-open .chat-attached, html.chat-open .chat-note { margin: 0; padding: 4
 .shot-marks .is-picked { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); }
 .shot-bank { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .shot-picture { width: 100%; border: 1px solid var(--border); border-radius: var(--radius-md); }
+/* 🗂️ «أرشيف الإيصالات» (Jan 1 2027). */
+.archive-months { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.archive-months .klas-chip { flex: none; min-height: 40px; white-space: nowrap; }
+.archive-months .is-picked { border-color: var(--brand); background: var(--brand); color: var(--brand-contrast); }
+.archive-day { display: grid; gap: 8px; }
+.archive-day-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 48px; padding: 8px 12px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface-alt); color: var(--text); font: inherit; text-align: start; }
+.archive-day-head span { flex: none; color: var(--text-muted); font-size: 0.85rem; }
+.archive-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0; padding: 0; list-style: none; }
+.archive-shot { display: grid; gap: 2px; width: 100%; padding: 4px 4px 6px; border: 1px solid var(--border); border-radius: var(--radius-md); background: var(--surface); color: var(--text); font: inherit; text-align: center; overflow: hidden; }
+.archive-shot.is-fake { border-color: var(--red); }
+.archive-shot.is-doubt { border-color: var(--orange); }
+.archive-shot img, .archive-blank { width: 100%; height: 128px; border-radius: 8px; background: var(--surface-alt); object-fit: cover; }
+.archive-blank { display: grid; place-items: center; color: var(--text-muted); font-size: 0.75rem; }
+.archive-shot strong { font-size: 0.82rem; overflow-wrap: anywhere; }
+.archive-shot small { color: var(--text-muted); font-size: 0.72rem; overflow-wrap: anywhere; }
+.archive-none { display: grid; gap: 10px; padding: 24px 14px; border: 1px dashed var(--border); border-radius: var(--radius-md); text-align: center; line-height: 1.6; }
 
 /* 📌 «رصيدي على الشاشة» (Dec 30 2026). */
 .money-line-open { min-height: 44px; margin: 8px 0; font-weight: 700; }

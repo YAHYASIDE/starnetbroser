@@ -20,7 +20,8 @@ import java.util.concurrent.Executors;
 
 /**
  * 📷 «من الصورة»: what is written inside a picture on the screen (a KIT sticker, a screenshot he was sent). The phone takes the picture of the screen
- * and reads it itself (ML Kit, offline; Latin letters and numbers); the picture is never saved and never leaves the phone.
+ * and reads it itself (ML Kit, offline; Latin letters and numbers). The picture is never saved and never leaves the phone - but a receipt's, which goes small
+ * into the archive he asked for (ReceiptShelf).
  */
 final class ScreenPhoto {
 
@@ -58,13 +59,18 @@ final class ScreenPhoto {
     }
 
     private static String jpeg(Bitmap picture) {
+        byte[] small = small(picture);
+        return small == null ? null : android.util.Base64.encodeToString(small, android.util.Base64.NO_WRAP);
+    }
+
+    private static byte[] small(Bitmap picture) {
         try {
             int width = Math.min(720, picture.getWidth());
             Bitmap small = Bitmap.createScaledBitmap(picture, width, Math.round(picture.getHeight() * (width / (float) picture.getWidth())), true);
             java.io.ByteArrayOutputStream out = new java.io.ByteArrayOutputStream();
             small.compress(Bitmap.CompressFormat.JPEG, 62, out);
             if (small != picture) free(small);
-            return android.util.Base64.encodeToString(out.toByteArray(), android.util.Base64.NO_WRAP);
+            return out.toByteArray();
         } catch (RuntimeException | OutOfMemoryError e) {
             return null;
         }
@@ -110,16 +116,26 @@ final class ScreenPhoto {
         }
     }
 
+    interface Page {
+        /** `small` = the picture (JPEG), when a receipt's number was read in it. */
+        void tell(List<String> rows, byte[] small);
+    }
+
     /** 🧾 The rows of the page, a label beside its value (ReceiptRead). */
-    static void readRows(AccessibilityService service, Done done) {
+    static void readRows(AccessibilityService service, Page done) {
         take(service, picture -> {
             if (picture == null) {
-                done.tell(null);
+                done.tell(null, null);
                 return;
             }
             Done end = rows -> {
-                free(picture);
-                done.tell(rows);
+                byte[] small = null;
+                try {
+                    if (rows != null && number(rows)) small = small(picture);
+                } finally {
+                    free(picture);
+                }
+                done.tell(rows, small);
             };
             text(picture, first -> guard(() -> {
                 if (first == null) {

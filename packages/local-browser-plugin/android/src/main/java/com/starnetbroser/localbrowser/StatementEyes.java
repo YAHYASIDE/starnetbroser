@@ -183,7 +183,7 @@ final class StatementEyes {
         final CountDownLatch done = new CountDownLatch(1);
         host.hide(true);
         SystemClock.sleep(250);
-        ScreenPhoto.readRows(service, rows -> {
+        ScreenPhoto.readRows(service, (rows, picture) -> {
             if (rows != null && done.getCount() > 0) out.addAll(rows);
             done.countDown();
         });

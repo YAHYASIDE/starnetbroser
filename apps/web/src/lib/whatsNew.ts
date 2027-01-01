@@ -31,6 +31,26 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2027-01-01-receipt-archive",
+    date: "2027-01-01",
+    title: "🗂️ أرشيف الإيصالات بالصور",
+    steps: [
+      {
+        path: "/transfers",
+        target: "receipt-archive",
+        title: "كل إيصال بصورته في يومه",
+        before: "يُحفظ رقم الإيصال ومبلغه فقط، بلا صورة.",
+        after: "كل إيصال تفحصه بزر «كلاص» تُحفظ صورته هنا: الشهر، ثم اليوم، ثم صور ذلك اليوم. اضغط الصورة لتكبر وترى من فحصها وما سُجّل بها. يراها كل المسؤولين، ولا يراها المندوبون.",
+      },
+      {
+        path: "/transfers",
+        target: "receipt-archive",
+        title: "نسخة في Google Drive",
+        after: "إن كان الهاتف مربوطًا بـ Google Drive تُنسخ الصور وحدها في مجلد شهرها ويومها. بعد شهر تُمحى من الهاتف ليبقى خفيفًا، وتفتحها من الأرشيف نفسه.",
+      },
+    ],
+  },
+  {
     id: "2027-01-01-klas-knows-customer",
     date: "2027-01-01",
     title: "👤 كلاص يعرف الزبون، ونوافذ أصغر",

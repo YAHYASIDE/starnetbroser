@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
 import { MyNumbersSheet } from "@/components/MyNumbersSheet";
+import { ReceiptArchiveSheet } from "@/components/ReceiptArchive";
 import { ReceiptChecksSheet, ReceiptPaySheet } from "@/components/ReceiptChecks";
 import { SHOTS_NOW, WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { hasClaudeKey } from "@/lib/claudeClient";
@@ -78,6 +79,7 @@ export default function TransfersPage() {
   // 🧾 what «كلاص» checked over the other apps
   const [checks, setChecks] = useState(0);
   const [checksOpen, setChecksOpen] = useState(false);
+  const [archive, setArchive] = useState(false);
   const [pay, setPay] = useState<ReceiptPay | null>(null);
   // 🔢 null = closed; "" = opened by hand; else the number of the receipt he checked
   const [mine, setMine] = useState<string | null>(null);
@@ -201,6 +203,9 @@ export default function TransfersPage() {
 
       <button type="button" className="dialog-secondary" data-tour="klas-receipts" onClick={() => setChecksOpen(true)}>
         🧾 فحوص «كلاص» ({checks})
+      </button>
+      <button type="button" className="dialog-secondary" data-tour="receipt-archive" onClick={() => setArchive(true)}>
+        🗂️ أرشيف الإيصالات بالصور
       </button>
       <button type="button" className="dialog-secondary" data-tour="my-numbers" onClick={() => setMine("")}>
         🔢 أرقامي وحساباتي
@@ -347,6 +352,7 @@ export default function TransfersPage() {
 
       {mine !== null && <MyNumbersSheet key={mine} ask={mine || undefined} onClose={() => setMine(null)} />}
       {checksOpen && !pay && <ReceiptChecksSheet onClose={() => setChecksOpen(false)} onPay={setPay} />}
+      {archive && !pay && <ReceiptArchiveSheet onClose={() => setArchive(false)} onPay={setPay} />}
       {pay && <ReceiptPaySheet key={pay.ref} pay={pay} onClose={() => setPay(null)} />}
       {open && <ShotSheet row={open} onClose={() => setOpenId(null)} onOpen={setOpenId} onChange={load} />}
     </main>
