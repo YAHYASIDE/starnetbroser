@@ -1,0 +1,13 @@
+import { describe,it,expect } from "vitest";
+import { buildBridgeInvoice, spread, type BridgeConfig } from "./hisassBridge";
+import type { Invoice } from "./invoiceStore";
+
+const cfg:BridgeConfig={token:"dummy",currency:"MRU",factor:1,since:"2027-01-01",items:{device:"target-item"},reps:{rep:"target-rep"}};
+const inv:Invoice={id:"invoice-1",kind:"sale",date:"2027-01-01",currencyCode:"MRU",lines:[{itemId:"device",unitCost:112000,quantity:2,unitPrice:150000,transactionId:"t1",shippingCharge:1000,shippingCost:2000,units:[{id:"unit-a",kit:"private-kit"},{id:"unit-b",name:"private-name"}]}],discount:1000,paidAmount:300000,representativeId:"rep",repShare:{mode:"profit",percent:10},createdAt:"2027-01-01T00:00:00Z",clientId:"private-client"};
+describe("Hisass read-only export",()=>{
+ it("preserves exact locked invoice totals, fees and shipping across units without customer or device identifiers",()=>{const before=JSON.stringify(inv),b=buildBridgeInvoice(inv,cfg);expect(b.kind).toBe("send");if(b.kind!=="send")throw Error();const u=b.invoice.units;expect(u).toHaveLength(2);expect(u.reduce((s,x)=>s+x.amount,0)).toBe(300000);expect(u.reduce((s,x)=>s+x.cost,0)).toBe(224000);expect(u.reduce((s,x)=>s+x.shipping,0)).toBe(2000);expect(u.reduce((s,x)=>s+x.commission,0)).toBe(7400);expect(JSON.stringify(b)).not.toContain("private-");expect(JSON.stringify(inv)).toBe(before);expect(buildBridgeInvoice(inv,cfg)).toEqual(b)});
+ it("requires fully paid invoices and explicit currency mapping",()=>{expect(buildBridgeInvoice({...inv,paidAmount:10},cfg).kind).toBe("review");expect(buildBridgeInvoice({...inv,currencyCode:"USD"},cfg).kind).toBe("review");expect(buildBridgeInvoice(inv,{...cfg,items:{}}).kind).toBe("review")});
+ it("does not mirror return, missing cost or negative commission",()=>{expect(buildBridgeInvoice({...inv,returnOfInvoiceId:"old"},cfg).kind).toBe("review");expect(buildBridgeInvoice({...inv,lines:[{...inv.lines[0],unitCost:undefined}]},cfg).kind).toBe("review");expect(buildBridgeInvoice({...inv,repShare:{mode:"amount",amount:-1}},cfg).kind).toBe("review")});
+ it("skips older and non-representative invoices",()=>{expect(buildBridgeInvoice({...inv,date:"2026-12-31"},cfg).kind).toBe("skip");expect(buildBridgeInvoice({...inv,representativeId:undefined},cfg).kind).toBe("skip")});
+ it("apportions rounded money exactly and converts only by configured factor",()=>{expect(spread(10,[1,1,1])).toEqual([4,3,3]);const b=buildBridgeInvoice(inv,{...cfg,factor:10});if(b.kind!=="send")throw Error();expect(b.invoice.units.reduce((s,x)=>s+x.amount,0)).toBe(3000000);expect(b.invoice.units.reduce((s,x)=>s+x.commission,0)).toBe(74000)});
+});
