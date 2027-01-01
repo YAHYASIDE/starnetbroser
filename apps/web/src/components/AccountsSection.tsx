@@ -5,6 +5,7 @@ import { customerSifaRateForForm } from "@/lib/customerSifaRate";
 import { isUsableSifaRate, sifaToMru } from "@/lib/sifaMru";
 import { foldedAmountText, foldedNote, foldedRowNote } from "@/lib/sifaFold";
 import { CustomerSifaRateLine } from "./CustomerSifaRateLine";
+import { useKeepScrollOnReorder } from "./useKeepScrollOnReorder";
 import { FrancHint } from "./FrancHint";
 import { askDeleteCode } from "@/components/DeleteCodePrompt";
 import { byLastActivity, clientLastActivity } from "@/lib/clientActivity";
@@ -17,7 +18,7 @@ import { useMyReminders } from "@/lib/useMyReminders";
 import { isRepWorkspace } from "@/lib/repMode";
 import { SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
 import { DateInput } from "./DateInput";
-import { ChangeEvent, CSSProperties, Fragment, FormEvent, useEffect, useMemo, useState } from "react";
+import { ChangeEvent, CSSProperties, Fragment, FormEvent, useEffect, useMemo, useRef, useState } from "react";
 import { StarlinkAccountSummary } from "@starnet/shared";
 import { Client, clientDeleteQuestion, CreateClientInput } from "@/lib/clientStore";
 import { clientRepIds, clientRepOrigins, matchesClientOwner, type ClientOwnerFilter } from "@/lib/repDebts";
@@ -363,6 +364,12 @@ export function PartyDirectory({
     if (isClients) return [...matching].sort((a, b) => byLastActivity({ activity: a.activity, name: a.party.name }, { activity: b.activity, name: b.party.name }));
     return [...matching].sort((a, b) => (a.due === b.due ? a.party.name.localeCompare(b.party.name, "ar") : a.due ? -1 : 1));
   }, [rows, ownerRows, query, isClients, balance, category]);
+  // 📍 the customer he worked on moves to the top; the screen stays where he was (his Jan 1 2027 ask)
+  const cardList = useRef<HTMLUListElement>(null);
+  useKeepScrollOnReorder(
+    useMemo(() => filtered.map((r) => r.party.id), [filtered]),
+    cardList,
+  );
   const counts = useMemo(() => {
     const c = categoryCounts(ownerRows);
     const all = categoryCounts(rows);
@@ -419,7 +426,7 @@ export function PartyDirectory({
   // its statement beside it on the left.
   const renderParty = ({ party, totals }: (typeof filtered)[number], pane = false) =>
     editingPartyId === party.id ? (
-      <li key={party.id} className="party-card">
+      <li key={party.id} className="party-card" data-reorder-id={party.id}>
         <PartyForm
           initial={party}
           submitLabel="حفظ"
@@ -801,7 +808,7 @@ export function PartyDirectory({
           <div className="party-split-pane">{picked && <ul className="party-card-list">{renderParty(picked, true)}</ul>}</div>
         </div>
       ) : (
-        <ul className="party-card-list">{filtered.map((row) => renderParty(row))}</ul>
+        <ul className="party-card-list" ref={cardList}>{filtered.map((row) => renderParty(row))}</ul>
       )}
     </div>
   );
@@ -1031,6 +1038,7 @@ function PartyCard({
 
   return (
     <li
+      data-reorder-id={party.id}
       className={`party-card party-card-${isClient ? "client" : "supplier"}`}
       style={{ "--party-hue": partyHue(party.id) } as CSSProperties}
     >
