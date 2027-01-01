@@ -38,10 +38,51 @@ public class LessonTextTest {
 
     @Test
     public void asksAfterEachStepAndKeepsHisAnswer() {
-        assertEquals("📍 الخطوة 2: اضغط «Next»\n❓ ما هذا الزر؟ ولماذا ضغطته؟", LessonText.askLine(2, "اضغط «Next»"));
+        assertEquals("📍 الخطوة 2: اضغط «Next»\n❓ لماذا فعلنا هذا؟", LessonText.askLine(2, "اضغط «Next»"));
         assertEquals("ليفتح صفحة الدفع", LessonText.answer("  ليفتح\n  صفحة   الدفع "));
         assertEquals("", LessonText.answer("   "));
         assertEquals("", LessonText.answer(null));
         assertEquals(300, LessonText.answer(new String(new char[400]).replace('\0', 'ب')).length());
+    }
+
+    @Test
+    public void knowsWhatABoxWants() {
+        assertEquals("kit", LessonText.guess("text", "Starlink identifier or KIT"));
+        assertEquals("kit", LessonText.guess("text", "معرّف Starlink"));
+        assertEquals("first", LessonText.guess("text", "First name *"));
+        assertEquals("last", LessonText.guess("text", "اسم العائلة"));
+        assertEquals("name", LessonText.guess("text", "Full name"));
+        assertEquals("name", LessonText.guess("text", "Name *"));
+        assertEquals("", LessonText.guess("text", "Company name"));
+        assertEquals("phone", LessonText.guess("phone", "x"));
+        assertEquals("hand", LessonText.guess("card", "Card number"));
+        assertEquals("hand", LessonText.guess("code", "Verification code"));
+    }
+
+    @Test
+    public void aPasswordIsOfferedOnlyForAPasswordBox() {
+        assertEquals(java.util.Arrays.asList("password", "hand"), LessonText.puts("password", "Password"));
+        java.util.List<String> name = LessonText.puts("text", "Last name");
+        assertEquals("last", name.get(0));
+        assertFalse(name.contains("password"));
+        assertTrue(name.contains("fixed") && name.contains("hand"));
+        assertEquals("✍️ كتبتُ «اسم العائلة» في «Last name». هكذا كل مرة.", LessonText.wrote("last", "Last name"));
+    }
+
+    @Test
+    public void aCountryChangesAndAPageOfOneAccountIsNotReopened() {
+        assertTrue(LessonText.changes("Country"));
+        assertFalse(LessonText.changes("Plan"));
+        assertEquals("https://www.starlink.com/activate", LessonText.startUrl("https://www.starlink.com/activate?x=1#a"));
+        assertEquals(null, LessonText.startUrl("https://www.starlink.com/account/service-line/AST-1234567"));
+        assertEquals(null, LessonText.startUrl("https://example.com/activate"));
+    }
+
+    @Test
+    public void aCardIsNeverKept() {
+        assertEquals(java.util.Collections.singletonList("hand"), LessonText.puts("card", "Card number"));
+        assertEquals(java.util.Collections.singletonList("hand"), LessonText.puts("code", "Verification code"));
+        assertFalse(LessonText.mayKeep("4000 0000 0000 0002"));
+        assertTrue(LessonText.mayKeep("KIT00000001"));
     }
 }

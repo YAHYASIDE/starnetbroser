@@ -3,8 +3,7 @@ import {
   AssistantRecipe,
   describeStep,
   isMoneyLabel,
-  phraseProblem,
-  recipeForCommand,
+  nameProblem,
   recipeNeedsApproval,
   RecipeStep,
   stepNeedsApproval,
@@ -14,8 +13,8 @@ import {
 
 const tap = (text: string, desc = ""): RecipeStep => ({ kind: "tap", text, desc, x: null, y: null });
 
-function recipe(id: string, phrase: string, steps: RecipeStep[] = [tap("ok")]): AssistantRecipe {
-  return { id, name: id, phrase, packageName: "com.example.app", appLabel: "التطبيق", steps, createdAt: "2026-12-07" };
+function recipe(id: string, steps: RecipeStep[] = [tap("ok")]): AssistantRecipe {
+  return { id, name: id, packageName: "com.example.app", appLabel: "التطبيق", steps, createdAt: "2026-12-07" };
 }
 
 describe("money words", () => {
@@ -37,8 +36,8 @@ describe("money words", () => {
     expect(stepNeedsApproval(tap("تأكيد"))).toBe(true);
     expect(stepNeedsApproval(tap("الصفحة"))).toBe(false);
     expect(stepNeedsApproval({ kind: "wait", ms: 500 })).toBe(false);
-    expect(recipeNeedsApproval(recipe("a", "بيع", [tap("الزبائن"), tap("ادفع")]))).toBe(true);
-    expect(recipeNeedsApproval(recipe("a", "عرض", [tap("الزبائن")]))).toBe(false);
+    expect(recipeNeedsApproval(recipe("a", [tap("الزبائن"), tap("ادفع")]))).toBe(true);
+    expect(recipeNeedsApproval(recipe("a", [tap("الزبائن")]))).toBe(false);
   });
 });
 
@@ -79,22 +78,11 @@ describe("stepsProblem", () => {
   });
 });
 
-describe("phraseProblem", () => {
-  it("refuses a word that is already a command of the app or of another recipe", () => {
-    expect(phraseProblem("الزبائن", [])).not.toBeNull();
-    expect(phraseProblem("بيع", [recipe("r1", "بيع")])).not.toBeNull();
-    expect(phraseProblem("بيع", [recipe("r1", "بيع")], "r1")).toBeNull();
-    expect(phraseProblem("ب", [])).not.toBeNull();
-    expect(phraseProblem("بيع منتج", [])).toBeNull();
-  });
-});
-
-describe("recipeForCommand", () => {
-  it("finds the recipe a spoken word names", () => {
-    const recipes = [recipe("r1", "بيع"), recipe("r2", "بيع الكروت")];
-    expect(recipeForCommand("بيع", recipes)?.id).toBe("r1");
-    expect(recipeForCommand("نفذ بيع الكروت الآن", recipes)?.id).toBe("r2");
-    expect(recipeForCommand("ما الفلوس", recipes)).toBeNull();
-    expect(recipeForCommand("", recipes)).toBeNull();
+describe("nameProblem", () => {
+  it("a recipe needs a name of its own", () => {
+    expect(nameProblem("بيع", [recipe("بيع")])).not.toBeNull();
+    expect(nameProblem("بيع", [recipe("بيع")], "بيع")).toBeNull();
+    expect(nameProblem("ب", [])).not.toBeNull();
+    expect(nameProblem("بيع منتج", [])).toBeNull();
   });
 });

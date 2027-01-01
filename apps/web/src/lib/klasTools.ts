@@ -3,13 +3,11 @@
 /**
  * 🛠️ «كلاص»'s hands: the app's read tools (lib/assistantTools.ts) + answers from the records (lib/assistantAnswers.ts) +
  * actions he chose it may do by itself (his Dec 29 2026 «كل شيء وحده تمامًا»): record a customer's payment, an expense
- * from «الكاش», a reminder, remember a fact, prepare a WhatsApp message, open a page. Every action is a normal record
- * (reviewable, deletable) and goes in «ما فعله كلاص» (lib/klasLog.ts) with «↩️ تراجع». Each call is noted, so a command
- * Claude worked out becomes a skill (lib/klasMemory.ts).
+ * from «الكاش», a reminder, remember a fact, prepare a WhatsApp message. Every action is a normal record
+ * (reviewable, deletable) and goes in «ما فعله كلاص» (lib/klasLog.ts) with «↩️ تراجع».
  */
 
 import type { AssistantTool } from "./claudeClient";
-import { answerText } from "./toolAnswer";
 import { assistantTools } from "./assistantTools";
 import { answerIntent } from "./assistantAnswers";
 import type { AssistantIntent, DeviceQuestion } from "./assistantIntents";
@@ -31,18 +29,15 @@ import { loadPartyAdjustments } from "./partyBalanceStore";
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
 import { fuzzyMatches, matches } from "./homeInsights";
 import { buildWhatsAppLink } from "./whatsapp";
-import { addFact, addWay, loadFacts, loadWays, saveFacts, saveWays, type KlasCall } from "./klasMemory";
+import { addFact, addWay, loadFacts, loadWays, saveFacts, saveWays } from "./klasMemory";
 import { logKlasAction } from "./klasLog";
 import { withoutSeen } from "./klasSeen";
 import { klasRecordTools } from "./klasRecords";
 import { klasFollowTool } from "./klasFollow";
-import { VOICE_TARGETS } from "./voiceCommands";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
-/** What a run did besides its words: a page to open, a WhatsApp message ready, whether records changed. */
+/** What a run did besides its words: a WhatsApp message ready, whether records changed. */
 export interface KlasEffects {
-  calls: KlasCall[];
-  openRoute?: string;
   whatsapp?: { link: string; text: string; to: string };
   changed: boolean;
   /** 💬 the open conversation it wrote down (save_followup) */
@@ -101,16 +96,8 @@ async function records(accounts?: StarlinkAccountSummary[]) {
 const QUESTION_KINDS = ["till", "todayIn", "debtors", "owe", "devices", "repDevices", "find"] as const;
 const DEVICE_WHICH: DeviceQuestion[] = ["today", "tomorrow", "week", "expired", "stopped", "signedOut", "restricted"];
 
-/** The tools, each noting its call in `effects`. */
+/** The tools. What a run did besides its words goes in `effects`. */
 export function klasTools(effects: KlasEffects): AssistantTool[] {
-  const noted = (tool: AssistantTool): AssistantTool => ({
-    ...tool,
-    run: async (input) => {
-      effects.calls.push({ tool: tool.name, args: input });
-      return tool.run(input);
-    },
-  });
-
   const own: AssistantTool[] = [
     {
       name: "records_question",
@@ -261,19 +248,8 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
         return "جاهزة: سيفتح واتساب والرسالة مكتوبة.";
       },
     },
-    {
-      name: "open_page",
-      description: `Opens a page of the app after your answer. route one of: ${VOICE_TARGETS.map((t) => t.route).join(", ")}; or /clients?q=NAME, /?q=DEVICE.`,
-      schema: { type: "object", properties: { route: { type: "string" } }, required: ["route"] },
-      run: (input) => {
-        const route = str(input.route);
-        if (!route.startsWith("/")) return "مسار غير صحيح.";
-        effects.openRoute = route;
-        return "سأفتحها.";
-      },
-    },
   ];
-  return [...assistantTools(), ...own, ...klasRecordTools(effects), klasFollowTool(effects)].map(noted);
+  return [...assistantTools(), ...own, ...klasRecordTools(effects), klasFollowTool(effects)];
 }
 
 const WRITES = new Set(["record_payment", "add_expense", "add_reminder", "add_customer", "edit_customer", "edit_device", "save_followup"]);
@@ -298,16 +274,4 @@ export function askForMany(tools: AssistantTool[], confirm: (question: string) =
         }
       : t,
   );
-}
-
-/** A learned skill's calls, run here without Claude: the tools' own words are the answer. */
-export async function runCallsLocally(calls: KlasCall[], effects: KlasEffects): Promise<string> {
-  const tools = klasTools(effects);
-  const out: string[] = [];
-  for (const call of calls) {
-    const tool = tools.find((t) => t.name === call.tool);
-    if (!tool) return "";
-    out.push(answerText(await tool.run(call.args)));
-  }
-  return out.join("\n\n");
 }

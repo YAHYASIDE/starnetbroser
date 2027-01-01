@@ -35,3 +35,21 @@ describe("the assistant's prefilled payment link", () => {
     expect(parseHomePaymentPrefill("?pay=d1&amount=20&cur=EUR")).toEqual({ amount: 20, currency: undefined });
   });
 });
+
+describe("«حساب جديد» from the floating «كلاص»", () => {
+  it("says how the lesson finishes it, and waits for the home page", async () => {
+    const { askHomeAction, lessonOfAction, takeHomeAction } = await import("./homeActions");
+    expect(parseHomeAction("?action=new-account-do")).toBe("new-account-do");
+    expect(parseHomeAction("?action=new-account-pay")).toBeNull();
+    expect(lessonOfAction("new-account-teach")).toBe("teach");
+    expect(lessonOfAction("new-account")).toBeNull();
+    expect(lessonOfAction("add-account")).toBeUndefined();
+    const g = globalThis as { window?: unknown };
+    const before = g.window;
+    g.window ??= { dispatchEvent: () => true };
+    askHomeAction("recipes", "?action=recipes&recipe=r1");
+    expect(takeHomeAction()).toEqual({ action: "recipes", recipe: "r1" });
+    expect(takeHomeAction()).toBeNull();
+    if (before === undefined) delete g.window;
+  });
+});

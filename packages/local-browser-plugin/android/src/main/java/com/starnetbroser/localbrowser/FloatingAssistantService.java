@@ -67,6 +67,11 @@ public class FloatingAssistantService extends Service {
         return context.getSharedPreferences(PREFS, MODE_PRIVATE);
     }
 
+    /** 📚 The names of his recipes, for the list in this window. */
+    static void recipeNames(Context context, JSONArray names) {
+        prefs(context).edit().putString("recipeNames", names == null ? "[]" : names.toString()).apply();
+    }
+
     static boolean isWanted(Context context) {
         return prefs(context).getBoolean("on", false);
     }
@@ -266,6 +271,11 @@ public class FloatingAssistantService extends Service {
             }
             AssistantAccessibilityService.stopRecording();
             openApp("/?action=recipes");
+            return;
+        }
+        // 🎓 teaching in a device's browser: the button ends it, as over the other apps
+        if (AccountBrowserActivity.isTeaching()) {
+            AccountBrowserActivity.endTeaching();
             return;
         }
         if (panel != null || SystemClock.uptimeMillis() - closedByTouch < 600) {
@@ -481,7 +491,8 @@ public class FloatingAssistantService extends Service {
             aside(false);
             // inside a conversation it knows who it is (or can add them) without the picture
             if (lines == null && talkingIn.isEmpty()) Toast.makeText(this, "هذه الشاشة محمية أو لا يسمح الهاتف بقراءة صورتها", Toast.LENGTH_LONG).show();
-            else show(ScreenRead.pick(lines == null ? new java.util.ArrayList<>() : lines), lines != null, codes == null ? new java.util.ArrayList<>() : codes);
+            // the window opens all the same: teaching and his recipes start from it
+            show(ScreenRead.pick(lines == null ? new java.util.ArrayList<>() : lines), lines != null, codes == null ? new java.util.ArrayList<>() : codes);
         })), 350);
         // whatever happens, the button comes back
         main.postDelayed(() -> {
@@ -940,11 +951,65 @@ public class FloatingAssistantService extends Service {
         public void onTalk() {
             closePanel();
             AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
-            String front = eyes == null ? "" : eyes.currentPackage();
             String[] device = AccountBrowserActivity.front();
-            // inside STAR NET the conversation there knows its pages better - but a device's browser is a page like any other
-            if (eyes == null || (front.equals(getPackageName()) && device == null)) openApp("/?action=voice");
-            else talk().write(device != null ? device[1] : PhoneHands.label(FloatingAssistantService.this, front));
+            // over STAR NET's own pages too: he is only here now (his Jan 1 2027 choice), and reads its records without the page
+            talk().write(device != null ? device[1] : eyes == null ? "" : PhoneHands.label(FloatingAssistantService.this, eyes.currentPackage()));
+        }
+
+        @Override
+        public void onTeach(boolean fresh) {
+            closePanel();
+            if (fresh) {
+                openApp("/?action=new-account-teach");
+                return;
+            }
+            if (AccountBrowserActivity.teachHere()) return;
+            AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+            String front = eyes == null ? "" : eyes.currentPackage();
+            // over STAR NET or the phone's home page: which app is asked there
+            if (front.isEmpty() || front.equals(getPackageName()) || !AssistantAccessibilityService.teach(FloatingAssistantService.this, front)) openApp("/?action=recipes");
+            else Toast.makeText(FloatingAssistantService.this, "🎓 افعل الخطوات ببطء. أعدّ ضغطاتك هنا، واضغطني عندما تنتهي", Toast.LENGTH_LONG).show();
+        }
+
+        @Override
+        public void onRecipes(boolean show) {
+            closePanel();
+            if (!show) {
+                tapped();
+                return;
+            }
+            JSONArray lessons = new JSONArray();
+            JSONArray all = LessonFiles.list(getFilesDir());
+            boolean taught = false;
+            try {
+                for (int i = 0; i < all.length(); i++) {
+                    JSONObject l = all.optJSONObject(i);
+                    // the new-account one is the first card
+                    if (l.optBoolean("newAccount")) {
+                        taught = true;
+                        continue;
+                    }
+                    JSONArray steps = l.optJSONArray("steps");
+                    lessons.put(new JSONObject().put("id", l.optString("id")).put("name", l.optString("name")).put("steps", steps == null ? 0 : steps.length()));
+                }
+            } catch (JSONException impossible) {
+                // plain words
+            }
+            JSONArray names;
+            try {
+                names = new JSONArray(prefs(FloatingAssistantService.this).getString("recipeNames", "[]"));
+            } catch (JSONException broken) {
+                names = new JSONArray();
+            }
+            open(new KlasPanel(FloatingAssistantService.this, answers).recipes(taught, lessons, names, AccountBrowserActivity.front() != null));
+        }
+
+        @Override
+        public void onRun(String kind, String id, String how) {
+            closePanel();
+            if (kind.equals("new")) openApp(how.equals("form") ? "/?action=new-account" : "/?action=new-account-" + how);
+            else if (kind.equals("recipe")) openApp("/?action=recipes&recipe=" + android.net.Uri.encode(id));
+            else if (!AccountBrowserActivity.runHere(id, how.equals("guide"))) Toast.makeText(FloatingAssistantService.this, "افتح متصفح الجهاز، ثم اضغط «كلاص» من هناك", Toast.LENGTH_LONG).show();
         }
 
         @Override
@@ -1465,7 +1530,7 @@ public class FloatingAssistantService extends Service {
                     else {
                         t.over = true;
                         if (ask.optBoolean("ok")) talk().undone(t.undo);
-                        else Toast.makeText(this, "تعذّر التراجع. افتح STAR NET ← كلاص ← 🧠", Toast.LENGTH_LONG).show();
+                        else Toast.makeText(this, "تعذّر التراجع. افتح STAR NET ← الإعدادات ← على شاشة الهاتف ← 🧠", Toast.LENGTH_LONG).show();
                     }
                 });
                 done.tell(new JSONObject());

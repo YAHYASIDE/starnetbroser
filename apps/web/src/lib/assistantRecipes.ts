@@ -3,7 +3,7 @@
  * Pure rules here (matching, safety, validation). The phone does the taps (the accessibility
  * service in the local browser plugin); the same MONEY_WORDS list is kept in that service.
  */
-import { foldArabic, VOICE_TARGETS } from "./voiceCommands";
+import { foldArabic } from "./arabicWords";
 
 export const RECIPES_KEY = "starnet_assistant_recipes_v1";
 export const MAX_RECIPE_STEPS = 60;
@@ -20,8 +20,6 @@ export type RecipeStep =
 export interface AssistantRecipe {
   id: string;
   name: string;
-  /** The word he says to run it («بيع»، «تحويل»…). */
-  phrase: string;
   packageName: string;
   appLabel: string;
   steps: RecipeStep[];
@@ -77,29 +75,11 @@ export function stepsProblem(steps: RecipeStep[]): string | null {
   return null;
 }
 
-/** A problem with the word that runs the recipe (Arabic), or null when it is free to use. */
-export function phraseProblem(phrase: string, recipes: AssistantRecipe[], exceptId?: string): string | null {
-  const folded = foldArabic(phrase);
-  if (folded.length < 2 || folded.length > 40) return "الكلمة بين حرفين و40 حرفا";
-  if (VOICE_TARGETS.some((target) => target.phrases.some((p) => foldArabic(p) === folded))) return "هذه الكلمة لأمر موجود في التطبيق";
-  if (recipes.some((recipe) => recipe.id !== exceptId && foldArabic(recipe.phrase) === folded)) return "هذه الكلمة مستخدمة في وصفة أخرى";
-  return null;
-}
-
-/** The recipe a spoken or typed command names (the longest phrase wins), or null. */
-export function recipeForCommand(text: string, recipes: AssistantRecipe[]): AssistantRecipe | null {
-  const folded = ` ${foldArabic(text)} `;
-  if (folded.trim() === "") return null;
-  let best: AssistantRecipe | null = null;
-  let bestLength = 0;
-  for (const recipe of recipes) {
-    const phrase = foldArabic(recipe.phrase);
-    if (phrase && folded.includes(` ${phrase} `) && phrase.length > bestLength) {
-      best = recipe;
-      bestLength = phrase.length;
-    }
-  }
-  return best;
+/** A problem with the recipe's name (Arabic), or null: it is what he looks for on «كلاص»'s list. */
+export function nameProblem(name: string, recipes: AssistantRecipe[], exceptId?: string): string | null {
+  const folded = foldArabic(name);
+  if (folded.length < 2 || name.trim().length > 40) return "اكتب اسم الوصفة (بين حرفين و40 حرفا)";
+  return recipes.some((r) => r.id !== exceptId && foldArabic(r.name) === folded) ? "هذا الاسم لوصفة أخرى" : null;
 }
 
 /** Recipes taught before Jan 2027 could hold the keys of a secret number: three digit taps in a row become «he types it». */
@@ -126,7 +106,6 @@ function isRecipe(value: unknown): value is AssistantRecipe {
   return (
     typeof r.id === "string" &&
     typeof r.name === "string" &&
-    typeof r.phrase === "string" &&
     typeof r.packageName === "string" &&
     typeof r.appLabel === "string" &&
     Array.isArray(r.steps)

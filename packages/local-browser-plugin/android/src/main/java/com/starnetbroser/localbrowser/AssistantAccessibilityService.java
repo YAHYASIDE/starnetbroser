@@ -129,9 +129,26 @@ public class AssistantAccessibilityService extends AccessibilityService {
         recording = false;
         FloatingAssistantService.teaching(-1);
         lastRecording = recorded;
+        lastPackage = recordingPackage;
         recorded = new JSONArray();
         LocalBrowserPlugin.emitRecipeEvent("recorded", "", lastRecording.length(), 0);
         return lastRecording;
+    }
+
+    /** The app the last recording was in («كلاص» may have begun it there, with no page of STAR NET open). */
+    private static String lastPackage = "";
+
+    static synchronized String takenFrom() {
+        return lastPackage == null ? "" : lastPackage;
+    }
+
+    /** 🎓 Opens the app from its first page (a run starts there too) and records what he presses. False = not that app, or the screen's sight is off. */
+    static boolean teach(android.content.Context context, String packageName) {
+        Intent launch = packageName == null || packageName.isEmpty() ? null : context.getPackageManager().getLaunchIntentForPackage(packageName);
+        if (launch == null || !startRecording(packageName)) return false;
+        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
+        context.startActivity(launch);
+        return true;
     }
 
     /** The steps of the last recording, once (empty when there is none). */

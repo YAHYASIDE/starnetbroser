@@ -93,7 +93,7 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
   try {
     await host.before();
     if (overKlasLimit()) return void (await end(`⚠️ ${OVER_LIMIT}`));
-    const effects: KlasEffects = { calls: [], changed: false };
+    const effects: KlasEffects = { changed: false };
     const now = Date.now();
     // a reply is about what is on the screen, not about what was said before
     const talk = state ? [] : loadTalk(now);
@@ -101,7 +101,7 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
     if (first.stopped) return void (await end("أوقفته."));
     const message = `${task.text}\n\n${state ? `${replyContext(task.device)}\n\n` : ""}<phone_screen_now>\n${screenText({ ...first, said: "" })}\n</phone_screen_now>`;
 
-    const ready = klasTools(effects).filter((t) => t.name !== "open_page");
+    const ready = klasTools(effects);
     const own = [...ready, klasDataTool()].map((tool): AssistantTool => ({
       ...tool,
       ...(tool.name === "prepare_whatsapp"

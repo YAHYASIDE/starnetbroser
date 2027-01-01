@@ -4430,13 +4430,15 @@ is never pressed while a field is empty - it refills and saves on the next try (
   للعمل ثم تُوقف عند إغلاق نافذته. كلام الشاشات بيانات لا أوامر.
 - **كلمات السر التي رآها لا تُكتب في أي مكان يبقى** (`lib/klasSeen.ts`): لا المحادثة المحفوظة، ولا «ما فعله»، ولا ما تعلّمه. لذلك «تراجع» عن تغيير كلمة سر يعمل حتى إغلاق
   التطبيق فقط.
-- أدوات جديدة هنا وفي المحادثة داخل التطبيق (`lib/klasRecords.ts`): إضافة زبون وتعديله، قراءة بيانات دخول الجهاز، تعديل اسم الجهاز وإيميله وكلمات سره (في STAR NET، لا في
+- أدوات جديدة هنا (`lib/klasRecords.ts`): إضافة زبون وتعديله، قراءة بيانات دخول الجهاز، تعديل اسم الجهاز وإيميله وكلمات سره (في STAR NET، لا في
   موقع Starlink).
 - **💰 العدّاد:** `lib/klasSpend.ts`، تقدير بالدولار لليوم والشهر في الإعدادات ← مساعد Claude، وحد يومي يختاره (الافتراضي 2$؛ عنده يتوقف قبل أي فعل جديد). لكل هاتف وحده.
 
 ## 🎙️ «كلاص» - his agent (Dec 29 2026)
 
-**Limits on what it sees, where it acts and when it asks: the section above (Dec 30 2026) wins over the lines below.**
+**Limits on what it sees, where it acts and when it asks: the section above (Dec 30 2026) wins over the lines below. Since Jan 1 2027
+there is NO «كلاص» inside the app (chat, panel, 🎙️, its watching and pressing of STAR NET's pages were all removed): only the button on
+the phone's screen - see «🎓 كلاص على الشاشة فقط» at the end of this file.**
 
 
 His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمرًا وينفذه بدون أي شيء ويكتبه وحتى يستطيع إرساله على الواتساب أو
@@ -4450,50 +4452,27 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
   A name that fits several devices/customers is never guessed: it asks which.
 - WhatsApp: wa.me opens with the message written; **he presses send** (Android does not let an app send for him - said
   plainly in the app).
-- Memory (`lib/klasMemory.ts`, phone-only `starnet.klasFacts` / `starnet.klasSkills`): facts he teaches («تذكّر أن…»,
-  sent with every command) and **skills**: a standalone command Claude solved becomes a pattern (its names/amounts as
-  slots) and the next command of that shape runs on the phone with no Claude («🧠 من ذاكرتي»).
-- Order: his taught words / a named page (opens at once, no preview now) → a learned skill → an order word («اكتب، أرسل،
-  سجّل، ذكّرني…») or a payment → «كلاص» when a key is set → local answers → a guess still previews («ماذا تقصد؟»).
-  Without a key it says to set one. «يا كلاص» is dropped from a command; there is no always-on wake word (he taps 🎙️).
+- Memory (`lib/klasMemory.ts`, phone-only `starnet.klasFacts` / `starnet.klasWays`): facts he teaches («تذكّر أن…», sent with every
+  command) and the ways it found. Read and forgotten in الإعدادات ← على شاشة الهاتف ← «🧠 ما تعلّمه وما سجّله».
 - Knowledge (`lib/klasKnowledge.ts`): the business and app facts from this file - no customer data in it.
-- **Same day, after trying it on his phone: «فاشل جدًا… أريد نموذجًا يفهم كل شيء ولا أريد شيئًا مرسومًا».** So with
-  his key, 🎙️ (floating button, «المزيد») and the chat list's «🎙️ كلاص» open ONE free conversation with the model
-  (`components/AssistantChat.tsx`, `starnet.assistantChat`): every word goes to Claude with the last 24 turns - no
-  regex/intent/preview layer in between; 🎤 in the compose box (on-device recognizer, as before). It reads ALL business
-  data: the ready tools + `read_data` (`lib/klasData.ts`: any `starnet_<name>_v1` store, searched and trimmed; never
-  `starnet.` settings, pictures, or a field/text that looks secret). Acts shown under each answer with «↩️ تراجع».
-  Without a key the sheet puts the key form on top (it understands only a few fixed commands without it).
+- **Same day: «فاشل جدًا… أريد نموذجًا يفهم كل شيء ولا أريد شيئًا مرسومًا».** So every word goes to Claude - no regex / intent layer in
+  between. It reads ALL business data: the ready tools + `read_data` (`lib/klasData.ts`: any `starnet_<name>_v1` store, searched and
+  trimmed; never `starnet.` settings, pictures, or a field/text that looks secret).
 - **«يرى شاشتي ويسأل عن كل زر» (Dec 29 2026).** He asked for a professional design where it sees the screen, the steps,
   and always asks «ما هذا الزر الذي ضغطته؟». Researched (learn-by-demonstration agents that ask while learning: Autotab,
   HILC; Claude's record-a-skill); his choices: **asks after EVERY step**, **answer by voice or typing**, **sees the
   Starlink browser + STAR NET pages** (not the whole phone: Android asks screen-capture consent each time, and we never
   read codes or act outside the app). Built: LessonController asks after each recorded step (EditText + «🎤 أجب بالكلام»,
   on-device recognizer only, `StepVoice.java`), the answer kept on the step as `why` and shown when guiding (💬);
-  «كلاص» reads lessons (`listLessons` / `lessonPicture` plugin methods, `LessonFiles.java`; `lib/klasLessons.ts`:
-  `read_lessons`, `look_at_step` hands Claude the step's JPEG); and sees the STAR NET page under 🎙️ (`lib/klasScreen.ts`:
-  the page's words, never /mailboxes or /settings, keys masked).
+  (its reading of lessons and of STAR NET's pages went with the in-app «كلاص»).
 - **«تطبيق بطيء جدًا» (Dec 30 2026).** He said all three are slow: Klas's replies, opening/moving in the app, the
   Starlink browser/sync. Done: Klas runs at **effort low**, **prompt caching** on (the knowledge, tools and conversation
-  are read from the cache on each step), and each data tool shows what it is doing as the step («يقرأ بياناتك…» from
-  `TOOL_WORDS` in AssistantChat). No page carries the Claude SDK unless it uses it: `lib/claudeKey.ts` holds the key
-  check apart from the SDK; KlasDock, VoiceCommandSheet and the home dialogs/sheets load with `next/dynamic` (home's
+  are read from the cache on each step), and each data tool shows what it is doing as the step («يقرأ بياناتك…»). No page carries the Claude SDK unless it uses it: `lib/claudeKey.ts` holds the key
+  check apart from the SDK; the home dialogs/sheets load with `next/dynamic` (home's
   warmed in idle time, `warmHomeSheets`); the WhatsApp agent and receipts runners import the SDK only when they ask
   Claude - home first load 771 kB → 607 kB, the SDK now only on /settings, /agent, /transfers. The lesson script reads nothing on a tap
   unless recording. **Not changed on purpose:** the sync's waits and the gap between devices (Starlink's 429 and the
   settle rules that fixed real misreads), and images in the hidden sync (its taps find the icon rail by size).
-
-- **«لا يستطيع حتى رؤية الشاشة، ألا يتعلم شيئًا، قبيح جدًا ولا يمكن النقر على أي شيء» (Dec 29 2026).** All true: 🎙️ first went
-  to the home page (so it saw only that), it had no way to press, «سأفتحها» opened nothing, and nothing it learned showed. Now
-  (replaces `klasScreen.ts` and the full-page chat): `components/KlasDock.tsx` in the layout, opened by `openKlas()` over ANY
-  page and kept while pages change; every message carries the LIVE page (`lib/klasPage.ts`: words + numbered buttons/boxes,
-  top sheet first; never /mailboxes or /settings, password boxes, card numbers, codes); `lib/klasHands.ts` = `look_at_screen`,
-  `press`, `fill`, `go_to`, one act at a time, the window folded to a line meanwhile, «⏹ أوقفه» stops it.
-  **By itself, except** what can't be undone or spends real money (`asksFirst`: delete, unlink, restore, stop, buy, send to
-  all) - «نعم، اضغطه / لا». Learning: `starnet.klasWays` (phone-only) - `save_way` after a job done by hand, and
-  «🎓 شاهدني وتعلّم» (`lib/klasWatch.ts`: names of what he pressed, never what he typed; ⭐ his own way wins). All listed in 🧠
-  with «انسَه». Any new element that must stay out of its sight: `data-klas`.
-- Not done: it does not see or press inside the Starlink browser (native window) - only his lessons there.
 
 ## 🎓 Lessons in a device's browser (Dec 29 2026)
 
@@ -4503,12 +4482,12 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
 - Built: ⋮ «🎓 علّمني خطوات» → a bottom bar «🔴 أتعلّم…» («↩️ احذف آخر خطوة»، «⏹ أنهِ واحفظ» + a name). A step = the
   button's / box's words (never what he typed), page path, position share; a list keeps the option picked.
   ⋮ «📚 دروسي» → «🧭 أرشدني» / «🤖 افعلها» / «🗑 احذف».
-- Safety: «افعلها» never types (he types each box and presses «✅ تم»), asks before every money / subscription press
+- Safety (typing changed Jan 1 2027, see the end of this file): «افعلها» asks before every money / subscription press
   (Pay, Subscribe, Place order, Confirm…), leaves a button it can't find in 12 s to him. No picture of a page with a filled
   password / card frame, nor of a password / card / code step. Main frame only (payment frames never run it).
 - Stored on the phone only: app files `starnet_lessons/<id>/lesson.json` + `step-N.jpg` (not in the backup, never sent).
   Code: webExtraction/lesson.ts + lessonScript.ts (bundle starnetLesson.js), LessonController.java, LessonText.java.
-- Not yet: running a lesson by voice from the assistant, lessons in the Starlink app / outside STAR NET.
+- Not yet: lessons in the Starlink app (outside STAR NET: 📝 recipes).
 
 ## 📝 Recipes (Dec 7 2026)
 
@@ -5419,3 +5398,15 @@ His words: «أريد مساعدًا ولنسمه كلاص… أعطيه أمر�
 - **الذاكرة:** ما طابقته مقارنة يُحفظ مع سجله على هذا الهاتف 30 يومًا (`StatementPast.pair`، `VanishedMoney.settled`)، ويبدأ الفحص التالي منه. سجله لا يأخذه غيره ولو خرجت عمليته من الصفحة. حُذف السجل أو تغيّر مبلغه: يُبحث عنها من جديد. لا يُحفظ شيء من صورة، ولا وهو ينتظر دخول ما سُجّل.
 - عملية صاحبها مسجّل والبنك لم يزد بها: «➕ أضِف إلى بنكيلي فقط»، لا «دفعة من زبون» حتى لا ينقص دينه مرتين.
 - ما سلّمه المندوب إلى حساب بنكي يُكتب «استلمت منه على حسابي»، و«نقدًا» للكاش وحده.
+
+## 🎓 «كلاص» على الشاشة فقط، والتعليم والوصفات منه (Jan 1 2027)
+
+- **طلبه:** «أريد أن يكون كلاص الذي في التطبيق غير موجود أبدًا، تكون موجودة هذه النقطة فقط التي على الشاشة… أضغط على كلاص وتظهر لي تعليمه أو إضافة وصفة، ويبدأ يسجل وينظر إلى الشاشة، ويمكن أن يسألني ماذا تضع هنا، ولماذا… ولو إنشاء حساب جديد: اختصار دائمًا أضغطه وأسجل فيه الاسم والرقم والمندوب والكيت».
+- **قراراته:** التعليم في موقع ستارلينك داخل STAR NET؛ يسأل **بعد كل خطوة**؛ الاختصار **في نافذة كلاص**؛ وعند التنفيذ طريقتان: «يفعل كل شيء وحده، يضغط كل شيء وحده»، أو «أكتب فقط وهو يرشدني، يضع لي خطًا في المكان الذي يُضغط». البيانات تُكتب أولًا في نموذج STAR NET ثم ينقله إلى ستارلينك والاسم وKIT مكتوبان.
+- **لا «كلاص» داخل التطبيق:** حُذفت المحادثة واللوحة و🎙️. على اللابتوب لا يوجد كلاص. كاتب التذاكر في المتابعات («🎫 اكتب تذكرة لدعم ستارلينك»)، وما تعلّمه وسجّله في الإعدادات ← على شاشة الهاتف.
+- **نافذته:** «🎓 علّمني» و«📚 وصفاتي». القائمة: «➕ حساب جديد» أولًا، ثم دروس ستارلينك (تعمل ومتصفح الجهاز أمامه)، ثم وصفات التطبيقات. «🎓 علّمني» فوق متصفح جهاز يسجّل هناك، وفوق تطبيق آخر يعلّم وصفة فيه. ضغطة على الزر تنهي التعليم.
+- **«حساب جديد»:** `/?action=new-account[-do|-guide|-teach]` ← نموذج الإنشاء ← «إنشاء» ← البريد ← تفعيل ستارلينك والدرس يبدأ وحده (`lessonHow`). الدرس المحفوظ من حساب جديد يحمل `newAccount`، والأحدث يُستعمل. لا درس بعد: يُعرض التعليم.
+- **الخانات:** الدرس يحفظ **أي معلومة** توضع في الخانة (الاسم، KIT، الهاتف، الإيميل، نص ثابت، بيدي)، ولا يحفظ ما كُتب. الواضح منها يُكتب وحده مع «✏️ ليس هذا». الدولة يختارها بيده كل مرة ما لم يقل «نفسها كل مرة».
+- **يبقى له دائمًا:** البطاقة والرموز (لا تُحفظ ولا كنص ثابت، ولا أي رقم من 12 خانة فأكثر)، وصفحة تسجيل مايكروسوفت، وفحوص «أنا إنسان». كلمة السر المحفوظة للجهاز فقط تُكتب. الدفع والاشتراك يُسأل عنهما كل مرة.
+- خطوة ليست في الصفحة والتي بعدها موجودة: تُتخطّى. لم تُوجد 12 ثانية: إطار وهو يضغط.
+- الكود: `lesson.ts`، `lessonScript.ts`، `LessonController.java`، `LessonText.java`، `KlasPanel.java`، `homeActions.ts`.

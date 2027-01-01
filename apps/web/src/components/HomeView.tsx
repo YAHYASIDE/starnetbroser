@@ -113,8 +113,7 @@ const DayActionsSheet = dynamic(() => import("./DayActionsSheet").then((m) => m.
 const TravelCheckSheet = dynamic(() => import("./TravelCheckSheet").then((m) => m.TravelCheckSheet), { ssr: false });
 const ClientSearchSheet = dynamic(() => import("@/components/ClientSearchSheet").then((m) => m.ClientSearchSheet), { ssr: false });
 
-import { openKlas } from "@/lib/klasOpen";
-import { HOME_ACTION_EVENT, HOME_OPEN_EVENT, takeHomeOpen, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
+import { lessonOfAction, type LessonHow, takeHomeAction, HOME_ACTION_EVENT, HOME_OPEN_EVENT, takeHomeOpen, HOME_PAY_EVENT, HOME_RESET_EVENT, HOME_SEARCH_EVENT, HomeAction, parseHomeAction, parseHomePayment, parseActivateDevice, REMINDER_COUNT_EVENT, parseHomeSearch, parseHomePaymentPrefill, type PaymentPrefill } from "@/lib/homeActions";
 import { deviceRoute, HOME_ROUTE, KAST_ROUTE, notifyPhone } from "@/lib/appEvents";
 import { buildRenewalShipment } from "@/lib/renewalPlan";
 import { isBrowserDeviceAlert } from "@/lib/deviceAlerts";
@@ -303,6 +302,7 @@ import { RingActionsSheet } from "@/components/RingActionsSheet";
 import { SyncRunLine } from "@/components/SyncRunLine";
 import { endRun, isRunOver, loadSyncRun, saveSyncRun, startRun, withChanges, withCurrent, withOutcomes, type SyncRun } from "@/lib/syncRun";
 import { changesTo, serviceBubbles } from "@/lib/serviceBubbles";
+import { loadRecipes } from "@/lib/assistantRecipes";
 import { placeholderRename } from "@/lib/placeholderName";
 import { isOnMailDomain, loadMailDomain, pushMailDomain } from "@/lib/mailDomain";
 
@@ -314,6 +314,8 @@ type DialogState = {
   account?: StarlinkAccountSummary;
   prefill?: Partial<StarlinkAccountSummary>;
   startCreating?: boolean;
+  /** 🎓 «كلاص» ← «حساب جديد»: how his lesson finishes it on Starlink after «إنشاء». */
+  lesson?: LessonHow;
   /** ⚡ «شحن / تفعيل» of a «غير مفعّل» device: its account (new or existing), then its first charge. */
   activating?: boolean;
 } | null;
@@ -2148,6 +2150,7 @@ export function HomeView({
   // 💳 My completed cards to the device browsers (for filling Starlink's card form).
   useEffect(() => {
     void pushFillCards();
+    void import("@/lib/assistantNative").then((m) => m.pushRecipeNames(loadRecipes())); // 📚 the names «كلاص» lists
     void pushIdentity(); // 🪪 …and who Starlink's identity page is filled with
   }, []);
 
@@ -2226,7 +2229,7 @@ export function HomeView({
     if ((isNew || activating) && account.creation && isRunningInAndroidApp()) {
       // 🆕 «إنشاء حساب جديد»: the new email's signup first, then «تفعيل Starlink» - 📮 an address on
       // his forwarded domain has no mailbox to make: «تفعيل Starlink» at once.
-      void openAccountCreation(account, isOnMailDomain(account.expectedEmail, loadMailDomain()) ? "starlink" : "mail").then((result) => {
+      void openAccountCreation(account, isOnMailDomain(account.expectedEmail, loadMailDomain()) ? "starlink" : "mail", dialog?.lesson).then((result) => {
         if (!result.ok) pushToast(result.message);
       });
     } else if ((isNew || activating) && !repRequestId && isRunningInAndroidApp() && account.expectedEmail?.trim()) {
@@ -2635,17 +2638,24 @@ export function HomeView({
     window.addEventListener(HOME_OPEN_EVENT, onOpen);
     return () => window.removeEventListener(HOME_OPEN_EVENT, onOpen);
   }, []);
-  const homeActionRef = useRef<(action: HomeAction) => void>(() => {});
-  homeActionRef.current = (action) => {
-    if (action === "add-account") setDialog({ mode: "add" });
+  const [recipeAsked, setRecipeAsked] = useState<string | null>(null);
+  const homeActionRef = useRef<(action: HomeAction, recipe?: string | null) => void>(() => {});
+  homeActionRef.current = (action, recipe) => {
+    const lesson = lessonOfAction(action);
+    if (lesson !== undefined) setDialog({ mode: "add", startCreating: true, ...(lesson ? { lesson } : {}) });
+    else if (action === "add-account") setDialog({ mode: "add" });
     else if (action === "sync") void handleSyncNow();
-    else if (action === "voice") openKlas();
-    else if (action === "recipes") setRecipesOpen(true);
+    else if (action === "recipes") {
+      setRecipeAsked(recipe ?? null);
+      setRecipesOpen(true);
+    }
     else setShowClientsOverview(true);
   };
   useEffect(() => {
     if (viewMode !== "active") return;
-    const onAction = (event: Event) => homeActionRef.current((event as CustomEvent<HomeAction>).detail);
+    const onAction = (event: Event) => homeActionRef.current((event as CustomEvent<HomeAction>).detail, takeHomeAction()?.recipe);
+    const asked = takeHomeAction();
+    if (asked) homeActionRef.current(asked.action, asked.recipe);
     window.addEventListener(HOME_ACTION_EVENT, onAction);
     // 🔔 A notification about a device, tapped while the home screen is already open.
     const onSearch = (event: Event) => {
@@ -2714,8 +2724,9 @@ export function HomeView({
     }
     const fromUrl = parseHomeAction(window.location.search);
     if (fromUrl) {
+      const recipe = new URLSearchParams(window.location.search).get("recipe");
       window.history.replaceState(null, "", window.location.pathname);
-      homeActionRef.current(fromUrl);
+      homeActionRef.current(fromUrl, recipe);
     }
     return () => {
       window.removeEventListener(HOME_ACTION_EVENT, onAction);
@@ -4368,6 +4379,7 @@ export function HomeView({
           account={dialog.account}
           prefill={dialog.prefill}
           startCreating={dialog.startCreating}
+          lesson={dialog.lesson}
           activating={dialog.activating}
           clients={clients}
           onCreateClient={handleCreateClient}
@@ -4511,7 +4523,7 @@ export function HomeView({
         />
       )}
 
-      {recipesOpen && <RecipesSheet onClose={() => setRecipesOpen(false)} />}
+      {recipesOpen && <RecipesSheet key={recipeAsked ?? ""} start={recipeAsked} onClose={() => setRecipesOpen(false)} />}
       {showClientsOverview && (
         <ClientsOverviewDialog
           clientStore={clientStore}

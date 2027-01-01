@@ -87,6 +87,8 @@ public class AccountBrowserActivity extends AppCompatActivity {
     public static final String EXTRA_ACTIVATION_LAST_NAME = "com.starnetbroser.localbrowser.ACTIVATION_LAST_NAME";
     public static final String EXTRA_ACTIVATION_EMAIL = "com.starnetbroser.localbrowser.ACTIVATION_EMAIL";
     public static final String EXTRA_ACTIVATION_PHONE = "com.starnetbroser.localbrowser.ACTIVATION_PHONE";
+    /** 🎓 «teach» / «do» / «guide»: how the new account of this window is finished, from «كلاص» ← «حساب جديد». */
+    public static final String EXTRA_LESSON_HOW = "com.starnetbroser.localbrowser.LESSON_HOW";
     /** 🤖 «إضافة الحساب»: press «التالي» and «تسجيل الدخول» by itself once the fields are typed
      * (StarlinkLoginWatch.autoStep); «التحقق بخطوتين» is already typed and pressed by itself. */
     public static final String EXTRA_AUTO_LOGIN = "com.starnetbroser.localbrowser.AUTO_LOGIN";
@@ -459,6 +461,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
         cardFill.setUp(webView);
         // 🎓 the lesson script too (main frame only): records his steps / rings the guided button
         lessons.setUp(webView);
+        readLesson(getIntent());
         // 🇬🇧 the page's own navigator.language answers English before its scripts run
         try {
             if (WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) {
@@ -615,6 +618,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
                 intent.getStringExtra(EXTRA_ACTIVATION_FIRST_NAME), intent.getStringExtra(EXTRA_ACTIVATION_LAST_NAME),
                 intent.getStringExtra(EXTRA_ACTIVATION_EMAIL), intent.getStringExtra(EXTRA_ACTIVATION_PHONE),
                 intent.getStringExtra(EXTRA_LOGIN_PASSWORD));
+            readLesson(intent);
             openPage(intent.getStringExtra(EXTRA_URL));
         }
         startCancel(intent.getStringExtra(EXTRA_CANCEL_REASON));
@@ -922,6 +926,53 @@ public class AccountBrowserActivity extends AppCompatActivity {
     }
 
     private static volatile AccountBrowserActivity inFront;
+
+    /** 🎓 «كلاص» over a device's browser: teaching begins / ends here, or a lesson of his runs here. False = no such window in front, or an old WebView. */
+    static boolean teachHere() {
+        AccountBrowserActivity page = inFront;
+        if (page == null || page.repMode || !page.lessons.isOn()) return false;
+        page.lessons.startRecording();
+        return true;
+    }
+
+    static boolean isTeaching() {
+        AccountBrowserActivity page = inFront;
+        return page != null && page.lessons.isRecording();
+    }
+
+    static void endTeaching() {
+        AccountBrowserActivity page = inFront;
+        if (page != null) page.lessons.endRecording();
+    }
+
+    static boolean runHere(String lessonId, boolean guide) {
+        AccountBrowserActivity page = inFront;
+        return page != null && !page.repMode && page.lessons.runById(lessonId, guide);
+    }
+
+    /** ✍️ What a lesson writes in this account's boxes, and the lesson asked with this window. */
+    private void readLesson(Intent intent) {
+        String kit = intent.getStringExtra(EXTRA_ACTIVATION_KIT);
+        boolean fresh = kit != null && !kit.trim().isEmpty();
+        java.util.Map<String, String> who = new java.util.HashMap<>();
+        if (fresh) {
+            String first = intent.getStringExtra(EXTRA_ACTIVATION_FIRST_NAME);
+            String last = intent.getStringExtra(EXTRA_ACTIVATION_LAST_NAME);
+            who.put("kit", kit);
+            who.put("first", first);
+            who.put("last", last);
+            who.put("name", ((first == null ? "" : first) + " " + (last == null ? "" : last)).trim());
+            who.put("email", intent.getStringExtra(EXTRA_ACTIVATION_EMAIL));
+            who.put("phone", intent.getStringExtra(EXTRA_ACTIVATION_PHONE));
+        } else {
+            who.put("email", intent.getStringExtra(EXTRA_LOGIN_EMAIL));
+            who.put("name", customerName);
+            who.put("phone", customerPhone);
+        }
+        who.put("password", intent.getStringExtra(EXTRA_LOGIN_PASSWORD));
+        lessons.setAccount(who, fresh && !repMode ? intent.getStringExtra(EXTRA_URL) : null);
+        lessons.plan(intent.getStringExtra(EXTRA_LESSON_HOW));
+    }
 
     @Override
     protected void onResume() {
@@ -2617,7 +2668,7 @@ public class AccountBrowserActivity extends AppCompatActivity {
             // 🔢 a code field opens the number pad (his Oct 30 2026 ask)
             if (AllowedUrl.isAllowed(url)) view.evaluateJavascript(LoginAutofill.NUMPAD_SCRIPT, null);
             if (autoLogin && AllowedUrl.isAllowed(url)) view.evaluateJavascript(StarlinkLoginWatch.AUTO_SCRIPT, null);
-            if (activationScript != null && AllowedUrl.isAllowed(url)) view.evaluateJavascript(activationScript, null);
+            if (activationScript != null && !lessons.fillsBoxes() && AllowedUrl.isAllowed(url)) view.evaluateJavascript(activationScript, null);
             if (identityScript != null && AllowedUrl.isAllowed(url)) view.evaluateJavascript(identityScript, null);
             if (pageDownloads != null) pageDownloads.hookPage();
         }

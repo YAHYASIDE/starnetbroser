@@ -5,7 +5,6 @@ import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
 import { HOME_ACTION_EVENT, HOME_RESET_EVENT, HomeAction, homeActionHref, REMINDER_COUNT_EVENT } from "@/lib/homeActions";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
-import { openKlas } from "@/lib/klasOpen";
 import { isRepAllowedPath, isRepWorkspace, repCan, REP_SENDER_EVENT } from "@/lib/repMode";
 import { repLinkOn } from "@/lib/repLinkState";
 import { withoutBottomDuplicates } from "@/lib/moreMenu";
@@ -57,8 +56,6 @@ export function BottomNav() {
 
   function runAction(action: HomeAction) {
     setSheetOpen(false);
-    // 🎙️ over the page he is on, never by going to the home page first: it must see what he sees
-    if (action === "voice") return openKlas();
     if (pathname === "/") window.dispatchEvent(new CustomEvent(HOME_ACTION_EVENT, { detail: action }));
     else router.push(homeActionHref(action));
   }
@@ -128,8 +125,6 @@ function topMoreItems(rep: boolean): MoreItem[] {
 function bottomMoreItems(inApp: boolean): MoreItem[] {
   // His Oct 2026 choice: «البطاقة» and «الإعدادات» in, «وعود الدفع» and «إضافة حساب» out.
   return [
-    // 🎙️ his Dec 29 2026 «اين هو المساعد»: it only opened from the floating button - now first in «المزيد» too, named «كلاص» (his Dec 29 2026 name)
-    { label: "🎙️ كلاص", icon: "chat", color: "#7c3aed", tint: "#efe7ff", action: "voice" },
     { label: "الإعدادات", icon: "settings", color: "#f5a524", tint: "#ffecc7", href: "/settings" },
     ...(inApp ? [{ label: "مزامنة الآن", icon: "sync" as const, color: "#10b8cc", tint: "#d2f4f8", action: "sync" as const }] : []),
     // 💬 his Nov 7 2026 ask: the team and the reps inside the app

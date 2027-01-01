@@ -103,6 +103,8 @@ export interface StarlinkActivationFill {
   email: string;
   /** Without the country code. */
   phone: string;
+  /** 🎓 How his lesson finishes it: pressed by itself, guided, or taught now (absent = offered in the browser). */
+  lessonHow?: "do" | "guide" | "teach";
 }
 
 export interface MailSession {
@@ -656,7 +658,9 @@ export interface LocalBrowserPlugin {
   /** 📝 Stops recording; resolves the recorded tap steps. */
   recipeRecordStop(): Promise<{ steps: RecipeNativeStep[] }>;
   /** 📝 The steps of a recording that was stopped from the floating button, once. */
-  recipeTakeRecording(): Promise<{ steps: RecipeNativeStep[] }>;
+  recipeTakeRecording(): Promise<{ steps: RecipeNativeStep[]; package?: string }>;
+  /** 📚 The recipes' names, for the list in the floating «كلاص»'s window. */
+  setRecipeNames(options: { recipes: { id: string; name: string; app: string }[] }): Promise<void>;
   /** 📝 Runs a recipe: opens its app and does the steps one by one. `error`: busy | no-service | no-steps. */
   recipeRun(options: { name: string; package: string; steps: RecipeNativeStep[] }): Promise<{ started: boolean; error?: string }>;
   /** 📝 Approves the money tap a run is waiting at. */
@@ -665,18 +669,6 @@ export interface LocalBrowserPlugin {
   recipeStop(): Promise<void>;
   /** 📝 Where the run is now. */
   recipeState(): Promise<{ state: "idle" | "running" | "waiting"; name: string; index: number; total: number; detail: string }>;
-  /** 🎤 One spoken command in Arabic, recognized ON THE PHONE ONLY (Android 12+ on-device recognizer; no sound leaves the
-   * phone): `text` when heard; else `error` - offline-unavailable | language-unavailable | permission | no-speech | busy |
-   * stopped | failed. Never rejects. */
-  listenVoice(): Promise<{ text?: string; error?: string }>;
-  /** 🎤 Ends the listening now: what was said so far is recognized (or `stopped` / `no-speech`). */
-  stopVoice(): Promise<void>;
-  /** 🎤 Whether this phone can recognize speech on the phone itself (no network service). */
-  voiceCapability(): Promise<{ onDevice: boolean; sdk: number }>;
-  /** 📚 His lessons from the device browsers (lesson.json each): steps with his answers («why») - for «كلاص». */
-  listLessons(): Promise<{ lessons: LessonRecord[] }>;
-  /** 📷 One step's picture (JPEG base64), or none. */
-  lessonPicture(options: { id: string; image: string }): Promise<{ data?: string }>;
   /** Opens STAR NET's Android settings page (to allow the microphone). */
   openAppDetails(): Promise<void>;
   /** 🔄 «مزامنة الآن» fully in the background, one device after another; `started` false when the
@@ -1188,12 +1180,4 @@ export interface WhatsAppAgentNativeEntry {
   node?: string;
   /** From his message to the reply (ms). */
   ms?: number;
-}
-
-/** 📚 A lesson he taught in a device's browser (LessonController.java). */
-export interface LessonRecord {
-  id: string;
-  name: string;
-  createdAt: number;
-  steps: { kind: string; label?: string; role?: string; field?: string; option?: string; page?: string; money?: boolean; why?: string; image?: string }[];
 }

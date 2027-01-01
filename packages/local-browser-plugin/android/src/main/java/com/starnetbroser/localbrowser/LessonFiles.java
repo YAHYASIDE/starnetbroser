@@ -11,12 +11,11 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * 📚 His lessons on disk (`files/starnet_lessons/<id>/lesson.json` + `step-N.jpg`), read for «كلاص» in the app: the steps
- * with his answers («why»), and one step's picture. Pure java.io - no Android - so it is unit-tested.
+ * 📚 His lessons on disk (`files/starnet_lessons/<id>/lesson.json` + `step-N.jpg`), read for the list in «كلاص»'s window
+ * and for the new-account run: the steps with his answers. Pure java.io - no Android - so it is unit-tested.
  */
 final class LessonFiles {
     static final String DIR = "starnet_lessons";
-    private static final int MAX_PICTURE_BYTES = 400_000;
 
     private LessonFiles() {}
 
@@ -40,16 +39,11 @@ final class LessonFiles {
         return out;
     }
 
-    /** One step's picture, or null (unknown lesson, bad name, missing, too big). */
-    static byte[] picture(File filesDir, String id, String name) {
-        if (!LessonText.safeId(id) || name == null || !name.matches("step-\\d+\\.jpg")) return null;
-        File file = new File(new File(new File(filesDir, DIR), id), name);
-        if (!file.exists() || file.length() > MAX_PICTURE_BYTES) return null;
-        try (InputStream in = new FileInputStream(file)) {
-            return readAll(in);
-        } catch (IOException e) {
-            return null;
-        }
+    /** ➕ The lesson «حساب جديد» runs: the newest he taught while opening a new account; null = not taught yet. */
+    static JSONObject newAccount(File filesDir) {
+        JSONArray all = list(filesDir);
+        for (int i = 0; i < all.length(); i++) if (all.optJSONObject(i).optBoolean("newAccount")) return all.optJSONObject(i);
+        return null;
     }
 
     private static byte[] readAll(InputStream in) throws IOException {

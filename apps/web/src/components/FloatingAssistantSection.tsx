@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import { KlasMemory } from "@/components/KlasMemory";
 import { openAccessibilitySettings, recipeServiceStatus } from "@/lib/assistantNative";
 import { assistantStart, assistantStatus, assistantStop, isRunningInAndroidApp, openOverlaySettings } from "@/lib/localBrowser";
 import { isRepWorkspace } from "@/lib/repMode";
@@ -15,6 +16,7 @@ export function FloatingAssistantSection() {
   const [running, setRunning] = useState(false);
   const [sees, setSees] = useState(false);
   const [rep, setRep] = useState(false);
+  const [memory, setMemory] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
 
   const look = useCallback(async () => {
@@ -89,6 +91,10 @@ export function FloatingAssistantSection() {
       <button type="button" className="text-action" onClick={() => router.push("/?action=recipes")}>
         📝 وصفاتي
       </button>
+      <button type="button" className="text-action" onClick={() => setMemory(true)}>
+        🧠 ما تعلّمه وما سجّله
+      </button>
+      {memory && <KlasMemory onClose={() => setMemory(false)} />}
     </div>
   );
 }

@@ -3,11 +3,12 @@
  * document-start script) and talks to LessonController.java through the `starnetLesson` bridge:
  *  - «🎓 علّمني خطوات» on: every press / box / list he uses becomes a step (lesson.ts) - its words only, never what he
  *    typed; each says whether the page shows a filled secret (then the app keeps no picture of it);
+ *    a press into an empty box tells the app which box it is (`box`): the app asks him what goes there, and writes it (`put`);
  *  - «🧭 أرشدني»: a ring around the step's button, and a word to the app when he pressed it himself;
  *  - «🤖 افعلها»: the app asks for one step at a time (money steps only after he said yes in the app).
  * Payment frames (other origins) never run it: the main frame only.
  */
-import { chooseStep, doStep, findStep, isStepTarget, pageHasSecret, tapStep, typeStep, type LessonStep } from "./lesson";
+import { chooseStep, doStep, findStep, isStepTarget, pageHasSecret, putInBox, tapStep, typeStep, type LessonStep } from "./lesson";
 
 interface Bridge {
   postMessage(message: string): void;
@@ -15,10 +16,14 @@ interface Bridge {
 }
 
 interface Command {
-  cmd?: "record" | "guide" | "do" | "clear";
+  cmd?: "record" | "guide" | "do" | "put" | "clear";
   on?: boolean;
   step?: LessonStep;
   approved?: boolean;
+  /** ✍️ what to write in the step's box */
+  value?: string;
+  /** the step after it, once this one was looked for and not found for a while */
+  next?: LessonStep;
 }
 
 (() => {
@@ -90,7 +95,13 @@ interface Command {
       const target = event.target as Element | null;
       if (!target || !event.isTrusted) return;
       // ⚡ nothing is read from the page unless he is recording or being guided (his «بطيء جدًا», Dec 30 2026)
-      if (recording) record(tapStep(target, window));
+      if (recording) {
+        const step = tapStep(target, window);
+        const box = target.closest("input, textarea");
+        const typed = !step && box ? typeStep(box, window) : null;
+        if (step) record(step);
+        else if (typed) post({ t: "box", step: typed, secret: pageHasSecret(document), filled: Boolean((box as HTMLInputElement).value) });
+      }
       if (guided?.kind === "tap") onDone(target);
     },
     true,
@@ -123,7 +134,10 @@ interface Command {
       drawRing();
       ringTimer = window.setInterval(drawRing, 400);
     } else if (command.cmd === "do" && command.step) {
-      post({ t: "did", result: doStep(document, command.step, Boolean(command.approved)) });
+      post({ t: "did", result: doStep(document, command.step, { approved: Boolean(command.approved), value: command.value, next: command.next }) });
+    } else if (command.cmd === "put" && command.step) {
+      const box = findStep(document, command.step);
+      post({ t: "put", ok: Boolean(box && putInBox(box, command.value ?? "")) });
     }
   };
 

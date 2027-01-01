@@ -1,5 +1,6 @@
 "use client";
 
+import type { LessonHow } from "@/lib/homeActions";
 import { fallbackDeviceName } from "@/lib/deviceDisplay";
 import { emailBaseFor, suggestEmail, suggestPassword } from "@/lib/emailSuggest";
 import { isValidWifiCode, loadWifiDefault, saveWifiDefault } from "@/lib/wifiDefault";
@@ -48,6 +49,8 @@ interface Props {
   prefill?: Partial<StarlinkAccountSummary>;
   /** 🛰️ Opens on «🆕 إنشاء حساب جديد» (a device sold from the store, deviceFromSale.ts). */
   startCreating?: boolean;
+  /** 🎓 From «كلاص» ← «حساب جديد»: what happens on Starlink after «إنشاء». */
+  lesson?: LessonHow;
   /** ⚡ «شحن / تفعيل» of a «غير مفعّل» device (lib/saleDevices.ts): the add forms («جهاز له حساب» /
    * «🆕 إنشاء حساب جديد») on this same device - its customer and KIT already there. */
   activating?: boolean;
@@ -115,6 +118,7 @@ export function AccountDialog({
   account,
   prefill,
   startCreating = false,
+  lesson,
   activating = false,
   clients,
   onCreateClient,
@@ -535,6 +539,11 @@ export function AccountDialog({
           // to make - then Microsoft's signup and «تفعيل Starlink» open, already filled in.
           <form className="account-form add-device-form" onSubmit={submitCreation}>
             <CreationToggle creating onChange={setCreating} />
+            {lesson && (
+              <p className="sync-choice-hint">
+                {lesson === "do" ? "🤖 بعد «إنشاء» يُكمل كلاص الحساب في ستارلينك وحده." : lesson === "guide" ? "🧭 بعد «إنشاء» يرشدك كلاص في ستارلينك: يكتب، وأنت تضغط." : "🎓 بعد «إنشاء» علّم كلاص كيف تُكمل الحساب في ستارلينك."}
+              </p>
+            )}
             {/* His Oct 17 2026 order: name · phone · KIT/SN · Wi-Fi · email + its code · customer (optional) · rep. */}
             <label className="form-field add-field add-field-name">
               <span className="add-field-label"><b className="add-field-num" aria-hidden="true">1</b> اسم الحساب الكامل *</span>

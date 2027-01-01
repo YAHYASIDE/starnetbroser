@@ -1,6 +1,5 @@
 import { WebPlugin } from "@capacitor/core";
 import type {
-  LessonRecord,
   NotificationReaderStatus,
   DeviceReminder,
   AppEventRaw,
@@ -105,24 +104,6 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
 
   async assistantStop(): Promise<void> {}
 
-  async listenVoice(): Promise<{ text?: string; error?: string }> {
-    return { error: "not-android" };
-  }
-
-  async stopVoice(): Promise<void> {}
-
-  async listLessons(): Promise<{ lessons: LessonRecord[] }> {
-    return { lessons: [] };
-  }
-
-  async lessonPicture(): Promise<{ data?: string }> {
-    return {};
-  }
-
-  async voiceCapability(): Promise<{ onDevice: boolean; sdk: number }> {
-    return { onDevice: false, sdk: 0 };
-  }
-
   async openAppDetails(): Promise<void> {}
 
   async recipeServiceStatus(): Promise<{ enabled: boolean; connected: boolean }> {
@@ -145,6 +126,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
 
   async recipeTakeRecording(): Promise<{ steps: [] }> {
     return { steps: [] };
+  }
+
+  async setRecipeNames(): Promise<void> {
+    // no floating button off Android
   }
 
   async recipeRun(_options: { name: string; package: string; steps: [] }): Promise<{ started: boolean; error?: string }> {

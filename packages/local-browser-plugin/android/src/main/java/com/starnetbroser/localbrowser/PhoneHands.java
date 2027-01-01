@@ -159,7 +159,7 @@ final class PhoneHands {
             taken.add(at);
             pages.add(page);
         }
-        // 🔒 inside STAR NET only a device's browser is worked on from here: its other pages hold keys and are the app's own «كلاص»'s
+        // 🔒 inside STAR NET only a device's browser is worked on from here: its other pages hold keys
         if (app.equals(service.getPackageName()) && AccountBrowserActivity.front() == null) {
             seen = new PhoneEyes.Seen();
             seen.app = app;

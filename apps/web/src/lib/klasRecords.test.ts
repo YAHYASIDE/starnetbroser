@@ -15,7 +15,7 @@ const { loadFacts } = await import("./klasMemory");
 // Fake people, devices and passwords only.
 const device = (id: string, name: string, more: Partial<StarlinkAccountSummary> = {}) =>
   ({ id, name, status: "disconnected", createdAt: "2026-01-01T00:00:00.000Z", updatedAt: "2026-01-01T00:00:00.000Z", expectedEmail: `${id}@example.com`, starlinkPassword: "DemoPass-1", wifiPassword: "DemoWifi-1", ...more }) as unknown as StarlinkAccountSummary;
-const effects = () => ({ calls: [], changed: false });
+const effects = () => ({ changed: false });
 const run = async (name: string, input: Record<string, unknown>, tools = klasTools(effects())) => String(await tools.find((t) => t.name === name)!.run(input));
 const names = () => Object.values(loadClientStore()).map((c) => c.name);
 

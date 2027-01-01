@@ -4,6 +4,7 @@
  * he pressed (its words, never its position alone) or the box he typed in (its name - NEVER what he typed). Later the same
  * step is found again on the page by its words, to guide him («🧭 أرشدني») or to press it («🤖 افعلها»). Pure DOM; the page
  * glue is lessonScript.ts and the app side LessonController.java.
+ * Jan 1 2027: «يفعل كل شيء وحده» - what goes in each box is his answer while teaching (`put`), so a run writes the new account's own values.
  */
 
 export type LessonField = "password" | "card" | "code" | "email" | "phone" | "text";
@@ -23,6 +24,9 @@ export interface LessonStep {
   /** Where it was, as a share of the screen (0-1) - only to tell apart two that share their words. */
   x: number;
   y: number;
+  /** What goes in this box / is picked here each time he runs it (his answer while teaching, LessonText.java `PUTS`): "first", "kit", "fixed"…;
+   * "hand" = he does this step himself every time. */
+  put?: string;
   /** Money or a commitment («Pay», «Subscribe», «Place order»…): asked every time before it is pressed. */
   money: boolean;
 }
@@ -38,8 +42,11 @@ export function isMoneyWords(label: string): boolean {
   return LESSON_MONEY_WORDS.some((word) => lower.includes(word));
 }
 
-const CLICKABLE = 'button, a[href], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"], summary, label';
+const CLICKABLE = 'button, a[href], [role="button"], [role="link"], [role="tab"], [role="menuitem"], [role="option"], [role="checkbox"], [role="radio"], [role="switch"], input[type="checkbox"], input[type="radio"], input[type="submit"], input[type="button"], [role="combobox"], [aria-haspopup]:not([aria-haspopup="false"]), summary, label';
 const TYPABLE = 'input:not([type="checkbox"]):not([type="radio"]):not([type="submit"]):not([type="button"]):not([type="hidden"]), textarea';
+
+/** A box that opens a list (a country, a plan): a press on it is a step of its own, unlike a press into a box he types in. */
+const OPENER = '[role="combobox"], [aria-haspopup]:not([aria-haspopup="false"])';
 
 function clean(text: string | null | undefined): string {
   return (text ?? "").replace(/\s+/g, " ").trim().slice(0, 80);
@@ -57,6 +64,11 @@ export function normalizeLabel(text: string): string {
 
 /** The words of an element as he sees them. */
 function wordsOf(el: Element): string {
+  // a list shows what is picked now: its name is what stays the same
+  if (el.matches(OPENER)) {
+    const name = boxLabel(el);
+    if (name !== NO_NAME) return name;
+  }
   const aria = el.getAttribute("aria-label");
   if (aria && clean(aria)) return clean(aria);
   const text = clean((el as HTMLElement).innerText ?? el.textContent);
@@ -64,6 +76,8 @@ function wordsOf(el: Element): string {
   const input = el as HTMLInputElement;
   return clean(input.value && (input.type === "submit" || input.type === "button") ? input.value : el.getAttribute("title") ?? el.getAttribute("alt") ?? "");
 }
+
+const NO_NAME = "خانة";
 
 /** A box's name: its <label>, aria-label, placeholder or name - never its value. */
 export function boxLabel(el: Element, doc: Document = el.ownerDocument): string {
@@ -80,7 +94,7 @@ export function boxLabel(el: Element, doc: Document = el.ownerDocument): string 
     wrappingText ||
     clean(el.getAttribute("placeholder")) ||
     clean(el.getAttribute("name")) ||
-    "خانة"
+    NO_NAME
   );
 }
 
@@ -89,6 +103,7 @@ export function fieldKind(el: Element): LessonField {
   const type = (input.type || "").toLowerCase();
   const hints = `${el.getAttribute("autocomplete") ?? ""} ${el.getAttribute("name") ?? ""} ${el.getAttribute("id") ?? ""} ${el.getAttribute("placeholder") ?? ""} ${el.getAttribute("aria-label") ?? ""}`.toLowerCase();
   if (type === "password" || /password|passwd|pass\b|كلمة السر|كلمة المرور/.test(hints)) return "password";
+  if (/postal|zip|postcode|الرمز البريدي/.test(hints)) return "text";
   if (/cc-|card|cvc|cvv|expir|security code|البطاقة/.test(hints)) return "card";
   if (el.getAttribute("autocomplete") === "one-time-code" || /otp|verification|code|الرمز|كود/.test(hints)) return "code";
   if (type === "email" || /email|e-mail|البريد/.test(hints)) return "email";
@@ -117,8 +132,9 @@ function position(el: Element, win: Window): { x: number; y: number } {
 
 /** The step a press on `target` is, or null (a press on nothing that can be pressed, or into a box - typing is its own step). */
 export function tapStep(target: Element, win: Window): LessonStep | null {
-  if (target.closest(TYPABLE) || target.closest("select")) return null;
-  const el = target.closest(CLICKABLE);
+  const box = target.closest(TYPABLE);
+  if ((box && !box.matches(OPENER)) || target.closest("select")) return null;
+  const el = box ?? target.closest(CLICKABLE);
   if (!el) return null;
   const label = wordsOf(el);
   if (!label) return null;
@@ -153,16 +169,20 @@ function visible(el: Element): boolean {
   return style.display !== "none" && style.visibility !== "hidden";
 }
 
+const withoutDigits = (words: string) => words.replace(/\p{N}+/gu, "").replace(/\s+/g, " ").trim();
+
 /** The element of a step on the page now: same words (and role), the nearest to where it was; null when it isn't there yet. */
 export function findStep(doc: Document, step: LessonStep): Element | null {
   const win = doc.defaultView ?? window;
+  const named: [Element, string][] = Array.from(doc.querySelectorAll(step.kind === "tap" ? `${CLICKABLE}, ${OPENER}` : step.kind === "type" ? TYPABLE : "select")).map((el) => [
+    el,
+    normalizeLabel(step.kind === "tap" ? wordsOf(el) : boxLabel(el, doc)),
+  ]);
   const want = normalizeLabel(step.label);
-  const candidates: Element[] =
-    step.kind === "tap"
-      ? Array.from(doc.querySelectorAll(CLICKABLE)).filter((el) => normalizeLabel(wordsOf(el)) === want)
-      : step.kind === "type"
-        ? Array.from(doc.querySelectorAll(TYPABLE)).filter((el) => normalizeLabel(boxLabel(el, doc)) === want)
-        : Array.from(doc.querySelectorAll("select")).filter((el) => normalizeLabel(boxLabel(el, doc)) === want);
+  let candidates = named.filter(([, words]) => words === want).map(([el]) => el);
+  // a count or a price in the words changes from one day to the next («Cart (1)»)
+  const bare = withoutDigits(want);
+  if (candidates.length === 0 && bare !== want && bare.length >= 3) candidates = named.filter(([, words]) => withoutDigits(words) === bare).map(([el]) => el);
   const shown = candidates.filter(visible);
   const pool = shown.length > 0 ? shown : candidates;
   if (pool.length === 0) return null;
@@ -174,12 +194,50 @@ export function findStep(doc: Document, step: LessonStep): Element | null {
   return pool.slice().sort((a, b) => score(a) - score(b))[0]!;
 }
 
-/** «🤖 افعلها» for one step: press it / pick the option. Never types, never presses a money step (the app asks him first and
- * then calls with `approved`). Returns what happened. */
-export function doStep(doc: Document, step: LessonStep, approved = false): "done" | "missing" | "yours" | "ask" {
-  if (step.kind === "type") return "yours";
-  if (step.money && !approved) return "ask";
+/** ✍️ Writes in a box the way he does (React sites only hear the native setter + its events). False when it stayed empty. */
+export function putInBox(el: Element, value: string): boolean {
+  const box = el as HTMLInputElement | HTMLTextAreaElement;
+  const win = el.ownerDocument.defaultView ?? window;
+  const proto = box.tagName === "TEXTAREA" ? win.HTMLTextAreaElement.prototype : win.HTMLInputElement.prototype;
+  box.scrollIntoView?.({ block: "center" });
+  box.focus();
+  Object.getOwnPropertyDescriptor(proto, "value")?.set?.call(box, value);
+  box.dispatchEvent(new Event("input", { bubbles: true }));
+  box.dispatchEvent(new Event("change", { bubbles: true }));
+  box.blur();
+  return box.value !== "";
+}
+
+/** A press; a list that opens (MUI, Radix) listens to the finger going down, not to the click. */
+function press(el: HTMLElement): void {
+  el.scrollIntoView?.({ block: "center" });
+  if (el.matches(OPENER)) {
+    for (const type of ["pointerdown", "mousedown", "pointerup", "mouseup"]) {
+      const Kind = type.startsWith("pointer") && typeof PointerEvent === "function" ? PointerEvent : MouseEvent;
+      el.dispatchEvent(new Kind(type, { bubbles: true, cancelable: true, button: 0 }));
+    }
+    el.focus();
+  }
+  el.click();
+}
+
+export type StepResult = "done" | "missing" | "yours" | "ask" | "skip";
+
+/** «🤖 افعلها» for one step: press it / pick the option / write `value` (from the new account, or the fixed words he gave). A card or a code is
+ * never written, a box he keeps for himself («hand») neither; a money step only with `approved` (the app asks him first). A box that already
+ * holds something is left as it is. `next`: the step after it - given once this one was not found for a while; when that one is on the page,
+ * this one is not needed today («skip», e.g. a cookies notice). */
+export function doStep(doc: Document, step: LessonStep, { approved = false, value = "", next }: { approved?: boolean; value?: string; next?: LessonStep } = {}): StepResult {
   const el = findStep(doc, step);
+  if (!el && next && !step.money && findStep(doc, next)) return "skip";
+  if (step.kind === "type") {
+    if (step.field === "card" || step.field === "code") return "yours";
+    if (!el) return value ? "missing" : "yours";
+    if ((el as HTMLInputElement).value && step.field !== "password") return "done";
+    return value && step.put !== "hand" && putInBox(el, value) ? "done" : "yours";
+  }
+  if (step.put === "hand") return "yours";
+  if (step.money && !approved) return "ask";
   if (!el) return "missing";
   if (step.kind === "choose") {
     const select = el as HTMLSelectElement;
@@ -191,13 +249,14 @@ export function doStep(doc: Document, step: LessonStep, approved = false): "done
     select.dispatchEvent(new Event("change", { bubbles: true }));
     return "done";
   }
-  (el as HTMLElement).scrollIntoView?.({ block: "center" });
-  (el as HTMLElement).click();
+  press(el as HTMLElement);
   return "done";
 }
 
 /** Whether a press / a box he used is this step (to move the guide on). */
 export function isStepTarget(target: Element, step: LessonStep, doc: Document): boolean {
+  // he picks another country each time: any choice of the list is the step done
+  if (step.put === "hand" && step.kind === "tap" && step.role === "option") return !!target.closest('[role="option"]');
   const el = findStep(doc, step);
   return !!el && (el === target || el.contains(target));
 }

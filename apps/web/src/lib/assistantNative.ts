@@ -79,14 +79,21 @@ export async function recipeRecordStop(): Promise<RecipeStep[]> {
   }
 }
 
-/** Steps recorded while STAR NET was closed (the floating button ended the teaching), once. */
-export async function recipeTakeRecording(): Promise<RecipeStep[]> {
-  if (!isRunningInAndroidApp()) return [];
+/** Steps recorded while STAR NET was closed (the floating button ended the teaching, and may have begun it), once - and in which app. */
+export async function recipeTakeRecording(): Promise<{ steps: RecipeStep[]; packageName: string }> {
+  if (!isRunningInAndroidApp()) return { steps: [], packageName: "" };
   try {
-    return toRecipeSteps((await LocalBrowser.recipeTakeRecording()).steps);
+    const taken = await LocalBrowser.recipeTakeRecording();
+    return { steps: toRecipeSteps(taken.steps), packageName: taken.package ?? "" };
   } catch {
-    return [];
+    return { steps: [], packageName: "" };
   }
+}
+
+/** 📚 The recipes' names, for «وصفاتي» in the floating «كلاص»'s window (the steps stay here). */
+export function pushRecipeNames(recipes: AssistantRecipe[]): void {
+  if (!isRunningInAndroidApp()) return;
+  void LocalBrowser.setRecipeNames({ recipes: recipes.map((r) => ({ id: r.id, name: r.name, app: r.appLabel })) }).catch(() => {});
 }
 
 /** Runs a recipe. `error` says why it did not start: busy | no-service | no-steps | web. */

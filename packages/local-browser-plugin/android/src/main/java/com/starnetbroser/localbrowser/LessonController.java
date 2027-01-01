@@ -44,8 +44,11 @@ import org.json.JSONObject;
  * - Recording: starnetLesson.js (lessonScript.ts) reports each press / box / list - its words, never what he typed; the
  *   page's picture is kept for the step unless the page shows a filled secret or the step is a password / card / code box.
  * - Kept on this phone only: files/starnet_lessons/<id>/lesson.json + step-N.jpg (not in the backup, never sent).
- * - «🤖 افعلها» never types (he types each box himself and presses «تم») and asks him before every money / subscription
- *   step («Pay», «Subscribe», «Place order»…) - every time. A step it can't find for 12 s is left to him with the ring.
+ * - While teaching it asks after each step (his Jan 1 2027 choice): a box → «ماذا أضع هنا كل مرة؟» (the name, the KIT, a fixed word, his
+ *   hand…), a button → why. What he types himself is never kept: only the box's name and his choice.
+ * - «🤖 وحدك» presses everything and writes the boxes from the account he opened; a card, a code and what he kept for himself are his. It asks
+ *   before every money / subscription step («Pay», «Subscribe», «Place order»…) - every time. «🧭 أرشدني» puts a ring, he presses; the boxes it
+ *   knows are written. A step not found for 12 s is left to him with the ring; one not needed today (the next is already there) is passed.
  */
 final class LessonController {
 
@@ -55,6 +58,7 @@ final class LessonController {
     private static final long NEXT_DELAY_MS = 1800;
     private static final long RETRY_MS = 1000;
     private static final int MAX_RETRIES = 12;
+    private static final int RETRIES_BEFORE_SKIP = 4;
 
     private enum Mode { OFF, RECORDING, GUIDE, DO }
 
@@ -67,6 +71,7 @@ final class LessonController {
     private Mode mode = Mode.OFF;
     // recording
     private String lessonId;
+    private String startUrl;
     private final List<JSONObject> recorded = new ArrayList<>();
     // running
     private JSONObject lesson;
@@ -83,9 +88,24 @@ final class LessonController {
     private LinearLayout barButtons;
     /** ❓ His answer to «ما هذا الزر؟ ولماذا ضغطته؟» (his Dec 29 2026 choice: «كلاص» asks after EVERY step, voice or typing). */
     private EditText barInput;
+    /** ❓ The choices of the question («الاسم الأول»، «KIT»…), three in a row. */
+    private LinearLayout barChoices;
     /** The step the question is about; its answer is kept on it as «why». */
     private JSONObject asking;
     private final StepVoice voice;
+    /** ✍️ A box he touched and has not written in yet: it is a step only when something goes in it. */
+    private JSONObject box;
+    private boolean boxSecret;
+    /** The box of the bar takes the fixed words of a box now, not his «why». */
+    private boolean askingText;
+
+    /** ✍️ What the account he opened has for the boxes: LessonText.PUTS key → value. Never kept in a lesson. */
+    private final java.util.Map<String, String> values = new java.util.HashMap<>();
+    /** ➕ This window was opened to make a new account (its page to start from), else null. */
+    private String newAccountPage;
+    private boolean offered;
+    /** Asked from «كلاص» / the new-account form: starts once the page is there. */
+    private String plannedHow;
 
     LessonController(Activity activity) {
         this.activity = activity;
@@ -114,6 +134,73 @@ final class LessonController {
         return on;
     }
 
+    /** Whose account this window is, for the boxes; `newAccount` = its activation page when it was opened to make one. */
+    void setAccount(java.util.Map<String, String> account, String newAccount) {
+        values.clear();
+        for (java.util.Map.Entry<String, String> e : account.entrySet()) if (e.getValue() != null && !e.getValue().trim().isEmpty()) values.put(e.getKey(), e.getValue().trim());
+        newAccountPage = newAccount;
+        offered = false;
+    }
+
+    /** «teach» | «do» | «guide» (the new-account lesson) once the next page is there. */
+    void plan(String how) {
+        if (!on || how == null || !how.matches("teach|do|guide")) return;
+        if (mode != Mode.OFF) stopAll();
+        plannedHow = how;
+        offered = true;
+    }
+
+    /** 🎓 The lesson writes the boxes itself: the activation filler (SignupFill) keeps off. */
+    boolean fillsBoxes() {
+        return plannedHow != null || mode != Mode.OFF;
+    }
+
+    boolean isRecording() {
+        return mode == Mode.RECORDING;
+    }
+
+    boolean runById(String id, boolean guide) {
+        if (!on || webView == null) return false;
+        for (JSONObject l : loadLessons()) {
+            if (!l.optString("id").equals(id)) continue;
+            run(l, guide ? Mode.GUIDE : Mode.DO);
+            return true;
+        }
+        return false;
+    }
+
+    private void begin() {
+        String how = plannedHow;
+        if (how == null || webView == null) return;
+        plannedHow = null;
+        if ("teach".equals(how)) {
+            startRecording();
+            return;
+        }
+        JSONObject found = LessonFiles.newAccount(activity.getFilesDir());
+        if (found == null) startRecording(); // not taught yet: this time teaches it
+        else run(found, "guide".equals(how) ? Mode.GUIDE : Mode.DO);
+    }
+
+    /** ➕ A new account opened from the app's own form: the lesson is offered once, he may also go on by hand. */
+    private void offer() {
+        if (newAccountPage == null || offered || mode != Mode.OFF || plannedHow != null) return;
+        offered = true;
+        boolean taught = LessonFiles.newAccount(activity.getFilesDir()) != null;
+        showBar(taught ? "➕ أكمل هذا الحساب بالدرس الذي علّمتني؟" : "🎓 علّمني مرة كيف تُكمل الحساب، فأكمله وحدي في المرات القادمة.", null);
+        if (taught) {
+            addButton("🤖 وحدك", v -> fromStart("do"));
+            addButton("🧭 أرشدني", v -> fromStart("guide"));
+        } else addButton("🎓 ابدأ التعليم", v -> fromStart("teach"));
+        addButton("✖ لا", v -> hideBar());
+    }
+
+    private void fromStart(String how) {
+        hideBar();
+        plan(how);
+        webView.loadUrl(newAccountPage, EnglishPages.headers());
+    }
+
     /** A new page: its script says «hello» again. */
     void onNewPage() {
         page = null;
@@ -122,6 +209,7 @@ final class LessonController {
     void release() {
         handler.removeCallbacksAndMessages(null);
         voice.stop();
+        if (mode == Mode.RECORDING) FloatingAssistantService.teaching(-1);
         mode = Mode.OFF;
     }
 
@@ -140,17 +228,23 @@ final class LessonController {
             page = proxy;
             if (mode == Mode.RECORDING) send(command("record").put2("on", true));
             if (mode == Mode.GUIDE) sendGuide();
+            retries = 0; // a slow page gets its full time
+            if (plannedHow != null) handler.postDelayed(this::begin, NEXT_DELAY_MS);
+            else if (mode == Mode.OFF) offer();
             return;
         }
         if (proxy != page) page = proxy;
         if ("step".equals(t) && mode == Mode.RECORDING) {
             JSONObject step = msg.optJSONObject("step");
             if (step != null) addStep(step, msg.optBoolean("secret"));
-        } else if ("guided".equals(t) && mode == Mode.GUIDE) {
+        } else if ("box".equals(t) && mode == Mode.RECORDING) {
+            JSONObject step = msg.optJSONObject("step");
+            if (step != null) onBox(step, msg.optBoolean("secret"), msg.optBoolean("filled"));
+        } else if ("put".equals(t) && mode == Mode.RECORDING) {
+            if (!msg.optBoolean("ok")) Toast.makeText(activity, "لم تقبل الخانة الكتابة، فاكتب فيها بيدك", Toast.LENGTH_LONG).show();
+        } else if ("guided".equals(t) && running()) {
             handler.postDelayed(this::nextStep, 600);
-        } else if ("guided".equals(t) && mode == Mode.DO) {
-            handler.postDelayed(this::nextStep, 600);
-        } else if ("did".equals(t) && mode == Mode.DO && waitingDid) {
+        } else if ("did".equals(t) && running() && waitingDid) {
             waitingDid = false;
             onDid(msg.optString("result"));
         }
@@ -164,12 +258,15 @@ final class LessonController {
         stopAll();
         mode = Mode.RECORDING;
         lessonId = "l" + System.currentTimeMillis();
+        startUrl = LessonText.startUrl(webView.getUrl());
         recorded.clear();
         send(command("record").put2("on", true));
+        quietFiller();
         asking = null;
-        showBar(LessonText.recordingLine(0), null);
-        recordingButtons();
-        Toast.makeText(activity, "🎓 افعل الخطوات الآن - بعد كل زر أسألك عنه، ولا أحفظ ما تكتبه في الصفحة", Toast.LENGTH_LONG).show();
+        box = null;
+        quietBar(LessonText.recordingLine(0));
+        FloatingAssistantService.teaching(0);
+        Toast.makeText(activity, "🎓 افعل الخطوات الآن - بعد كل خطوة أسألك، ولا أحفظ ما تكتبه في الصفحة", Toast.LENGTH_LONG).show();
     }
 
     private void recordingButtons() {
@@ -178,11 +275,119 @@ final class LessonController {
                 JSONObject last = recorded.remove(recorded.size() - 1);
                 if (last == asking) asking = null;
                 deletePicture(last.optString("image"));
-                showInput(false);
-                barText.setText(LessonText.recordingLine(recorded.size()));
+                box = null;
+                quietBar(LessonText.recordingLine(recorded.size()));
             }
         });
         addButton("⏹ أنهِ واحفظ", v -> finishRecording());
+    }
+
+    /** ⏹ from «كلاص» (its button ends the teaching, as it does over the other apps). */
+    void endRecording() {
+        if (mode == Mode.RECORDING) finishRecording();
+    }
+
+    /** The small bar between two steps: the page under it stays free. */
+    private void quietBar(String line) {
+        showBar(line, null);
+        showInput(false);
+        recordingButtons();
+    }
+
+    private static boolean sameBox(JSONObject a, JSONObject b) {
+        return "type".equals(a.optString("kind")) && a.optString("label").equals(b.optString("label")) && a.optString("page").equals(b.optString("page"));
+    }
+
+    /** The same box earlier on this page (he came back to it): one step, not two. */
+    private JSONObject recordedBox(JSONObject step) {
+        for (int i = recorded.size() - 1; i >= 0; i--) if (sameBox(recorded.get(i), step)) return recorded.get(i);
+        return null;
+    }
+
+    /** ✍️ He touched a box: what goes there is asked before he writes; when it is clear and the account has it, it is written at once. */
+    private void onBox(JSONObject step, boolean secretPage, boolean filled) {
+        if (recordedBox(step) != null || (box != null && sameBox(box, step))) return;
+        keepAnswer();
+        box = step;
+        boxSecret = secretPage;
+        String guess = LessonText.guess(step.optString("field"), step.optString("label"));
+        if ("card".equals(step.optString("field")) || "code".equals(step.optString("field"))) {
+            choosePut(step, "hand");
+            return;
+        }
+        if (!filled && values.containsKey(guess)) choosePut(step, guess);
+        else askPut(step, LessonText.askPut(step.optString("label")));
+    }
+
+    private void askPut(JSONObject step, String line) {
+        asking = step;
+        showBar(line, null);
+        showInput(false);
+        for (String put : LessonText.puts(step.optString("field"), step.optString("label"))) {
+            // the saved password is a choice only when this account has one
+            if ("password".equals(put) && !values.containsKey("password")) continue;
+            addChoice((put.equals(step.optString("put")) ? "✓ " : "") + LessonText.putName(put), () -> choosePut(step, put));
+        }
+        recordingButtons();
+    }
+
+    private void choosePut(JSONObject step, String put) {
+        put(step, "put", put);
+        String label = step.optString("label");
+        if ("fixed".equals(put)) {
+            asking = step;
+            askingText = true;
+            showBar("📝 اكتب النص الذي يوضع في «" + label + "» كل مرة:", null);
+            showInput(true);
+            barInput.setHint("النص الثابت");
+            addButton("💾 احفظ النص", v -> keepText(step));
+            return;
+        }
+        addBox(step);
+        if ("hand".equals(put)) {
+            quietBar("✋ اكتب في «" + label + "» بيدك الآن. لا أحفظ ما تكتبه.\n" + LessonText.recordingLine(recorded.size()));
+            return;
+        }
+        if (values.containsKey(put)) {
+            send(command("put").put2("step", step).put2("value", values.get(put)));
+            quietBar(LessonText.wrote(put, label) + "\n" + LessonText.recordingLine(recorded.size()));
+            addButton("✏️ ليس هذا", v -> askPut(step, LessonText.askPut(label)));
+        } else quietBar("✅ هنا كل مرة: " + LessonText.putName(put) + ". اكتبه الآن بيدك.\n" + LessonText.recordingLine(recorded.size()));
+    }
+
+    private void keepText(JSONObject step) {
+        String text = LessonText.answer(barInput.getText().toString());
+        if (text.isEmpty()) return;
+        if (!LessonText.mayKeep(text)) {
+            Toast.makeText(activity, "لا أحفظ رقمًا بهذا الطول. اكتبه بيدك في الصفحة كل مرة", Toast.LENGTH_LONG).show();
+            askingText = false;
+            choosePut(step, "hand");
+            return;
+        }
+        put(step, "text", text);
+        askingText = false;
+        addBox(step);
+        send(command("put").put2("step", step).put2("value", text));
+        quietBar("✅ أكتب هنا كل مرة «" + text + "»\n" + LessonText.recordingLine(recorded.size()));
+    }
+
+    /** The box becomes a step (once). */
+    private void addBox(JSONObject step) {
+        if (box == step) box = null;
+        if (recordedBox(step) == null) keepStep(step, boxSecret);
+    }
+
+    private static void put(JSONObject step, String key, String value) {
+        try {
+            step.put(key, value);
+        } catch (JSONException ignored) {
+            // our own key, a plain word
+        }
+    }
+
+    /** SignupFill already running on this page stops writing: what he does now is the lesson. */
+    private void quietFiller() {
+        if (webView != null && AllowedUrl.isAllowed(webView.getUrl())) webView.evaluateJavascript("window.__starnetLessonRuns=1", null);
     }
 
     /** ❓ After each step: what is this button and why did he press it - by voice (🎤) or typing. */
@@ -191,8 +396,22 @@ final class LessonController {
         asking = step;
         showBar(LessonText.askLine(recorded.size(), instruction(step)), null);
         showInput(true);
+        barInput.setHint("مثلًا: ليفتح صفحة الدفع");
+        boolean choice = "choose".equals(step.optString("kind")) || "option".equals(step.optString("role"));
+        String same = choice ? "نفس «" + (step.optString("option").isEmpty() ? step.optString("label") : step.optString("option")) + "» كل مرة" : "🤖 تضغطه وحدك";
+        String mine = choice ? "✋ أختار أنا كل مرة" : "✋ أضغطه أنا كل مرة";
+        boolean hand = "hand".equals(step.optString("put"));
+        addChoice((hand ? "" : "✓ ") + same, () -> {
+            put(step, "put", "same");
+            askWhy(step);
+        });
+        addChoice((hand ? "✓ " : "") + mine, () -> {
+            put(step, "put", "hand");
+            askWhy(step);
+        });
         if (voice.available()) addButton("🎤 أجب بالكلام", v -> listenWhy());
         addButton("💾 احفظ الجواب", v -> keepAnswer());
+        addButton("تخطَّ", v -> quietBar(LessonText.recordingLine(recorded.size())));
         recordingButtons();
     }
 
@@ -212,6 +431,14 @@ final class LessonController {
 
     /** The answer in the box goes on the step it is about. */
     private void keepAnswer() {
+        if (askingText) {
+            // he went on without the fixed words: this box is his
+            askingText = false;
+            if (asking == null) return;
+            put(asking, "put", "hand");
+            addBox(asking);
+            return;
+        }
         if (asking == null || barInput == null) return;
         String why = LessonText.answer(barInput.getText().toString());
         if (why.isEmpty()) return;
@@ -220,8 +447,7 @@ final class LessonController {
         } catch (JSONException ignored) {
             return;
         }
-        barInput.setText("");
-        barText.setText(LessonText.understood(why) + "\n" + LessonText.recordingLine(recorded.size()));
+        quietBar(LessonText.understood(why) + "\n" + LessonText.recordingLine(recorded.size()));
     }
 
     private void showInput(boolean show) {
@@ -230,7 +456,29 @@ final class LessonController {
         if (!show) barInput.setText("");
     }
 
+    /** A press, a pick, or something he wrote in a box. */
     private void addStep(JSONObject step, boolean secretPage) {
+        keepAnswer();
+        if ("type".equals(step.optString("kind"))) {
+            if (recordedBox(step) != null) return;
+            boolean chosen = box != null && sameBox(box, step) && !box.optString("put").isEmpty();
+            String guess = LessonText.guess(step.optString("field"), step.optString("label"));
+            put(step, "put", chosen ? box.optString("put") : "password".equals(guess) && !values.containsKey("password") || guess.isEmpty() ? "hand" : guess);
+            box = null;
+            keepStep(step, secretPage);
+            if (chosen || "card".equals(step.optString("field")) || "code".equals(step.optString("field"))) quietBar("✋ هذه تكتبها بيدك كل مرة.\n" + LessonText.recordingLine(recorded.size()));
+            else askPut(step, LessonText.askPut(step.optString("label")));
+            return;
+        }
+        box = null;
+        String list = step.optString("label");
+        if ("option".equals(step.optString("role"))) list = recorded.isEmpty() ? "" : recorded.get(recorded.size() - 1).optString("label");
+        if (("choose".equals(step.optString("kind")) || "option".equals(step.optString("role"))) && LessonText.changes(list)) put(step, "put", "hand");
+        keepStep(step, secretPage);
+        askWhy(step);
+    }
+
+    private void keepStep(JSONObject step, boolean secretPage) {
         int n = recorded.size() + 1;
         String field = step.optString("field");
         boolean secretStep = "password".equals(field) || "card".equals(field) || "code".equals(field);
@@ -245,7 +493,7 @@ final class LessonController {
             }
         }
         recorded.add(step);
-        askWhy(step);
+        FloatingAssistantService.teaching(recorded.size());
     }
 
     private void finishRecording() {
@@ -253,6 +501,7 @@ final class LessonController {
         voice.stop();
         showInput(false);
         asking = null;
+        box = null;
         send(command("record").put2("on", false));
         if (recorded.isEmpty()) {
             stopAll();
@@ -262,6 +511,7 @@ final class LessonController {
         }
         EditText name = new EditText(activity);
         name.setHint("مثلًا: إنشاء حساب واشتراك");
+        if (newAccountPage != null) name.setText("حساب جديد");
         name.setSingleLine(true);
         new AlertDialog.Builder(activity)
             .setTitle("🎓 " + LessonText.count(recorded.size()) + " - ما اسم الدرس؟")
@@ -281,6 +531,8 @@ final class LessonController {
             json.put("id", lessonId);
             json.put("name", name);
             json.put("createdAt", System.currentTimeMillis());
+            if (newAccountPage != null) json.put("newAccount", true);
+            else if (startUrl != null) json.put("start", startUrl);
             JSONArray list = new JSONArray();
             for (JSONObject s : recorded) list.put(s);
             json.put("steps", list);
@@ -289,7 +541,7 @@ final class LessonController {
             try (FileOutputStream out = new FileOutputStream(new File(dir, "lesson.json"))) {
                 out.write(json.toString().getBytes(StandardCharsets.UTF_8));
             }
-            Toast.makeText(activity, "✅ حُفظ «" + name + "» - من ⋮ ← «📚 دروسي»", Toast.LENGTH_LONG).show();
+            Toast.makeText(activity, "✅ حُفظ «" + name + "». تجده في كلاص ← «📚 وصفاتي»", Toast.LENGTH_LONG).show();
         } catch (JSONException | IOException e) {
             Toast.makeText(activity, "تعذّر حفظ الدرس", Toast.LENGTH_LONG).show();
         }
@@ -326,7 +578,7 @@ final class LessonController {
     private void chooseRun(JSONObject chosen) {
         new AlertDialog.Builder(activity)
             .setTitle(chosen.optString("name"))
-            .setMessage("🧭 أرشدني: أضع إطارًا حول كل زر وأنت تضغط.\n🤖 افعلها: أضغط أنا، وتكتب أنت كل خانة، وأسألك قبل أي دفع أو اشتراك.")
+            .setMessage("🤖 افعلها: أضغط وأكتب أنا، وأسألك قبل أي دفع أو اشتراك.\n🧭 أرشدني: أضع إطارًا حول كل زر وأنت تضغط.")
             .setPositiveButton("🧭 أرشدني", (d, w) -> run(chosen, Mode.GUIDE))
             .setNeutralButton("🤖 افعلها", (d, w) -> run(chosen, Mode.DO))
             .setNegativeButton("🗑 احذف", (d, w) -> new AlertDialog.Builder(activity)
@@ -342,6 +594,19 @@ final class LessonController {
 
     // ───────────────────────── running ─────────────────────────
 
+    private boolean running() {
+        return mode == Mode.GUIDE || mode == Mode.DO;
+    }
+
+    /** What goes in this box now; "" = not known (or his). Lessons taught before Jan 2027 have no choice kept: the box's name tells. */
+    private String valueOf(JSONObject step) {
+        if (!"type".equals(step.optString("kind"))) return "";
+        String put = step.optString("put");
+        if ("fixed".equals(put)) return step.optString("text");
+        String value = values.get(put.isEmpty() ? LessonText.guess(step.optString("field"), step.optString("label")) : put);
+        return value == null ? "" : value;
+    }
+
     private void run(JSONObject chosen, Mode how) {
         JSONArray list = chosen.optJSONArray("steps");
         if (list == null || list.length() == 0) return;
@@ -350,6 +615,13 @@ final class LessonController {
         steps = list;
         index = 0;
         mode = how;
+        quietFiller();
+        // 📄 taught from another page: that page first
+        String start = LessonText.startUrl(chosen.optString("start"));
+        if (start != null && !start.equals(LessonText.startUrl(webView.getUrl()))) {
+            page = null;
+            webView.loadUrl(start, EnglishPages.headers());
+        }
         startStep();
     }
 
@@ -368,18 +640,13 @@ final class LessonController {
         String line = LessonText.guideLine(index, steps.length(), instruction(step));
         // 💬 what he said this button is for, when he taught it
         if (!step.optString("why").isEmpty()) line += "\n💬 " + step.optString("why");
-        if (mode == Mode.GUIDE) {
+        boolean writes = !valueOf(step).isEmpty();
+        if (mode == Mode.GUIDE && !writes) {
             showRunBar(line, step, "⏭ التالي");
             sendGuide();
             return;
         }
-        // 🤖 افعلها
-        if ("type".equals(step.optString("kind"))) {
-            showRunBar("✍️ " + line + "\nثم اضغط «✅ تم».", step, "✅ تم");
-            sendGuide();
-            return;
-        }
-        if (step.optBoolean("money")) {
+        if (step.optBoolean("money") && !"hand".equals(step.optString("put"))) {
             showRunBar(line, step, "⏭ التالي");
             new AlertDialog.Builder(activity)
                 .setTitle("⚠️ خطوة دفع أو اشتراك")
@@ -391,23 +658,29 @@ final class LessonController {
                 .show();
             return;
         }
-        showRunBar("🤖 " + line, step, "⏭ التالي");
+        // it does this one itself: no picture over the page he watches
+        showBar("🤖 " + line, null);
+        addButton("⏭ التالي", v -> nextStep());
+        addButton("⏹ أوقف", v -> stopAll());
         doStep(false);
     }
 
     private void doStep(boolean approved) {
         JSONObject step = step();
-        if (step == null || mode != Mode.DO) return;
+        if (step == null || !running()) return;
         approvedNow = approved;
         if (page == null) {
             retryLater();
             return;
         }
         waitingDid = true;
-        send(command("do").put2("step", step).put2("approved", approved));
+        Cmd order = command("do").put2("step", step).put2("approved", approved).put2("value", valueOf(step));
+        JSONObject next = steps.optJSONObject(index + 1);
+        if (retries >= RETRIES_BEFORE_SKIP && next != null) order.put2("next", next);
+        send(order);
         // the page answers at once; no answer (it was loading) → try again
         handler.postDelayed(() -> {
-            if (waitingDid && mode == Mode.DO) {
+            if (waitingDid && running()) {
                 waitingDid = false;
                 retryLater();
             }
@@ -419,11 +692,22 @@ final class LessonController {
             handler.postDelayed(this::nextStep, NEXT_DELAY_MS);
         } else if ("missing".equals(result)) {
             retryLater();
+        } else if ("skip".equals(result)) {
+            nextStep();
         } else if ("ask".equals(result)) {
             startStep();
         } else {
-            sendGuide();
+            his();
         }
+    }
+
+    /** ✋ This one is his: the ring on it, and it goes on by itself once he did it. */
+    private void his() {
+        JSONObject step = step();
+        if (step == null) return;
+        boolean type = "type".equals(step.optString("kind"));
+        showRunBar((type ? "✍️ " : "✋ ") + LessonText.guideLine(index, steps.length(), instruction(step)) + (type ? "\nاكتب، ثم اضغط «✅ تم»." : "\nهذه لك، ثم أكمل وحدي."), step, "✅ تم");
+        sendGuide();
     }
 
     private void retryLater() {
@@ -437,7 +721,7 @@ final class LessonController {
     }
 
     private void nextStep() {
-        if (mode != Mode.GUIDE && mode != Mode.DO) return;
+        if (!running()) return;
         handler.removeCallbacksAndMessages(null);
         waitingDid = false;
         send(command("clear"));
@@ -460,8 +744,13 @@ final class LessonController {
         handler.removeCallbacksAndMessages(null);
         voice.stop();
         asking = null;
+        askingText = false;
+        box = null;
         showInput(false);
-        if (mode == Mode.RECORDING) send(command("record").put2("on", false));
+        if (mode == Mode.RECORDING) {
+            send(command("record").put2("on", false));
+            FloatingAssistantService.teaching(-1);
+        }
         send(command("clear"));
         mode = Mode.OFF;
         waitingDid = false;
@@ -505,9 +794,13 @@ final class LessonController {
             barPicture.setMaxHeight(Math.round(150 * d));
             barPicture.setScaleType(ImageView.ScaleType.FIT_CENTER);
             bar.addView(barPicture, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            barChoices = new LinearLayout(activity);
+            barChoices.setOrientation(LinearLayout.VERTICAL);
+            barChoices.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
+            bar.addView(barChoices);
             barButtons = new LinearLayout(activity);
-            barButtons.setOrientation(LinearLayout.HORIZONTAL);
-            barButtons.setGravity(Gravity.END);
+            barButtons.setOrientation(LinearLayout.VERTICAL);
+            barButtons.setLayoutDirection(View.LAYOUT_DIRECTION_RTL);
             bar.addView(barButtons);
             ViewGroup root = activity.findViewById(android.R.id.content);
             root.addView(bar, new FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM));
@@ -516,6 +809,7 @@ final class LessonController {
         barPicture.setImageBitmap(picture);
         barPicture.setVisibility(picture == null ? View.GONE : View.VISIBLE);
         barButtons.removeAllViews();
+        barChoices.removeAllViews();
         bar.setVisibility(View.VISIBLE);
     }
 
@@ -524,7 +818,40 @@ final class LessonController {
         b.setText(label);
         b.setAllCaps(false);
         b.setOnClickListener(click);
-        barButtons.addView(b);
+        b.setTextSize(13);
+        // three in a row: none falls off a narrow screen
+        LinearLayout row = barButtons.getChildCount() == 0 ? null : (LinearLayout) barButtons.getChildAt(barButtons.getChildCount() - 1);
+        if (row == null || row.getChildCount() >= 3) {
+            row = new LinearLayout(activity);
+            barButtons.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        row.addView(b, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
+    }
+
+    /** One choice of the question: big enough for a thumb, three in a row (two when the words are long). */
+    private void addChoice(String label, Runnable chosen) {
+        float d = activity.getResources().getDisplayMetrics().density;
+        LinearLayout row = barChoices.getChildCount() == 0 ? null : (LinearLayout) barChoices.getChildAt(barChoices.getChildCount() - 1);
+        if (row == null || row.getChildCount() >= 3 || (label.length() > 14 && row.getChildCount() >= 2)) {
+            row = new LinearLayout(activity);
+            barChoices.addView(row, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        }
+        TextView chip = new TextView(activity);
+        chip.setText(label);
+        chip.setTextSize(14);
+        chip.setTextColor(Color.WHITE);
+        chip.setGravity(Gravity.CENTER);
+        chip.setMinHeight(Math.round(44 * d));
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setCornerRadius(12 * d);
+        shape.setColor(Color.parseColor(label.startsWith("✓") ? "#047857" : "#374151"));
+        chip.setBackground(shape);
+        int pad = Math.round(6 * d);
+        chip.setPadding(pad, pad, pad, pad);
+        chip.setOnClickListener(v -> chosen.run());
+        LinearLayout.LayoutParams place = new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1);
+        place.setMargins(pad / 2, pad / 2, pad / 2, pad / 2);
+        row.addView(chip, place);
     }
 
     private void hideBar() {

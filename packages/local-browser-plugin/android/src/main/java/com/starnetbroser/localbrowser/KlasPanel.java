@@ -82,6 +82,15 @@ final class KlasPanel {
         /** They are a customer now. */
         void onAddPerson(String name, String phone);
 
+        /** 🎓 «علّمني»: he shows steps, it records and asks. `fresh` = a new Starlink account. */
+        void onTeach(boolean fresh);
+
+        /** 📚 «وصفاتي», or back from it. */
+        void onRecipes(boolean open);
+
+        /** ▶️ One of them: `kind` = "new" (a new account) | "lesson" (in a device's browser) | "recipe" (in another app); `how` = "do" | "guide" | "form". */
+        void onRun(String kind, String id, String how);
+
         /** 🔑 «نسخ» on a card's code. */
         void onCode(CardCode.Found code);
 
@@ -131,6 +140,10 @@ final class KlasPanel {
     /** 💱 USDT is bought from it. */
     private boolean buys;
     private boolean fromList;
+    /** 📚 {lessons, recipes} when that list is open. */
+    private org.json.JSONArray[] recipes;
+    private boolean taught;
+    private boolean browser;
     /** 💬 There is a conversation to answer. */
     private boolean replies;
     /** The operations ticked on a list page: all that came to him, at first. */
@@ -262,6 +275,15 @@ final class KlasPanel {
         return this;
     }
 
+    /** 📚 What he taught: `taught` = a lesson for new accounts exists; lessons {id, name, steps}; recipes {id, name, app}; `browser` = a device's
+     * browser is in front, where a lesson can run now. */
+    KlasPanel recipes(boolean taught, org.json.JSONArray lessons, org.json.JSONArray recipes, boolean browser) {
+        this.recipes = new org.json.JSONArray[] {lessons, recipes};
+        this.taught = taught;
+        this.browser = browser;
+        return this;
+    }
+
     private void from(JSONObject row) {
         place = row == null ? null : row.optString("name");
         JSONObject form = row == null ? null : row.optJSONObject("form");
@@ -350,6 +372,11 @@ final class KlasPanel {
             add();
             return;
         }
+        if (recipes != null) {
+            tabs.addView(text("📚 وصفاتي", 16, Color.WHITE, true), gap());
+            recipes();
+            return;
+        }
         boolean ready = busy == null && !off;
         int devices = found == null ? 0 : found.devices.size();
         if (ready) {
@@ -367,13 +394,55 @@ final class KlasPanel {
         if (ready && !who.isEmpty()) person();
         if (ready && newcomer != null) body.addView(wideButton("➕ أضفه زبونًا جديدًا", GREEN, v -> listener.onNewPerson(true)), high(8));
         if (mailLost) body.addView(wideButton("⚠️ توقفت قراءة رموز البطاقات. أعد الربط", ORANGE, v -> listener.onRoute("/settings#card-codes")), high(8));
-        if (!ready) tabs.addView(chip("🎙️ كلّمه", false, BLUE, v -> listener.onRoute("/?action=voice")), gap());
         if (busy != null) body.addView(text(busy, 15, Color.WHITE, true), wide(6));
         else if (off) turnedOff();
         else if (devicesShown) devices();
         else texts();
         if (ready && replies) body.addView(wideButton("💬 رد عليه", GREEN, v -> listener.onReply()), high(12));
         if (ready) body.addView(wideButton("🎙️ قل له ماذا يعمل هنا", BLUE, v -> listener.onTalk()), high(12));
+        if (busy != null) return;
+        // 🎓 his Jan 1 2027 ask: teaching starts from here, and what he taught is one tap away
+        pair(foot, "🎓 علّمني", FIELD, v -> listener.onTeach(false), "📚 وصفاتي", FIELD, v -> listener.onRecipes(true));
+    }
+
+    private void pair(LinearLayout into, String one, int color, View.OnClickListener tap, String two, int other, View.OnClickListener tap2) {
+        LinearLayout row = line();
+        LinearLayout.LayoutParams half = new LinearLayout.LayoutParams(0, dp(44), 1);
+        half.setMarginEnd(dp(6));
+        row.addView(wideButton(one, color, tap), half);
+        row.addView(wideButton(two, other, tap2), new LinearLayout.LayoutParams(0, dp(44), 1));
+        into.addView(row, wide(8));
+    }
+
+    /** «➕ حساب جديد» first (his shortcut), then his lessons on Starlink, then his recipes in other apps. */
+    private void recipes() {
+        LinearLayout fresh = column();
+        fresh.setBackground(box(FIELD, 14, GREEN));
+        fresh.setPadding(dp(12), dp(8), dp(12), dp(10));
+        fresh.addView(text("➕ حساب جديد", 17, Color.WHITE, true));
+        fresh.addView(text(taught ? "تكتب الاسم والرقم والمندوب وKIT، ثم يُكمل في ستارلينك." : "تكتب الاسم والرقم والمندوب وKIT. علّمني مرة كيف تُكمله في ستارلينك، ثم أفعلها وحدي.", 13, DIM, false), wide(2));
+        if (taught) {
+            pair(fresh, "🤖 افعلها وحدك", GREEN, v -> listener.onRun("new", "", "do"), "🧭 أرشدني", BLUE, v -> listener.onRun("new", "", "guide"));
+            fresh.addView(wideButton("🎓 علّمني إياها من جديد", FIELD, v -> listener.onTeach(true)), high(6));
+        } else pair(fresh, "🎓 علّمني", GREEN, v -> listener.onTeach(true), "✍️ أكملها بيدي", BLUE, v -> listener.onRun("new", "", "form"));
+        body.addView(fresh, wide(6));
+        for (int i = 0; i < recipes[0].length(); i++) {
+            JSONObject l = recipes[0].optJSONObject(i);
+            if (l == null) continue;
+            LinearLayout card = column();
+            card.setBackground(box(FIELD, 14, LINE));
+            card.setPadding(dp(12), dp(8), dp(12), dp(10));
+            card.addView(text("🛰️ \u2068" + l.optString("name") + "\u2069 · " + LessonText.count(l.optInt("steps")), 15, Color.WHITE, true));
+            String id = l.optString("id");
+            if (browser) pair(card, "🤖 وحدك", GREEN, v -> listener.onRun("lesson", id, "do"), "🧭 أرشدني", BLUE, v -> listener.onRun("lesson", id, "guide"));
+            else card.addView(text("افتح متصفح الجهاز، ثم اضغط «كلاص» من هناك.", 13, DIM, false), wide(2));
+            body.addView(card, wide(8));
+        }
+        for (int i = 0; i < recipes[1].length(); i++) {
+            JSONObject r = recipes[1].optJSONObject(i);
+            if (r != null) body.addView(wideButton("▶️ \u2068" + r.optString("name") + "\u2069 · \u2068" + r.optString("app") + "\u2069", BLUE, v -> listener.onRun("recipe", r.optString("id"), "do")), high(8));
+        }
+        pair(foot, "🎓 علّمني وصفة", FIELD, v -> listener.onTeach(false), "↩️ ارجع", FIELD, v -> listener.onRecipes(false));
     }
 
     /** «كلاص» over a customer's conversation (his Jan 1 2027 ask): who it is, and their payment or debt in one tap. */

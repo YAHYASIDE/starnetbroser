@@ -7,6 +7,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import { PartySheet } from "@/components/AccountsSection";
 import { ReminderSheet } from "@/components/ReminderSheet";
 import { SearchSelect } from "@/components/SearchSelect";
+import { TicketWriter } from "@/components/TicketWriter";
 import { AGENT_EVENT, loadAgentSettings } from "@/lib/whatsappAgentLink";
 import { DESK_EVENT, loadHandoffs, openHandoffs } from "@/lib/agentDesk";
 import { loadClientStore, type ClientStore } from "@/lib/clientStore";
@@ -57,6 +58,7 @@ export default function FollowUpsPage() {
   const [clients, setClients] = useState<ClientStore>({});
   const [filter, setFilter] = useState<Filter>("all");
   const [query, setQuery] = useState("");
+  const [ticket, setTicket] = useState(false);
   const [openId, setOpenId] = useState<string | null>(null);
   const [form, setForm] = useState<FollowUp | "new" | null>(null);
   const [remind, setRemind] = useState<FollowUp | null>(null);
@@ -117,6 +119,9 @@ export default function FollowUpsPage() {
 
       <button type="button" className="dialog-primary" data-tour="follow-new" onClick={() => setForm("new")}>
         ＋ متابعة جديدة
+      </button>
+      <button type="button" className="dialog-secondary" data-tour="ticket-writer" onClick={() => setTicket(true)}>
+        🎫 اكتب تذكرة لدعم ستارلينك
       </button>
       <input className="search-input" type="search" value={query} onChange={(e) => setQuery(e.target.value)} placeholder="ابحث بالجهاز أو الزبون أو المشكلة أو رقم التذكرة" aria-label="بحث في المتابعات" />
       <div className="tool-chips" role="group" aria-label="تصفية المتابعات">
@@ -184,6 +189,7 @@ export default function FollowUpsPage() {
       )}
       {form && <FollowForm old={form === "new" ? null : form} devices={devices} clients={clients} onClose={() => setForm(null)} onSaved={(f, fresh) => (setForm(null), fresh ? setRemind(f) : setOpenId(f.id))} />}
       {remind && <ReminderSheet {...reminderTarget(remind)} name={nameOf(remind)} follow={{ id: remind.id, note: reminderNote(remind) }} onClose={() => setRemind(null)} />}
+      {ticket && <TicketWriter onClose={() => setTicket(false)} />}
     </main>
   );
 }

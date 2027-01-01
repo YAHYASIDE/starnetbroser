@@ -1,12 +1,13 @@
 "use client";
 
 import { FormEvent, useState } from "react";
+import { PartySheet } from "@/components/AccountsSection";
 import { canUndoKlas, loadKlasLog, undoKlasAction } from "@/lib/klasLog";
 import { addFact, forgetFact, forgetWay, loadFacts, loadWays, saveFacts, saveWays } from "@/lib/klasMemory";
 
 /** 🧠 What «كلاص» learned, in his hands: the jobs it knows (with their presses), what he told it, what it recorded - each can be forgotten or
- * taken back, and he teaches from here. */
-export function KlasMemory({ onChanged, onWatch, onNewChat }: { onChanged: () => void; onWatch: () => void; onNewChat?: () => void }) {
+ * taken back (settings ← «على شاشة الهاتف»: «كلاص» itself is only the button over the screen, his Jan 1 2027 choice). */
+export function KlasMemory({ onClose }: { onClose: () => void }) {
   const [facts, setFacts] = useState(loadFacts);
   const [ways, setWays] = useState(loadWays);
   const [log, setLog] = useState(() => loadKlasLog().slice(0, 30));
@@ -21,9 +22,10 @@ export function KlasMemory({ onChanged, onWatch, onNewChat }: { onChanged: () =>
   }
 
   return (
+    <PartySheet title="🧠 ما تعلّمه كلاص" onClose={onClose}>
     <div className="klas-memory">
       <h3>🎓 أعمال يعرف طريقتها ({ways.length})</h3>
-      {ways.length === 0 && <p className="klas-note">لا شيء بعد. اضغط الزر واعمل العمل مرة أمامه، فيتعلّمه.</p>}
+      {ways.length === 0 && <p className="klas-note">لا شيء بعد. عندما يُكمل عملًا طلبته منه، يحفظ طريقته هنا.</p>}
       {[...ways].reverse().map((w) => (
         <details key={w.id} className="klas-item">
           <summary>
@@ -53,10 +55,6 @@ export function KlasMemory({ onChanged, onWatch, onNewChat }: { onChanged: () =>
           </ol>
         </details>
       ))}
-      <button type="button" className="dialog-primary" onClick={onWatch}>
-        🎓 شاهدني وتعلّم عملًا جديدًا
-      </button>
-
       <h3>📌 ما قلته له ({facts.length})</h3>
       {[...facts].reverse().map((f) => (
         <div key={f.id} className="klas-item klas-item-row">
@@ -98,7 +96,6 @@ export function KlasMemory({ onChanged, onWatch, onNewChat }: { onChanged: () =>
               onClick={() => {
                 if (!undoKlasAction(a.id)) return;
                 setLog(loadKlasLog().slice(0, 30));
-                onChanged();
               }}
             >
               ↩️ تراجع
@@ -106,11 +103,7 @@ export function KlasMemory({ onChanged, onWatch, onNewChat }: { onChanged: () =>
           )}
         </div>
       ))}
-      {onNewChat && (
-        <button type="button" className="dialog-secondary" onClick={onNewChat}>
-          ✨ محادثة جديدة (يبقى ما تعلّمه)
-        </button>
-      )}
     </div>
+    </PartySheet>
   );
 }

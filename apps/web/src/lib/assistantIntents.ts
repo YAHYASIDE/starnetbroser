@@ -5,7 +5,7 @@
  * records (lib/assistantAnswers.ts) and nothing is saved by a command - a payment only opens its form, filled.
  */
 
-import { foldArabic } from "./voiceCommands";
+import { foldArabic } from "./arabicWords";
 
 export type AssistantCurrency = "MRU" | "USD" | "SIFA";
 

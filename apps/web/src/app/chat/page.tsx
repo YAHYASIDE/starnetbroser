@@ -15,7 +15,6 @@ import { deleteChatMedia, getChatMedia } from "@/lib/chatMediaStore";
 import { deleteProof, getProof } from "@/lib/paymentProofStore";
 import { ChatImageEditor } from "@/components/ChatImageEditor";
 import { ChatOpCard } from "@/components/ChatOpCard";
-import { openKlas } from "@/lib/klasOpen";
 import { opStatusOf } from "@/lib/chatOps";
 import { CHAT_FILTERS, CHAT_PREFS_EVENT, chatRows, EMPTY_PREFS, loadChatListPrefs, saveChatListPrefs, togglePref, type ChatFilter, type ChatListPrefs } from "@/lib/chatList";
 import { VoiceRecorder } from "@/components/VoiceRecorder";
@@ -192,25 +191,6 @@ export default function ChatPage() {
         </Link>
         <h1 className="section-title">💬 الدردشة</h1>
       </div>
-      {!rep && (
-        <ul className="chat-list chat-list-assistant">
-          <li>
-            <button type="button" className="chat-list-item" data-tour="chat-assistant" onClick={openKlas}>
-              <span className="chat-avatar" aria-hidden="true">
-                🎙️
-              </span>
-              <span className="chat-list-body">
-                <span className="chat-list-top">
-                  <span className="chat-list-title">🎙️ كلاص</span>
-                </span>
-                <span className="chat-list-bottom">
-                  <span className="chat-list-last">كلّمه بأي كلام: يقرأ كل بياناتك وينفّذ ما تطلب</span>
-                </span>
-              </span>
-            </button>
-          </li>
-        </ul>
-      )}
       {targets.length === 0 ? (
         <p className="party-empty">
           {rep

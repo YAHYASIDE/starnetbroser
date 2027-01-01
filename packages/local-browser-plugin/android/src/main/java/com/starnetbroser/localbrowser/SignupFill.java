@@ -106,7 +106,7 @@ final class SignupFill {
             + "if(window.__starnetActivate)return;window.__starnetActivate=1;"
             + PRELUDE
             + "var KIT=/معرّف\\s*Starlink|معرف\\s*Starlink|Starlink\\s*ID|\\bKIT\\b|serial|التسلسلي/i;"
-            + "function tick(){"
+            + "function tick(){if(window.__starnetLessonRuns)return;" // 🎓 a lesson writes the boxes itself now (LessonController)
             + "if(pw){var ps=document.querySelectorAll('input[type=password]');"
             + "for(var j=0;j<ps.length;j++){var q=ps[j];if(vis(q)&&!q.disabled&&!q.readOnly&&!q.value&&!q.__sn){put(q,pw);q.__sn=1;}}}"
             + "var k=field(KIT,/mail|password|بريد|كلمة/i);"

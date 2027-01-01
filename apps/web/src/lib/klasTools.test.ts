@@ -7,7 +7,7 @@ const devices: StarlinkAccountSummary[] = [];
 vi.mock("./telegramCommands", () => ({ loadAccounts: async () => devices }));
 vi.mock("./assistantTools", () => ({ assistantTools: () => [] }));
 
-const { klasTools, runCallsLocally } = await import("./klasTools");
+const { klasTools } = await import("./klasTools");
 const { loadKlasLog, undoKlasAction } = await import("./klasLog");
 const { loadLedgerStore } = await import("./ledgerStore");
 const { loadCashEntries } = await import("./cashStore");
@@ -19,7 +19,7 @@ function device(id: string, name: string, clientId?: string): StarlinkAccountSum
 }
 
 const tool = (name: string) => {
-  const effects = { calls: [], changed: false };
+  const effects = { changed: false };
   return { effects, run: (args: Record<string, unknown>) => klasTools(effects).find((t) => t.name === name)!.run(args) };
 };
 
@@ -89,10 +89,4 @@ describe("«كلاص» acts by itself, and each act can be taken back", () => {
     expect(loadFacts().map((f) => f.text)).toEqual(["سعر الشهر 4500 أوقية"]);
   });
 
-  it("a learned skill's calls run here, and are noted", async () => {
-    const effects = { calls: [], changed: false };
-    const out = await runCallsLocally([{ tool: "records_question", args: { kind: "find", name: "سالم" } }], effects);
-    expect(out).toContain("سالم");
-    expect(effects.calls).toHaveLength(1);
-  });
 });

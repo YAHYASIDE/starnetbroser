@@ -6,7 +6,7 @@ import {
   describeStep,
   loadRecipes,
   newRecipeId,
-  phraseProblem,
+  nameProblem,
   RecipeStep,
   recipeNeedsApproval,
   saveRecipes,
@@ -16,6 +16,7 @@ import { assistantStart, assistantStatus, isRunningInAndroidApp, openOverlaySett
 import {
   launchableApps,
   onRecipeEvent,
+  pushRecipeNames,
   openAccessibilitySettings,
   recipeRecordStart,
   recipeRecordStop,
@@ -28,27 +29,27 @@ type Mode = "list" | "teach" | "record" | "review";
 type App = { package: string; label: string };
 interface Draft {
   name: string;
-  phrase: string;
   packageName: string;
   appLabel: string;
   steps: RecipeStep[];
 }
 
-const EMPTY: Draft = { name: "", phrase: "", packageName: "", appLabel: "", steps: [] };
+const EMPTY: Draft = { name: "", packageName: "", appLabel: "", steps: [] };
 
 /** The teaching in progress. It survives closing this sheet, and the floating button can end it from
  * another app (then the sheet opens on the review with the taps it recorded). */
 let teaching: Draft | null = null;
 
 /** 📝 My recipes: teach one (the app, the word, the taps), review what was recorded, run or delete. */
-export function RecipesSheet({ onClose }: { onClose: () => void }) {
+/** `start` = one tapped in the floating «كلاص»'s list: its confirm screen opens at once. */
+export function RecipesSheet({ onClose, start }: { onClose: () => void; start?: string | null }) {
   const [recipes, setRecipes] = useState<AssistantRecipe[]>(() => loadRecipes());
   const [mode, setMode] = useState<Mode>("list");
   const [draft, setDraft] = useState<Draft>(() => teaching ?? EMPTY);
   const [apps, setApps] = useState<App[]>([]);
   const [message, setMessage] = useState<string | null>(null);
   const [action, setAction] = useState<{ label: string; run: () => void } | null>(null);
-  const [running, setRunning] = useState<AssistantRecipe | null>(null);
+  const [running, setRunning] = useState<AssistantRecipe | null>(() => (start ? loadRecipes().find((r) => r.id === start) ?? null : null));
   const [confirmDelete, setConfirmDelete] = useState<string | null>(null);
   const [pasteText, setPasteText] = useState("");
   const [copyText, setCopyText] = useState("");
@@ -70,15 +71,15 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
 
   /** Steps recorded while this sheet was closed (the floating button stopped them): go to the review. */
   async function takeRecorded() {
-    const steps = await recipeTakeRecording();
+    const { steps, packageName } = await recipeTakeRecording();
     if (steps.length === 0) return;
-    setDraft((d) => ({ ...d, steps }));
+    setDraft((d) => ({ ...d, steps, ...(packageName && packageName !== d.packageName ? { packageName, appLabel: "" } : {}) }));
     setMode("review");
     setMessage(`سجلت ${steps.length} خطوة. راجعها ثم احفظ.`);
   }
 
   function appLabelOf(packageName: string): string {
-    return apps.find((app) => app.package === packageName)?.label ?? draft.appLabel ?? packageName;
+    return apps.find((app) => app.package === packageName)?.label || draft.appLabel || packageName;
   }
 
   function chooseApp(packageName: string) {
@@ -95,8 +96,7 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
     setMessage(null);
     setAction(null);
     const name = draft.name.trim();
-    if (!name || name.length > 40) return setMessage("اكتب اسم الوصفة (حتى 40 حرفا)");
-    const problem = phraseProblem(draft.phrase, recipes);
+    const problem = nameProblem(name, recipes);
     if (problem) return setMessage(problem);
     if (!draft.packageName) return setMessage("اختر التطبيق");
     if (!isRunningInAndroidApp()) return setMessage("التعليم يعمل داخل تطبيق الهاتف فقط.");
@@ -147,14 +147,12 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
   function save() {
     setMessage(null);
     const name = draft.name.trim();
-    if (!name || name.length > 40) return setMessage("اكتب اسم الوصفة (حتى 40 حرفا)");
-    const problem = phraseProblem(draft.phrase, recipes) ?? stepsProblem(draft.steps);
+    const problem = nameProblem(name, recipes) ?? stepsProblem(draft.steps);
     if (problem) return setMessage(problem);
     if (!draft.packageName) return setMessage("اختر التطبيق");
     const recipe: AssistantRecipe = {
       id: newRecipeId(),
       name,
-      phrase: draft.phrase.trim(),
       packageName: draft.packageName,
       appLabel: appLabelOf(draft.packageName),
       steps: draft.steps,
@@ -162,16 +160,18 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
     };
     const next = [...recipes, recipe];
     saveRecipes(next);
+    pushRecipeNames(next);
     setRecipes(next);
     teaching = null;
     setDraft(EMPTY);
     resetTo("list");
-    setMessage(`✓ حُفظت «${name}». قل «${recipe.phrase}» لتنفيذها.`);
+    setMessage(`✓ حُفظت «${name}». اضغط «كلاص» ← «📚 وصفاتي» لتنفيذها.`);
   }
 
   function removeRecipe(id: string) {
     const next = recipes.filter((r) => r.id !== id);
     saveRecipes(next);
+    pushRecipeNames(next);
     setRecipes(next);
     setConfirmDelete(null);
   }
@@ -192,14 +192,14 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
 
         {mode === "list" && (
           <>
-            <p className="sync-choice-hint">علّمني خطوات مرة واحدة في تطبيق، ثم قل كلمتها لأنفذها. أنفذ فقط ما ضغطته أنت.</p>
+            <p className="sync-choice-hint">علّمني خطوات مرة واحدة في تطبيق، ثم اضغط «كلاص» ← «📚 وصفاتي» لأنفذها. أنفذ فقط ما ضغطته أنت.</p>
             {recipes.length === 0 && <p className="sync-choice-hint">لا توجد وصفات بعد.</p>}
             <div className="card-more-list">
               {recipes.map((recipe) => (
                 <div key={recipe.id} className="card-more-item">
                   <span aria-hidden="true">📝</span>
                   <span>
-                    {recipe.name} <small>قل «{recipe.phrase}» · {recipe.appLabel} · {recipe.steps.length} خطوة</small>
+                    {recipe.name} <small>{recipe.appLabel} · {recipe.steps.length} خطوة</small>
                   </span>
                   <span>
                     <button type="button" className="text-action" onClick={() => setRunning(recipe)}>
@@ -234,7 +234,6 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
         {mode === "teach" && (
           <>
             <input className="assistant-input" value={draft.name} maxLength={40} placeholder="اسم الوصفة، مثلا: تسجيل بيع" aria-label="اسم الوصفة" onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
-            <input className="assistant-input" value={draft.phrase} maxLength={40} placeholder="الكلمة التي تقولها، مثلا: بيع" aria-label="الكلمة" onChange={(e) => setDraft((d) => ({ ...d, phrase: e.target.value }))} />
             <select className="assistant-input" value={draft.packageName} aria-label="التطبيق" onChange={(e) => chooseApp(e.target.value)}>
               <option value="">— اختر التطبيق —</option>
               {apps.map((app) => (
@@ -270,7 +269,6 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
         {mode === "review" && (
           <>
             <input className="assistant-input" value={draft.name} maxLength={40} placeholder="اسم الوصفة" aria-label="اسم الوصفة" onChange={(e) => setDraft((d) => ({ ...d, name: e.target.value }))} />
-            <input className="assistant-input" value={draft.phrase} maxLength={40} placeholder="الكلمة التي تقولها" aria-label="الكلمة" onChange={(e) => setDraft((d) => ({ ...d, phrase: e.target.value }))} />
             <select className="assistant-input" value={draft.packageName} aria-label="التطبيق" onChange={(e) => chooseApp(e.target.value)}>
               <option value="">— اختر التطبيق —</option>
               {apps.map((app) => (

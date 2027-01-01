@@ -7,9 +7,30 @@
 
 import { PAYMENT_METHODS, type PaymentMethod } from "./ledgerStore";
 
-export type HomeAction = "add-account" | "sync" | "clients" | "voice" | "recipes";
+/** ➕ «حساب جديد» in the floating «كلاص»'s window: the form, then his lesson finishes it on Starlink (by itself, guided, or taught now). */
+export type NewAccountAction = "new-account" | "new-account-do" | "new-account-guide" | "new-account-teach";
+export type HomeAction = "add-account" | "sync" | "clients" | "recipes" | NewAccountAction;
 
-const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients", "voice", "recipes"];
+const HOME_ACTIONS: HomeAction[] = ["add-account", "sync", "clients", "recipes", "new-account", "new-account-do", "new-account-guide", "new-account-teach"];
+
+export type LessonHow = "do" | "guide" | "teach";
+/** undefined = not «حساب جديد»; null = the form alone. */
+export function lessonOfAction(action: HomeAction): LessonHow | null | undefined {
+  if (!action.startsWith("new-account")) return undefined;
+  return (action.slice("new-account-".length) || null) as LessonHow | null;
+}
+
+let actionAsked: { action: HomeAction; recipe: string | null } | null = null;
+/** From the floating button or a shortcut: kept until the home page is there (it may still be behind the app's lock). */
+export function askHomeAction(action: HomeAction, search: string): void {
+  actionAsked = { action, recipe: new URLSearchParams(search).get("recipe") };
+  window.dispatchEvent(new CustomEvent(HOME_ACTION_EVENT, { detail: action }));
+}
+export function takeHomeAction(): { action: HomeAction; recipe: string | null } | null {
+  const asked = actionAsked;
+  actionAsked = null;
+  return asked;
+}
 
 /** "💵 دفعة من زبون" (the clients page): the home screen opens that device's ledger for a payment. */
 export function homePaymentHref(accountId: string, prefill?: PaymentPrefill): string {

@@ -5,8 +5,8 @@ import { hasClaudeKey, saveClaudeKey, testClaudeKey } from "@/lib/claudeClient";
 import { klasSpendLine, LIMITS, loadKlasLimit, saveKlasLimit } from "@/lib/klasSpend";
 
 /**
- * 🤖 «مساعد Claude» (his Nov 9 2026 ask): his own Anthropic API key, kept on this phone only - the assistant in the chat,
- * the support ticket writer and (next) the support page's replies use it. He pays Anthropic per use.
+ * 🤖 «مساعد Claude» (his Nov 9 2026 ask): his own Anthropic API key, kept on this phone only - the floating «كلاص»,
+ * the support ticket writer and the WhatsApp agent use it. He pays Anthropic per use.
  */
 export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
   const [key, setKey] = useState("");
@@ -26,7 +26,7 @@ export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
     <section className="section" id="claude" data-tour="claude">
       <h2 className="section-title">🤖 مساعد Claude</h2>
       <p className="settings-hint">
-        يستعمله «🤖 المساعد» في الدردشة، وكاتب تذاكر دعم Starlink. تحتاج مفتاحًا من حسابك في Anthropic (تدفع لهم حسب الاستعمال - نحو 2 سنت للرد الواحد).
+        يستعمله «كلاص» (الزر فوق كل التطبيقات)، و«🎫 تذكرة دعم» في المتابعات، ووكيل واتساب. تحتاج مفتاحًا من حسابك في Anthropic (تدفع لهم حسب الاستعمال - نحو 2 سنت للرد الواحد).
       </p>
       <ol className="settings-hint call-server-steps">
         <li>

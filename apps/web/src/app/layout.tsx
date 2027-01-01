@@ -44,7 +44,6 @@ import { KlasPhoneRunner } from "@/components/KlasPhoneRunner";
 import { ReceiptChecksRunner } from "@/components/ReceiptChecksRunner";
 import { WaReceiptsRunner } from "@/components/WaReceiptsRunner";
 import { LinkGuardListener } from "@/components/LinkGuardListener";
-import { KlasDock } from "@/components/KlasDock";
 import { DeskSidebar, DeskKeys } from "@/components/DeskSidebar";
 import { LaunchSplash } from "@/components/LaunchSplash";
 import { BigStorageGate } from "@/components/BigStorageGate";
@@ -124,8 +123,6 @@ export default function RootLayout({ children }: { children: React.ReactNode }) 
             <RouteRepair />
             <BottomNav />
             <DeskSidebar />
-            {/* 🎙️ «كلاص» over any page: it stays while the page under it changes */}
-            <ErrorBoundary quiet name="klas"><KlasDock /></ErrorBoundary>
             <DeskKeys />
             <ErrorBoundary quiet name="whatsNewTour"><WhatsNewTour /></ErrorBoundary>
             {/* ⏱️ each runner starts on its own, a few seconds after the one before (lib/backgroundParts.ts RUNNER_START_MS) */}

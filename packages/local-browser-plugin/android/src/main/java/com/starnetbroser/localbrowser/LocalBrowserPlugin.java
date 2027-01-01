@@ -1,14 +1,9 @@
 package com.starnetbroser.localbrowser;
 
-import android.Manifest;
 import android.annotation.SuppressLint;
 import android.app.Activity;
 import android.content.pm.PackageManager;
 import android.os.Build;
-import android.os.Bundle;
-import android.speech.RecognitionListener;
-import android.speech.RecognizerIntent;
-import android.speech.SpeechRecognizer;
 import androidx.core.content.ContextCompat;
 import android.content.Context;
 import android.content.Intent;
@@ -1322,6 +1317,9 @@ public class LocalBrowserPlugin extends Plugin {
             intent.putExtra(AccountBrowserActivity.EXTRA_ACTIVATION_LAST_NAME, activation.getString("lastName"));
             intent.putExtra(AccountBrowserActivity.EXTRA_ACTIVATION_EMAIL, activation.getString("email"));
             intent.putExtra(AccountBrowserActivity.EXTRA_ACTIVATION_PHONE, activation.getString("phone"));
+            // 🎓 «كلاص» ← «حساب جديد»: how this one is finished
+            String how = activation.getString("lessonHow");
+            if (how != null && !how.isEmpty()) intent.putExtra(AccountBrowserActivity.EXTRA_LESSON_HOW, how);
         }
         return intent;
     }
@@ -2962,90 +2960,6 @@ public class LocalBrowserPlugin extends Plugin {
         call.resolve();
     }
 
-    /** 🎤 One spoken command in Arabic, recognized ON THE PHONE ONLY (his Dec 28 2026 privacy rule: no sound leaves the
-     * phone). Android 12+ on-device recognizer; anything else answers "offline-unavailable" and never falls back to a network
-     * recognizer. Resolves { text } or { error }: offline-unavailable | language-unavailable | permission | no-speech | busy |
-     * stopped | failed. Never rejects. */
-    @PluginMethod
-    public void listenVoice(PluginCall call) {
-        Context context = getContext();
-        if (!onDeviceVoiceAvailable(context)) {
-            resolveVoice(call, null, "offline-unavailable");
-            return;
-        }
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            resolveVoice(call, null, "permission");
-            return;
-        }
-        if (voiceCall != null) {
-            resolveVoice(call, null, "busy");
-            return;
-        }
-        Activity activity = getActivity();
-        if (activity == null) {
-            resolveVoice(call, null, "failed");
-            return;
-        }
-        voiceCall = call;
-        call.setKeepAlive(true);
-        activity.runOnUiThread(() -> startVoice(activity));
-    }
-
-    /** 🎤 «⏹ أوقف الاستماع» (or the sheet closed): stops now; what was said so far is still recognized. */
-    @PluginMethod
-    public void stopVoice(PluginCall call) {
-        Activity activity = getActivity();
-        if (activity != null) {
-            activity.runOnUiThread(() -> {
-                SpeechRecognizer recognizer = voiceRecognizer;
-                if (recognizer != null) {
-                    try {
-                        recognizer.stopListening();
-                    } catch (RuntimeException e) {
-                        finishVoice(null, "stopped");
-                    }
-                }
-            });
-        }
-        call.resolve();
-    }
-
-    /** 📚 His lessons (taught in a device's browser) for «كلاص»: names, steps and his answers («why»), never a typed value. */
-    @PluginMethod
-    public void listLessons(PluginCall call) {
-        JSObject ret = new JSObject();
-        ret.put("lessons", LessonFiles.list(getContext().getFilesDir()));
-        call.resolve(ret);
-    }
-
-    /** 📷 One lesson step's small picture (JPEG, base64) for «كلاص» to look at; none for a secret page (never saved). */
-    @PluginMethod
-    public void lessonPicture(PluginCall call) {
-        byte[] bytes = LessonFiles.picture(getContext().getFilesDir(), call.getString("id"), call.getString("image"));
-        JSObject ret = new JSObject();
-        if (bytes != null) ret.put("data", android.util.Base64.encodeToString(bytes, android.util.Base64.NO_WRAP));
-        call.resolve(ret);
-    }
-
-    /** 🎤 Whether this phone recognizes speech on the phone itself (Android 12+ and an on-device recognizer installed). */
-    @PluginMethod
-    public void voiceCapability(PluginCall call) {
-        JSObject ret = new JSObject();
-        ret.put("onDevice", onDeviceVoiceAvailable(getContext()));
-        ret.put("sdk", Build.VERSION.SDK_INT);
-        call.resolve(ret);
-    }
-
-    /** Only the phone's own recognizer counts: SpeechRecognizer.createSpeechRecognizer can send the sound to a network service. */
-    private static boolean onDeviceVoiceAvailable(Context context) {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return false;
-        try {
-            return SpeechRecognizer.isOnDeviceRecognitionAvailable(context);
-        } catch (RuntimeException e) {
-            return false;
-        }
-    }
-
     /** Opens STAR NET's own page in Android settings (to allow the microphone). */
     @PluginMethod
     public void openAppDetails(PluginCall call) {
@@ -3054,89 +2968,6 @@ public class LocalBrowserPlugin extends Plugin {
         details.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         context.startActivity(details);
         call.resolve();
-    }
-
-    /** The one voice request in progress (a second one is "busy"). */
-    private PluginCall voiceCall;
-    private SpeechRecognizer voiceRecognizer;
-
-    /** Runs on the UI thread: starts one recognition in Arabic, free speech. */
-    private void startVoice(Activity activity) {
-        try {
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
-                finishVoice(null, "offline-unavailable");
-                return;
-            }
-            // the phone's own recognizer only - never createSpeechRecognizer (it may use a network service)
-            voiceRecognizer = SpeechRecognizer.createOnDeviceSpeechRecognizer(activity);
-            voiceRecognizer.setRecognitionListener(new RecognitionListener() {
-                @Override
-                public void onResults(Bundle results) {
-                    ArrayList<String> heard = results == null ? null : results.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION);
-                    String text = heard == null || heard.isEmpty() ? null : heard.get(0);
-                    finishVoice(text, text == null ? "no-speech" : null);
-                }
-
-                @Override
-                public void onError(int error) {
-                    String code;
-                    if (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT) code = "no-speech";
-                    else if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) code = "permission";
-                    else if (error == SpeechRecognizer.ERROR_LANGUAGE_NOT_SUPPORTED || error == SpeechRecognizer.ERROR_LANGUAGE_UNAVAILABLE) code = "language-unavailable";
-                    else if (error == SpeechRecognizer.ERROR_CLIENT) code = "stopped";
-                    else code = "failed";
-                    finishVoice(null, code);
-                }
-
-                @Override
-                public void onReadyForSpeech(Bundle params) {}
-
-                @Override
-                public void onBeginningOfSpeech() {}
-
-                @Override
-                public void onRmsChanged(float rmsdB) {}
-
-                @Override
-                public void onBufferReceived(byte[] buffer) {}
-
-                @Override
-                public void onEndOfSpeech() {}
-
-                @Override
-                public void onPartialResults(Bundle partialResults) {}
-
-                @Override
-                public void onEvent(int eventType, Bundle params) {}
-            });
-            Intent intent = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-            intent.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "ar");
-            intent.putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 3);
-            intent.putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true);
-            voiceRecognizer.startListening(intent);
-        } catch (RuntimeException e) {
-            finishVoice(null, "failed");
-        }
-    }
-
-    /** Ends the one request: frees the recognizer and answers the waiting call. */
-    private void finishVoice(String text, String error) {
-        PluginCall call = voiceCall;
-        voiceCall = null;
-        SpeechRecognizer recognizer = voiceRecognizer;
-        voiceRecognizer = null;
-        if (recognizer != null) recognizer.destroy();
-        if (call == null) return;
-        resolveVoice(call, text, error);
-        getBridge().releaseCall(call);
-    }
-
-    private static void resolveVoice(PluginCall call, String text, String error) {
-        JSObject ret = new JSObject();
-        if (text != null) ret.put("text", text);
-        if (error != null) ret.put("error", error);
-        call.resolve(ret);
     }
 
     // ---- 📝 Recipes: taught in one app, replayed by the accessibility service ----
@@ -3213,16 +3044,7 @@ public class LocalBrowserPlugin extends Plugin {
             call.reject("اختر التطبيق أولا");
             return;
         }
-        boolean started = AssistantAccessibilityService.startRecording(pkg);
-        if (started) {
-            Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
-            if (launch != null) {
-                // from its first page: a run starts there too
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
-                getContext().startActivity(launch);
-            }
-        }
-        ret.put("started", started);
+        ret.put("started", AssistantAccessibilityService.teach(getContext(), pkg));
         call.resolve(ret);
     }
 
@@ -3239,7 +3061,15 @@ public class LocalBrowserPlugin extends Plugin {
     public void recipeTakeRecording(PluginCall call) {
         JSObject ret = new JSObject();
         ret.put("steps", AssistantAccessibilityService.takeRecording());
+        ret.put("package", AssistantAccessibilityService.takenFrom());
         call.resolve(ret);
+    }
+
+    /** 📚 The recipes' names for «كلاص»'s list (the steps stay in the app). { recipes: [{ id, name, app }] } */
+    @PluginMethod
+    public void setRecipeNames(PluginCall call) {
+        FloatingAssistantService.recipeNames(getContext(), call.getArray("recipes"));
+        call.resolve();
     }
 
     /** Runs a recipe: { name, package, steps } - the app opens and the steps are taken one by one. */
