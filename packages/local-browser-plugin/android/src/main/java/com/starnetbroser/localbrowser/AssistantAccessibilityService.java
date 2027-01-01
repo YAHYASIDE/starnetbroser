@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
+import android.os.SystemClock;
 import android.util.DisplayMetrics;
 import android.view.accessibility.AccessibilityEvent;
 import android.view.accessibility.AccessibilityNodeInfo;
@@ -41,9 +42,19 @@ public class AssistantAccessibilityService extends AccessibilityService {
         "confirm", "send", "pay", "transfer", "submit", "approve", "buy", "withdraw",
     };
     private static final long STEP_GAP_MS = 500;
-    private static final long OPEN_WAIT_MS = 1800;
+    private static final long OPEN_WAIT_MS = 1500;
     private static final long RETRY_MS = 600;
-    private static final int MAX_TRIES = 12;
+    /** A page may take this long to bring what the next step needs; the app itself, when it opens, longer. */
+    private static final long STEP_MS = 15_000L;
+    private static final long FIRST_STEP_MS = 40_000L;
+    /** Between two looks at a page that is still moving, and how many of them at most (a clock on the page never stops). */
+    private static final long LOOK_MS = 350;
+    private static final int MOST_LOOKS = 8;
+    private static final int MOST_SCROLLS = 8;
+    private static final long BLIND_MS = 4_000L;
+    /** 🔢 He types his secret number. */
+    private static final long HAND_MS = 3 * 60_000L;
+    private static final long HAND_COMES_MS = 8_000L;
     private static final long APPROVAL_TIMEOUT_MS = 3 * 60_000L;
 
     /** The live service (null while Android has it off). */
@@ -54,6 +65,8 @@ public class AssistantAccessibilityService extends AccessibilityService {
     private static String recordingPackage;
     private static JSONArray recorded = new JSONArray();
     private static JSONArray lastRecording;
+    private static long recordedAt;
+    private static long handAt;
 
     // ---- the run state, read by the plugin ----
     static volatile String runState = "idle"; // idle | running | waiting
@@ -69,7 +82,13 @@ public class AssistantAccessibilityService extends AccessibilityService {
     private boolean approved;
     private boolean waitingApproval;
     private long approvalAskedAt;
-    private int tries;
+    /** STAR NET was brought over the app to ask him. */
+    private boolean away;
+    private long stepSince;
+    private long handSince;
+    private String lastPage = "";
+    private int looks;
+    private int scrolls;
     private Runnable tick;
 
     // ---------------------------------------------------------------- static API (plugin, overlay)
@@ -97,7 +116,10 @@ public class AssistantAccessibilityService extends AccessibilityService {
         if (service == null || packageName == null || packageName.isEmpty()) return false;
         recordingPackage = packageName;
         recorded = new JSONArray();
+        recordedAt = 0;
+        handAt = 0;
         recording = true;
+        FloatingAssistantService.teaching(0);
         LocalBrowserPlugin.emitRecipeEvent("recording", packageName, 0, 0);
         return true;
     }
@@ -105,6 +127,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
     /** Stops recording and keeps the steps until the app takes them. */
     static synchronized JSONArray stopRecording() {
         recording = false;
+        FloatingAssistantService.teaching(-1);
         lastRecording = recorded;
         recorded = new JSONArray();
         LocalBrowserPlugin.emitRecipeEvent("recorded", "", lastRecording.length(), 0);
@@ -314,26 +337,49 @@ public class AssistantAccessibilityService extends AccessibilityService {
         if (!recording || event == null || event.getEventType() != AccessibilityEvent.TYPE_VIEW_CLICKED) return;
         CharSequence pkg = event.getPackageName();
         if (pkg == null || !pkg.toString().equals(recordingPackage)) return;
-        JSONObject step = describeClick(event);
+        JSONObject step;
+        try {
+            step = describeClick(event);
+        } catch (RuntimeException changed) {
+            return; // the page went away while it was read
+        }
         if (step == null) return;
         synchronized (AssistantAccessibilityService.class) {
             if (!recording) return;
-            int last = recorded.length() - 1;
-            if (last >= 0 && recorded.optJSONObject(last) != null && recorded.optJSONObject(last).toString().equals(step.toString())) return;
+            long now = SystemClock.uptimeMillis();
+            JSONObject last = recorded.optJSONObject(recorded.length() - 1);
+            boolean hand = "hand".equals(step.optString("kind"));
+            if (hand) handAt = now;
+            // one tap is told twice by some apps; «Next» on two pages is two taps
+            boolean again = last != null && last.toString().equals(step.toString()) && (hand || now - recordedAt < 300);
+            recordedAt = now;
+            if (again) return;
             recorded.put(step);
+            FloatingAssistantService.teaching(recorded.length());
         }
     }
 
-    /** The tap as a step: its visible text, its description, and where it was (fractions of the screen). */
+    /** The tap as a step: its visible text, its description, the app's own name for it, and where it was (fractions of the screen). A key of his
+     * secret number is only «he types it»: which one he pressed is kept nowhere. */
     private JSONObject describeClick(AccessibilityEvent event) {
         String text = join(event.getText());
         CharSequence desc = event.getContentDescription();
         Double x = null;
         Double y = null;
+        String id = "";
         AccessibilityNodeInfo source = event.getSource();
         if (source != null) {
             if (text.isEmpty() && source.getText() != null) text = source.getText().toString();
             if ((desc == null || desc.length() == 0) && source.getContentDescription() != null) desc = source.getContentDescription();
+            PhoneEyes.Node thing = PhoneHands.build(source, new int[] { 300 }, System.currentTimeMillis() + 400, 0);
+            if (thing != null) {
+                id = thing.id;
+                // an icon, or a row whose words are inside it
+                if (text.isEmpty() && (desc == null || desc.length() == 0) && !thing.edit) {
+                    String name = PhoneEyes.nameOf(thing);
+                    if (!name.startsWith("أيقونة ")) text = name;
+                }
+            }
             Rect bounds = new Rect();
             source.getBoundsInScreen(bounds);
             DisplayMetrics metrics = getResources().getDisplayMetrics();
@@ -344,12 +390,22 @@ public class AssistantAccessibilityService extends AccessibilityService {
         }
         String label = text.trim();
         String description = desc == null ? "" : desc.toString().trim();
-        if (label.isEmpty() && description.isEmpty() && x == null) return null;
+        // what is in a box he typed in is not its name
+        if (source != null && (source.isPassword() || isEditable(source))) label = "";
+        boolean after;
+        synchronized (AssistantAccessibilityService.class) {
+            after = SystemClock.uptimeMillis() - handAt < 1500;
+        }
         try {
             JSONObject step = new JSONObject();
+            if (RecipeEyes.byHand(pageOf(recordingPackage), label.isEmpty() ? description : label, PhoneEyes.isBank(recordingPackage), after)) return step.put("kind", "hand");
+            if (label.isEmpty() && description.isEmpty() && x == null) return null;
+            if (PhoneEyes.isCard(label)) label = label.replaceAll("\\p{Nd}", "");
+            if (PhoneEyes.isCard(description)) description = description.replaceAll("\\p{Nd}", "");
             step.put("kind", "tap");
             step.put("text", clip(label));
             step.put("desc", clip(description));
+            step.put("id", clip(id));
             step.put("x", x == null ? JSONObject.NULL : x);
             step.put("y", y == null ? JSONObject.NULL : y);
             return step;
@@ -376,18 +432,43 @@ public class AssistantAccessibilityService extends AccessibilityService {
         running = true;
         approved = false;
         waitingApproval = false;
-        tries = 0;
+        away = false;
+        fresh();
         runName = name == null ? "" : name;
-        runIndex = 0;
+        runIndex = -1; // first the app itself is opened
         runTotal = steps.length();
         runState = "running";
         runDetail = "";
         LocalBrowserPlugin.emitRecipeEvent("started", runName, 0, runTotal);
-        schedule(0);
+        openTargetApp();
+    }
+
+    private void fresh() {
+        stepSince = SystemClock.uptimeMillis();
+        handSince = 0;
+        lastPage = "";
+        looks = 0;
+        scrolls = 0;
     }
 
     private void approve() {
-        if (running && waitingApproval) approved = true;
+        if (!running || !waitingApproval) return;
+        approved = true;
+        waitingApproval = false;
+        runState = "running";
+        runDetail = "";
+        fresh();
+        tell();
+        if (!away) return;
+        // back to the page the app stands on
+        away = false;
+        Intent back = getPackageManager().getLaunchIntentForPackage(runPackage);
+        if (back != null) startActivity(back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+    }
+
+    /** One line over the app: where it is. */
+    private void tell() {
+        FloatingAssistantService.recipe("work", "▶️ " + runName + ": " + Math.min(Math.max(runIndex, 0) + 1, runTotal) + " من " + runTotal);
     }
 
     /** Ends the run. `stage`: done | failed | stopped. */
@@ -399,19 +480,51 @@ public class AssistantAccessibilityService extends AccessibilityService {
         approved = false;
         runState = "idle";
         runDetail = detail;
+        if (runIndex < 0) runIndex = 0;
+        if ("failed".equals(stage)) FloatingAssistantService.recipe("failed", whyStopped(detail));
+        else FloatingAssistantService.recipe("done".equals(stage) ? "done" : "close", "✅ انتهت «" + runName + "»");
         LocalBrowserPlugin.emitRecipeEvent(stage, detail, runIndex, runTotal);
+    }
+
+    /** Said over the app itself: he sees at which step, and what stands there instead. */
+    private String whyStopped(String detail) {
+        String what;
+        if (detail.startsWith("not-found: ")) what = "لم أجد «\u2068" + detail.substring(11) + "\u2069» في هذه الصفحة.";
+        else if (detail.startsWith("off: ")) what = "«\u2068" + detail.substring(5) + "\u2069» موجود لكنه غير مفتوح للضغط.";
+        else if ("app-not-open".equals(detail)) what = "لم يفتح التطبيق.";
+        else if ("no-app".equals(detail)) what = "التطبيق غير موجود في الهاتف.";
+        else if ("hand-timeout".equals(detail)) what = "انتظرت أن تكتب رمزك السري 3 دقائق.";
+        else if ("no-field".equals(detail) || "paste-failed".equals(detail)) what = "لم أجد خانة مفتوحة أكتب فيها.";
+        else what = "خطوة لا أعرفها.";
+        PhoneEyes.Node page = pageOf(runPackage);
+        String there = page == null ? "" : RecipeEyes.buttons(page);
+        return "⛔ توقفت «" + runName + "» عند الخطوة " + Math.min(runIndex + 1, runTotal) + " من " + runTotal + "\n" + what + (there.isEmpty() ? "" : "\n\nالأزرار التي أراها:\n" + there);
     }
 
     private void schedule(long delayMs) {
         if (tick != null) main.removeCallbacks(tick);
-        tick = this::step;
+        tick = this::safeStep;
         main.postDelayed(tick, delayMs);
+    }
+
+    private void safeStep() {
+        try {
+            step();
+        } catch (RuntimeException changed) {
+            // the page changed while it was read: once more
+            if (running) retry("not-found: …");
+        }
     }
 
     /** One step of the run (main thread). Each path either moves on, waits, or ends the run. */
     private void step() {
         tick = null;
         if (!running) return;
+        if (waitingApproval) {
+            if (SystemClock.uptimeMillis() - approvalAskedAt > APPROVAL_TIMEOUT_MS) finish("stopped", "approval-timeout");
+            else schedule(RETRY_MS);
+            return;
+        }
         if (runIndex >= steps.length()) {
             finish("done", "");
             return;
@@ -419,7 +532,7 @@ public class AssistantAccessibilityService extends AccessibilityService {
         JSONObject step = steps.optJSONObject(runIndex);
         String kind = step == null ? "" : step.optString("kind");
         if ("open".equals(kind)) {
-            openTargetApp();
+            advance(0); // it is open since the start
             return;
         }
         if ("wait".equals(kind)) {
@@ -427,7 +540,8 @@ public class AssistantAccessibilityService extends AccessibilityService {
             return;
         }
         // Everything else acts on the screen: the recipe's app must be on it.
-        if (!runPackage.equals(currentPackage())) {
+        PhoneEyes.Node page = pageOf(runPackage);
+        if (page == null) {
             retry("app-not-open");
             return;
         }
@@ -436,45 +550,157 @@ public class AssistantAccessibilityService extends AccessibilityService {
             advance(STEP_GAP_MS);
         } else if ("paste".equals(kind)) {
             paste(step.optString("value"));
+        } else if ("hand".equals(kind)) {
+            hand(page);
         } else if ("tap".equals(kind)) {
-            tap(step);
+            tap(step, page);
         } else {
             finish("failed", "bad-step");
         }
     }
 
+    /** From its first page, as when he taught it: left open on another page, the first step is not there. */
     private void openTargetApp() {
         Intent launch = getPackageManager().getLaunchIntentForPackage(runPackage);
         if (launch == null) {
             finish("failed", "no-app");
             return;
         }
-        launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-        startActivity(launch);
+        startActivity(launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK));
         advance(OPEN_WAIT_MS);
     }
 
-    private void tap(JSONObject step) {
+    /** The app's page as it stands in front; null when another app is there. */
+    private PhoneEyes.Node pageOf(String app) {
+        if (app == null) return null;
+        for (AccessibilityWindowInfo window : getWindows()) {
+            AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
+            // our own small windows over the app are not a page
+            if (root == null || (getPackageName().contentEquals(String.valueOf(root.getPackageName())) && root.getChildCount() == 0)) continue;
+            return app.contentEquals(String.valueOf(root.getPackageName())) ? PhoneHands.build(root, new int[] { MAX_NODES }, System.currentTimeMillis() + 1500, 0) : null;
+        }
+        AccessibilityNodeInfo root = getRootInActiveWindow();
+        return root != null && app.contentEquals(String.valueOf(root.getPackageName())) ? PhoneHands.build(root, new int[] { MAX_NODES }, System.currentTimeMillis() + 1500, 0) : null;
+    }
+
+    private PhoneEyes.Node find(PhoneEyes.Node page, JSONObject step) {
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        boolean placed = !step.isNull("x") && !step.isNull("y");
+        return RecipeEyes.find(page, step.optString("text"), step.optString("desc"), step.optString("id"), placed ? step.optDouble("x") * m.widthPixels : -1, placed ? step.optDouble("y") * m.heightPixels : -1);
+    }
+
+    /** It acts only on a page that has stopped moving: pressed half way, it took the page before for the one it waits for. */
+    private boolean moving(PhoneEyes.Node page) {
+        String now = RecipeEyes.signature(page);
+        if (now.equals(lastPage) || looks >= MOST_LOOKS) return false;
+        lastPage = now;
+        looks++;
+        schedule(LOOK_MS);
+        return true;
+    }
+
+    private void tap(JSONObject step, PhoneEyes.Node page) {
         String text = step.optString("text");
         String desc = step.optString("desc");
         String label = text.isEmpty() ? desc : text;
-        if (isMoneyLabel(text + " " + desc) && !approved) {
-            askApproval(label);
+        // taught before his number was kept out of the recipes
+        if (RecipeEyes.digitKey(label) && (PhoneEyes.isBank(runPackage) || RecipeEyes.secret(page))) {
+            hand(page);
             return;
         }
-        waitingApproval = false;
+        if (moving(page)) return;
+        PhoneEyes.Node target = find(page, step);
+        if (target == null && RecipeEyes.secret(page)) {
+            waitForHim();
+            return;
+        }
+        handSince = 0;
+        long waited = SystemClock.uptimeMillis() - stepSince;
+        boolean placed = !step.isNull("x") && !step.isNull("y");
+        boolean blind = target == null && label.isEmpty() && placed && waited > BLIND_MS;
+        if (target == null && !blind) {
+            // it may be lower on the page
+            if (!label.isEmpty() && waited > 2500 && scrolls < MOST_SCROLLS && scrollDown(page)) {
+                scrolls++;
+                stepSince += RETRY_MS;
+                lastPage = "";
+                looks = 0;
+                schedule(RETRY_MS);
+                return;
+            }
+            retry("not-found: " + (label.isEmpty() ? "زر بلا اسم" : label));
+            return;
+        }
+        if (target != null && target.off) {
+            retry("off: " + label);
+            return;
+        }
+        String real = target == null ? "" : PhoneEyes.nameOf(target);
+        boolean money = isMoneyLabel(text + " " + desc) || (real.length() <= 42 && isMoneyLabel(real)) || (blind && PhoneEyes.isBank(runPackage));
+        if (money && !approved) {
+            askApproval(!label.isEmpty() ? label : real.isEmpty() ? "زر بلا اسم" : real);
+            return;
+        }
         approved = false;
-        AccessibilityNodeInfo root = getRootInActiveWindow();
-        boolean done = false;
-        if (root != null) {
-            AccessibilityNodeInfo target = findClickable(root, text, desc);
-            if (target != null) done = target.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        AccessibilityNodeInfo button = target == null ? null : (AccessibilityNodeInfo) target.real;
+        if (button != null && target.press && button.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            advance(STEP_GAP_MS);
+            return;
         }
-        if (!done && !step.isNull("x") && !step.isNull("y")) {
-            done = tapAt(step.optDouble("x"), step.optDouble("y"));
+        DisplayMetrics m = getResources().getDisplayMetrics();
+        double x = target == null ? step.optDouble("x") : (target.left + target.right) / 2.0 / m.widthPixels;
+        double y = target == null ? step.optDouble("y") : (target.top + target.bottom) / 2.0 / m.heightPixels;
+        // a real touch: our own windows step aside first
+        FloatingAssistantService.recipe("aside", "");
+        tick = () -> {
+            tick = null;
+            if (!running) return;
+            boolean done = tapAt(x, y);
+            main.postDelayed(() -> FloatingAssistantService.recipe("back", ""), 300);
+            if (done) advance(STEP_GAP_MS + 300);
+            else retry("not-found: " + label);
+        };
+        main.postDelayed(tick, 150);
+    }
+
+    private boolean scrollDown(PhoneEyes.Node page) {
+        PhoneEyes.Node list = biggest(page, null);
+        return list != null && ((AccessibilityNodeInfo) list.real).performAction(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
+    }
+
+    private static PhoneEyes.Node biggest(PhoneEyes.Node n, PhoneEyes.Node best) {
+        if (n.scroll && (best == null || (long) (n.right - n.left) * (n.bottom - n.top) > (long) (best.right - best.left) * (best.bottom - best.top))) best = n;
+        for (PhoneEyes.Node k : n.kids) best = biggest(k, best);
+        return best;
+    }
+
+    /** 🔢 His secret number: he types it, and the run goes on by itself when its page is gone. */
+    private void hand(PhoneEyes.Node page) {
+        JSONObject next = null;
+        for (int i = runIndex + 1; i < steps.length() && next == null; i++) {
+            JSONObject s = steps.optJSONObject(i);
+            if (s != null && "tap".equals(s.optString("kind")) && !RecipeEyes.digitKey(s.optString("text"))) next = s;
         }
-        if (done) advance(STEP_GAP_MS);
-        else retry("not-found: " + label);
+        boolean passed = next != null && !RecipeEyes.keypad(page) && !(next.optString("text") + next.optString("desc")).isEmpty() && find(page, next) != null;
+        if (!passed && RecipeEyes.secret(page)) waitForHim();
+        else if (passed || handSince > 0 || SystemClock.uptimeMillis() - stepSince > HAND_COMES_MS) advance(STEP_GAP_MS);
+        else schedule(RETRY_MS);
+    }
+
+    private void waitForHim() {
+        long now = SystemClock.uptimeMillis();
+        if (handSince == 0) {
+            handSince = now;
+            FloatingAssistantService.recipe("work", "🔢 اكتب رمزك بيدك، وبعدها أكمل وحدي");
+        }
+        if (now - handSince > HAND_MS) {
+            finish("failed", "hand-timeout");
+            return;
+        }
+        stepSince = now;
+        lastPage = "";
+        looks = 0;
+        schedule(RETRY_MS);
     }
 
     private void paste(String value) {
@@ -495,20 +721,6 @@ public class AssistantAccessibilityService extends AccessibilityService {
         if (clipboard != null) clipboard.setPrimaryClip(ClipData.newPlainText("STAR NET", value));
     }
 
-    /** The first clickable thing that matches the text (or its description), walking up to a clickable parent. */
-    private AccessibilityNodeInfo findClickable(AccessibilityNodeInfo root, String text, String desc) {
-        String query = text.isEmpty() ? desc : text;
-        if (query.isEmpty()) return null;
-        List<AccessibilityNodeInfo> found = root.findAccessibilityNodeInfosByText(query);
-        if (found == null) return null;
-        for (AccessibilityNodeInfo node : found) {
-            AccessibilityNodeInfo current = node;
-            while (current != null && !current.isClickable()) current = current.getParent();
-            if (current != null) return current;
-        }
-        return null;
-    }
-
     /** isEditable() is API 28+; older phones are checked by the field's class. */
     static boolean isEditable(AccessibilityNodeInfo field) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) return field.isEditable();
@@ -526,31 +738,29 @@ public class AssistantAccessibilityService extends AccessibilityService {
         return dispatchGesture(gesture, null, null);
     }
 
+    /** Over the app itself, so the page stays; only without the floating button does STAR NET come to the front to ask. */
     private void askApproval(String label) {
-        if (!waitingApproval) {
-            waitingApproval = true;
-            approvalAskedAt = System.currentTimeMillis();
-            runState = "waiting";
-            runDetail = label;
-            // Bring STAR NET to the front so he can approve (or stop) it.
+        waitingApproval = true;
+        approvalAskedAt = SystemClock.uptimeMillis();
+        runState = "waiting";
+        runDetail = label;
+        if (!FloatingAssistantService.recipe("ask", "⚠️ «" + runName + "»\nأضغط «\u2068" + label + "\u2069»؟")) {
+            away = true;
             Intent back = getPackageManager().getLaunchIntentForPackage(getPackageName());
             if (back != null) {
                 back.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_SINGLE_TOP);
                 startActivity(back);
             }
-            LocalBrowserPlugin.emitRecipeEvent("approve", label, runIndex, runTotal);
         }
-        if (System.currentTimeMillis() - approvalAskedAt > APPROVAL_TIMEOUT_MS) {
-            finish("stopped", "approval-timeout");
-            return;
-        }
+        LocalBrowserPlugin.emitRecipeEvent("approve", label, runIndex, runTotal);
         schedule(RETRY_MS);
     }
 
     private void advance(long delayMs) {
         runIndex++;
-        tries = 0;
+        fresh();
         waitingApproval = false;
+        approved = false;
         runState = "running";
         runDetail = "";
         LocalBrowserPlugin.emitRecipeEvent("step", "", runIndex, runTotal);
@@ -558,13 +768,13 @@ public class AssistantAccessibilityService extends AccessibilityService {
             finish("done", "");
             return;
         }
+        tell();
         schedule(delayMs);
     }
 
-    /** Try the same step again a few times (the screen may still be loading), then give up. */
+    /** Try the same step again for a while (the page may still be loading), then give up. */
     private void retry(String reason) {
-        tries++;
-        if (tries >= MAX_TRIES) {
+        if (SystemClock.uptimeMillis() - stepSince > (runIndex == 0 || "app-not-open".equals(reason) ? FIRST_STEP_MS : STEP_MS)) {
             finish("failed", reason);
             return;
         }

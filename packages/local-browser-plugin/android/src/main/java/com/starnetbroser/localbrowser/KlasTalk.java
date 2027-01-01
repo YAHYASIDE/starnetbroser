@@ -77,6 +77,11 @@ final class KlasTalk {
         return shown != null;
     }
 
+    /** The line with «⏹ أوقفه» is what stands there. */
+    boolean isWorking() {
+        return shown != null && doing != null;
+    }
+
     void close() {
         if (shown == null) return;
         try {
@@ -220,6 +225,14 @@ final class KlasTalk {
         }), button("↩️ رجوع", FIELD, v -> choose(title, text, options, other)));
         put(card, true);
         keyboard(words);
+    }
+
+    /** 📝 What a recipe ended with. */
+    void note(String title, String words) {
+        LinearLayout card = card();
+        card.addView(head(title));
+        card.addView(page(text(words, 15, Color.WHITE, false)), wide(4));
+        put(card, false);
     }
 
     /** An important reply: its words, their Arabic, why it waits. */

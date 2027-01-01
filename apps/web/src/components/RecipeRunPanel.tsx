@@ -18,12 +18,14 @@ const REASONS: Record<string, string> = {
   "no-app": "التطبيق غير موجود على الهاتف",
   "no-field": "لم أجد حقلا مفتوحا للصق فيه",
   "paste-failed": "تعذر لصق النص",
+  "hand-timeout": "انتظرت رمزك السري ولم يُكتب",
   "approval-timeout": "انتهت مهلة الموافقة",
   "service-off": "خدمة الوصفات توقفت",
   interrupted: "قُوطعت الوصفة",
 };
 
 function reasonOf(detail: string): string {
+  if (detail.startsWith("off:")) return `«${detail.slice("off:".length).trim()}» غير مفتوح للضغط`;
   if (detail.startsWith("not-found:")) return `لم أجد «${detail.slice("not-found:".length).trim()}» على الشاشة`;
   return REASONS[detail] ?? (detail || "حدث خطأ");
 }

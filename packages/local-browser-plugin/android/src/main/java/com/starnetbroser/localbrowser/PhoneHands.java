@@ -177,7 +177,7 @@ final class PhoneHands {
         seen = PhoneEyes.look(pages, app);
     }
 
-    private static PhoneEyes.Node build(AccessibilityNodeInfo node, int[] left, long until, int depth) {
+    static PhoneEyes.Node build(AccessibilityNodeInfo node, int[] left, long until, int depth) {
         if (node == null || depth > 90 || left[0]-- <= 0 || System.currentTimeMillis() > until || !node.isVisibleToUser()) return null;
         PhoneEyes.Node n = new PhoneEyes.Node();
         n.real = node;
@@ -194,6 +194,12 @@ final class PhoneHands {
         n.scroll = node.isScrollable();
         n.secret = node.isPassword();
         n.off = !node.isEnabled();
+        Rect at = new Rect();
+        node.getBoundsInScreen(at);
+        n.left = at.left;
+        n.top = at.top;
+        n.right = at.right;
+        n.bottom = at.bottom;
         for (int i = 0; i < node.getChildCount(); i++) {
             PhoneEyes.Node kid = build(node.getChild(i), left, until, depth + 1);
             if (kid != null) n.kids.add(kid);

@@ -9,6 +9,7 @@ import {
   RecipeStep,
   stepNeedsApproval,
   stepsProblem,
+  withoutSecretKeys,
 } from "./assistantRecipes";
 
 const tap = (text: string, desc = ""): RecipeStep => ({ kind: "tap", text, desc, x: null, y: null });
@@ -48,6 +49,14 @@ describe("describeStep", () => {
     expect(describeStep({ kind: "wait", ms: 1500 })).toBe("انتظر 1.5 ثانية");
     expect(describeStep({ kind: "paste", value: "x" })).toBe("الصق النص المحفوظ");
     expect(describeStep({ kind: "copy", value: "x" })).toBe("انسخ النص المحفوظ");
+  });
+});
+
+describe("withoutSecretKeys", () => {
+  it("keeps no key of a secret number, and leaves the other taps", () => {
+    const pin = ["4", "0", "0", "4"].map((d) => tap(d));
+    expect(withoutSecretKeys([tap("Cards"), ...pin, tap("Freeze"), tap("1")])).toEqual([tap("Cards"), { kind: "hand" }, tap("Freeze"), tap("1")]);
+    expect(withoutSecretKeys([tap("2"), tap("3")])).toEqual([tap("2"), tap("3")]);
   });
 });
 

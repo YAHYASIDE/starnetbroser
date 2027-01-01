@@ -8,11 +8,13 @@ export const STARLINK_ACCOUNT_HOME_URL = "https://starlink.com/account/home";
 /** «تفعيل Starlink» - where a brand-new account starts (🆕 «إنشاء حساب جديد»). */
 export const STARLINK_ACTIVATE_URL = "https://starlink.com/activate";
 
-/** 📝 A recipe step as the phone sends it: a tap (text / description / position), a wait, or saved text pasted or copied. */
+/** 📝 A recipe step as the phone sends it: a tap (text / description / the app's own name / position), a wait, saved text pasted or copied,
+ * or «hand»: his secret number, typed by him (which keys is never kept). */
 export interface RecipeNativeStep {
   kind: string;
   text?: string;
   desc?: string;
+  id?: string;
   x?: number | null;
   y?: number | null;
   ms?: number;

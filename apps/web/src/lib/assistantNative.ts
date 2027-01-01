@@ -20,7 +20,10 @@ export function toRecipeSteps(raw: RecipeNativeStep[] | undefined): RecipeStep[]
         desc: step.desc ?? "",
         x: typeof step.x === "number" ? step.x : null,
         y: typeof step.y === "number" ? step.y : null,
+        ...(step.id ? { id: step.id } : {}),
       });
+    } else if (step.kind === "hand") {
+      out.push({ kind: "hand" });
     } else if (step.kind === "wait" && typeof step.ms === "number") {
       out.push({ kind: "wait", ms: step.ms });
     } else if ((step.kind === "paste" || step.kind === "copy") && typeof step.value === "string") {

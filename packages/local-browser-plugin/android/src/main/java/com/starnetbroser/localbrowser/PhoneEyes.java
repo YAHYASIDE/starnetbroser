@@ -35,7 +35,11 @@ final class PhoneEyes {
         /** Android itself says it is a password box. */
         boolean secret;
         boolean off;
+        /** Its place on the screen, in pixels. */
+        int left;
         int top;
+        int right;
+        int bottom;
         final List<Node> kids = new ArrayList<>();
         /** The live node of the phone. */
         Object real;

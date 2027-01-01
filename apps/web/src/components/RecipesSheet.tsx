@@ -243,7 +243,7 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
                 </option>
               ))}
             </select>
-            <p className="sync-choice-hint">بعد «ابدأ التعليم» يفتح التطبيق. اضغط فيه كما تفعل عادة. عند الانتهاء اضغط زر ⏹ المساعد العائم.</p>
+            <p className="sync-choice-hint">بعد «ابدأ التعليم» يفتح التطبيق من أول صفحة. اضغط ببطء، وانتظر كل صفحة حتى تظهر. زر «كلاص» يعدّ ضغطاتك: ⏹ 1، ⏹ 2… إن لم يزد العدد بعد ضغطة، فهو لم يتعلمها. رمزك السري لا يُحفظ: تكتبه بيدك كل مرة. في النهاية اضغط زر «كلاص».</p>
             <button type="button" className="dialog-primary" onClick={startTeaching}>
               ابدأ التعليم
             </button>
@@ -256,7 +256,7 @@ export function RecipesSheet({ onClose }: { onClose: () => void }) {
         {mode === "record" && (
           <>
             <p className="sync-choice-hint">
-              اضغط في «{appLabelOf(draft.packageName)}» كما تفعل عادة. عند الانتهاء اضغط زر ⏹ المساعد العائم، أو هنا:
+              اضغط في «{appLabelOf(draft.packageName)}» كما تفعل عادة. عند الانتهاء اضغط زر «كلاص» (⏹)، أو هنا:
             </p>
             <button type="button" className="dialog-primary" onClick={() => void finishTeaching()}>
               ⏹ انتهيت

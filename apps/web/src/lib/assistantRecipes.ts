@@ -10,7 +10,9 @@ export const MAX_RECIPE_STEPS = 60;
 export const MAX_RECIPE_TEXT = 2000;
 
 export type RecipeStep =
-  | { kind: "tap"; text: string; desc: string; x: number | null; y: number | null }
+  | { kind: "tap"; text: string; desc: string; x: number | null; y: number | null; id?: string }
+  /** 🔢 He types his secret number himself; the run waits. Which keys he pressed is never kept. */
+  | { kind: "hand" }
   | { kind: "wait"; ms: number }
   | { kind: "paste"; value: string }
   | { kind: "copy"; value: string };
@@ -56,6 +58,8 @@ export function describeStep(step: RecipeStep): string {
       return "الصق النص المحفوظ";
     case "copy":
       return "انسخ النص المحفوظ";
+    case "hand":
+      return "🔢 تكتب رمزك السري بيدك";
   }
 }
 
@@ -98,6 +102,20 @@ export function recipeForCommand(text: string, recipes: AssistantRecipe[]): Assi
   return best;
 }
 
+/** Recipes taught before Jan 2027 could hold the keys of a secret number: three digit taps in a row become «he types it». */
+export function withoutSecretKeys(steps: RecipeStep[]): RecipeStep[] {
+  const isKey = (s: RecipeStep) => s.kind === "tap" && /^[0-9٠-٩]$/.test((s.text || s.desc).trim());
+  const out: RecipeStep[] = [];
+  for (let i = 0; i < steps.length; ) {
+    let end = i;
+    while (end < steps.length && isKey(steps[end])) end++;
+    if (end - i >= 3) out.push({ kind: "hand" });
+    else out.push(...steps.slice(i, Math.max(end, i + 1)));
+    i = Math.max(end, i + 1);
+  }
+  return out;
+}
+
 export function newRecipeId(): string {
   return `rc_${Date.now().toString(36)}${Math.random().toString(36).slice(2, 7)}`;
 }
@@ -121,7 +139,9 @@ export function loadRecipes(): AssistantRecipe[] {
     const raw = window.localStorage.getItem(RECIPES_KEY);
     if (!raw) return [];
     const parsed: unknown = JSON.parse(raw);
-    return Array.isArray(parsed) ? parsed.filter(isRecipe) : [];
+    const recipes = Array.isArray(parsed) ? parsed.filter(isRecipe).map((r) => ({ ...r, steps: withoutSecretKeys(r.steps) })) : [];
+    if (Array.isArray(parsed) && recipes.some((r, i) => r.steps.some((s) => s.kind === "hand") && JSON.stringify(r.steps) !== JSON.stringify(parsed.filter(isRecipe)[i].steps))) saveRecipes(recipes);
+    return recipes;
   } catch {
     return [];
   }

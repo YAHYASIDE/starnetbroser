@@ -3201,7 +3201,8 @@ public class LocalBrowserPlugin extends Plugin {
         if (started) {
             Intent launch = getContext().getPackageManager().getLaunchIntentForPackage(pkg);
             if (launch != null) {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
+                // from its first page: a run starts there too
+                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TASK);
                 getContext().startActivity(launch);
             }
         }

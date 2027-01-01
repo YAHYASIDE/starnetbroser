@@ -151,6 +151,7 @@ public class FloatingAssistantService extends Service {
     public void onDestroy() {
         stopTask();
         if (talk != null) talk.close();
+        if (recipeTalk != null) recipeTalk.close();
         closePanel();
         closeMoney();
         closeCode();
@@ -842,6 +843,79 @@ public class FloatingAssistantService extends Service {
         String[] device = AccountBrowserActivity.front();
         if (device != null) t.device = device[0];
         begin(t);
+    }
+
+    // ---- 📝 a recipe (AssistantAccessibilityService): what it says over the app it works in ----
+
+    private KlasTalk recipeTalk;
+    private final Runnable recipeOver = () -> {
+        if (recipeTalk != null) recipeTalk.close();
+    };
+    private final KlasTalk.Listener ofRecipe = new KlasTalk.Listener() {
+        @Override
+        public void onSay(String words) {}
+
+        @Override
+        public void onStop() {
+            AssistantAccessibilityService.stopRun();
+        }
+
+        @Override
+        public void onAnswer(boolean yes) {
+            if (yes) AssistantAccessibilityService.approveRun();
+            else AssistantAccessibilityService.stopRun();
+        }
+
+        @Override
+        public void onReply() {}
+
+        @Override
+        public void onChoose(String said) {}
+
+        @Override
+        public void onUndo(String id) {}
+
+        @Override
+        public void onClose() {
+            recipeOver.run();
+        }
+    };
+
+    /** `what`: work | ask | done | failed | close | aside | back. False = the button is off, nothing was shown. Main thread. */
+    static boolean recipe(String what, String words) {
+        final FloatingAssistantService s = live;
+        if (s == null || s.button == null) return false;
+        if (s.recipeTalk == null) s.recipeTalk = new KlasTalk(s, s.windowManager, s.ofRecipe);
+        KlasTalk t = s.recipeTalk;
+        if ("aside".equals(what) || "back".equals(what)) {
+            t.aside("aside".equals(what));
+            s.aside("aside".equals(what));
+            return true;
+        }
+        s.main.removeCallbacks(s.recipeOver);
+        if ("work".equals(what)) {
+            if (!t.isWorking()) t.close();
+            t.work(words);
+        } else if ("ask".equals(what)) {
+            t.ask(words);
+        } else if ("failed".equals(what)) {
+            int line = words.indexOf('\n');
+            t.note(words.substring(0, line), words.substring(line + 1) + "\n\n📸 صوّر هذه الورقة وأرسلها.");
+        } else if ("done".equals(what)) {
+            t.note(words, "تمت كل الخطوات.");
+            s.main.postDelayed(s.recipeOver, 3000);
+        } else {
+            t.close();
+        }
+        return t.isOpen();
+    }
+
+    /** While he teaches, the button counts the taps it has taken: one that does not count was not taught. Below 0 = the teaching ended. Any thread. */
+    static void teaching(int taps) {
+        final FloatingAssistantService s = live;
+        if (s != null) s.main.post(() -> {
+            if (s.button != null) s.button.setText(taps < 0 ? "كلاص" : "⏹ " + taps);
+        });
     }
 
     private boolean working() {
