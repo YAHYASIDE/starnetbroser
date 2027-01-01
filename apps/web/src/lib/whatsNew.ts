@@ -31,6 +31,19 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2027-01-01-balance-first-page",
+    date: "2027-01-01",
+    title: "💰 كلاص يأخذ رصيد سداد وأورانج وحده",
+    steps: [
+      {
+        path: "/money",
+        title: "يرجع إلى الصفحة الرئيسية",
+        before: "كنت تكتب رصيد سداد أو أورانج بيدك.",
+        after: "في صفحة العمليات اضغط «كلاص» مطولًا. يقرأ الكشف، ثم يرجع إلى الصفحة الرئيسية في البنك ويأخذ الرصيد ويقارنه. إن كان الرصيد مخفيًا فأظهره أولًا.",
+      },
+    ],
+  },
+  {
     id: "2027-01-01-sl-kit-numbers",
     date: "2027-01-01",
     title: "📇 رقم SL-KIT لكل زبون، ونفسه في واتساب",

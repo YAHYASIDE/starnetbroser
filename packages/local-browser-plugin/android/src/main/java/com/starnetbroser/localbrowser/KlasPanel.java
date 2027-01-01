@@ -646,6 +646,7 @@ final class KlasPanel {
         if (!r.twice.isEmpty()) twice(r);
         if (!r.settled.isEmpty()) body.addView(text("✏️ " + count(r.settled.size(), "عملية واحدة", "عمليتان", "عمليات", "عملية") + " قبل آخر تصحيح للرصيد. هي داخلة فيه فلا تُسجَّل.", 13, DIM, false), wide(10));
         if (!r.left.isEmpty()) body.addView(wideButton("↩️ أظهر ما تجاهلته (" + r.left.size() + ")", FIELD, v -> listener.onSkip(refs(r.left), false)), high(10));
+        if (Double.isNaN(page.balance) && page.sought) body.addView(text("لم أجد الرصيد في الصفحة الرئيسية. إن كان مخفيًا فأظهره، ثم أعد الفحص.", 13, DIM, false), wide(10));
         if (Double.isNaN(page.balance)) body.addView(wideButton("✏️ اكتب رصيد البنك وأقارنه", BLUE, v -> listener.onType(true)), high(12));
         recheck();
         if (!deep && (!r.extra.isEmpty() || Math.abs(r.older) >= StatementCheck.SMALL)) {
@@ -688,7 +689,7 @@ final class KlasPanel {
         }), high(8));
     }
 
-    /** ✏️ Orange and Sedad do not write the balance on this page. */
+    /** ✏️ The balance was not on the page, nor on the bank's first page. */
     private void type() {
         boolean francs = "CFA".equals(page.unit);
         body.addView(text("اكتب رصيد " + ReceiptRead.bankLabel(page.bank) + " كما تراه في تطبيقه (" + (francs ? "فرانك" : "\u2066MRU\u2069") + "):", 15, Color.WHITE, true), wide(4));

@@ -16,7 +16,8 @@ import org.json.JSONObject;
 
 /**
  * 🏦 Reads the bank's statement page while it scrolls it down (his Dec 31 2026 choice «ينزل في الصفحة وحده»): from its top to the operations of
- * yesterday (or of his last check, when that is older), then it stops. It only scrolls: it presses nothing in the bank. What it reads goes to StatementCheck; its operations are remembered on this phone only (VanishedMoney).
+ * yesterday (or of his last check, when that is older), then it stops. It scrolls, and in سداد and أورانج it goes back to the bank's first page for the balance (his Jan 1 2027 ask
+ * «عندما يكمل من قراءة الكشف يرجع إلى الورا ليرى المبلغ الإجمالي»): it presses the names of those two pages and nothing else in the bank. What it reads goes to StatementCheck; its operations are remembered on this phone only (VanishedMoney).
  */
 final class StatementEyes {
 
@@ -88,6 +89,8 @@ final class StatementEyes {
         if (app.equals(service.getPackageName()) || BankNotice.isChat(app.toLowerCase(java.util.Locale.ROOT))) return null;
         hint = BankNotice.bankInFront(app, label());
         StatementRead.Page page = StatementRead.parse(service.screenWords(), hint);
+        // on the bank's first page (where the last check left him): the list is opened first
+        if (page == null && !Double.isNaN(StatementRead.total(service.screenWords(), hint)) && press(LIST)) page = opened();
         if (page == null && hint != null && ScreenPhoto.can()) {
             picture = true;
             page = look();
@@ -128,7 +131,67 @@ final class StatementEyes {
             host.step(page.ops.size());
         }
         again(page);
+        if (StatementRead.elsewhere(page.bank) && Double.isNaN(page.balance) && !stopped && app.equals(service.appOnScreen())) total(page);
         return page;
+    }
+
+    // ---- 💰 the balance is on the bank's first page ----
+
+    /** The only names it presses in a bank: its first page, and its list of operations. */
+    private static final String[] HOME = {"الرئيسية", "Accueil"};
+    private static final String[] LIST = {"سجل المعاملات", "Mes dernières transactions", "Voir plus"};
+    private static final int WAITS = 12;
+
+    private void total(StatementRead.Page page) {
+        page.sought = true;
+        // where there is no such button, the phone's own «back»: once, from the list
+        if (!press(HOME) && !service.performGlobalAction(AccessibilityService.GLOBAL_ACTION_BACK)) return;
+        for (int i = 0; i < WAITS && !stopped; i++) {
+            SystemClock.sleep(PAUSE_MS);
+            if (!app.equals(service.appOnScreen())) return;
+            double v = StatementRead.total(service.screenWords(), page.bank);
+            // the picture only after the page had its time: it costs more
+            if (Double.isNaN(v) && picture && i >= 2 && i % 3 == 0) v = StatementRead.total(rows(), page.bank);
+            if (Double.isNaN(v)) continue;
+            page.balance = v;
+            return;
+        }
+    }
+
+    private StatementRead.Page opened() {
+        for (int i = 0; i < WAITS && !stopped && app.equals(service.appOnScreen()); i++) {
+            SystemClock.sleep(PAUSE_MS);
+            StatementRead.Page page = StatementRead.parse(service.screenWords(), hint);
+            if (page != null) return page;
+        }
+        return null;
+    }
+
+    private boolean press(String[] names) {
+        for (String name : names) {
+            AccessibilityNodeInfo[] found = new AccessibilityNodeInfo[1];
+            int[] left = {3000};
+            for (AccessibilityWindowInfo window : service.getWindows()) {
+                if (window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION) named(window.getRoot(), name, found, left, 0);
+            }
+            if (found[0] == null) named(service.getRootInActiveWindow(), name, found, left, 0);
+            AccessibilityNodeInfo node = found[0];
+            for (int up = 0; node != null && up < 5; up++, node = node.getParent()) if (node.isClickable()) return node.performAction(AccessibilityNodeInfo.ACTION_CLICK);
+        }
+        return false;
+    }
+
+    /** The lowest one of that name: the bar is at the bottom, and a page may have it as its title. */
+    private static void named(AccessibilityNodeInfo node, String name, AccessibilityNodeInfo[] found, int[] left, int depth) {
+        if (node == null || depth > 80 || left[0]-- <= 0 || !node.isVisibleToUser()) return;
+        if ((StatementRead.is(node.getText(), name) || StatementRead.is(node.getContentDescription(), name)) && (found[0] == null || top(node) > top(found[0]))) found[0] = node;
+        for (int i = 0; i < node.getChildCount(); i++) named(node.getChild(i), name, found, left, depth + 1);
+    }
+
+    private static int top(AccessibilityNodeInfo node) {
+        Rect r = new Rect();
+        node.getBoundsInScreen(r);
+        return r.top;
     }
 
     /** ⛔ Something he saw here before is not here: the page is read once more before it is said (a line can slip between two screens). */

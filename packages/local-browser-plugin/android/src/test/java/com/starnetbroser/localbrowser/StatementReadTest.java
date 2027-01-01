@@ -87,6 +87,37 @@ public class StatementReadTest {
     }
 
     @Test
+    public void theBalanceOnTheFirstPage() {
+        List<String> sedad = Arrays.asList("الرصيد", "1.240,50", "أوقية", "Demo Personne", "22000001", "دفع", "تحويل", "سحب", "الرئيسية", "سجل المعاملات");
+        assertEquals(1240.50, StatementRead.total(sedad, "sedad"), 0.001);
+        assertEquals(0, StatementRead.total(Arrays.asList("الرصيد\n0,00 أوقية", "تحويل"), "sedad"), 0.001);
+        // a picture has no Arabic words
+        assertEquals(240.50, StatementRead.total(Arrays.asList("SEDAD BANK", "240,50", "22000001 Demo Personne"), "sedad"), 0.001);
+        // hidden there; another page; the list itself
+        assertTrue(Double.isNaN(StatementRead.total(Arrays.asList("الرصيد", "****", "أوقية", "Demo", "دفع", "تحويل"), "sedad")));
+        assertTrue(Double.isNaN(StatementRead.total(Arrays.asList("الرصيد", "240,50"), "sedad")));
+        assertTrue(Double.isNaN(StatementRead.total(Arrays.asList("SEDAD BANK", "إرسال", "01-01-2027 10:43", "500,00 +"), "sedad")));
+        List<String> orange = Arrays.asList("Avancé", "70 ** ** 01", "415\u202f200", "CFA", "Mes dernières\ntransactions", "Acheter du\ncrédit", "Historiques", "Voir plus", "Transfert national De Demo", "+ 90 000 CFA", "Aujourd'hui");
+        assertEquals(415200, StatementRead.total(orange, "orange"), 0.001);
+        assertEquals(2415200, StatementRead.total(Arrays.asList("2 415 200 CFA", "Sarali"), "orange"), 0.001);
+        // hidden: the last operation is not the balance
+        assertTrue(Double.isNaN(StatementRead.total(Arrays.asList("70 ** ** 01", "•••• CFA", "Sarali", "Historiques", "90 000 CFA"), "orange")));
+        assertTrue(Double.isNaN(StatementRead.total(Arrays.asList("Dernières transactions", "Hier", "85 000 CFA", "30 décembre 2026 à 10:45"), "orange")));
+        assertTrue(Double.isNaN(StatementRead.total(sedad, "bankily")));
+        assertTrue(Double.isNaN(StatementRead.total(sedad, null)));
+        // the first page is not a statement
+        assertNull(StatementRead.parse(sedad, "sedad"));
+        assertNull(StatementRead.parse(orange, "orange"));
+    }
+
+    @Test
+    public void onlyTheNameOfAPageIsPressed() {
+        for (String w : new String[] {"الرئيسية", " الرئيسية ", "الرئيسية, tab, 1 of 5", "الرئيسية علامة التبويب 1 من 5"}) assertTrue(w, StatementRead.is(w, "الرئيسية"));
+        assertTrue(StatementRead.is("Mes dernières\ntransactions", "Mes dernières transactions"));
+        for (String w : new String[] {null, "", "الرئيسية تحويل", "تحويل", "إلى الرئيسية"}) assertFalse(String.valueOf(w), StatementRead.is(w, "الرئيسية"));
+    }
+
+    @Test
     public void orangeByDays() throws Exception {
         List<String> page = Arrays.asList("Dernières transactions", "Hier", "Transfert national De 70000001", "85 000 CFA", "30 décembre 2026 à 10:45", "Voir détails", "Transfert national à Demo Personne", "- 100 000 CFA", "30 décembre 2026 à 09:12", "Voir détails", "Dépôt", "5 000 CFA", "29 décembre 2026 à 08:00", "Voir détails");
         StatementRead.Page p = StatementRead.parse(page, null);

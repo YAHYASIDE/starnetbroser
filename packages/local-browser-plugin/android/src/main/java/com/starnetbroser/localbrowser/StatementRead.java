@@ -53,6 +53,8 @@ final class StatementRead {
         boolean end;
         /** What was missing of the operations seen before was looked for a second time (StatementPast). */
         boolean twice;
+        /** The bank's first page was looked at for the balance (سداد and أورانج do not write it over the list). */
+        boolean sought;
     }
 
     private static final int CI = Pattern.CASE_INSENSITIVE | Pattern.UNICODE_CASE;
@@ -115,6 +117,74 @@ final class StatementRead {
         Map<String, Integer> seen = new HashMap<>();
         for (Op op : page.ops) number(op, page.bank, seen);
         return page;
+    }
+
+    // ---- 💰 the bank's first page: سداد and أورانج write the balance there only (his Jan 1 2027 ask) ----
+
+    private static final Pattern BALANCE = Pattern.compile("^(?:ال)?رصيد(?:ك| الحالي| المتاح)?(?: *:)?(?= |$)");
+    private static final Pattern SEDAD_TILE = Pattern.compile("^(?:دفع|تحويل|سحب|تسديد الفواتير)$");
+    private static final Pattern ORANGE_TILE = Pattern.compile("^(?:historiques?|acheter du.*|sarali|autres services)$", CI);
+    private static final Pattern HISTORY = Pattern.compile("^historiques?$", CI);
+    private static final Pattern ONLY_NUMBER = Pattern.compile("^" + NUMBER + "$");
+
+    static boolean elsewhere(String bank) {
+        return "sedad".equals(bank) || "orange".equals(bank);
+    }
+
+    /** The balance on the first page of سداد or أورانج, or NaN: another page, or he hid it there. */
+    static double total(List<String> words, String bank) {
+        List<String> lines = new ArrayList<>();
+        for (String w : words) for (String l : clean(w).split("\n")) if (!l.trim().isEmpty()) lines.add(l.trim());
+        return "orange".equals(bank) ? francs(lines) : "sedad".equals(bank) ? ouguiyas(lines) : Double.NaN;
+    }
+
+    private static double ouguiyas(List<String> lines) {
+        boolean home = false;
+        boolean bank = false;
+        boolean dated = false;
+        for (String l : lines) {
+            home |= SEDAD_TILE.matcher(l).find();
+            bank |= l.toUpperCase(Locale.ROOT).contains("SEDAD");
+            dated |= moment(l) != null;
+        }
+        for (int i = 0; home && i < lines.size(); i++) {
+            if (!BALANCE.matcher(lines.get(i)).find()) continue;
+            for (int k = i; k < Math.min(lines.size(), i + 4); k++) {
+                Matcher m = SEDAD.matcher(lines.get(k));
+                if (m.find()) return m.group(1) != null || m.group(4) != null ? Double.NaN : value(m.group(2), m.group(3));
+            }
+            return Double.NaN;
+        }
+        // a picture has no Arabic words: the only money on a page with the bank's name
+        if (!bank || dated) return Double.NaN;
+        double one = Double.NaN;
+        for (String l : lines) {
+            Matcher m = SEDAD.matcher(l);
+            while (m.find()) {
+                if (!Double.isNaN(one) || m.group(1) != null || m.group(4) != null) return Double.NaN;
+                one = value(m.group(2), m.group(3));
+            }
+        }
+        return one;
+    }
+
+    private static double francs(List<String> lines) {
+        boolean home = false;
+        for (String l : lines) home |= ORANGE_TILE.matcher(l).find();
+        for (int i = 0; home && i < lines.size() && !HISTORY.matcher(lines.get(i)).find(); i++) {
+            String l = lines.get(i);
+            // never joined with the end of his phone number, which stands over it
+            if (i + 1 < lines.size() && ONLY_NUMBER.matcher(l).find() && lines.get(i + 1).matches("(?i)(?:f *)?cfa")) l += " CFA";
+            Matcher m = FRANCS.matcher(l);
+            if (m.find() && m.group(1) == null) return value(m.group(2), m.group(3));
+        }
+        return Double.NaN;
+    }
+
+    /** The name itself, or the name and what a screen reader adds to it («…, tab 1 of 5»). */
+    static boolean is(CharSequence words, String name) {
+        String s = words == null ? "" : words.toString().replaceAll("[\\s\\u00a0]+", " ").trim();
+        return s.equalsIgnoreCase(name) || (s.length() > name.length() && s.length() < name.length() + 40 && s.regionMatches(true, 0, name, 0, name.length()) && s.substring(name.length()).matches("(?i) ?[,،(].*| (?:tab|onglet|علامة).*"));
     }
 
     /** Adds the operations of the next screen that were not on the ones before. Returns how many. */
