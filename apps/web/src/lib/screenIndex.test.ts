@@ -3,7 +3,7 @@ import type { StarlinkAccountSummary } from "@starnet/shared";
 import type { ClientStore } from "./clientStore";
 import type { LedgerByAccount } from "./ledgerStore";
 import type { RepresentativeStore } from "./repStore";
-import { buildScreenIndex as build, kitKey, mailKey, type IndexedDevice } from "./screenIndex";
+import { buildScreenIndex as build, clientOfPick, indexClients, kitKey, mailKey, type IndexedDevice } from "./screenIndex";
 import { homeOpenHref, parseHomeOpen } from "./homeActions";
 import { isShortcutRoute } from "./shortcuts";
 
@@ -50,5 +50,22 @@ describe("👁 the list «كلاص» searches on the screen", () => {
     expect(isShortcutRoute(href)).toBe(true);
     expect(parseHomeOpen(href.slice(1))).toBe("d 1");
     expect(parseHomeOpen("?q=x")).toBeNull();
+  });
+});
+
+describe("👤 customers with no device in use, for «دفعة زبون»", () => {
+  const all = { c1: { id: "c1", name: "زبون تجريبي" }, c2: { id: "c2", name: "مجموعة تجريبية", phone: "+222 90000009" }, c3: { id: "c3", name: "+22290000003", phone: "+22290000003", noName: true }, c4: { id: "c4", name: "زبون المندوب", repSegments: [{ repId: "r1", from: "2026-01-01", carry: true }] } } as unknown as ClientStore;
+  it("only those with none, with what they owe", () => {
+    const list = indexClients([device({}), device({ id: "d2", clientId: "c3", archivedAt: "2026-12-01" })], all, { r1: { id: "r1", name: "م", customersHidden: true } } as unknown as RepresentativeStore, (id) => (id === "c2" ? { MRU: 15000, SIFA: -20 } : {}) as Record<string, number>);
+    expect(list.map((c) => c.n)).toEqual(expect.arrayContaining(["مجموعة تجريبية", "+22290000003"]));
+    // on a device, or of a rep whose customers he hid
+    expect(list).toHaveLength(2);
+    const two = list.find((c) => c.id === "client:c2")!;
+    expect(two).toMatchObject({ p: ["90000009"], k: [], c: 1 });
+    expect(two.l[0]).toContain("👤 زبون بلا جهاز");
+    expect(two.l[1]).toMatch(/عليه .*15,000/);
+    expect(two.l[2]).toMatch(/له .*20/);
+    expect(clientOfPick(two.id)).toBe("c2");
+    expect(clientOfPick("d1")).toBeUndefined();
   });
 });

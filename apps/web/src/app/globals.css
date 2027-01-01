@@ -8097,6 +8097,38 @@ button.today-tile {
   font-size: 0.78rem;
 }
 
+.statement-offer {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 8px);
+  right: 10px;
+  left: 10px;
+  z-index: 300;
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  max-width: 440px;
+  margin: 0 auto;
+  padding: 10px 12px 12px;
+  border: 1px solid color-mix(in srgb, var(--green) 45%, transparent);
+  border-radius: var(--radius-sm);
+  background: color-mix(in srgb, var(--green) 12%, var(--surface));
+  box-shadow: 0 14px 36px rgb(0 0 0 / 0.3);
+}
+
+.statement-offer-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--green);
+}
+
+.statement-offer-head strong {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
 .proof-viewer-backdrop {
   position: fixed;
   inset: 0;

@@ -108,7 +108,7 @@ public class MoneyLineService extends Service {
     // ---- from the app ----
 
     /** `arg` = {line, notice, size, glass, rows, outCats, inCats, usdt}; "" = stop; {do:"take"} = hand over what he wrote; {do:"done",
-     * results} = these are written; {do:"reset"} = the block back to the edge. Answers {canOverlay, canNotify, running, ops}. Any thread. */
+     * results, offer?} = these are written, and whose statement he may send; {do:"picture", id, base64?} = that statement's picture; {do:"reset"} = the block back to the edge. Answers {canOverlay, canNotify, running, ops}. Any thread. */
     static JSONObject apply(Context context, String arg) {
         Context app = context.getApplicationContext();
         JSONObject out = new JSONObject();
@@ -124,6 +124,9 @@ public class MoneyLineService extends Service {
                 out.put("ops", take(app, System.currentTimeMillis()));
             } else if ("done".equals(what)) {
                 written(app, ask.optJSONArray("results"));
+                if (ask.optJSONObject("offer") != null) StatementOffer.show(app, ask.optJSONObject("offer"));
+            } else if ("picture".equals(what)) {
+                StatementOffer.picture(app, ask.optString("id"), ask.optString("base64"));
             } else if ("reset".equals(what)) {
                 SharedPreferences.Editor edit = prefs(app).edit();
                 for (String key : prefs(app).getAll().keySet()) if (key.startsWith(KEY_X) || key.startsWith(KEY_Y)) edit.remove(key);

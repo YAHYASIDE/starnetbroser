@@ -70,7 +70,7 @@ final class MoneyPanel {
     /** The place it writes on; null until he chooses one («＋»). */
     private JSONObject row;
     private JSONObject form = new JSONObject();
-    /** His devices with their customers (DeviceIndex), or null. */
+    /** His devices with their customers, and the customers with no device (DeviceIndex), or null. */
     private final JSONArray people;
     private final Listener listener;
     private final float density;
@@ -504,7 +504,7 @@ final class MoneyPanel {
         one.setPadding(dp(10), dp(6), dp(10), dp(6));
         one.setMinimumHeight(dp(46));
         one.setBackground(box(on ? color() : FIELD, dp(12), on ? Color.WHITE : LINE));
-        TextView name = text((on ? "✓ " : "📡 ") + d.optString("n") + (on ? "  ·  غيّر" : ""), 14, Color.WHITE, true);
+        TextView name = text((on ? "✓ " : d.optInt("c") == 1 ? "👤 " : "📡 ") + d.optString("n") + (on ? "  ·  غيّر" : ""), 14, Color.WHITE, true);
         one.addView(name);
         String owes = lineOf(d, "💰");
         TextView who = text("\u200F" + lineOf(d, "👤") + (owes.isEmpty() ? "" : "\n\u200F" + owes), 12, on ? Color.WHITE : DIM, false);
@@ -621,11 +621,11 @@ final class MoneyPanel {
                     return;
                 }
                 if ("client".equals(act) && to.isEmpty()) {
-                    say("ابحث عن الزبون واختر جهازه");
+                    say("ابحث عن الزبون واختره");
                     return;
                 }
                 if ("debt".equals(act) && to.isEmpty()) {
-                    say("ابحث عن الزبون واختر جهازه");
+                    say("ابحث عن الزبون واختره");
                     return;
                 }
                 if ("debt".equals(act) && nobody) {

@@ -4,6 +4,7 @@
  * bridge (LinkBackgroundService.java `shots`). Nothing here throws: a phone that can't answer says `error`.
  */
 
+import type { PictureSend } from "./statementOffer";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
 import type { RawBankNotice } from "./bankNotices";
 import type { CardDeposit } from "./kastCards";
@@ -132,7 +133,15 @@ export interface LineState {
   ops?: unknown;
 }
 
-type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "done"; results: { id: string; ok: boolean; text: string }[] };
+type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "done"; results: { id: string; ok: boolean; text: string }[]; offer?: StatementOfferAsk } | { do: "picture"; id: string; base64?: string };
+
+/** 🖼️ «أرسل له كشف حسابه», shown over the apps (native StatementOffer.java); `route` = where STAR NET shows the same when no picture could be made here. */
+export interface StatementOfferAsk {
+  id: string;
+  name: string;
+  sends: PictureSend[];
+  route: string;
+}
 
 /** 📌 «خط الرصيد» (native MoneyLineService.java): shows these rows, stops it (null), or hands over what he wrote on it. Null = not on a phone, or an
  * older build. */

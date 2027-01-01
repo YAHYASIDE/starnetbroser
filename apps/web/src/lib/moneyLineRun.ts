@@ -15,7 +15,11 @@ import { categoryPath } from "./categoryTree";
 import { averageCost, loadExchanges } from "./exchanges";
 import { loadExpenseTree } from "./expenseTreeStore";
 import { loadCardDeposits, mergeCardDeposits } from "./kastCards";
+import { inLinkBg } from "./linkBackground";
 import { writeCount } from "./linkDirty";
+import { statementNow, type ReadyStatement } from "./clientStatement";
+import { clientOfPick } from "./screenIndex";
+import { offerStatement, statementRoute, type StatementOf } from "./statementOffer";
 import { binanceForm, cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
 import { answerNotices, cleanOps, receiptOf, saveQuickOp, usedReceipt, type OpResult, type PaidOp, type QuickOp } from "./moneyLineOps";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
@@ -143,6 +147,27 @@ function tellPayment(p: PaidOp, devices: StarlinkAccountSummary[]): void {
   }
 }
 
+/** The same, for a customer with no device: as «حساب المتجر» on their card. */
+function tellClientPayment(p: NonNullable<Extract<OpResult, { ok: true }>["paidBy"]>): void {
+  try {
+    notifyPaymentTelegram({ deviceName: "حساب المتجر", clientName: getClient(loadClientStore(), p.clientId)?.name, amount: p.amount, currency: p.currency, method: methodLabel(p.method, p.currency as PaidOp["currency"], p.amount), date: p.date });
+  } catch {
+    // the payment is written; only the message is missing
+  }
+}
+
+/** 🖼️ The picture of that statement, for the phone to send on his tap; without it the phone opens STAR NET for it. */
+async function makePicture(id: string, statement: ReadyStatement): Promise<void> {
+  let base64: string | undefined;
+  try {
+    const { drawStatement } = await import("./imageExport");
+    base64 = (await drawStatement(statement.data)).base64 || undefined;
+  } catch {
+    // told below
+  }
+  await askMoneyLine({ do: "picture", id, ...(base64 ? { base64 } : {}) });
+}
+
 /** Writes the operations waiting on the phone into «حسابي». `before`: read what the other page wrote first. Returns how many were written. */
 export async function takeQuickOps(before: () => Promise<void>): Promise<number> {
   if (!lineAllowed()) return 0;
@@ -150,17 +175,21 @@ export async function takeQuickOps(before: () => Promise<void>): Promise<number>
   if (ops.length === 0) return 0;
   await before();
   // 👤 the devices his customers paid on; not loaded now (no network, signed out) = those payments wait on the phone for the next turn
-  const devices = ops.some((o) => o.act === "client" || o.act === "debt") ? await loadAccounts() : [];
+  const onPeople = (o: QuickOp) => o.act === "client" || o.act === "debt";
+  const devices = ops.some(onPeople) ? await loadAccounts() : [];
   const waiting = await bankWaiting();
   const names = new Map(devices.map((d) => [d.id, d.name]));
   const results: { id: string; ok: boolean; text: string }[] = [];
+  let last: { id: string; of: StatementOf } | null = null;
   for (const op of ops) {
-    if ((op.act === "client" || op.act === "debt") && devices.length === 0) continue;
+    if (onPeople(op) && devices.length === 0 && !clientOfPick(op.to)) continue;
     let r: OpResult;
     try {
       r = usedReceipt(op, names) ?? saveQuickOp(op, devices);
       if (r.ok) answerNotices(op.said ?? [], r.text, waiting, receiptOf(op));
       if (r.ok && r.paid) tellPayment(r.paid, devices);
+      if (r.ok && r.paidBy) tellClientPayment(r.paidBy);
+      if (r.ok && r.of) last = { id: op.id, of: r.of };
     } catch {
       r = { ok: false, text: "تعذّر الحفظ" };
     }
@@ -168,7 +197,13 @@ export async function takeQuickOps(before: () => Promise<void>): Promise<number>
     results.push({ id: op.id, ok: r.ok, text: r.text });
   }
   // the phone forgets them only once they are on the disk; until then they come again, and find themselves written
-  if (await savedToDisk()) await askMoneyLine({ do: "done", results });
+  if (await savedToDisk()) {
+    // 🖼️ «أرسل له كشف حسابه»: over the apps with STAR NET closed, in its own bar when it is the one on the screen
+    const statement = last && inLinkBg() ? statementNow(last.of, devices) : null;
+    await askMoneyLine({ do: "done", results, ...(last && statement ? { offer: { id: last.id, name: statement.name, sends: statement.sends, route: statementRoute(last.of) } } : {}) });
+    if (last && statement) void makePicture(last.id, statement);
+    else if (last && !inLinkBg()) offerStatement(last.of);
+  }
   return results.filter((r) => r.ok).length;
 }
 

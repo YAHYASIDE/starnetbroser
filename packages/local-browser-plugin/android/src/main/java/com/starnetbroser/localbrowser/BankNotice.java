@@ -71,6 +71,21 @@ final class BankNotice {
         return null;
     }
 
+    /**
+     * 🏦 The bank whose own app is in front, for its statement page: "bankily" / "sedad" / "orange", or null. بنكيلي's app is called «mr.bpm.…», with no
+     * «bankily» in it (his Jan 1 2027 report: سداد was checked, بنكيلي never), so the name he sees under its icon counts too.
+     */
+    static String bankInFront(String packageName, String label) {
+        String pkg = packageName == null ? "" : packageName.toLowerCase(Locale.ROOT);
+        if (pkg.startsWith("com.starnetbroser") || isChat(pkg)) return null;
+        String key = pkg.startsWith("mr.bpm.") ? "bankily" : appKey(pkg, "");
+        if (key == null) {
+            String name = clean(label).trim().toLowerCase(Locale.ROOT);
+            key = name.startsWith("bankily") || name.startsWith("بنكيلي") ? "bankily" : name.startsWith("sedad") || name.startsWith("سداد") ? "sedad" : name.startsWith("orange money") ? "orange" : null;
+        }
+        return "bankily".equals(key) || "sedad".equals(key) || "orange".equals(key) ? key : null;
+    }
+
     /** Kept when it's one of these apps and carries a figure (an amount); ads / reminders without
      * any number are dropped. An app we don't know (a wallet installed under another package name)
      * whose notice names an amount of money - «3600.0 أوقية» - is kept too as "other:<package>":

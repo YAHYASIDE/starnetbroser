@@ -19,6 +19,7 @@ import { resolveMessageTarget, routeLink } from "@/lib/repMessageTarget";
 import type { ToolsData } from "./useToolsData";
 import { CurrencyBanner, useCurrencyGuard } from "../CurrencyGuard";
 import { expectedCurrencyFor } from "@/lib/partyCurrency";
+import { offerStatement } from "@/lib/statementOffer";
 import { isRepWorkspace } from "@/lib/repMode";
 
 /** A name handed over (e.g. from a kept payment promise) to start the search with. */
@@ -118,6 +119,7 @@ export function QuickPaymentTool({ data }: { data: ToolsData }) {
       receiptLabel: target.kind === "customer" ? undefined : "- المندوب أو الزبون",
     });
     setAmount("");
+    offerStatement({ deviceId: device.id });
   }
 
   const owed = device ? computeBalanceByCurrency(ledger[device.id] ?? []) : {};

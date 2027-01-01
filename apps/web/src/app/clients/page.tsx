@@ -67,6 +67,7 @@ import { ClientDeviceCard } from "@/components/ClientDeviceCard";
 import { hiddenRepIds, visibleClients } from "@/lib/repSeparation";
 import { confirmAndDeleteLedgerEntry, LedgerEntryEditor } from "@/components/LedgerEntryEditor";
 import { moveClientToOwner, ourDebtLedgerForClients } from "@/lib/repClients";
+import { offerStatement } from "@/lib/statementOffer";
 import { notifyPaymentTelegram } from "@/lib/telegram";
 import { ClientDialog } from "@/components/ClientDialog";
 import { ClientRepSheet } from "@/components/ClientRepSheet";
@@ -362,6 +363,8 @@ function ClientsPageInner() {
       const cash = postPartyAdjustmentToCash(loadCashEntries(), result.adjustment, partyName);
       saveCashEntries(cash);
     }
+    // 🖼️ one tap sends the customer the statement as it is now
+    if (input.partyKind === "client") offerStatement({ clientId: input.partyId });
     return null;
   }
 
@@ -427,6 +430,7 @@ function ClientsPageInner() {
       date: input.date,
       representativeId: device.representativeId,
     });
+    offerStatement({ deviceId });
     return null;
   }
 

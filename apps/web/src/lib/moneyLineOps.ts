@@ -29,6 +29,8 @@ import { noticesOf, type ReceiptOp } from "./receiptMoney";
 import { receiptMoneyNow } from "./receiptMoneyRun";
 import { addIncome, loadIncome, loadIncomeCategories, saveIncome, syncIncomeCash } from "./myMoney";
 import { addPersonalExpense, BANK_FEES_ID, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
+import type { StatementOf } from "./statementOffer";
+import { clientOfPick } from "./screenIndex";
 import { loadCardTopUps, recordCardTopUp, saveCardTopUps } from "./starlinkDebt";
 
 export interface QuickOp {
@@ -41,7 +43,7 @@ export interface QuickOp {
   /** In the unit he reads (فرانك for أورانج and نيتا). */
   amount?: number;
   cat?: string;
-  /** The place the money went to; for «دفعة زبون» the device it is on. */
+  /** The place the money went to; for «دفعة زبون» the device it is on, or `client:<id>` (a customer with no device). */
   to?: string;
   note?: string;
   /** USDT: what he paid from each bank, and what came. */
@@ -71,7 +73,8 @@ export interface PaidOp {
   ledger: LedgerByAccount;
 }
 
-export type OpResult = { ok: true; text: string; paid?: PaidOp } | { ok: false; text: string };
+/** `of`: whose account it was just written on - their statement can be sent (lib/clientStatement.ts). `paidBy`: a payment on a customer with no device. */
+export type OpResult = { ok: true; text: string; paid?: PaidOp; paidBy?: { clientId: string; amount: number; currency: string; method: PaymentMethod; date: string }; of?: StatementOf } | { ok: false; text: string };
 
 const round = (v: number) => Math.round(v * 100) / 100;
 const good = (v: number | undefined): v is number => typeof v === "number" && Number.isFinite(v) && v > 0 && v < 1e12;
@@ -186,6 +189,12 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
   if (op.act === "client") {
     const method = isCash ? "cash" : account!.method;
     if (!method) return fail("هذا الحساب غير مربوط بطريقة دفع للزبائن");
+    const clientId = clientOfPick(op.to);
+    if (clientId) {
+      // 👤 no device: on the customer's own account, as «رصيد ← له» on their card
+      const made = onClient(clientId, "weOwe", method, "دفعة");
+      return typeof made === "string" ? fail(made) : { ok: true, text: `👤 دفعة زبون: ${made.name}`, ...(made.fresh ? { paidBy: { clientId, amount, currency, method, date }, of: { clientId } } : {}) };
+    }
     const device = devices.find((d) => d.id === op.to && !d.deletedAt);
     if (!device) return fail("الجهاز لم يعد موجودًا");
     const rate = customersSifaRate(currency);
@@ -196,24 +205,34 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
     );
     if (!made.ok) return fail(made.message);
     const text = `👤 دفعة زبون: ${device.name}`;
-    return made.alreadyRecorded ? { ok: true, text } : { ok: true, text, paid: { deviceId: device.id, amount, currency: currency as LedgerCurrency, method, date, ledger: made.ledgerStore } };
+    return made.alreadyRecorded ? { ok: true, text } : { ok: true, text, paid: { deviceId: device.id, amount, currency: currency as LedgerCurrency, method, date, ledger: made.ledgerStore }, of: { deviceId: device.id } };
   }
 
   if (op.act === "debt") {
+    let clientId = clientOfPick(op.to);
+    if (!clientId) {
+      const device = devices.find((d) => d.id === op.to && !d.deletedAt);
+      if (!device) return fail("الجهاز لم يعد موجودًا");
+      // his Oct 31 2026 rule: a debt is always a customer's
+      if (!device.clientId || !getClient(loadClientStore(), device.clientId)) return fail(`الجهاز «${device.name}» بلا زبون. اربطه بزبون ثم أعدها`);
+      clientId = device.clientId;
+    }
+    const made = onClient(clientId, "owesUs", isCash ? "cash" : account!.method, "دفعت عنه");
+    return typeof made === "string" ? fail(made) : { ok: true, text: `📈 دين على ${made.name}`, ...(made.fresh ? { of: { clientId } } : {}) };
+  }
+
+  /** One «رصيد» on the customer's own account; a text = why not. Not `fresh` = it was written before. */
+  function onClient(clientId: string, direction: "owesUs" | "weOwe", method: PaymentMethod | undefined, words: string): string | { name: string; fresh: boolean } {
+    const client = getClient(loadClientStore(), clientId);
+    if (!client) return "الزبون لم يعد موجودًا";
     const list = loadPartyAdjustments();
-    if (list.some((a) => a.id === op.id)) return { ok: true, text: "مسجّلة" };
-    const device = devices.find((d) => d.id === op.to && !d.deletedAt);
-    if (!device) return fail("الجهاز لم يعد موجودًا");
-    // his Oct 31 2026 rule: a debt is always a customer's
-    const client = device.clientId ? getClient(loadClientStore(), device.clientId) : undefined;
-    if (!client) return fail(`الجهاز «${device.name}» بلا زبون. اربطه بزبون ثم أعدها`);
+    if (list.some((a) => a.id === op.id)) return { name: client.name, fresh: false };
     const rate = customersSifaRate(currency);
-    const made = recordPartyAdjustment(list, { partyKind: "client", partyId: client.id, direction: "owesUs", amount, currencyCode: currency, date, note: note ?? "دفعت عنه", cashMoved: isCash, paymentMethod: isCash ? "cash" : account!.method, ...where, ...(rate ? { sifaMruPer1000: rate } : {}) });
-    if (!made.ok) return fail(made.message);
-    const debt = { ...made.adjustment, id: op.id, ...receiptRef };
+    const made = recordPartyAdjustment(list, { partyKind: "client", partyId: client.id, direction, amount, currencyCode: currency, date, note: note ?? words, cashMoved: isCash, paymentMethod: method, ...where, ...(rate ? { sifaMruPer1000: rate } : {}) });
+    if (!made.ok) return made.message;
     savePartyAdjustments(named(made.list, made.adjustment, op.id, receiptRef));
-    if (isCash) saveCashEntries(postPartyAdjustmentToCash(removeLinkedCashEntries(loadCashEntries(), op.id), debt, client.name));
-    return { ok: true, text: `📈 دين على ${client.name}` };
+    if (isCash) saveCashEntries(postPartyAdjustmentToCash(removeLinkedCashEntries(loadCashEntries(), op.id), { ...made.adjustment, id: op.id, ...receiptRef }, client.name));
+    return { name: client.name, fresh: true };
   }
 
   // move

@@ -80,10 +80,9 @@ final class StatementEyes {
     }
 
     private StatementRead.Page all() {
-        app = service.currentPackage();
+        app = service.appOnScreen();
         if (app.equals(service.getPackageName()) || BankNotice.isChat(app.toLowerCase(java.util.Locale.ROOT))) return null;
-        String key = BankNotice.appKey(app, "");
-        hint = "bankily".equals(key) || "sedad".equals(key) || "orange".equals(key) ? key : null;
+        hint = BankNotice.bankInFront(app, label());
         StatementRead.Page page = StatementRead.parse(service.screenWords(), hint);
         if (page == null && hint != null && ScreenPhoto.can()) {
             picture = true;
@@ -111,7 +110,7 @@ final class StatementEyes {
             if (!swipe()) move(AccessibilityNodeInfo.ACTION_SCROLL_FORWARD);
             SystemClock.sleep(PAUSE_MS);
             // he left the bank: what is on the screen now is not the statement
-            if (!app.equals(service.currentPackage())) break;
+            if (!app.equals(service.appOnScreen())) break;
             int added = more(page);
             if (added == 0) {
                 SystemClock.sleep(SLOW_MS);
@@ -125,6 +124,16 @@ final class StatementEyes {
             host.step(page.ops.size());
         }
         return page;
+    }
+
+    /** The name under the app's icon. */
+    private String label() {
+        try {
+            android.content.pm.PackageManager apps = service.getPackageManager();
+            return String.valueOf(apps.getApplicationLabel(apps.getApplicationInfo(app, 0)));
+        } catch (android.content.pm.PackageManager.NameNotFoundException | RuntimeException unknown) {
+            return "";
+        }
     }
 
     private int more(StatementRead.Page page) {

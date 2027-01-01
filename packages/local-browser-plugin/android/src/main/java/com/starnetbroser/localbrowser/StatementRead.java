@@ -61,7 +61,10 @@ final class StatementRead {
     private static final Pattern ONLY_SIGN = Pattern.compile("^ *(" + SIGN + ") *$");
     private static final Pattern SOLDE = Pattern.compile("(?<![a-z])solde(?![a-z])", CI);
     private static final Pattern NEW_OUGUIYA = Pattern.compile("(?<!\\d)" + NUMBER + " *mru(?![a-z])", CI);
-    private static final Pattern TRS = Pattern.compile("(?<![a-z])trs *id *:? *([\\d \\-]*)", CI);
+    private static final Pattern TRS = Pattern.compile("(?<![a-z])trs *[il1|]d *:? *([\\d \\-]*)", CI);
+    /** «Cr» and its amount, when the app writes them as two texts. */
+    private static final Pattern ONLY_WAY = Pattern.compile("^ *[dc]r *:? *$", CI);
+    private static final Pattern ONLY_MONEY = Pattern.compile("^ *" + NUMBER + " *mru *$", CI);
     private static final Pattern PARTY = Pattern.compile("(?<!\\d)(?:\\d{20,30}|\\d{8,13})(?!\\d)");
     private static final Pattern FEE = Pattern.compile("frais|taxe|commission|رسوم|ضريب|عمول", CI);
     private static final Pattern CREDIT = Pattern.compile("recharge|cr[ée]dit t[ée]l|رصيد +(?:ال)?هاتف", CI);
@@ -94,10 +97,10 @@ final class StatementRead {
         // «Notifications» and one receipt have the same lines, and are not his account's page
         boolean account = all.contains("BKL-") || SOLDE.matcher(all).find();
         if (hint != null) page.bank = hint;
-        else if (TRS.matcher(all).find() && BOOKED.matcher(all).find()) page.bank = "bankily";
+        else if (TRS.matcher(all).find() && (BOOKED.matcher(all).find() || all.contains("BKL-"))) page.bank = "bankily";
         else if (FRANCS.matcher(all).find() && WORD_TIME.matcher(all).find()) page.bank = "orange";
         else if (all.contains("سجل المعاملات") && SEDAD.matcher(all).find()) page.bank = "sedad";
-        if ("bankily".equals(page.bank)) bankily(page, lines(nodes, null));
+        if ("bankily".equals(page.bank)) bankily(page, ways(lines(nodes, null)));
         else if ("orange".equals(page.bank)) others(page, lines(nodes, FRANCS), FRANCS);
         else if ("sedad".equals(page.bank)) others(page, lines(nodes, SEDAD), SEDAD);
         else return null;
@@ -188,6 +191,23 @@ final class StatementRead {
             if (who.size() > 1) op.who = who.get(op.way > 0 ? 0 : 1);
             keep(page, op);
         }
+    }
+
+    /** «Cr» | «4 800 MRU» → «Cr 4 800 MRU»: the amount is the next text, or just before it. */
+    private static List<String> ways(List<String> lines) {
+        List<String> out = new ArrayList<>(lines);
+        for (int i = 0; i < out.size(); i++) {
+            if (!ONLY_WAY.matcher(out.get(i)).find()) continue;
+            for (int step : new int[] { 1, -1, 2, -2 }) {
+                int k = i + step;
+                if (k < 0 || k >= out.size() || !ONLY_MONEY.matcher(out.get(k)).find()) continue;
+                out.set(i, out.get(i).trim() + " " + out.get(k).trim());
+                out.remove(k);
+                if (k < i) i--;
+                break;
+            }
+        }
+        return out;
     }
 
     /** What stands over the list: the balance, and the days it was opened for. */
@@ -289,6 +309,20 @@ final class StatementRead {
                 times++;
             }
             if (money != null && times == 1 && its.size() > 1 && money.matcher(node).find()) its.add(its.remove(when));
+            // بنكيلي: its number is the last of an operation
+            int id = -1;
+            int ids = 0;
+            for (int i = 0; i < its.size(); i++) {
+                if (!TRS.matcher(its.get(i)).find()) continue;
+                id = i;
+                ids++;
+            }
+            if (money == null && ids == 1 && id < its.size() - 1) {
+                // written column by column: its name, then the amount and the time, then the rest
+                List<String> right = new ArrayList<>(its.subList(id + 1, its.size()));
+                its.subList(id + 1, its.size()).clear();
+                its.addAll(Math.min(1, id), right);
+            }
             for (String l : its) {
                 // the day in one text and the time in the next
                 int before = out.size() - 1;

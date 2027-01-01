@@ -188,6 +188,7 @@ import type { DeviceFaultReason } from "@starnet/shared";
 import { growOpenD, planGrowOpenD } from "@/lib/growOpenD";
 import { imageQueries, suggestSearch, type Suggestion, type SuggestSource } from "@/lib/searchSuggest";
 import { resizeImageToDataUrl } from "@/lib/imageUtils";
+import { offerStatement } from "@/lib/statementOffer";
 import { addToPreviousDebt, listOpenPreviousDebts, loadPreviousDebts, recordPreviousDebt, savePreviousDebts, type PreviousDebtList } from "@/lib/previousDebt";
 import { dayKey as localDayKey } from "@/lib/financeDashboard";
 import { buildCodeDevices } from "@/lib/codeDevices";
@@ -4415,7 +4416,12 @@ export function HomeView({
             setLedgerAccount({ ...ledgerAccount, clientId });
             pushToast(`👤 رُبط الجهاز بـ ${getClient(clientStore, clientId)?.name ?? "الزبون"}`);
           }}
-          onChange={(entries) => updateLedgerEntries(ledgerAccount.id, entries)}
+          onChange={(entries) => {
+            const had = new Set(getAccountEntries(ledgerStore, ledgerAccount.id).map((e) => e.id));
+            updateLedgerEntries(ledgerAccount.id, entries);
+            // 🖼️ something new on the account (not an edit or a deletion): one tap sends the statement
+            if (entries.some((e) => !had.has(e.id))) offerStatement({ deviceId: ledgerAccount.id });
+          }}
           renewalPlan={ledgerAccount.renewalPlan}
           starlinkInfo={{
             serviceCountry: ledgerAccount.serviceCountry,

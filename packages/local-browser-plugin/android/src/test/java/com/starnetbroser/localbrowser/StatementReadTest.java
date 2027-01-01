@@ -45,6 +45,35 @@ public class StatementReadTest {
         assertEquals(A + "F150", p.ops.get(1).ref);
     }
 
+    /** His Jan 1 2027 page: «Cr» and the amount are two texts, a transfer from a bank account, and a line of his words. */
+    @Test
+    public void bankilyInPieces() throws Exception {
+        List<String> page = Arrays.asList("Comptes", "BP", "Banque Populaire de Mauritanie", "00099000000000000000001", "Solde", "71 200.25 MRU", "De", "À", "31 Dec 2026", "01 Jan 2027",
+            "BKL-Tranfsert Argent Client", "Cr", "1 250 MRU", "44000009 22000001", "01-01-27 09:11:12", "Trs id: " + A,
+            "Virement Recu From 00099...", "3 100 MRU", "Cr", "00099000000000000000002", "01-01-27 00:14:15", "00099000000000000000001", "Trs id: 100 - 1234500000",
+            "640 MRU", "BKL-Tranfsert Argent Client", "Dr", "22000001 33000009", "31-12-26 21:16:17", "FT via msisdn", "Trs id: " + B);
+        String want = "+1250.0 44000009 2027-01-01T09:11:12|+3100.0 00099000000000000000002 2027-01-01T00:14:15|-640.0 33000009 2026-12-31T21:16:17|";
+        StatementRead.Page p = StatementRead.parse(page, "bankily");
+        assertEquals(want, text(p));
+        assertEquals(71200.25, p.balance, 0.001);
+        assertEquals("2026-12-31", p.from);
+        assertEquals("1001234500000", p.ops.get(1).ref);
+        assertEquals(want, text(StatementRead.parse(page, null)));
+        // one text for a whole operation, its left side first
+        assertEquals("+1250.0 44000009 2027-01-01T09:11:12|", text(StatementRead.parse(Arrays.asList("Solde", "BKL-Tranfsert Argent Client\n44000009 22000001\nTrs id: " + A + "\nCr\n1 250 MRU\n01-01-27 09:11:12"), null)));
+    }
+
+    @Test
+    public void theBankInFront() {
+        assertEquals("bankily", BankNotice.bankInFront("mr.bpm.digitalbanking.consumer", ""));
+        assertEquals("bankily", BankNotice.bankInFront("mr.demo.app", "Bankily"));
+        assertEquals("bankily", BankNotice.bankInFront("mr.demo.app", "\u200fبنكيلي"));
+        assertEquals("sedad", BankNotice.bankInFront("com.demo.sedad", "x"));
+        assertNull(BankNotice.bankInFront("com.demo.gallery", "Gallery"));
+        assertNull(BankNotice.bankInFront("com.whatsapp", "Bankily"));
+        assertNull(BankNotice.bankInFront("com.binance.dev", "Binance"));
+    }
+
     @Test
     public void sedadHasNoNumbers() throws Exception {
         List<String> page = Arrays.asList("سجل المعاملات", "حسب التاريخ", "من", "29-12-2026", "إلى", "31-12-2026", "رصيد الهاتف", "200,00 - أوقية", "30-12-2026 18:25", "إرسال", "4.000,00 + أوقية", "30-12-2026 17:05", "إرسال", "٤٠٠,٠٠ - أوقية", "30-12-2026 17:05");

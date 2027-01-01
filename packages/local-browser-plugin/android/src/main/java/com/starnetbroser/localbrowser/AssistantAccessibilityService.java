@@ -787,6 +787,17 @@ public class AssistantAccessibilityService extends AccessibilityService {
         return root.getPackageName().toString();
     }
 
+    /** The app on the screen, also when the phone names no active window or names our own button. "" = not known. */
+    String appOnScreen() {
+        String active = currentPackage();
+        if (!active.isEmpty() && !active.equals(getPackageName())) return active;
+        for (AccessibilityWindowInfo window : getWindows()) {
+            AccessibilityNodeInfo root = window.getType() == AccessibilityWindowInfo.TYPE_APPLICATION ? window.getRoot() : null;
+            if (root != null && root.getPackageName() != null) return root.getPackageName().toString();
+        }
+        return active;
+    }
+
     static boolean isMoneyLabel(String label) {
         String lower = label.toLowerCase(Locale.ROOT);
         for (String word : MONEY_WORDS) if (lower.contains(word)) return true;

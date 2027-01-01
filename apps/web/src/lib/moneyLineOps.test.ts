@@ -117,6 +117,22 @@ describe("📈 a debt on a customer, and money from a checked receipt", () => {
     expect(debt({ to: "gone" }).ok).toBe(false);
     expect(loadPartyAdjustments()).toHaveLength(0);
   });
+  it("👤 a customer with no device: the payment and the debt go on their own account, once, and say whose statement to send", () => {
+    const pay = (o: Partial<QuickOp> = {}) => saveQuickOp(op({ id: "quick-0005", act: "client", to: "client:c1", amount: 5000, ref: REF, ...o }));
+    expect(pay()).toMatchObject({ ok: true, text: "👤 دفعة زبون: زبون تجريبي", of: { clientId: "c1" }, paidBy: { clientId: "c1", amount: 5000, method: "bankily" } });
+    const again = pay();
+    expect(again.ok).toBe(true);
+    expect(again).not.toHaveProperty("of");
+    expect(loadPartyAdjustments()).toHaveLength(1);
+    expect(loadPartyAdjustments()[0]).toMatchObject({ id: "quick-0005", partyId: "c1", direction: "weOwe", amount: 5000, accountId: "b", paymentMethod: "bankily", receiptRef: REF });
+    expect(now().b!.MRU).toBe(105_000);
+    expect(usedReceipt(op({ id: "quick-0006", ref: REF }), new Map())).toMatchObject({ ok: false });
+    expect(debt({ id: "quick-0007", to: "client:c1", amount: 2000 })).toMatchObject({ ok: true, of: { clientId: "c1" } });
+    expect(now().b!.MRU).toBe(103_000);
+    expect(pay({ id: "quick-0008", to: "client:gone" }).ok).toBe(false);
+    pay({ id: "quick-0009", pick: "cash|MRU", amount: 300 });
+    expect(loadCashEntries().map((e) => [e.kind, e.amount, e.sourceId])).toEqual([["in", 300, "quick-0009"]]);
+  });
   it("a receipt becomes one record, on its own day, and is refused the second time", () => {
     const names = new Map([["d1", "جهاز تجريبي"]]);
     const first = op({ act: "in", amount: 28_000, ref: REF, bank: "bankily", on: "2026-12-29T11:20:05" });

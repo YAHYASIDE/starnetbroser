@@ -17,7 +17,7 @@ import org.json.JSONException;
 import org.json.JSONObject;
 
 /**
- * 🔎 His devices as «كلاص» finds them with STAR NET closed: the list lib/screenIndex.ts writes (no password in it), kept in the app's own folder while
+ * 🔎 His devices as «كلاص» finds them with STAR NET closed: the list lib/screenIndex.ts writes (no password in it; the customers with no device too), kept in the app's own folder while
  * the floating button is on, or the bank icons are («دفعة زبون» in MoneyPanel searches it too).
  */
 final class DeviceIndex {
@@ -102,7 +102,7 @@ final class DeviceIndex {
             boolean hit = false;
             for (int i = 0; i < index.length(); i++) {
                 JSONObject device = index.optJSONObject(i);
-                if (device == null || !(has(device.optJSONArray(phone ? "p" : "k"), key) || (number && alike(device.optJSONArray("k"), key)))) continue;
+                if (device == null || device.optInt("c") == 1 || !(has(device.optJSONArray(phone ? "p" : "k"), key) || (number && alike(device.optJSONArray("k"), key)))) continue;
                 if (inTrash(device)) {
                     found.trashed.put(key, device.optString("n"));
                     continue;
@@ -133,8 +133,9 @@ final class DeviceIndex {
         return number.replace('O', '0').replace('I', '1');
     }
 
+    /** Not a device «كلاص» answers with: in the trash, or a customer with no device (the money windows find those). */
     private static boolean inTrash(JSONObject device) {
-        return device == null || device.optInt("x") == 1;
+        return device == null || device.optInt("x") == 1 || device.optInt("c") == 1;
     }
 
     /**

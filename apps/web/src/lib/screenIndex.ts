@@ -11,7 +11,7 @@ import { getClient, type ClientStore } from "./clientStore";
 import { formatAmount } from "./formatAmount";
 import { homeSearchHref } from "./homeActions";
 import type { LedgerByAccount } from "./ledgerStore";
-import { hiddenRepIds, isHiddenRepDevice } from "./repSeparation";
+import { hiddenRepIds, isHiddenRepClient, isHiddenRepDevice } from "./repSeparation";
 import type { RepresentativeStore } from "./repStore";
 import { cleanPlanName, effectiveServiceStatus, isBalanceDueZero, presentServiceStatus } from "./status";
 import { currencyLabel } from "./telegramMessages";
@@ -39,6 +39,22 @@ export interface TrashedDevice {
   k: string[];
   x: 1;
 }
+
+/** 👤 A customer with no device in use (his Jan 1 2027 report: «لماذا لم يظهر زبون…»): «دفعة زبون» and «دين على زبون» find them too. «كلاص» looks for devices only. */
+export interface IndexedClient {
+  /** `client:<id>` (clientOfPick). */
+  id: string;
+  n: string;
+  k: string[];
+  p: string[];
+  l: string[];
+  u: string;
+  c: 1;
+}
+
+const CLIENT_PICK = "client:";
+/** The customer he picked on the screen when it was not a device. */
+export const clientOfPick = (to: string | undefined): string | undefined => (to?.startsWith(CLIENT_PICK) ? to.slice(CLIENT_PICK.length) : undefined);
 
 const plain = (v: string | undefined) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 /** A KIT is found with or without the word. */
@@ -70,6 +86,32 @@ function isoDay(date: string | undefined): string | undefined {
   return m ? `${m[1]}-${m[2]!.padStart(2, "0")}-${m[3]!.padStart(2, "0")}` : undefined;
 }
 
+const money = (list: [string, number][]) => list.map(([c, v]) => `${ltr(formatAmount(Math.abs(v)))} ${currencyLabel(c)}`).join(" + ");
+/** «💰 عليه…» and «💰 له…» */
+function owedLines(byCurrency: Record<string, number | undefined>): string[] {
+  const owed = Object.entries(byCurrency).filter(([, v]) => Math.abs(v ?? 0) >= 0.01) as [string, number][];
+  const debts = owed.filter(([, v]) => v > 0);
+  const credits = owed.filter(([, v]) => v < 0);
+  return some([debts.length ? `💰 عليه ${money(debts)}` : "", credits.length ? `💰 له ${money(credits)}` : ""]);
+}
+
+/** `owes`: what a customer owes per currency, asked only for those with no device. */
+export function indexClients(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, owes: (clientId: string) => Record<string, number>): IndexedClient[] {
+  const hidden = hiddenRepIds(reps);
+  const onDevice = new Set(accounts.filter((a) => !a.deletedAt && !a.archivedAt).map((a) => a.clientId));
+  return Object.values(clients)
+    .filter((c) => !onDevice.has(c.id) && !isHiddenRepClient(c, hidden))
+    .map((c) => ({
+      id: CLIENT_PICK + c.id,
+      n: c.name,
+      k: [],
+      p: [phoneKey(c.phone)].filter((p) => p.length === 8),
+      l: [`👤 زبون بلا جهاز${c.phone && !c.noName ? ` · ${ltr(c.phone)}` : ""}`, ...owedLines(owes(c.id))],
+      u: "/clients",
+      c: 1 as const,
+    }));
+}
+
 export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: ClientStore, reps: RepresentativeStore, ledger: LedgerByAccount): (IndexedDevice | TrashedDevice)[] {
   const hidden = hiddenRepIds(reps);
   return accounts.map((a) => {
@@ -81,10 +123,6 @@ export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: Cl
     const status = effectiveServiceStatus(a);
     const shown = presentServiceStatus(status);
     const plan = cleanPlanName(a.planName);
-    const owed = Object.entries(cardDueByCurrency(ledger[a.id] ?? [])).filter(([, v]) => Math.abs(v ?? 0) >= 0.01) as [string, number][];
-    const debts = owed.filter(([, v]) => v > 0);
-    const credits = owed.filter(([, v]) => v < 0);
-    const money = (list: [string, number][]) => list.map(([c, v]) => `${ltr(formatAmount(Math.abs(v)))} ${currencyLabel(c)}`).join(" + ");
     const r = isoDay(a.rechargeDate);
     return {
       id: a.id,
@@ -97,8 +135,7 @@ export function buildScreenIndex(accounts: StarlinkAccountSummary[], clients: Cl
         a.isRestricted === true ? "⛔ مقيّد خارج منطقته" : "",
         client ? `👤 ${client.name}${client.phone ? ` · ${ltr(client.phone)}` : ""}` : "👤 الزبون غير محدد",
         rep ? `🤝 ${rep.name}` : "",
-        debts.length ? `💰 عليه ${money(debts)}` : "",
-        credits.length ? `💰 له ${money(credits)}` : "",
+        ...owedLines(cardDueByCurrency(ledger[a.id] ?? [])),
         a.balanceDue && !isBalanceDueZero(a.balanceDue) ? `🧾 مطلوب في Starlink ${ltr(a.balanceDue)}` : "",
         email ? `📧 ${ltr(email)}` : "",
         a.kitNumber ? `📡 ${ltr(a.kitNumber)}` : "",
