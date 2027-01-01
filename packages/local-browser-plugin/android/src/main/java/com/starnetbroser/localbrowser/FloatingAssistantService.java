@@ -497,7 +497,7 @@ public class FloatingAssistantService extends Service {
         }
         // 🏦 his own account's page in the bank: checked against «حسابي»; anything else is a receipt
         AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
-        if (eyes != null && MoneyLineService.isWanted(this)) readStatement(eyes);
+        if (eyes != null && MoneyLineService.isWanted(this)) readStatement(eyes, false);
         else readReceipt();
     }
 
@@ -508,11 +508,18 @@ public class FloatingAssistantService extends Service {
     /** ⛔ What only he can say of it: a filter on the page, or gone. */
     private List<JSONObject> unsure = new java.util.ArrayList<>();
 
-    private void readStatement(AssistantAccessibilityService eyes) {
+    /** When it was read: «اجعله مثل البنك» is written from a page just read. */
+    private long statementAt;
+    private boolean statementDeep;
+    private KlasPanel statementPanel;
+    private static final long FRESH_MS = 10 * 60_000;
+
+    private void readStatement(AssistantAccessibilityService eyes, boolean deep) {
         if (StatementEyes.isRunning()) return;
         final int mine = ++look;
         button.setText("…");
-        StatementEyes.read(eyes, new StatementEyes.Host() {
+        final long started = System.currentTimeMillis();
+        StatementEyes.read(eyes, deep, new StatementEyes.Host() {
             @Override
             public void step(int read) {
                 main.post(() -> {
@@ -536,6 +543,10 @@ public class FloatingAssistantService extends Service {
                         readReceipt();
                         return;
                     }
+                    statementAt = started;
+                    statementDeep = deep;
+                    // what is on the page itself is in the balance above it
+                    for (StatementRead.Op op : page.ops) if (op.at < System.currentTimeMillis()) statementAt = Math.max(statementAt, op.at);
                     try {
                         unsure = VanishedMoney.read(FloatingAssistantService.this, page, MoneyLineService.bankRow(FloatingAssistantService.this, page.bank), System.currentTimeMillis());
                         showStatement(page);
@@ -550,15 +561,56 @@ public class FloatingAssistantService extends Service {
     }
 
     private void showStatement(StatementRead.Page page) {
+        showStatement(page, false);
+    }
+
+    private void showStatement(StatementRead.Page page, boolean typing) {
         JSONObject row = MoneyLineService.bankRow(this, page.bank);
         boolean waits = MoneyLineService.waits(this);
         StatementCheck.Result r = row == null || !row.has("books") ? null : StatementCheck.compare(page, row, ReceiptDesk.recorded(this), MoneyLineService.skipped(this), waits, System.currentTimeMillis());
         List<JSONObject> gone = VanishedMoney.open(this, page.bank);
         // what is told in red above is not told again as «in STAR NET and not in the bank»
-        if (r != null && !r.extra.isEmpty() && !gone.isEmpty()) r.extra.removeAll(StatementPast.records(gone, page, row, ReceiptDesk.recorded(this), System.currentTimeMillis()).values());
-        open(new KlasPanel(this, answers).statement(page, r, row, waits).vanished(gone, unsure, StatementPast.unseen(page, ReceiptDesk.sent(this), ReceiptDesk.mine(this), MoneyLineService.skipped(this), System.currentTimeMillis())));
+        if (r != null && !r.extra.isEmpty() && !gone.isEmpty()) StatementCheck.vanished(r, StatementPast.records(gone, page, row, ReceiptDesk.recorded(this), System.currentTimeMillis()).values());
+        if (r != null && !r.extra.isEmpty()) for (String bank : new String[] {page.bank, "bankily", "sedad", "orange"}) StatementCheck.elsewhere(r, bank, VanishedMoney.past(this, bank), MoneyLineService.bankRow(this, bank));
+        KlasPanel next = new KlasPanel(this, answers).statement(page, r, row, waits).typing(typing).deep(statementDeep).vanished(gone, unsure, StatementPast.unseen(page, ReceiptDesk.sent(this), ReceiptDesk.mine(this), MoneyLineService.skipped(this), System.currentTimeMillis()));
+        open(next, typing);
+        statementPanel = next;
         statement = page;
+        if (waits) whenKept(panel, 0);
         if (r != null) MoneyLineService.setChecked(this, page.bank, System.currentTimeMillis());
+    }
+
+    /** ⏳ What he wrote enters «حسابي» in a moment: the comparison comes by itself, never over something he is doing. */
+    private void whenKept(View shown, int times) {
+        if (kept != null) main.removeCallbacks(kept);
+        kept = null;
+        if (times >= 60) return;
+        kept = () -> {
+            if (shown == null || panel != shown || statement == null) return;
+            if (!MoneyLineService.waits(this) && statementPanel.idle()) showStatement(statement);
+            else whenKept(shown, times + 1);
+        };
+        main.postDelayed(kept, 2000);
+    }
+
+    private Runnable kept;
+
+    /** ⚖️ One correction on that bank, under its own id. */
+    private void saveFix(double bank) {
+        if (statement == null) return;
+        JSONObject row = MoneyLineService.bankRow(this, statement.bank);
+        if (row == null) return;
+        if (System.currentTimeMillis() - statementAt > FRESH_MS) {
+            Toast.makeText(this, "هذا الكشف قديم. أعد الفحص أولًا", Toast.LENGTH_LONG).show();
+            return;
+        }
+        try {
+            JSONObject op = new JSONObject().put("id", "quick-" + java.util.UUID.randomUUID()).put("at", System.currentTimeMillis()).put("act", "fix").put("pick", row.optString("id")).put("amount", bank).put("seen", statementAt);
+            MoneyLineService.keep(this, java.util.Collections.singletonList(op), "صار " + ReceiptRead.bankLabel(statement.bank) + " مثل البنك: \u2066" + MoneyLineRules.plain(bank) + "\u2069 " + row.optString("unit"));
+        } catch (org.json.JSONException impossible) {
+            return;
+        }
+        showStatement(statement);
     }
 
     /** ⛔ From the notification. */
@@ -809,7 +861,7 @@ public class FloatingAssistantService extends Service {
     }
 
     private static String said(ReceiptDesk.Known k) {
-        return k.used + "|" + k.checked + "|" + k.twin + "|" + k.bank + "|" + k.bankAmount;
+        return k.used + "|" + k.asked + "|" + k.checked + "|" + k.twin + "|" + k.bank + "|" + k.bankAmount;
     }
 
     /** The team's news came while the answer is on the screen: another phone may have checked it a moment ago. */
@@ -820,11 +872,21 @@ public class FloatingAssistantService extends Service {
     }
 
     private void open(KlasPanel next) {
+        open(next, false);
+    }
+
+    /** `keys`: he writes in it, so the keyboard comes to it. */
+    private void open(KlasPanel next, boolean keys) {
         closePanel();
         android.util.DisplayMetrics m = getResources().getDisplayMetrics();
         int width = Math.min(Math.round(m.widthPixels * 0.88f), dp(360));
         // not focusable: the keyboard and what he was typing under it stay as they are
         WindowManager.LayoutParams params = window(width, WindowManager.LayoutParams.WRAP_CONTENT, WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL | WindowManager.LayoutParams.FLAG_WATCH_OUTSIDE_TOUCH);
+        if (keys) {
+            // the keyboard is another window: a touch on it must not close this one
+            params.flags = 0;
+            params.softInputMode = WindowManager.LayoutParams.SOFT_INPUT_STATE_ALWAYS_VISIBLE;
+        }
         params.x = (m.widthPixels - width) / 2;
         params.y = dp(36);
         panel = next.content();
@@ -922,6 +984,30 @@ public class FloatingAssistantService extends Service {
         @Override
         public void onFees(double amount, List<String> refs) {
             saveFees(amount, refs);
+        }
+
+        @Override
+        public void onFix(double bank) {
+            saveFix(bank);
+        }
+
+        @Override
+        public void onType(boolean on) {
+            if (statement != null) showStatement(statement, on);
+        }
+
+        @Override
+        public void onBalance(double printed) {
+            if (statement == null) return;
+            statement.balance = printed;
+            showStatement(statement);
+        }
+
+        @Override
+        public void onDeeper() {
+            AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
+            closePanel();
+            if (eyes != null) readStatement(eyes, true);
         }
 
         @Override

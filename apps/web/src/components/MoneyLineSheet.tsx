@@ -26,7 +26,7 @@ function Switch({ on, label, onChange }: { on: boolean; label: string; onChange:
   );
 }
 
-const ACT_NAMES = { out: "مصروف", in: "دخل", client: "دفعة زبون", debt: "دين على زبون", repin: "استلمت من مندوب", repout: "دفعت لمندوب", move: "نقل", usdt: "شراء USDT", topup: "شحن البطاقة" } as const;
+const ACT_NAMES = { out: "مصروف", in: "دخل", client: "دفعة زبون", debt: "دين على زبون", repin: "استلمت من مندوب", repout: "دفعت لمندوب", move: "نقل", usdt: "شراء USDT", topup: "شحن البطاقة", fix: "مثل البنك" } as const;
 
 function Steps({ label, names, value, onPick }: { label: string; names: [string, string, string]; value: 1 | 2 | 3; onPick: (v: 1 | 2 | 3) => void }) {
   return (

@@ -186,6 +186,74 @@ public class StatementReadTest {
         assertEquals(2, r.fees.size());
     }
 
+    /** «لماذا الذي مسجل عندي ليس نفس هذا الذي هنا؟» */
+    private static double sum(StatementCheck.Result r) {
+        return r.coming - r.feeSum + r.alone + r.doubled + r.gone + r.older;
+    }
+
+    @Test
+    public void whyTheTwoAreNotTheSame() throws Exception {
+        JSONObject a = move(10_000, false, "2026-12-30", "2026-12-30T23:50:00"), b = move(5_000, true, "2026-12-30", "2026-12-30T19:00:00");
+        JSONObject x = move(21_000, true, "2026-12-31", "2026-12-31T09:00:00"), y = move(84_000, true, "2026-12-31", "2026-12-31T09:10:00"), z = move(130_000, true, "2026-12-31", "2026-12-31T09:20:00").put("l", "غيرها");
+        // all three together make it, and the few left are a small gap
+        StatementCheck.Result r = check(row(90_120 - 6 + 235_000, a, b, x, y, z));
+        assertEquals(3, r.extra.size());
+        assertEquals(3, r.cause.size());
+        assertEquals(-235_000, r.alone, 0.001);
+        assertEquals(6, r.older, 0.001);
+        assertEquals(r.bank - r.books, sum(r), 0.001);
+        // one alone makes it; the others are not blamed
+        r = check(row(90_120 + 84_000, a, b, x, y, z));
+        assertEquals(1, r.cause.size());
+        assertTrue(r.cause.contains(y));
+        assertEquals(r.bank - r.books, sum(r), 0.001);
+        // none of it is here
+        r = check(row(500_000, a, b));
+        assertTrue(r.cause.isEmpty());
+        assertEquals(90_120 - 500_000, r.older, 0.001);
+        // those gone from the bank are told elsewhere
+        r = check(row(90_120 + 21_000, a, b, x));
+        StatementCheck.vanished(r, Arrays.asList(x));
+        assertTrue(r.extra.isEmpty() && r.cause.isEmpty());
+        assertEquals(-21_000, r.gone, 0.001);
+        assertEquals(0, r.older, 0.001);
+    }
+
+    @Test
+    public void countedTwiceAfterACorrection() throws Exception {
+        // the balance was made the bank's at 20:10 from a page read at 20:00; the payment of before was written after it
+        JSONObject fix = move(300, true, "2026-12-30", "2026-12-30T20:10:00").put("c", true).put("s", ReceiptRead.millis("2026-12-30T20:00:00"));
+        JSONObject late = move(5_000, true, "2026-12-30", "2026-12-30T20:30:00"), old = move(700, true, "2026-12-31", "2026-12-30T20:05:00");
+        StatementCheck.Result r = check(row(95_120, fix, late, old, move(10_000, false, "2026-12-30", "2026-12-30T23:50:00")));
+        assertEquals(1, r.twice.size());
+        assertEquals(-5_000, r.doubled, 0.001);
+        // written before the correction: it is inside it, and explains nothing now
+        assertTrue(r.extra.isEmpty());
+        assertEquals(0, r.older, 0.001);
+    }
+
+    @Test
+    public void theSameAmountSomewhereElse() throws Exception {
+        JSONObject x = move(21_000, true, "2026-12-31", "2026-12-31T09:00:00"), y = move(7_000, true, "2026-12-31", "2026-12-31T09:10:00"), y2 = move(7_000, true, "2026-12-31", "2026-12-31T09:12:00");
+        StatementCheck.Result r = check(row(0, x, y, y2));
+        assertTrue(r.why.get(y).contains("مرتين"));
+        assertNull(r.why.get(x));
+        JSONObject seen = new JSONObject().put("v", 2_100).put("u", "MRU").put("w", 1).put("o", "2026-12-28T14:20").put("a", ReceiptRead.millis("2026-12-28T14:20:00"));
+        JSONArray past = new JSONArray(Arrays.asList(seen));
+        // it has its own record there
+        StatementCheck.elsewhere(r, "sedad", past, row(0, move(21_000, true, "2026-12-28", "2026-12-28T15:00:00")));
+        assertNull(r.why.get(x));
+        StatementCheck.elsewhere(r, "sedad", past, row(0));
+        assertTrue(r.why.get(x), r.why.get(x).contains("سداد"));
+        r = check(row(0, x));
+        StatementCheck.elsewhere(r, "bankily", past, row(0, x));
+        assertTrue(r.why.get(x), r.why.get(x).contains("قبل هذه الصفحة"));
+        // the other way, or given back: no
+        r = check(row(0, x));
+        StatementCheck.elsewhere(r, "sedad", new JSONArray(Arrays.asList(new JSONObject(seen.toString()).put("w", -1), new JSONObject(seen.toString()).put("g", 1))), row(0));
+        assertNull(r.why.get(x));
+    }
+
     @Test
     public void whatHeSaidToLeave() throws Exception {
         StatementCheck.Result r = StatementCheck.compare(StatementRead.parse(BANKILY, null), row(0), x -> false, new HashSet<>(Arrays.asList(A)), true, NOW);

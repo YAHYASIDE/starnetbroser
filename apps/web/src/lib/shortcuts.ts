@@ -53,6 +53,14 @@ export function parseAddMoney(search: string): boolean {
   return new URLSearchParams(search).get("add") === "1";
 }
 
+/** 📒 «كشف حساب» of one place in «حسابي», opened from the phone's windows. */
+export function placeStatementRoute(placeId: string): string {
+  return `/money?place=${encodeURIComponent(placeId)}`;
+}
+export function parsePlaceStatement(search: string): string | null {
+  return new URLSearchParams(search).get("place")?.trim() || null;
+}
+
 /** A shortcut / notification for the page that's already open ("/reports?add=expense" while on
  * /reports): no navigation happens, so the page gets it as this event (detail: the route). */
 export const SAME_PAGE_ROUTE_EVENT = "starnet:same-page-route";

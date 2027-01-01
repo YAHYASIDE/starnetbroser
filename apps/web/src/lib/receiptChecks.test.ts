@@ -76,10 +76,16 @@ describe("what the phone is told of a number", () => {
 
   it("a payment, a rep's request, a check, the bank", () => {
     const money = moneyWithReceipts({ ledger, incomes: [], expenses: [], adjustments: [], transfers: [], exchanges: [], settlements: [], bank: [] }, { device: () => "جهاز تجريبي", client: () => "", rep: () => "" });
-    expect(knownRefs(input({ money }))).toEqual([{ r: TRUE, k: "p", t: "سُجّلت به دفعة على «جهاز تجريبي» يوم 30/12" }]);
+    expect(knownRefs(input({ money }))).toEqual([{ r: TRUE, k: "p", t: "سُجّلت به دفعة على «جهاز تجريبي» يوم 30/12", g: "/?pay=d1" }]);
     expect(knownRefs(input({ reps: { [`ref:${TRUE}`]: { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" }, "img:x": { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" } } }))[0]!.t).toContain("مندوب تجريبي");
     expect(knownRefs(input({ checks: [check({ phone: "p2" })] }))[0]).toMatchObject({ k: "c", i: "c1" });
     expect(knownRefs(input({ bank: [{ id: "n", app: "bankily", at: NOW, amount: 1500, unit: "MRU", ref: TRUE }] }))[0]).toMatchObject({ k: "b", a: 1500, u: "MRU" });
+  });
+
+  it("only what is recorded refuses it: a request that waits warns, one he refused says nothing", () => {
+    const reps = { [`ref:${TRUE}`]: { requestId: "q", repId: "r", at: "2026-12-30T10:00:00Z" } };
+    const said = (status?: "pending" | "approved" | "rejected") => knownRefs(input({ reps, requests: new Map(status ? [["q", status]] : []) })).map((k) => k.k);
+    expect([said("pending"), said("approved"), said("rejected"), said()]).toEqual([["r"], ["p"], [], ["p"]]);
   });
 
   it("a check says what the bank's statement must show, a forged one does not", () => {

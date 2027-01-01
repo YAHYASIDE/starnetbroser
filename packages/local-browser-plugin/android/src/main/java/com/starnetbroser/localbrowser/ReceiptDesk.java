@@ -35,8 +35,11 @@ final class ReceiptDesk {
 
     /** What is known of one receipt. */
     static final class Known {
-        /** A payment was recorded with it, or a rep's / a customer's request used it. */
+        /** Money was recorded with it: it is never recorded again. And the page where that record is changed. */
         String used;
+        String usedRoute;
+        /** It is in a rep's request that waits: he is told, and may record it (his Jan 1 2027 rule: only what is recorded is refused). */
+        String asked;
         /** It was checked before (or came twice on WhatsApp). */
         String checked;
         /** Another number, made in the very same second. */
@@ -175,7 +178,7 @@ final class ReceiptDesk {
         JSONArray list = all == null ? null : all.optJSONArray("list");
         for (int i = 0; list != null && i < list.length(); i++) {
             JSONObject k = list.optJSONObject(i);
-            if (k != null && ("p".equals(k.optString("k")) || "r".equals(k.optString("k")))) used.add(k.optString("r"));
+            if (k != null && "p".equals(k.optString("k"))) used.add(k.optString("r"));
         }
         return ref -> used.contains(key(ref)) || MoneyLineService.recorded(context, key(ref)) != null;
     }
@@ -232,8 +235,10 @@ final class ReceiptDesk {
             boolean before = "c".equals(kind) && !k.optString("i").equals(self);
             if (before && "masrvi".equals(r.bank) && "masrvi".equals(k.optString("b")) && MasrviRead.alike(ref, r.on, r.amount, its, k.has("o") ? k.optString("o") : null, k.optDouble("a", 0))) out.alike = text;
             if (its.equals(ref)) {
-                if ("p".equals(kind)) out.used = text;
-                else if ("r".equals(kind) && out.used == null) out.used = text;
+                if ("p".equals(kind)) {
+                    out.used = text;
+                    out.usedRoute = k.optString("g");
+                } else if ("r".equals(kind)) out.asked = text;
                 else if (before || ("m".equals(kind) && out.checked == null)) out.checked = text;
                 else if ("w".equals(kind)) out.came = text;
                 else if ("b".equals(kind)) {

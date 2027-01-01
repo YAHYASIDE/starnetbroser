@@ -44,6 +44,19 @@ final class StatementCheck {
         double books = Double.NaN;
         double rest = Double.NaN;
         String unit = "";
+        /** «لماذا ليس نفس هذا؟»: recorded after the last correction of the balance, though the bank had it before: it is counted twice. */
+        final List<JSONObject> twice = new ArrayList<>();
+        /** What the gap is made of, each signed, together exactly `bank - books`: not recorded (in and out), the fees, in the books alone, counted twice, and what is left. */
+        double coming;
+        double alone;
+        double doubled;
+        /** Those the bank showed before and shows no more: told in red, not in `extra`. */
+        double gone;
+        double older = Double.NaN;
+        /** Of `extra`: those that make the gap by themselves. */
+        final Set<JSONObject> cause = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        /** What may have happened with each of `extra`, in his words. */
+        final java.util.Map<JSONObject, String> why = new java.util.IdentityHashMap<>();
 
         private void record(StatementRead.Op op, Move m) {
             m.used = true;
@@ -75,7 +88,9 @@ final class StatementCheck {
         JSONObject books = row.optJSONObject("books");
         List<Move> moves = new ArrayList<>();
         Set<String> paid = new HashSet<>();
+        // he corrected the balance: written then, from a page of the bank read a little before
         long fixed = 0;
+        long wrote = 0;
         String since = books == null ? "" : books.optString("from");
         JSONArray all = books == null ? null : books.optJSONArray("moves");
         for (int i = 0; all != null && i < all.length(); i++) {
@@ -84,7 +99,8 @@ final class StatementCheck {
             JSONArray f = m.optJSONArray("f");
             for (int k = 0; f != null && k < f.length(); k++) paid.add(f.optString(k));
             if (m.optBoolean("c")) {
-                fixed = Math.max(fixed, m.optLong("t"));
+                wrote = Math.max(wrote, m.optLong("t"));
+                fixed = Math.max(fixed, m.optLong("s", m.optLong("t")));
                 continue;
             }
             if (f != null) continue;
@@ -161,31 +177,131 @@ final class StatementCheck {
         out.settled.sort(newest);
         long[] days = covered(page, now);
         // a line the phone did not see in a picture would make a right record look strange
-        for (Move m : moves) if (!page.picture && !m.used && m.day >= days[0] && m.day <= days[1]) out.extra.add(m.json);
+        for (Move m : moves) if (!page.picture && !m.used && m.day >= days[0] && m.day <= days[1] && (m.at <= 0 || m.at > wrote)) out.extra.add(m.json);
+        Set<JSONObject> again = Collections.newSetFromMap(new java.util.IdentityHashMap<>());
+        for (StatementRead.Op op : open) {
+            JSONObject m = out.records.get(op);
+            if (m != null && fixed > 0 && op.at <= fixed && m.optLong("t") > wrote && again.add(m)) out.twice.add(m);
+        }
+        for (JSONObject m : out.extra) hint(out, m, moves, open);
 
         boolean sure = true;
-        double coming = 0;
         for (StatementRead.Op op : out.missing) {
             sure &= op.way != 0;
-            coming += op.way * amount(op, page, out.unit);
+            out.coming = cents(out.coming + op.way * amount(op, page, out.unit));
         }
         for (StatementRead.Op op : out.left) {
             sure &= op.way != 0;
-            coming += op.way * amount(op, page, out.unit);
+            out.coming = cents(out.coming + op.way * amount(op, page, out.unit));
         }
         for (StatementRead.Op op : out.fees) out.feeSum += amount(op, page, out.unit);
         out.feeSum = cents(out.feeSum);
         if (!Double.isNaN(page.balance) && books != null && books.has("v") && !waits) {
-            out.bank = MoneyLineRules.receiptAmount(page.balance, page.unit, out.unit);
-            out.books = books.optDouble("v");
-            if (sure) out.rest = cents(out.bank - out.books - coming + out.feeSum);
+            double bank = MoneyLineRules.receiptAmount(page.balance, page.unit, out.unit);
+            // another unit than the place's: nothing to compare
+            if (bank > 0 || page.balance == 0) {
+                out.bank = bank;
+                out.books = books.optDouble("v");
+            }
+            if (sure && !Double.isNaN(out.bank)) out.rest = cents(out.bank - out.books - out.coming + out.feeSum);
         }
+        weigh(out);
         return out;
+    }
+
+    private static double signed(JSONObject m) {
+        return m.optBoolean("in") ? m.optDouble("v") : -m.optDouble("v");
+    }
+
+    /** ⛔ These vanished from the bank: they are told in red, and not again as «in STAR NET alone». */
+    static void vanished(Result r, java.util.Collection<JSONObject> which) {
+        for (JSONObject m : which) if (r.extra.remove(m)) r.gone = cents(r.gone - signed(m));
+        weigh(r);
+    }
+
+    private static void weigh(Result r) {
+        r.alone = 0;
+        r.doubled = 0;
+        for (JSONObject m : r.extra) r.alone = cents(r.alone - signed(m));
+        for (JSONObject m : r.twice) r.doubled = cents(r.doubled - signed(m));
+        r.cause.clear();
+        r.older = Double.NaN;
+        if (Double.isNaN(r.rest)) return;
+        r.older = cents(r.rest - r.alone - r.doubled - r.gone);
+        // the least of them that makes it: one, two, or all
+        double gap = r.rest - r.doubled - r.gone;
+        if (Math.abs(gap) < 0.5) return;
+        for (JSONObject m : r.extra) {
+            if (Math.abs(gap + signed(m)) > CLOSE) continue;
+            r.cause.add(m);
+            return;
+        }
+        for (int a = 0; a < r.extra.size(); a++) {
+            for (int b = a + 1; b < r.extra.size(); b++) {
+                if (Math.abs(gap + signed(r.extra.get(a)) + signed(r.extra.get(b))) > CLOSE) continue;
+                r.cause.add(r.extra.get(a));
+                r.cause.add(r.extra.get(b));
+                return;
+            }
+        }
+        if (!r.extra.isEmpty() && Math.abs(r.older) < SMALL && Math.abs(r.older) * 10 < Math.abs(gap)) r.cause.addAll(r.extra);
+    }
+
+    /** Two amounts this near are the same one (2 MRU: a fee). */
+    private static final double CLOSE = 20;
+
+    /** Written twice, or the bank has the same amount at another time. */
+    private static void hint(Result r, JSONObject m, List<Move> moves, List<StatementRead.Op> open) {
+        for (Move other : moves) {
+            if (other.json == m || other.in != m.optBoolean("in") || Math.abs(other.v - m.optDouble("v")) >= 0.5) continue;
+            if (!other.json.optString("l").equals(m.optString("l")) || Math.abs(other.at - m.optLong("t")) > 2 * DAY) continue;
+            r.why.put(m, "سجّلتَ مثلها مرتين لنفس الاسم. ربما واحدة زائدة.");
+            return;
+        }
+        for (StatementRead.Op op : open) {
+            if (r.records.containsKey(op) || (op.way != 0 && op.way > 0 != m.optBoolean("in")) || Math.abs(amount(op, r.page, r.unit) - m.optDouble("v")) >= 0.5) continue;
+            r.why.put(m, "في البنك نفس المبلغ يوم " + shown(op.on) + ". ربما هي.");
+            return;
+        }
+    }
+
+    private static String shown(String on) {
+        return "\u2066" + on.substring(8, 10) + "/" + on.substring(5, 7) + (on.length() > 10 ? " " + on.substring(11, 16) : "") + "\u2069";
+    }
+
+    /** `past`: what «كلاص» saw on a bank's page before (StatementPast), `row` its place: the same amount there, with no record of its own, may be this one. */
+    static void elsewhere(Result r, String bank, JSONArray past, JSONObject row) {
+        JSONObject books = row == null ? null : row.optJSONObject("books");
+        JSONArray kept = books == null ? null : books.optJSONArray("moves");
+        boolean same = bank.equals(r.page.bank);
+        long first = StatementRead.oldest(r.page);
+        for (JSONObject m : r.extra) {
+            if (r.why.containsKey(m)) continue;
+            JSONObject best = null;
+            for (int i = 0; i < past.length(); i++) {
+                JSONObject e = past.optJSONObject(i);
+                if (e == null || e.has("g") || e.optString("o").length() < 10 || (e.optInt("w") != 0 && e.optInt("w") > 0 != m.optBoolean("in"))) continue;
+                if (Math.abs(MoneyLineRules.receiptAmount(e.optDouble("v"), e.optString("u"), r.unit) - m.optDouble("v")) >= 0.5) continue;
+                // on the same bank only what is older than this page: what is on it was compared already
+                if (same && e.optLong("a") >= first) continue;
+                long days = Math.round((noon(m.optString("d")) - noon(e.optString("o"))) / (double) DAY);
+                if (days < 0 || days > 10) continue;
+                boolean has = false;
+                for (int k = 0; kept != null && k < kept.length(); k++) {
+                    JSONObject x = kept.optJSONObject(k);
+                    has |= x != null && x != m && x.optBoolean("in") == m.optBoolean("in") && Math.abs(x.optDouble("v") - m.optDouble("v")) < 0.5 && Math.abs(noon(x.optString("d")) - noon(e.optString("o"))) <= 2 * DAY && !(same && x.optLong("t") == m.optLong("t"));
+                }
+                if (!has && (best == null || e.optLong("a") > best.optLong("a"))) best = e;
+            }
+            if (best == null) continue;
+            String at = shown(best.optString("o"));
+            r.why.put(m, same ? "نفس المبلغ كان في البنك يوم " + at + "، قبل هذه الصفحة. إن كان هو، فقد دخل في الرصيد من قبل وحُسب مرتين." : "نفس المبلغ في " + ReceiptRead.bankLabel(bank) + " يوم " + at + "، ولم يُسجَّل هناك. ربما جاء إلى ذلك الحساب.");
+        }
     }
 
     /** The bank has a little less than the books, and nothing else explains it. */
     static boolean smallGap(Result r) {
-        return !r.page.picture && r.missing.isEmpty() && r.extra.isEmpty() && r.rest < -0.5 && r.rest >= -SMALL;
+        return !r.page.picture && r.missing.isEmpty() && r.extra.isEmpty() && r.twice.isEmpty() && r.gone == 0 && r.rest < -0.5 && r.rest >= -SMALL;
     }
 
     /** The books come with their last six days (lib/bankBooks.ts); a line older than this is not looked at. */

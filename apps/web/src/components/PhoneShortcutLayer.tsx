@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from "react";
 import { usePathname, useRouter } from "next/navigation";
 import { LocalBrowser } from "@starnet/local-browser-plugin";
-import { askHomeOpen, HOME_ACTION_EVENT, HOME_SEARCH_EVENT, parseHomeAction, parseHomeOpen, parseHomeSearch } from "@/lib/homeActions";
+import { askHomeOpen, HOME_ACTION_EVENT, HOME_PAY_EVENT, HOME_SEARCH_EVENT, parseHomeAction, parseHomeOpen, parseHomePayment, parseHomePaymentPrefill, parseHomeSearch } from "@/lib/homeActions";
 import { onDigestTapped } from "@/lib/morningNotifications";
 import { isRunningInAndroidApp } from "@/lib/localBrowser";
 import { isShortcutRoute, phoneShortcut, routePath, SAME_PAGE_ROUTE_EVENT, type PhoneShortcut } from "@/lib/shortcuts";
@@ -42,11 +42,13 @@ export function PhoneShortcutLayer() {
       const action = route.startsWith("/?") ? parseHomeAction(route.slice(1)) : null;
       const search = route.startsWith("/?") ? parseHomeSearch(route.slice(1)) : null;
       const opened = route.startsWith("/?") ? parseHomeOpen(route.slice(1)) : null;
+      const pay = route.startsWith("/?") ? parseHomePayment(route.slice(1)) : null;
       if (opened) {
         askHomeOpen(opened);
         if (pathRef.current !== "/") router.push("/");
       } else if (action && pathRef.current === "/") window.dispatchEvent(new CustomEvent(HOME_ACTION_EVENT, { detail: action }));
       else if (search && pathRef.current === "/") window.dispatchEvent(new CustomEvent(HOME_SEARCH_EVENT, { detail: search }));
+      else if (pay && pathRef.current === "/") window.dispatchEvent(new CustomEvent(HOME_PAY_EVENT, { detail: { id: pay, prefill: parseHomePaymentPrefill(route.slice(1)) } }));
       // The page is already open (e.g. 🧾 on /reports): it applies the route itself.
       else if (route.includes("?") && routePath(route) === (pathRef.current.replace(/\/+$/, "") || "/")) {
         window.dispatchEvent(new CustomEvent(SAME_PAGE_ROUTE_EVENT, { detail: route }));

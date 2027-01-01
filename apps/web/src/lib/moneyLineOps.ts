@@ -19,9 +19,10 @@ import { loadExpenseTree } from "./expenseTreeStore";
 import { createExchange, loadExchanges, saveExchanges } from "./exchanges";
 import { loadLedgerStore, type LedgerByAccount, type LedgerCurrency, type PaymentMethod } from "./ledgerStore";
 import { loadCardDeposits, mergeCardDeposits, saveCardDeposits, setDepositStatus, type CardDeposit } from "./kastCards";
-import { accountDisplayUnit, addAccountTransfer, cardFromBinance, isBinanceAccount, loadAccountsBook, myMoneyNumbers, saveAccountsBook, toAccountAmount, transferCashEntry, type AccountsBook } from "./moneyAccounts";
+import { accountDisplayUnit, addAccountTransfer, cardFromBinance, isBinanceAccount, loadAccountsBook, matchBank, myMoneyNumbers, saveAccountsBook, toAccountAmount, transferCashEntry, type AccountsBook } from "./moneyAccounts";
 import { TAKES, type ActKind } from "./moneyLine";
 import { CASH_PLACE } from "./moneyMovements";
+import { loadPlaceBalances } from "./placeLedgerData";
 import { loadPartyAdjustments, recordPartyAdjustment, savePartyAdjustments } from "./partyBalanceStore";
 import { mruQuoteFor } from "./partyNet";
 import { normalizeRef } from "./paymentRefs";
@@ -64,6 +65,8 @@ export interface QuickOp {
   fees?: string[];
   /** 🔁 The money came here from `to`. */
   back?: boolean;
+  /** ⚖️ «اجعله مثل البنك»: when the bank's page was read (ms). `amount` is the balance on it. */
+  seen?: number;
 }
 
 /** What a customer's payment was, for the same Telegram message the app sends. */
@@ -153,6 +156,17 @@ export function saveQuickOp(op: QuickOp, devices: StarlinkAccountSummary[] = [])
   const fail = (text: string): OpResult => ({ ok: false, text });
 
   if (op.act === "usdt") return saveUsdt(op, book, date, now, note);
+  if (op.act === "fix") {
+    // only a bank's own account: not الكاش, and بينانس has its own rules
+    if (!account || isBinanceAccount(account) || currency !== account.currencyCode) return fail("هذا الحساب لا يُصحَّح من الكشف");
+    if (typeof op.amount !== "number" || !Number.isFinite(op.amount) || op.amount < 0 || op.amount > 1e12) return fail("رصيد البنك غير مقروء");
+    if (book.adjustments.some((a) => a.id === op.id)) return { ok: true, text: "مسجّلة" };
+    const shown = accountDisplayUnit(account);
+    const actual = shown ? toAccountAmount(op.amount, shown) : round(op.amount);
+    const has = loadPlaceBalances(devices)[account.id]?.[currency] ?? 0;
+    saveAccountsBook(matchBank(book, account, actual - has, { id: op.id, date, now, seen: op.seen }));
+    return { ok: true, text: `⚖️ ${account.name} مثل البنك` };
+  }
   if (!good(op.amount)) return fail("المبلغ غير صحيح");
   if (!op.ok && (op.act === "topup" || (TAKES.includes(op.act) && isBinanceAccount(account)))) return fail("تنقص بينانس ولم توافق عليها. اكتبها من جديد");
 
@@ -329,6 +343,6 @@ export function answerNotices(told: string[], outcome: string, waiting: { notice
 /** What the phone handed over, checked. */
 export function cleanOps(v: unknown): QuickOp[] {
   if (!Array.isArray(v)) return [];
-  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "repin", "repout", "move", "usdt", "topup"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
+  return v.filter((o): o is QuickOp => !!o && typeof o === "object" && typeof o.id === "string" && o.id.length > 5 && Number.isFinite(o.at) && typeof o.pick === "string" && o.pick.includes("|") && ["out", "in", "client", "debt", "repin", "repout", "move", "usdt", "topup", "fix"].includes(o.act) && (o.fees === undefined || (o.act === "out" && Array.isArray(o.fees) && o.fees.every((f: unknown) => typeof f === "string"))));
 }
 

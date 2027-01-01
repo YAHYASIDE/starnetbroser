@@ -5,7 +5,7 @@ import { loadExchanges, updateExchange } from "./exchanges";
 import { loadCardDeposits } from "./kastCards";
 import { loadLedgerStore } from "./ledgerStore";
 import { loadBankInbox, pendingSuggestions } from "./bankNotices";
-import type { MoneyAccount } from "./moneyAccounts";
+import { removeAdjustment, type AccountsBook, type MoneyAccount } from "./moneyAccounts";
 import { answerNotices, cleanOps, receiptOf, saveQuickOp, shareReceived, usedReceipt, type QuickOp } from "./moneyLineOps";
 import { lineAllowed, readLineChoices, usualChoices } from "./moneyLineRun";
 import { binanceForm, LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
@@ -71,6 +71,37 @@ describe("➕ an operation written on the screen is the record he would type", (
     expect(cleanOps([fees, { ...fees, fees: "x" }, { ...fees, act: "in" }])).toHaveLength(1);
     expect(now().b!.MRU).toBe(99_994.83);
   });
+  describe("⚖️ «اجعله مثل البنك الآن»", () => {
+    const books = () => JSON.parse(localStorage.getItem("starnet_money_accounts_v1")!) as AccountsBook;
+    it("writes one correction to the bank's own balance, once, whatever was recorded meanwhile", () => {
+      saveQuickOp(op({ id: "quick-before", amount: 700 }));
+      const fix = op({ id: "quick-fix01", act: "fix", amount: 71_450.5, seen: AT - 60_000 });
+      expect(saveQuickOp(fix).ok).toBe(true);
+      expect(saveQuickOp(fix).ok).toBe(true);
+      expect(now().b!.MRU).toBe(71_450.5);
+      expect(books().adjustments).toEqual([expect.objectContaining({ id: "quick-fix01", accountId: "b", seenAt: new Date(AT - 60_000).toISOString(), createdAt: new Date(AT).toISOString() })]);
+      // what he writes later counts on it, and taking it back gives the old balance
+      saveQuickOp(op({ id: "quick-after", at: AT + 60_000, amount: 20 }));
+      expect(now().b!.MRU).toBe(71_430.5);
+      localStorage.setItem("starnet_money_accounts_v1", JSON.stringify(removeAdjustment(books(), "quick-fix01")));
+      expect(now().b!.MRU).toBe(100_000 - 720);
+    });
+    it("أورانج in فرانك; an empty bank is 0; a balance never set becomes known", () => {
+      const all = books();
+      localStorage.setItem("starnet_money_accounts_v1", JSON.stringify({ ...all, accounts: all.accounts.map((a) => (a.id === "s" ? { ...a, balanceSet: false, openingBalance: 0 } : a)) }));
+      expect(saveQuickOp(op({ id: "quick-fix02", act: "fix", pick: "s|MRU", amount: 4_000 })).ok).toBe(true);
+      expect(now().s!.MRU).toBe(4_000);
+      expect(books().accounts.find((a) => a.id === "s")!.balanceSet).toBe(true);
+      expect(saveQuickOp(op({ id: "quick-fix03", act: "fix", amount: 0 })).ok).toBe(true);
+      expect(now().b!.MRU).toBe(0);
+    });
+    it("never الكاش, بينانس, another currency, or a balance that was not read", () => {
+      for (const o of [{ pick: "cash|MRU" }, { pick: "n|USD" }, { pick: "b|USD" }, { amount: undefined }, { amount: -5 }, { amount: NaN }]) expect(saveQuickOp(op({ id: "quick-fix04", act: "fix", amount: 10, ...o })).ok).toBe(false);
+      expect(books().adjustments).toEqual([]);
+      expect(cleanOps([op({ act: "fix" })])).toHaveLength(1);
+    });
+  });
+
   describe("🧑‍💼 a rep's money", () => {
     const REP = { id: "r1", name: "مندوب تجريبي", commissionPercent: 50, createdAt: "", updatedAt: "" };
     const setup = () => localStorage.setItem("starnet_representatives_v1", JSON.stringify({ r1: REP }));

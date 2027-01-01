@@ -6,6 +6,7 @@
 import { accountDisplayUnit, toDisplayAmount, type AccountsBook } from "./moneyAccounts";
 import { moneyPlaces, placeBalance } from "./moneyMovements";
 import type { LineInput } from "./moneyLine";
+import { placeStatementRoute } from "./shortcuts";
 import type { ReceiptBooks } from "./receiptMoney";
 import { BANK_FEES_ID, type PersonalExpense } from "./personalExpenses";
 
@@ -28,6 +29,10 @@ export interface BookMove {
   c?: true;
   /** The bank's fees it pays, by their numbers. */
   f?: string[];
+  /** On a correction made from the bank's own page: when the page was read (ms). */
+  s?: number;
+  /** Where in the app it is changed (only those written after the last correction: the phone may ask about them). */
+  o?: string;
 }
 
 export interface PlaceBooks {
@@ -42,6 +47,8 @@ export interface RecordNumbers {
   fees: Map<string, string[]>;
   /** What a rep handed over in one sum is several records (his devices, then his account): each one's sum. */
   sums: Map<string, string>;
+  /** A device's payment → its device. */
+  homes?: Map<string, string>;
 }
 
 const round = (v: number) => Math.round(v * 100) / 100;
@@ -53,6 +60,8 @@ export function recordNumbers(x: Omit<ReceiptBooks, "bank">): RecordNumbers {
   const refs = new Map<string, string>();
   const fees = new Map<string, string[]>();
   const sums = new Map<string, string>();
+  const homes = new Map<string, string>();
+  for (const [device, entries] of Object.entries(x.ledger)) for (const e of entries) homes.set(e.id, device);
   for (const list of [...Object.values(x.ledger), x.incomes, x.expenses, x.adjustments, x.transfers, x.exchanges, x.settlements]) {
     for (const e of list as { id: string; receiptRef?: string; handoverId?: string }[]) {
       if (e.receiptRef) refs.set(e.id, e.receiptRef);
@@ -60,7 +69,18 @@ export function recordNumbers(x: Omit<ReceiptBooks, "bank">): RecordNumbers {
     }
   }
   for (const e of x.expenses) if (e.feeRefs) fees.set(e.id, e.feeRefs);
-  return { refs, fees, sums };
+  return { refs, fees, sums, homes };
+}
+
+/** The page where he changes or deletes this record. */
+function whereItIs(m: LineInput["movements"][number], placeId: string, numbers: RecordNumbers): string {
+  const device = m.ref.kind === "device-payment" ? numbers.homes?.get(m.ref.id) : undefined;
+  if (m.party?.kind === "rep") return "/representatives";
+  if (device) return `/?pay=${encodeURIComponent(device)}`;
+  const client = m.ref.kind === "party-balance" && m.party?.kind === "client" && m.party.name ? `/clients?q=${encodeURIComponent(m.party.name)}` : "";
+  // the phone opens no longer route than this
+  if (client && client.length <= 200) return client;
+  return placeStatementRoute(placeId);
 }
 
 export function placeBooks(input: Pick<LineInput, "book" | "movements">, placeId: string, numbers: RecordNumbers, now: number): PlaceBooks | null {
@@ -72,6 +92,8 @@ export function placeBooks(input: Pick<LineInput, "book" | "movements">, placeId
   const old = now - DAYS * 24 * 60 * 60_000;
   // a payment that closed a debt and left a credit is one record in two parts
   const one = new Map<string, BookMove>();
+  const fixes = input.movements.filter((m) => m.place === placeId && m.kind === "correction").map((m) => Date.parse(m.createdAt ?? "") || 0);
+  const fixed = Math.max(0, ...fixes);
   for (const m of input.movements) {
     if (m.place !== placeId || m.currency !== account.currencyCode) continue;
     const written = Date.parse(m.createdAt ?? "") || 0;
@@ -86,7 +108,9 @@ export function placeBooks(input: Pick<LineInput, "book" | "movements">, placeId
       continue;
     }
     const fees = numbers.fees.get(m.ref.id);
-    one.set(key, { v: m.amount, in: m.direction === "in", d: m.date, t: written, l: (m.party?.name || m.label).slice(0, 40), ...(ref ? { r: ref } : {}), ...(m.kind === "correction" ? { c: true as const } : {}), ...(fees ? { f: fees } : {}) });
+    const seen = m.kind === "correction" ? Date.parse(input.book.adjustments.find((a) => a.id === m.ref.id)?.seenAt ?? "") : NaN;
+    const open = m.kind !== "correction" && !fees && written > fixed;
+    one.set(key, { v: m.amount, in: m.direction === "in", d: m.date, t: written, l: (m.party?.name || m.label).slice(0, 40), ...(ref ? { r: ref } : {}), ...(m.kind === "correction" ? { c: true as const } : {}), ...(fees ? { f: fees } : {}), ...(seen ? { s: seen } : {}), ...(open ? { o: whereItIs(m, placeId, numbers) } : {}) });
   }
   const moves = [...one.values()].sort((a, b) => b.t - a.t).slice(0, MOST);
   return { v: show(placeBalance(place, input.movements, "9999-12-31")[account.currencyCode] ?? 0), from: place.from, moves: moves.map((m) => ({ ...m, v: show(m.v) })) };

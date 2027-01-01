@@ -102,6 +102,7 @@ import {
   addMoneyAccount,
   cashInHandEntries,
   correctBalance,
+  removeAdjustment,
   deleteAccountTransfer,
   addAccountTransfer,
   transferCashEntry,
@@ -130,7 +131,7 @@ import {
   type PersonalExpenseList,
 } from "@/lib/personalExpenses";
 import type { RatesFromUsd } from "@/lib/reportsView";
-import { ADD_MONEY_ROUTE, parseAddMoney, SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
+import { ADD_MONEY_ROUTE, parseAddMoney, parsePlaceStatement, SAME_PAGE_ROUTE_EVENT } from "@/lib/shortcuts";
 
 type MoneyTab = "income" | "expense" | "business";
 const TABS: { id: MoneyTab; label: string }[] = [
@@ -336,8 +337,16 @@ export default function MoneyPage() {
       window.history.replaceState(null, "", window.location.pathname);
       startNew();
     }
+    // 📒 a record the phone did not find in the bank's page: that place's statement opens, to change it
+    const asked = parsePlaceStatement(window.location.search);
+    if (asked) {
+      window.history.replaceState(null, "", window.location.pathname);
+      setStatementOf(asked);
+    }
     const onRoute = (event: Event) => {
       const route = (event as CustomEvent<string>).detail ?? "";
+      const place = route.includes("?") ? parsePlaceStatement(route.slice(route.indexOf("?"))) : null;
+      if (place) setStatementOf(place);
       if (route.includes("?") && parseAddMoney(route.slice(route.indexOf("?")))) startNew();
     };
     window.addEventListener(SAME_PAGE_ROUTE_EVENT, onRoute);
@@ -629,6 +638,15 @@ export default function MoneyPage() {
     }
     else if (kind === "transfer") removeTransfer(id);
     else if (kind === "exchange") storeExchanges(deleteExchange(exchanges, id), null, id);
+    else if (kind === "personal-income") {
+      const income = incomes.find((i) => i.id === id);
+      if (income) removeIncome(income);
+    }
+    else if (kind === "account-adjustment") {
+      const next = removeAdjustment(loadAccountsBook(), id);
+      saveAccountsBook(next);
+      setBook(next);
+    }
     setChanging(null);
   }
 

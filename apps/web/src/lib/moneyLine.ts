@@ -221,7 +221,7 @@ export function cleanLineSettings(v: unknown): MoneyLineSettings | null {
 
 // ---- ➕ the small window an icon opens: what can be written from it, ready for the phone to draw ----
 
-export type ActKind = "out" | "in" | "client" | "debt" | "repin" | "repout" | "move" | "usdt" | "topup";
+export type ActKind = "out" | "in" | "client" | "debt" | "repin" | "repout" | "move" | "usdt" | "topup" | "fix";
 export interface Choice {
   id: string;
   name: string;

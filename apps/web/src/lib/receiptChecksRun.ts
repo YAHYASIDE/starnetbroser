@@ -15,6 +15,7 @@ import { addChecks, cleanChecks, knownRefs, loadReceiptChecks, RECEIPT_CHECKS_KE
 import { receiptMoneyNow } from "./receiptMoneyRun";
 import { picsRound } from "./receiptPics";
 import { isRepWorkspace } from "./repMode";
+import { loadRepRequests } from "./repRequests";
 import { askKlas } from "./screenIndexRun";
 import { loadAccounts } from "./telegramCommands";
 import { loadWaReceipts, moneyIn } from "./waReceipts";
@@ -26,6 +27,7 @@ const STORES = [
   "starnet_customer_ledger_v1",
   "starnet_wa_receipts_v1",
   "starnet_receipt_refs_v1",
+  "starnet_rep_requests_v1",
   "starnet_payment_refs_v1",
   "starnet_bank_inbox_v1",
   "starnet_money_accounts_v1",
@@ -79,6 +81,7 @@ export async function receiptChecksRound(before: () => Promise<void>): Promise<n
     reps,
     repName,
     refs,
+    requests: new Map(loadRepRequests().map((r) => [r.id, r.status])),
     bank: moneyIn(inbox.suggestions.flatMap((s) => s.notices), mine),
     phone: shotsPhoneId(),
     now: Date.now(),

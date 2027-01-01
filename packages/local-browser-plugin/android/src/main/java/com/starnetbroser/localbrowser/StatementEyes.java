@@ -51,14 +51,15 @@ final class StatementEyes {
         stopped = true;
     }
 
-    static void read(AssistantAccessibilityService service, Host host) {
+    /** `deep`: to the oldest day «حسابي» sends. */
+    static void read(AssistantAccessibilityService service, boolean deep, Host host) {
         if (running) return;
         running = true;
         stopped = false;
         new Thread(() -> {
             StatementRead.Page page = null;
             try {
-                page = new StatementEyes(service, host).all();
+                page = new StatementEyes(service, deep, host).all();
             } catch (RuntimeException | LinkageError | StackOverflowError e) {
                 android.util.Log.e("StarNet", "statement not read", e);
             } finally {
@@ -70,12 +71,14 @@ final class StatementEyes {
 
     private AssistantAccessibilityService service;
     private Host host;
+    private boolean deep;
     private String app = "";
     private String hint;
     /** The bank draws its page as a picture: its words are read from the screen's picture. */
     private boolean picture;
 
-    private StatementEyes(AssistantAccessibilityService service, Host host) {
+    private StatementEyes(AssistantAccessibilityService service, boolean deep, Host host) {
+        this.deep = deep;
         this.service = service;
         this.host = host;
     }
@@ -104,7 +107,7 @@ final class StatementEyes {
         }
         page.picture = picture;
         host.step(page.ops.size());
-        long until = StatementCheck.until(System.currentTimeMillis(), MoneyLineService.checked(service).optLong(page.bank));
+        long until = deep ? StatementCheck.day(System.currentTimeMillis(), -StatementCheck.DAYS) : StatementCheck.until(System.currentTimeMillis(), MoneyLineService.checked(service).optLong(page.bank));
         int nothing = 0;
         for (int i = 0; i < SCREENS && !stopped && StatementRead.oldest(page) >= until; i++) {
             // half a page at a time: a line cut by the edge of one screen is whole on the next

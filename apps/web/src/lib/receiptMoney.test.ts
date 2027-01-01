@@ -11,7 +11,7 @@ describe("💸 money recorded with a receipt", () => {
   it("whatever it became, its number is taken; a deleted record frees it", () => {
     const one = (o: Partial<ReceiptBooks>) => moneyWithReceipts(books(o), names).get(REF);
     const rec = { id: "x", amount: 1, currencyCode: "MRU", date: "2026-12-30", createdAt: "", categoryId: "other", receiptRef: "0526 1230 1120 0512 345" };
-    expect(one({ incomes: [{ ...rec, toCash: false }] })).toEqual({ id: "x", text: "سُجّل به دخل يوم 30/12" });
+    expect(one({ incomes: [{ ...rec, toCash: false }] })).toEqual({ id: "x", text: "سُجّل به دخل فقط يوم 30/12، ولم ينقص به دين زبون", route: "/money?place=cash" });
     expect(one({ settlements: [{ ...rec, kind: "cashHandover", representativeId: "r" }] })!.text).toBe("سُجّل به ما سلّمه المندوب «مندوب تجريبي» يوم 30/12");
     expect(one({ expenses: [{ ...rec, fromCash: false }] })!.text).toContain("مصروف");
     expect(one({ adjustments: [{ ...rec, partyKind: "client", partyId: "c", direction: "owesUs" }] })!.text).toBe("سُجّل به دين على «زبون تجريبي» يوم 30/12");

@@ -14,6 +14,7 @@ import { normalizeRef } from "./paymentRefs";
 import type { PersonalExpense } from "./personalExpenses";
 import { receiptDateLabel } from "./receiptCheck";
 import type { RepSettlement } from "./repStore";
+import { placeStatementRoute } from "./shortcuts";
 
 export interface ReceiptBooks {
   ledger: LedgerByAccount;
@@ -31,6 +32,8 @@ export interface ReceiptUsed {
   /** The record's id (a notification's own id for `bank`). */
   id: string;
   text: string;
+  /** The page where that record is changed or deleted. */
+  route?: string;
 }
 
 export interface UsedNames {
@@ -42,18 +45,18 @@ export interface UsedNames {
 /** Each receipt's number → what it was recorded as. */
 export function moneyWithReceipts(x: ReceiptBooks, names: UsedNames): Map<string, ReceiptUsed> {
   const out = new Map<string, ReceiptUsed>();
-  const add = (ref: string | undefined, id: string, text: string) => {
+  const add = (ref: string | undefined, id: string, text: string, route?: string) => {
     const key = ref ? normalizeRef(ref) : "";
-    if (key.length >= 6 && !out.has(key)) out.set(key, { id, text });
+    if (key.length >= 6 && !out.has(key)) out.set(key, { id, text, ...(route && route.length <= 200 ? { route } : {}) });
   };
   const on = (name: string) => (name ? ` على «${name}»` : "");
-  for (const [accountId, entries] of Object.entries(x.ledger)) for (const e of entries) if (e.kind === "credit") add(e.receiptRef, e.id, `سُجّلت به دفعة${on(names.device(accountId))} يوم ${receiptDateLabel(e.date)}`);
-  for (const a of x.adjustments) add(a.receiptRef, a.id, `سُجّل به ${a.direction === "owesUs" ? "دين" : "رصيد"}${a.partyKind === "client" ? on(names.client(a.partyId)) : ""} يوم ${receiptDateLabel(a.date)}`);
-  for (const i of x.incomes) add(i.receiptRef, i.id, `سُجّل به دخل يوم ${receiptDateLabel(i.date)}`);
-  for (const e of x.expenses) add(e.receiptRef, e.id, `سُجّل به مصروف يوم ${receiptDateLabel(e.date)}`);
-  for (const t of x.transfers) add(t.receiptRef, t.id, `سُجّل به نقل بين حساباتك يوم ${receiptDateLabel(t.date)}`);
-  for (const e of x.exchanges) add(e.receiptRef, e.id, `سُجّل به شراء ${e.toCurrency === "USD" ? "USDT" : "عملة"} يوم ${receiptDateLabel(e.date)}`);
-  for (const s of x.settlements) add(s.receiptRef, s.id, `${s.kind === "cashHandover" ? "سُجّل به ما سلّمه المندوب" : "سُجّلت به دفعة للمندوب"}${names.rep(s.representativeId) ? ` «${names.rep(s.representativeId)}»` : ""} يوم ${receiptDateLabel(s.date)}`);
+  for (const [accountId, entries] of Object.entries(x.ledger)) for (const e of entries) if (e.kind === "credit") add(e.receiptRef, e.id, `سُجّلت به دفعة${on(names.device(accountId))} يوم ${receiptDateLabel(e.date)}`, `/?pay=${encodeURIComponent(accountId)}`);
+  for (const a of x.adjustments) add(a.receiptRef, a.id, `سُجّل به ${a.direction === "owesUs" ? "دين" : "رصيد"}${a.partyKind === "client" ? on(names.client(a.partyId)) : ""} يوم ${receiptDateLabel(a.date)}`, a.partyKind === "client" && names.client(a.partyId) ? `/clients?q=${encodeURIComponent(names.client(a.partyId))}` : undefined);
+  for (const i of x.incomes) add(i.receiptRef, i.id, `سُجّل به دخل فقط يوم ${receiptDateLabel(i.date)}، ولم ينقص به دين زبون`, placeStatementRoute(i.accountId ?? "cash"));
+  for (const e of x.expenses) add(e.receiptRef, e.id, `سُجّل به مصروف يوم ${receiptDateLabel(e.date)}`, placeStatementRoute(e.accountId ?? "cash"));
+  for (const t of x.transfers) add(t.receiptRef, t.id, `سُجّل به نقل بين حساباتك يوم ${receiptDateLabel(t.date)}`, placeStatementRoute(t.toAccountId));
+  for (const e of x.exchanges) add(e.receiptRef, e.id, `سُجّل به شراء ${e.toCurrency === "USD" ? "USDT" : "عملة"} يوم ${receiptDateLabel(e.date)}`, placeStatementRoute(e.fromAccountId));
+  for (const s of x.settlements) add(s.receiptRef, s.id, `${s.kind === "cashHandover" ? "سُجّل به ما سلّمه المندوب" : "سُجّلت به دفعة للمندوب"}${names.rep(s.representativeId) ? ` «${names.rep(s.representativeId)}»` : ""} يوم ${receiptDateLabel(s.date)}`, "/representatives");
   for (const s of x.bank) if (s.status === "done") add(s.txId, s.id, `سُجّل من «عمليات البنوك» يوم ${receiptDateLabel(noticeDay(s.at))}${s.outcome ? `: ${s.outcome}` : ""}`);
   return out;
 }

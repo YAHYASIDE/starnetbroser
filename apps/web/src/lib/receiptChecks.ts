@@ -95,13 +95,15 @@ export function checkedText(c: ReceiptCheck, mine: boolean): string {
   return `${mine ? "فحصته أنت" : `فحصه ${c.by || "عضو في الفريق"}`} · \u2066${dayTime(c.at)}\u2069${c.level === "fake" ? " · وكان غالبًا مزوّرًا" : ""}`;
 }
 
-/** What the phone keeps of a number (native ReceiptDesk.java): p money was recorded with it · r a rep's / a customer's request · c a check · m twice on WhatsApp · w once on WhatsApp ·
+/** What the phone keeps of a number (native ReceiptDesk.java): p money was recorded with it · r a rep's request that waits · c a check · m twice on WhatsApp · w once on WhatsApp ·
  * b the bank's own notification (`a` its amount). `d` when it was made: only Sedad's, whose numbers grow with the time. */
 export interface KnownRef {
   r: string;
   k: "p" | "r" | "c" | "m" | "w" | "b";
   t: string;
   i?: string;
+  /** On «p»: the page where that record is changed. */
+  g?: string;
   a?: number;
   u?: string;
   d?: string;
@@ -119,6 +121,8 @@ export interface KnownInput {
   reps: ReceiptRegistry;
   repName: (id: string) => string;
   refs: UsedRef[];
+  /** What he answered to each rep's request, by its id. */
+  requests?: Map<string, "pending" | "approved" | "rejected">;
   bank: BankMoney[];
   phone: string;
   now: number;
@@ -134,13 +138,20 @@ const printed = (c: ReceiptCheck): Partial<KnownRef> => ({ b: c.bank, ...(c.amou
 export function knownRefs(x: KnownInput): KnownRef[] {
   const out: KnownRef[] = [];
   const from = x.now - KEEP_DAYS * DAY;
-  for (const [r, u] of x.money) out.push({ r, k: "p", t: u.text });
+  for (const [r, u] of x.money) out.push({ r, k: "p", t: u.text, ...(u.route ? { g: u.route } : {}) });
   for (const [key, use] of Object.entries(x.reps)) {
     if (!key.startsWith("ref:") || Date.parse(use.at) < from) continue;
     const name = x.repName(use.repId);
+    // he said no to it: the receipt is free. He said yes: its money is recorded
+    const status = x.requests?.get(use.requestId);
+    if (status === "rejected") continue;
+    if (status === "approved" || !status) {
+      out.push({ r: normalizeRef(key.slice(4)), k: "p", t: `${status ? "وافقتَ على طلب" : "استُعمل في طلب"} المندوب${name ? ` ${name}` : ""} يوم ${receiptDateLabel(use.at.slice(0, 10))}`, g: "/representatives" });
+      continue;
+    }
     out.push({ r: normalizeRef(key.slice(4)), k: "r", t: `موجود في طلب المندوب${name ? ` ${name}` : ""} يوم ${receiptDateLabel(use.at.slice(0, 10))}` });
   }
-  for (const u of x.refs) out.push({ r: normalizeRef(u.key.split("|")[1] ?? u.ref), k: "r", t: usedRefText(u) });
+  for (const u of x.refs) out.push({ r: normalizeRef(u.key.split("|")[1] ?? u.ref), k: "p", t: usedRefText(u) });
   for (const c of firstChecks(x.checks)) out.push({ r: normalizeRef(c.ref), k: "c", i: c.id, t: checkedText(c, c.phone === x.phone), ...(c.level === "fake" ? {} : { ...madeAt(c.ref, c.on), ...printed(c) }) });
   const first = firstUses(x.whatsapp);
   for (const w of x.whatsapp) {

@@ -28,6 +28,13 @@ describe("🏦 what the phone compares a bank's statement with", () => {
     const got = placeBooks({ book, movements: [part("s1", "rep-settlement", 50), part("q2", "device-payment", 30), part("q1", "device-payment", 20)] }, "b", numbers, NOW)!;
     expect(got.moves.map((m) => [m.v, m.in, m.r])).toEqual([[100, true, "0426123018485570009"]]);
   });
+  it("⚖️ the phone hears when the corrected page was read, and where each later record is changed", () => {
+    const numbers = recordNumbers({ ledger: { "dev-1": [{ id: "p1" }] } as never, incomes: [], expenses: [], adjustments: [], transfers: [], exchanges: [], settlements: [] });
+    const fixed = { ...book, adjustments: [{ id: "adj", accountId: "b", amount: 5, date: "2026-12-31", createdAt: "2026-12-31T10:05:00Z", seenAt: "2026-12-31T10:00:00.000Z" }] } as unknown as AccountsBook;
+    const client = { kind: "client" as const, id: "c", name: "زبون" };
+    const got = placeBooks({ book: fixed, movements: [move({ id: "0", createdAt: "2026-12-31T09:00:00Z", ref: { kind: "x", id: "before" } }), move({ id: "1", kind: "correction", createdAt: "2026-12-31T10:05:00Z", ref: { kind: "account-adjustment", id: "adj" } }), move({ id: "2", createdAt: "2026-12-31T11:00:00Z", ref: { kind: "device-payment", id: "p1" }, party: client }), move({ id: "3", createdAt: "2026-12-31T11:01:00Z", ref: { kind: "party-balance", id: "a1" }, party: client }), move({ id: "4", createdAt: "2026-12-31T11:02:00Z", ref: { kind: "transfer", id: "t" } })] }, "b", numbers, NOW)!;
+    expect(got.moves.map((m) => [m.s, m.o])).toEqual([[undefined, "/money?place=b"], [undefined, `/clients?q=${encodeURIComponent("زبون")}`], [undefined, "/?pay=dev-1"], [Date.parse("2026-12-31T10:00:00Z"), undefined], [undefined, undefined]]);
+  });
   it("أورانج goes in فرانك, as its page says it", () => {
     const got = placeBooks({ book, movements: [move({ place: "o", currency: "SIFA", amount: 200 })] }, "o", none, NOW)!;
     expect([got.v, got.moves[0]!.v]).toEqual([4000, 1000]);

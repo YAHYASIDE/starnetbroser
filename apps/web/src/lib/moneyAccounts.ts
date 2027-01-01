@@ -43,6 +43,8 @@ export interface AccountAdjustment {
   note?: string;
   /** Posted by «🔄 البداية من جديد» (zeroing every account) - removed together by its undo. */
   fromReset?: boolean;
+  /** 🏦 «اجعله مثل البنك» on «كلاص»: the bank's page was read at this time (ISO) - what the bank did later is not inside it. */
+  seenAt?: string;
   createdAt: string;
 }
 
@@ -347,6 +349,19 @@ export function correctBalance(
   if (diff === 0) return { ok: true, book };
   const adjustment: AccountAdjustment = { id: newId("adj"), accountId: account.id, amount: diff, date, note: "تصحيح الرصيد", createdAt: now.toISOString() };
   return { ok: true, book: { ...book, adjustments: [...book.adjustments, adjustment] } };
+}
+
+/** 🏦 «اجعله مثل البنك الآن» (his Jan 1 2027 ask): one correction of `diff` under the operation's own id, so it is never written twice. */
+export function matchBank(book: AccountsBook, account: MoneyAccount, diff: number, x: { id: string; date: string; now: Date; seen?: number }): AccountsBook {
+  const known: AccountsBook = account.balanceSet === false ? { ...book, accounts: book.accounts.map((a) => (a.id === account.id ? { ...a, balanceSet: true, openingDate: "" } : a)) } : book;
+  if (Math.abs(diff) < 0.005 || book.adjustments.some((a) => a.id === x.id)) return known;
+  const seenAt = x.seen && x.seen <= x.now.getTime() ? { seenAt: new Date(x.seen).toISOString() } : {};
+  return { ...known, adjustments: [...known.adjustments, { id: x.id, accountId: account.id, amount: Math.round(diff * 100) / 100, date: x.date, note: "مثل البنك (كلاص)", ...seenAt, createdAt: x.now.toISOString() }] };
+}
+
+/** A correction taken back: the balance is again what it was without it. */
+export function removeAdjustment(book: AccountsBook, id: string): AccountsBook {
+  return { ...book, adjustments: book.adjustments.filter((a) => a.id !== id) };
 }
 
 /** الكاش as one side of a transfer (cash deposited at an agent, cash withdrawn): it has no

@@ -22,7 +22,7 @@ export interface PlaceLedgerRow {
 }
 
 /** ✏️ The records «غيّر العملية» can change or delete right from the statement; any other from its own page. */
-const CHANGED_HERE = ["card-move", "personal-expense", "transfer", "exchange"];
+const CHANGED_HERE = ["card-move", "personal-expense", "transfer", "exchange", "account-adjustment", "personal-income"];
 export const changedHere = (row: Pick<PlaceLedgerRow, "ref">): boolean => CHANGED_HERE.includes(row.ref.kind);
 
 export interface PlaceLedgerCurrency {

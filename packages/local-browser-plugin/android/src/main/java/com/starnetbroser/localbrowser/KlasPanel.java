@@ -53,6 +53,17 @@ final class KlasPanel {
         /** 🏦 «موافق» on the line of the bank's fees. */
         void onFees(double amount, List<String> refs);
 
+        /** ⚖️ «اجعله مثل البنك الآن», after his yes: `bank` = the balance on the page, in the place's unit. */
+        void onFix(double bank);
+
+        /** ✏️ The page has no balance: he writes it (`on` = the window takes the keyboard), or `onBalance` = he wrote it. */
+        void onType(boolean on);
+
+        void onBalance(double printed);
+
+        /** 🔍 Read the page to older days. */
+        void onDeeper();
+
         /** «تجاهل» on operations of the statement, or bring them back. */
         void onSkip(List<String> refs, boolean on);
 
@@ -125,6 +136,10 @@ final class KlasPanel {
     private StatementRead.Page page;
     private StatementCheck.Result checked;
     private boolean waits;
+    /** ⚖️ He pressed it, and is asked before it is written. */
+    private boolean fixing;
+    private boolean typing;
+    private boolean deep;
     private List<WhoIsIt.Guess> who = new ArrayList<>();
     /** ⛔ Seen in the bank before and there no more; those only he can say; and the receipts he checked that are not on the page. */
     private List<org.json.JSONObject> gone;
@@ -188,7 +203,7 @@ final class KlasPanel {
     KlasPanel records(JSONObject row, boolean fromList) {
         from(row);
         this.fromList = fromList;
-        for (int i = 0; place != null && i < receipt.ops.size(); i++) if (came(i) && canTick(i)) ticked.add(receipt.ops.get(i));
+        for (int i = 0; place != null && i < receipt.ops.size(); i++) if (came(i) && canTick(i) && knownOps.get(i).asked == null) ticked.add(receipt.ops.get(i));
         return this;
     }
 
@@ -199,6 +214,23 @@ final class KlasPanel {
         from(row);
         this.waits = waits;
         return this;
+    }
+
+    /** ✏️ He writes the bank's balance. */
+    KlasPanel typing(boolean on) {
+        typing = on;
+        return this;
+    }
+
+    /** 🔍 It was read to the oldest day «حسابي» sends. */
+    KlasPanel deep(boolean on) {
+        deep = on;
+        return this;
+    }
+
+    /** Nothing of his is half done in it: it may be drawn again by itself. */
+    boolean idle() {
+        return !fixing && !typing && chosen.isEmpty();
     }
 
     /** On the bank's window, or alone (from the notification). */
@@ -281,6 +313,14 @@ final class KlasPanel {
         if (page != null) {
             String bank = ReceiptRead.bankLabel(page.bank);
             tabs.addView(text("🏦 كشف " + bank, 16, Color.WHITE, true), gap());
+            if (typing) {
+                type();
+                return;
+            }
+            if (fixing && checked != null && !Double.isNaN(checked.bank)) {
+                fix(checked);
+                return;
+            }
             gone();
             statement();
             return;
@@ -409,13 +449,15 @@ final class KlasPanel {
         String warned = ReceiptRead.WARN.equals(verdict.level) || fake ? "\n⚠️ " + why : "";
         if (fake) banner("🔴 غالبًا مزوّر", RED, why + no);
         else if (known.bankAmount > 0) banner("🔴 لا يطابق البنك", RED, "البنك يقول " + money(known.bankAmount, receipt.unit) + " لنفس رقم العملية");
-        else if (known.used != null) banner("🔁 مستعمل من قبل", RED, known.used + (known.checked == null ? "" : "\n" + known.checked) + warned);
-        else if (known.checked != null) banner("🔁 فُحص من قبل", ORANGE, known.checked + "\nلم تُسجَّل به دفعة في STAR NET" + warned);
+        else if (known.used != null) banner("⛔ مسجّل من قبل", RED, known.used + (known.checked == null ? "" : "\n" + known.checked) + warned);
+        else if (known.asked != null) banner("🟠 في طلب ينتظرك", ORANGE, known.asked + "\nإن سجّلته الآن فلا توافق على الطلب، حتى لا يُحسب مرتين." + warned);
+        else if (known.checked != null) banner("🔁 فُحص من قبل، ولم يُسجَّل", ORANGE, known.checked + (place != null && !fake && known.bankAmount == 0 ? "\nتستطيع تسجيله من هنا." : "\nلم تُسجَّل به دفعة في STAR NET") + warned);
         else if (known.twin != null) banner("🟠 يشبه إيصالًا آخر", ORANGE, "رقمه في نفس الثانية مع إيصال آخر: " + known.twin + warned);
         else if (ReceiptRead.WARN.equals(verdict.level)) banner(verdict.old == 1 ? "🟠 إيصال أمس، ليس إيصال اليوم" : verdict.old > 1 ? "🟠 إيصال قديم: قبل " + ReceiptRead.days(verdict.old) : "🟠 انتبه قبل أن تقبله", ORANGE, why);
         else if (ReceiptRead.OK.equals(verdict.level)) banner("✅ سليم، ولم يُفحص من قبل", GREEN, why);
         else banner("ℹ️ لم يُفحص من قبل", BLUE, why);
         if (fake && known.used != null) body.addView(text("🔁 " + known.used, 14, Color.WHITE, true), wide(6));
+        else if (fake && known.asked != null) body.addView(text("🟠 " + known.asked, 14, Color.WHITE, true), wide(6));
         else if (fake && known.checked != null) body.addView(text("🔁 " + known.checked, 14, Color.WHITE, true), wide(6));
 
         facts();
@@ -425,6 +467,7 @@ final class KlasPanel {
         if (receipt.to != null && !known.mine && !known.left && !fake) body.addView(wideButton("✅ هذا رقمي أو حسابي", FIELD, v -> listener.onRoute("/transfers?mine=" + receipt.to)), high(8));
         else if (receipt.name != null && !known.mine && !fake) body.addView(wideButton("✅ هذا اسمي", FIELD, v -> listener.onRoute("/transfers?mine=" + android.net.Uri.encode(receipt.name))), high(8));
         if (!fake && known.bankAmount == 0 && known.used == null) record();
+        if (known.used != null && PhoneShortcuts.isRoute(known.usedRoute)) body.addView(wideButton("✏️ افتح هذا التسجيل", BLUE, v -> listener.onRoute(known.usedRoute)), high(8));
         again();
         body.addView(text(team(), 12, DIM, false), wide(8));
     }
@@ -534,17 +577,102 @@ final class KlasPanel {
         boolean far = !Double.isNaN(r.rest) && Math.abs(r.rest) >= 0.5 && !gap;
         String read = "قرأت " + count(page.ops.size(), "سطرًا واحدًا", "سطرين", "أسطر", "سطرًا") + since() + ".";
         if (n > 0) banner("⚠️ " + count(n, "عملية واحدة لم تُسجَّل", "عمليتان لم تُسجَّلا", "عمليات لم تُسجَّل", "عملية لم تُسجَّل"), ORANGE, read);
+        else if (far) banner("⚖️ الرصيدان مختلفان", ORANGE, because(r) + "\n" + read);
         else if (fees) banner("🧾 لا عملية ناقصة، بقيت الرسوم", BLUE, read);
-        else banner(far ? "✅ لا عملية ناقصة هنا" : "✅ كل شيء مسجّل", GREEN, read);
+        else banner(r.extra.isEmpty() ? "✅ كل شيء مسجّل" : "✅ كل ما في البنك مسجّل", GREEN, read);
         if (page.picture) body.addView(text("⚠️ قرأته من صورة الشاشة. راجع المبلغ قبل أن تسجّله.", 13, DIM, false), wide(6));
         balances(r, gap);
         if (fees) fees(r, gap);
         if (n > 0) missing(r);
         if (!r.extra.isEmpty()) extra(r);
+        if (!r.twice.isEmpty()) twice(r);
         if (!r.settled.isEmpty()) body.addView(text("✏️ " + count(r.settled.size(), "عملية واحدة", "عمليتان", "عمليات", "عملية") + " قبل آخر تصحيح للرصيد. هي داخلة فيه فلا تُسجَّل.", 13, DIM, false), wide(10));
         if (!r.left.isEmpty()) body.addView(wideButton("↩️ أظهر ما تجاهلته (" + r.left.size() + ")", FIELD, v -> listener.onSkip(refs(r.left), false)), high(10));
+        if (Double.isNaN(page.balance)) body.addView(wideButton("✏️ اكتب رصيد البنك وأقارنه", BLUE, v -> listener.onType(true)), high(12));
         recheck();
+        if (!deep && (!r.extra.isEmpty() || Math.abs(r.older) >= StatementCheck.SMALL)) {
+            body.addView(wideButton("🔍 ابحث في أيام أقدم", FIELD, v -> listener.onDeeper()), high(8));
+            if (page.from != null) body.addView(text("غيّر أولًا تاريخ «De» في صفحة البنك إلى يوم أقدم.", 13, DIM, false), wide(3));
+        }
         choices(r);
+    }
+
+    /** Why the two are not the same, in one line. */
+    private String because(StatementCheck.Result r) {
+        if (r.cause.size() == 1) return "السبب: عملية واحدة عندك ليست في البنك. هي وحدها تساوي الفرق.";
+        if (r.cause.size() > 1) return "السبب: " + count(r.cause.size(), "", "عمليتان", "عمليات", "عملية") + " عندك ليست في البنك. مجموعها يساوي الفرق.";
+        if (!r.twice.isEmpty() && Math.abs(r.older) < StatementCheck.SMALL && r.extra.isEmpty()) return "السبب: " + count(r.twice.size(), "عملية واحدة محسوبة", "عمليتان محسوبتان", "عمليات محسوبة", "عملية محسوبة") + " مرتين.";
+        if (!r.extra.isEmpty() || !r.twice.isEmpty() || r.gone != 0) return "وجدت جزءًا من السبب، والباقي أقدم من هذه الصفحة.";
+        return r.left.isEmpty() ? "السبب أقدم من هذه الصفحة: كل ما فيها مسجّل عندك." : "السبب ما تجاهلته، وشيء أقدم من هذه الصفحة.";
+    }
+
+    /** «+5,000» as one piece. */
+    private String plus(double v) {
+        return "\u2066" + (v < 0 ? "\u2212" : "+") + MoneyLineRules.plain(Math.abs(v)) + "\u2069";
+    }
+
+    private void part(LinearLayout box, String words, double v) {
+        if (Math.abs(v) >= 0.5) box.addView(text(words + ": " + plus(v), 14, Color.WHITE, false), wide(3));
+    }
+
+    /** ⚖️ «أو أضغط عليه ليكون نفس الذي في البنك حالًا ليبدأ من جديد»: said in full, then written. */
+    private void fix(StatementCheck.Result r) {
+        double change = Math.round((r.bank - r.books) * 100) / 100d;
+        banner("⚖️ يصير الرصيد " + his(r.bank), BLUE, (change < 0 ? "ينقص " : "يزيد ") + his(Math.abs(change)) + " في STAR NET، ويبدأ العدّ من جديد.");
+        if (page.picture) body.addView(text("⚠️ قرأته من صورة الشاشة. تأكد أنه نفس الرقم في أعلى الصفحة.", 14, Color.WHITE, true), wide(8));
+        if (!r.missing.isEmpty() || !r.left.isEmpty()) body.addView(text("⚠️ العمليات التي لم تُسجَّل تدخل في هذا الرصيد، ولا ينقص بها دين أي زبون. إن كانت دفعات زبائن فسجّلها أولًا.", 14, Color.WHITE, true), wide(8));
+        if (!r.extra.isEmpty() || !r.twice.isEmpty()) body.addView(text("ما سجّلته على الزبائن يبقى كما هو. وإن جاء المال إلى حساب آخر لك، فصحّح العملية نفسها أولًا.", 14, Color.WHITE, false), wide(8));
+        body.addView(text("يُكتب سطر واحد «مثل البنك» في كشف هذا الحساب في «حسابي»، وتستطيع حذفه.", 13, DIM, false), wide(8));
+        body.addView(wideButton("✅ موافق، اجعله مثل البنك", BLUE, v -> listener.onFix(r.bank)), high(12));
+        body.addView(wideButton("↩️ لا، ارجع", FIELD, v -> {
+            fixing = false;
+            draw();
+        }), high(8));
+    }
+
+    /** ✏️ Orange and Sedad do not write the balance on this page. */
+    private void type() {
+        boolean francs = "CFA".equals(page.unit);
+        body.addView(text("اكتب رصيد " + ReceiptRead.bankLabel(page.bank) + " كما تراه في تطبيقه (" + (francs ? "فرانك" : "\u2066MRU\u2069") + "):", 15, Color.WHITE, true), wide(4));
+        android.widget.EditText field = new android.widget.EditText(new android.view.ContextThemeWrapper(context, android.R.style.Theme_DeviceDefault));
+        field.setKeyListener(android.text.method.DigitsKeyListener.getInstance("0123456789.,٠١٢٣٤٥٦٧٨٩٫"));
+        field.setRawInputType(android.text.InputType.TYPE_CLASS_NUMBER | android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL);
+        field.setGravity(Gravity.CENTER);
+        field.setTextSize(18);
+        field.setTextColor(Color.WHITE);
+        field.setHint("0");
+        field.setHintTextColor(DIM);
+        field.setBackground(box(FIELD, 12, LINE));
+        LinearLayout.LayoutParams at = wide(8);
+        at.height = dp(52);
+        body.addView(field, at);
+        TextView means = text("", 14, DIM, true);
+        body.addView(means, wide(4));
+        field.addTextChangedListener(new android.text.TextWatcher() {
+            @Override
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {}
+
+            @Override
+            public void onTextChanged(CharSequence s, int start, int before, int count) {}
+
+            @Override
+            public void afterTextChanged(android.text.Editable s) {
+                double v = typed(s.toString());
+                means.setText(Double.isNaN(v) || checked == null ? "" : "= " + his(MoneyLineRules.receiptAmount(v, page.unit, checked.unit)));
+            }
+        });
+        body.addView(wideButton("✅ قارن", BLUE, v -> {
+            double printed = typed(field.getText().toString());
+            if (Double.isNaN(printed)) means.setText("اكتب الرقم أولًا");
+            else listener.onBalance(printed);
+        }), high(10));
+        body.addView(wideButton("↩️ ارجع", FIELD, v -> listener.onType(false)), high(8));
+        field.requestFocus();
+    }
+
+    /** 0 is a balance too. */
+    private static double typed(String words) {
+        return words.trim().matches("[0٠]+") ? 0 : MoneyLineRules.number(words);
     }
 
     private void recheck() {
@@ -572,7 +700,7 @@ final class KlasPanel {
 
     private void balances(StatementCheck.Result r, boolean gap) {
         if (Double.isNaN(r.bank)) {
-            if (waits && !Double.isNaN(page.balance)) body.addView(text("⏳ ما سجّلته الآن لم يدخل الحساب بعد. أعد الفحص بعد دقيقة لمقارنة الرصيد.", 13, DIM, false), wide(8));
+            if (waits && !Double.isNaN(page.balance)) body.addView(text("⏳ ما سجّلته الآن يدخل الحساب… تظهر المقارنة هنا وحدها.", 13, DIM, false), wide(8));
             return;
         }
         LinearLayout box = column();
@@ -582,8 +710,20 @@ final class KlasPanel {
         box.addView(text("📒 في STAR NET: " + his(r.books), 15, Color.WHITE, true), wide(3));
         double gapNow = Math.round((r.bank - r.books) * 100) / 100d;
         box.addView(text(Math.abs(gapNow) < 0.5 ? "✅ الرصيدان متطابقان" : (gapNow < 0 ? "🔻 البنك أقل بـ " : "🔺 البنك أكثر بـ ") + his(Math.abs(gapNow)), 15, Color.WHITE, true), wide(3));
-        boolean some = !r.missing.isEmpty() || !r.left.isEmpty() || r.feeSum > 0;
-        if (some && !gap && !Double.isNaN(r.rest)) box.addView(text(Math.abs(r.rest) < 0.5 ? "سببه ما لم يُسجَّل هنا والرسوم." : "بعد تسجيل ما هنا يبقى فرق " + his(Math.abs(r.rest)) + ".", 13, DIM, false), wide(3));
+        if (Math.abs(gapNow) >= 0.5 && !gap && !Double.isNaN(r.rest)) {
+            box.addView(text("من أين جاء الفرق؟", 13, DIM, true), wide(6));
+            part(box, "⬜ عمليات في البنك لم تُسجَّل", r.coming);
+            part(box, "🧾 رسوم لم تُسجَّل", -r.feeSum);
+            part(box, "📒 مسجّلة عندك وليست في البنك", r.alone);
+            part(box, "✌️ محسوبة مرتين", r.doubled);
+            part(box, "⛔ اختفت من البنك", r.gone);
+            part(box, Math.abs(r.older) < StatementCheck.SMALL ? "▫️ فرق صغير" : "🕓 أقدم من هذه الصفحة", r.older);
+        }
+        // «هل سُحبت؟»
+        boolean left = false;
+        for (StatementRead.Op op : r.missing) left |= op.way <= 0;
+        for (StatementRead.Op op : r.left) left |= op.way <= 0;
+        if (gapNow <= -0.5 && !gap && !left && !page.picture) box.addView(text("لم يُسحب منه شيء غير مسجّل" + since() + ".", 13, DIM, false), wide(5));
         body.addView(box, wide(8));
     }
 
@@ -628,9 +768,34 @@ final class KlasPanel {
         body.addView(text("📒 في STAR NET ولم أجدها في الكشف:", 14, Color.WHITE, true), wide(12));
         for (int i = 0; i < Math.min(LISTED, r.extra.size()); i++) {
             org.json.JSONObject m = r.extra.get(i);
-            body.addView(text((m.optBoolean("in") ? "⬇️ " : "⬆️ ") + his(m.optDouble("v")) + " · " + when(m.optString("d")) + " · \u2068" + m.optString("l") + "\u2069", 13, DIM, false), wide(4));
+            doubt(m, r.why.get(m), r.cause.contains(m));
         }
         if (r.extra.size() > LISTED) body.addView(text("و" + (r.extra.size() - LISTED) + " غيرها.", 13, DIM, false), wide(4));
+    }
+
+    /** «أو يسألني عن عمليات»: one record of his that the bank does not show; a tap opens it in STAR NET. */
+    private void doubt(org.json.JSONObject m, String why, boolean cause) {
+        LinearLayout card = column();
+        card.setBackground(box(FIELD, 14, cause ? ORANGE : LINE));
+        card.setPadding(dp(12), dp(8), dp(12), dp(10));
+        card.addView(text((m.optBoolean("in") ? "⬇️ " : "⬆️ ") + his(m.optDouble("v")) + " · \u2068" + m.optString("l") + "\u2069", 15, Color.WHITE, true));
+        card.addView(text(when(m.optString("d")) + " · " + (why != null ? why : m.optBoolean("in") ? "هل وصل هذا المال إلى هذا الحساب فعلًا؟" : "هل خرج هذا المال من هذا الحساب فعلًا؟"), 13, DIM, false), wide(3));
+        String route = m.optString("o");
+        if (PhoneShortcuts.isRoute(route)) {
+            card.addView(text("✏️ اضغط لتفتحها وتصحّحها", 13, Color.WHITE, true), wide(4));
+            card.setOnClickListener(v -> listener.onRoute(route));
+        }
+        body.addView(card, wide(6));
+    }
+
+    private void twice(StatementCheck.Result r) {
+        body.addView(text("✌️ محسوبة مرتين: كانت داخل آخر تصحيح للرصيد، ثم سجّلتها بعده:", 14, Color.WHITE, true), wide(12));
+        for (int i = 0; i < Math.min(LISTED, r.twice.size()); i++) {
+            org.json.JSONObject m = r.twice.get(i);
+            body.addView(text((m.optBoolean("in") ? "⬇️ " : "⬆️ ") + his(m.optDouble("v")) + " · " + when(m.optString("d")) + " · \u2068" + m.optString("l") + "\u2069", 13, DIM, false), wide(4));
+        }
+        if (r.twice.size() > LISTED) body.addView(text("و" + (r.twice.size() - LISTED) + " غيرها.", 13, DIM, false), wide(4));
+        body.addView(text("لا تحذفها، فهي دفعات صحيحة. اضغط «اجعله مثل البنك الآن».", 13, DIM, false), wide(4));
     }
 
     private static List<String> refs(java.util.Collection<StatementRead.Op> ops) {
@@ -642,7 +807,14 @@ final class KlasPanel {
     /** What the chosen ones are: nothing is recorded before he says. */
     private void choices(StatementCheck.Result r) {
         chosen.retainAll(r.missing);
-        if (chosen.isEmpty()) return;
+        if (chosen.isEmpty()) {
+            // always in sight, under the list
+            if (!Double.isNaN(r.bank) && Math.abs(r.bank - r.books) >= 0.5) foot.addView(wideButton("⚖️ اجعله مثل البنك الآن", BLUE, v -> {
+                fixing = true;
+                draw();
+            }), high(8));
+            return;
+        }
         List<ReceiptRead.Receipt> list = new ArrayList<>();
         double sum = 0;
         for (StatementRead.Op op : chosen) {
@@ -689,13 +861,13 @@ final class KlasPanel {
             ReceiptRead.Receipt op = receipt.ops.get(i);
             ReceiptDesk.Known k = i < knownOps.size() ? knownOps.get(i) : new ReceiptDesk.Known();
             LinearLayout card = column();
-            card.setBackground(box(FIELD, 14, k.used != null ? RED : k.checked != null ? ORANGE : LINE));
+            card.setBackground(box(FIELD, 14, k.used != null ? RED : k.checked != null || k.asked != null ? ORANGE : LINE));
             card.setPadding(dp(12), dp(8), dp(12), dp(10));
             String way = op.credit ? "شحن رصيد" : op.in || k.mine ? "⬇️ وصلت" : k.left ? "⬆️ خرجت" : "";
             card.addView(text((op.amount > 0 ? money(op.amount, op.unit) : "المبلغ غير مقروء") + (way.isEmpty() ? "" : " · " + way), 16, Color.WHITE, true));
             String who = op.in || k.mine ? op.from : op.to;
             card.addView(text((op.on == null ? "" : "\u2066" + op.on.substring(8, 10) + "/" + op.on.substring(5, 7) + (op.on.length() > 10 ? " " + op.on.substring(11, 16) : "") + "\u2069 · ") + (who == null ? "" : (op.in || k.mine ? "من " : "إلى ") + "\u2066" + who + "\u2069"), 13, DIM, false), wide(3));
-            String before = k.used != null ? k.used : k.checked;
+            String before = k.used != null ? k.used : k.asked != null ? k.asked : k.checked;
             if (before != null) card.addView(text("🔁 " + before, 13, Color.WHITE, true), wide(3));
             if (k.fake) card.addView(text("🔴 غالبًا مزوّر", 13, Color.WHITE, true), wide(3));
             card.setOnClickListener(v -> listener.onOperation(op));
