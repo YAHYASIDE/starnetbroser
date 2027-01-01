@@ -267,7 +267,8 @@ final class StatementCheck {
     /** The same way, written on its day or up to two days later; not one that says another number. */
     private static boolean near(StatementRead.Op op, Move m) {
         if (m.used || (op.way != 0 && op.way > 0 != m.in)) return false;
-        if (!m.ref.isEmpty() && m.ref.length() > 10 && (m.ref.startsWith("ST") == op.ref.startsWith("ST"))) return false;
+        // a Masrvi receipt with no number says nothing against the bank's own
+        if (!m.ref.isEmpty() && m.ref.length() > 10 && !MasrviRead.marked(m.ref) && (m.ref.startsWith("ST") == op.ref.startsWith("ST"))) return false;
         long later = Math.round((m.day - noon(op.on)) / (double) DAY);
         return (later >= 0 && later <= 2) || (m.at > 0 && Math.abs(m.at - op.at) <= 60 * MINUTE);
     }

@@ -26,6 +26,8 @@ final class WhoIsIt {
         String title = "";
         /** What is written in it. */
         List<String> lines = new ArrayList<>();
+        /** What stands over an opened picture (the sender, and when); null = no picture is open. */
+        List<String> over;
         /** The other side's number printed on the receipt. */
         String number;
         /** His own numbers: never a customer's. */

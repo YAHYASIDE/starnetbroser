@@ -239,6 +239,7 @@ final class MoneyPanel {
         ReceiptRead.Receipt r = receipts.list.get(0);
         // the bank showed no number: this one is ours
         if (r.ref.startsWith("ST")) return "🏦 من كشف البنك" + (r.on == null ? "" : " · \u2066" + r.on.replace('T', ' ').substring(0, Math.min(16, r.on.length())) + "\u2069");
+        if (MasrviRead.marked(r.ref)) return "🧾 إيصال مصرفي بلا رقم عملية";
         return "🧾 إيصال رقم \u2066" + r.ref + "\u2069";
     }
 

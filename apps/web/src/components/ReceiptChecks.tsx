@@ -10,6 +10,7 @@ import { normalizeSearchText } from "@/lib/homeInsights";
 import { homePaymentHref, type PaymentPrefill } from "@/lib/homeActions";
 import { loadUsedRefs, normalizeRef, usedRefText } from "@/lib/paymentRefs";
 import { loadLedgerStore, PAYMENT_METHODS } from "@/lib/ledgerStore";
+import { refText } from "@/lib/masrviPage";
 import { CFA_PER_SIFA, receiptDateLabel } from "@/lib/receiptCheck";
 import { firstChecks, loadReceiptChecks, saveReceiptChecks, type CheckLevel, type ReceiptCheck, type ReceiptPay } from "@/lib/receiptChecks";
 import { receiptOuguiya } from "@/lib/receiptMoney";
@@ -144,7 +145,7 @@ export function ReceiptChecksSheet({ onClose, onPay }: { onClose: () => void; on
                         <p key={w}>{w}</p>
                       ))}
                       <p>
-                        رقم العملية <bdi dir="ltr">{c.ref}</bdi>
+                        رقم العملية: <bdi>{refText(c.ref)}</bdi>
                       </p>
                       {c.on && (
                         <p>

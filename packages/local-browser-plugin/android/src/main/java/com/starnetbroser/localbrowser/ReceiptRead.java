@@ -68,6 +68,11 @@ final class ReceiptRead {
         boolean in;
         /** It pays for phone credit: no transfer. */
         boolean credit;
+        /** Masrvi (MasrviRead): the receiver's name, when no number is printed, and every letter around it. */
+        String name;
+        String letters;
+        /** What left = what arrived + the fees; `odd` = it does not add up. */
+        boolean adds, odd;
         /** The operations of a list page («Notifications», «Comptes»), top first. */
         final List<Receipt> ops = new ArrayList<>();
     }
@@ -315,6 +320,18 @@ final class ReceiptRead {
                 if (t == null) t = token(row(rows, i + 1));
                 if (t != null) refs.add(t);
             }
+        }
+        boolean masrvi = refs.isEmpty() && "masrvi".equals(out.bank);
+        if (refs.isEmpty() && (masrvi || "other".equals(out.bank)) && MasrviRead.page(rows, out)) {
+            out.on = date(rows, now, null);
+            return out;
+        }
+        if (masrvi) {
+            int top = MasrviRead.window(rows, out);
+            // WhatsApp's own date stands over the window
+            out.on = date(rows.subList(top, rows.size()), now, null);
+            if (out.on == null) out.on = date(rows, now, null);
+            if (out.ref != null) return out;
         }
         if (refs.isEmpty()) {
             // no label was read (an Arabic page): the only long number, or the one that is a Bankily number by itself
@@ -691,6 +708,10 @@ final class ReceiptRead {
             int n = r.ref.replaceAll("\\D", "").length();
             if (r.ref.startsWith("TR") && n == SEDAD_DIGITS) v.why.add("رقم سداد لا يحمل التاريخ، فلا يكشف التزوير وحده. فحصت هل جاء من قبل");
             else worse(v, WARN, "رقم سداد يكون " + ltr("TR") + " وبعده " + SEDAD_DIGITS + " رقمًا، وهذا " + n + ". كبّر الصورة وأعد الفحص");
+        } else if (MasrviRead.marked(r.ref)) {
+            if (r.odd) worse(v, WARN, "المبلغ والرسوم لا تساوي المجموع المكتوب. كبّر الصورة وأعد الفحص");
+            else v.why.add("المبلغ والرسوم تساوي المجموع");
+            v.why.add("هذا الشكل من مصرفي بلا رقم عملية" + (r.on == null ? "، ولا أقرأ تاريخه. انظر التاريخ في الصورة بنفسك" : "") + ". فحصت هل جاء نفس المبلغ من قبل");
         } else {
             String bank = bankLabel(r.bank);
             v.why.add("التزوير لا أعرفه إلا في بنكيلي." + (bank.isEmpty() ? "" : " هذا " + bank + ".") + " فحصت هل جاء من قبل فقط");

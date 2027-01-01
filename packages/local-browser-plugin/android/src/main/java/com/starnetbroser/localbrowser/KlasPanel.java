@@ -423,6 +423,7 @@ final class KlasPanel {
         if (known.bank != null && known.bankAmount == 0) body.addView(text("🏦 " + known.bank, 14, Color.parseColor("#7BE0A6"), true), wide(8));
         else if (!fake) body.addView(text("وصول المال يثبته إشعار البنك، لا الصورة.", 13, DIM, false), wide(8));
         if (receipt.to != null && !known.mine && !known.left && !fake) body.addView(wideButton("✅ هذا رقمي أو حسابي", FIELD, v -> listener.onRoute("/transfers?mine=" + receipt.to)), high(8));
+        else if (receipt.name != null && !known.mine && !fake) body.addView(wideButton("✅ هذا اسمي", FIELD, v -> listener.onRoute("/transfers?mine=" + android.net.Uri.encode(receipt.name))), high(8));
         if (!fake && known.bankAmount == 0 && known.used == null) record();
         again();
         body.addView(text(team(), 12, DIM, false), wide(8));
@@ -436,7 +437,7 @@ final class KlasPanel {
         }
         List<ReceiptRead.Receipt> one = java.util.Collections.singletonList(receipt);
         boolean to = known.mine || receipt.in;
-        boolean away = !to && (known.left || receipt.to != null);
+        boolean away = !to && (known.left || receipt.to != null || (receipt.name != null && known.named));
         if (!away) buttons(body, true, one);
         if (!to && away) buttons(body, false, one);
     }
@@ -670,10 +671,11 @@ final class KlasPanel {
         if (!his.isEmpty()) facts.addView(text(his, 14, DIM, true), wide(1));
         String bank = ReceiptRead.bankLabel(receipt.bank);
         if (!bank.isEmpty()) facts.addView(text("🏦 " + bank, 14, Color.WHITE, false), wide(3));
-        if (receipt.ref != null) facts.addView(text("🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
+        if (receipt.ref != null) facts.addView(text(MasrviRead.marked(receipt.ref) ? "🔢 بلا رقم عملية" : "🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
         if (receipt.on != null) facts.addView(text("📅 \u2066" + receipt.on.replace('T', ' ') + "\u2069", 14, Color.WHITE, false), wide(3));
         if (receipt.from != null) facts.addView(text("📤 المرسل \u2066" + receipt.from + "\u2069", 14, Color.WHITE, false), wide(3));
         if (receipt.to != null) facts.addView(text("👤 المستلم \u2066" + receipt.to + "\u2069" + (known.mine ? " · ✅ أنت" : ""), 14, Color.WHITE, false), wide(3));
+        else if (receipt.name != null || (known.mine && receipt.letters != null)) facts.addView(text("👤 المستلم " + (receipt.name == null ? "" : "\u2068" + receipt.name + "\u2069") + (known.mine ? " · ✅ أنت" : ""), 14, Color.WHITE, false), wide(3));
         else if (!receipt.in) facts.addView(text("👤 لم أقرأ المستلم. تأكد أنه رقمك", 14, Color.WHITE, false), wide(3));
         if (known.came != null) facts.addView(text("📥 " + known.came, 14, Color.WHITE, false), wide(3));
         body.addView(facts, wide(8));

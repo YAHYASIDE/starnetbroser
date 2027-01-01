@@ -38,6 +38,7 @@ import {
   StarlinkCost,
   updateEntry,
 } from "@/lib/ledgerStore";
+import { isMasrviMark } from "@/lib/masrviPage";
 import { computeDeviceAccountingSummary, computeExpectedShipmentProfit, computeShipmentProfit, starlinkCostUsd } from "@/lib/accountingStore";
 import { openDsNow } from "@/lib/renewals";
 import { currentCardBalanceUsd } from "@/lib/starlinkDebt";
@@ -1099,7 +1100,7 @@ export function LedgerDialog({
           {kind === "credit" && !plain && receiptRef && (
             <div className="ledger-proof-field">
               <span>
-                🧾 إيصال رقم <bdi dir="ltr">{receiptRef}</bdi>
+                🧾 {isMasrviMark(receiptRef) ? "إيصال مصرفي بلا رقم عملية" : <>إيصال رقم <bdi dir="ltr">{receiptRef}</bdi></>}
               </span>
               <button type="button" className="text-action" onClick={() => setReceiptRef("")}>
                 إزالة

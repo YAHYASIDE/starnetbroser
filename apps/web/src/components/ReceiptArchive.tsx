@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
 import { LEVEL, removeReceiptCheck, useDevices } from "@/components/ReceiptChecks";
 import { normalizeSearchText } from "@/lib/homeInsights";
+import { refText } from "@/lib/masrviPage";
 import { normalizeRef } from "@/lib/paymentRefs";
 import { archiveOf, picKey, receiptsWord, type ArchivedReceipt, type PicsAnswer } from "@/lib/receiptArchive";
 import { receiptDateLabel } from "@/lib/receiptCheck";
@@ -118,7 +119,7 @@ export function ReceiptArchiveSheet({ onClose, onPay }: { onClose: () => void; o
             <div>
               <dt>رقم العملية</dt>
               <dd>
-                <bdi dir="ltr">{one.ref}</bdi>
+                <bdi>{refText(one.ref)}</bdi>
               </dd>
             </div>
             {one.on && (

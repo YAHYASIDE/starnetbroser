@@ -54,6 +54,10 @@ final class ReceiptDesk {
         boolean left;
         /** Its number is not the bank's: not to be recorded (a list page says it on its line). */
         boolean fake;
+        /** Another Masrvi receipt of the same amount, when one of the two has no number. */
+        String alike;
+        /** He wrote a name of his (a receipt that prints only the receiver's name). */
+        boolean named;
         /** The list has come from the app. */
         boolean listed;
         /** When this phone last heard from the team (ms; 0 = in no team, or not told). */
@@ -154,8 +158,12 @@ final class ReceiptDesk {
     }
 
     private static List<String> numbers(JSONObject all) {
+        return texts(all, "mine");
+    }
+
+    private static List<String> texts(JSONObject all, String key) {
         List<String> out = new ArrayList<>();
-        JSONArray list = all == null ? null : all.optJSONArray("mine");
+        JSONArray list = all == null ? null : all.optJSONArray(key);
         for (int i = 0; list != null && i < list.length(); i++) out.add(list.optString(i));
         return out;
     }
@@ -209,7 +217,9 @@ final class ReceiptDesk {
         JSONObject all = load(context);
         out.listed = all != null;
         List<String> his = numbers(all);
-        out.mine = ReceiptRead.isMine(r.to, his);
+        List<String> names = texts(all, "names");
+        out.named = !names.isEmpty();
+        out.mine = ReceiptRead.isMine(r.to, his) || MasrviRead.isMine(r, names);
         out.left = r.credit || (!r.in && !out.mine && ReceiptRead.isMine(r.from, his));
         JSONArray list = all == null ? null : all.optJSONArray("list");
         for (int i = 0; list != null && i < list.length(); i++) {
@@ -220,6 +230,7 @@ final class ReceiptDesk {
             String text = k.optString("t");
             if (out.order == null) out.order = ReceiptRead.outOfOrder(r.ref, r.on, its, k.has("d") ? k.optString("d") : null);
             boolean before = "c".equals(kind) && !k.optString("i").equals(self);
+            if (before && "masrvi".equals(r.bank) && "masrvi".equals(k.optString("b")) && MasrviRead.alike(ref, r.on, r.amount, its, k.has("o") ? k.optString("o") : null, k.optDouble("a", 0))) out.alike = text;
             if (its.equals(ref)) {
                 if ("p".equals(kind)) out.used = text;
                 else if ("r".equals(kind) && out.used == null) out.used = text;
@@ -239,6 +250,7 @@ final class ReceiptDesk {
             String its = key(c.optString("ref"));
             if (out.order == null && !ReceiptRead.FAKE.equals(c.optString("level"))) out.order = ReceiptRead.outOfOrder(r.ref, r.on, its, c.has("on") ? c.optString("on") : null);
             String text = "فحصته أنت · " + when(c.optLong("at")) + (ReceiptRead.FAKE.equals(c.optString("level")) ? " · وكان غالبًا مزوّرًا" : "");
+            if ("masrvi".equals(r.bank) && "masrvi".equals(c.optString("bank")) && MasrviRead.alike(ref, r.on, r.amount, its, c.has("on") ? c.optString("on") : null, c.optDouble("amount", 0))) out.alike = text;
             if (its.equals(ref)) {
                 if (out.checked == null) out.checked = text;
             } else if (second != null && second.equals(second(its)) && out.twin == null) out.twin = text;

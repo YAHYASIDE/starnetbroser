@@ -6,9 +6,10 @@
  */
 
 import { bankilyStamp } from "./bankilyRef";
+import { readMasrvi } from "./masrviPage";
 
 export interface WalletRead {
-  bank: "bankily" | "sedad";
+  bank: "bankily" | "sedad" | "masrvi";
   ref?: string;
   amount?: number;
   unit?: "CFA" | "MRU";
@@ -226,7 +227,12 @@ export function readWalletPage(rows: string[], now: number): WalletRead | null {
   if (refs.length > 1) return { bank: "bankily", ops: refs.map((ref) => ({ bank: "bankily", ref })) };
   const tr = refs.length ? null : SEDAD_REF.exec(text);
   const bank = refs.length ? "bankily" : tr || /(?<![a-z])sedad(?![a-z])/i.test(text) ? "sedad" : null;
-  if (!bank) return null;
+  if (!bank) {
+    const his = readMasrvi(rows, /orange|amanty|(?<![a-z])(?:nita|wave|click)(?![a-z])|moov/i.test(text));
+    if (!his) return null;
+    const { top = 0, ...read } = his;
+    return clean({ bank: "masrvi", ...read, unit: "MRU", at: readDate(rows.slice(top), now, null) ?? readDate(rows, now, null) });
+  }
   const ref = refs[0] ?? (tr ? `TR${digits(tr[1]!)}` : undefined);
   const from = labelled(rows, SENDER);
   let to = labelled(rows, RECEIVER);

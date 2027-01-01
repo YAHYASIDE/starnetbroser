@@ -9,7 +9,7 @@ import { savedToDisk } from "./bigStorage";
 import { cfOn, loadCfState } from "./cfSync";
 import { browserLinkStorage, loadLinkConfig, loadLinkState } from "./deviceLink";
 import { writeCount } from "./linkDirty";
-import { MY_NUMBERS_KEY } from "./myNumbers";
+import { loadMyNames, MY_NAMES_KEY, MY_NUMBERS_KEY } from "./myNumbers";
 import { digitsOnly } from "./receiptCheck";
 import { addChecks, cleanChecks, knownRefs, loadReceiptChecks, RECEIPT_CHECKS_KEY, saveReceiptChecks } from "./receiptChecks";
 import { receiptMoneyNow } from "./receiptMoneyRun";
@@ -35,6 +35,7 @@ const STORES = [
   "starnet_party_adjustments_v1",
   "starnet_rep_settlements_v1",
   MY_NUMBERS_KEY,
+  MY_NAMES_KEY,
 ] as const;
 
 /** When this phone last heard from the team (ms); 0 = it is in no team. */
@@ -82,7 +83,7 @@ export async function receiptChecksRound(before: () => Promise<void>): Promise<n
     phone: shotsPhoneId(),
     now: Date.now(),
   });
-  const ok = await askKlas(JSON.stringify({ known: { mine: mine.map(digitsOnly).filter((n) => n.length >= 8), list } }));
+  const ok = await askKlas(JSON.stringify({ known: { mine: mine.map(digitsOnly).filter((n) => n.length >= 8), names: loadMyNames().map((n) => n.id), list } }));
   if (ok?.saved) sent = key;
   return kept;
 }

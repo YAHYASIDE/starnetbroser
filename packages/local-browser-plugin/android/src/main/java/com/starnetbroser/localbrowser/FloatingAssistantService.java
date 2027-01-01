@@ -610,6 +610,8 @@ public class FloatingAssistantService extends Service {
         WhoIsIt.Clues c = new WhoIsIt.Clues();
         c.lines = new java.util.ArrayList<>(lines);
         ChatEyes.Chat chat = ChatEyes.read(eyes);
+        // an opened picture: the line over it says when it was sent
+        if (chat == null && ChatEyes.isChat(app)) c.over = new java.util.ArrayList<>(lines);
         if (chat == null) chat = ChatEyes.behind(app);
         if (chat != null) {
             c.title = chat.title;
@@ -689,6 +691,7 @@ public class FloatingAssistantService extends Service {
         BinanceWatch.Withdrawal out = !AssistantAccessibilityService.binanceInFront() ? null : BinanceWatch.screen(rows, System.currentTimeMillis());
         if (out != null && MoneyLineService.offer(this, out, true)) return;
         ReceiptRead.Receipt read = ReceiptRead.parse(rows, System.currentTimeMillis());
+        if (MasrviRead.marked(read.ref)) read.ref = MasrviRead.dated(read.ref, around == null ? null : around.over, System.currentTimeMillis());
         check(read);
         if (!read.ops.isEmpty()) list = read;
     }
@@ -711,6 +714,11 @@ public class FloatingAssistantService extends Service {
     private ReceiptRead.Verdict verdict(ReceiptRead.Receipt r, ReceiptDesk.Known known, long now) {
         ReceiptRead.Verdict v = ReceiptRead.judge(r, ReceiptDesk.mine(this), now);
         if (known.order != null) ReceiptRead.worse(v, ReceiptRead.WARN, known.order);
+        if (known.alike != null) ReceiptRead.worse(v, ReceiptRead.WARN, "إيصال مصرفي بنفس المبلغ: " + known.alike + ". قارن التاريخ والساعة في الصورتين (الأرشيف)");
+        if (r.name != null && !known.mine) {
+            if (known.named) ReceiptRead.worse(v, ReceiptRead.WARN, "المستلم «\u2068" + r.name + "\u2069» ليس اسمك");
+            else v.why.add("المستلم مكتوب بالاسم فقط. إن كان اسمك فاضغط «هذا اسمي» مرة واحدة");
+        }
         return v;
     }
 

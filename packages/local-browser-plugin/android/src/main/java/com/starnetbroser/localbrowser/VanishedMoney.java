@@ -77,7 +77,7 @@ final class VanishedMoney {
             JSONObject m = records.get(e);
             if (m == null) continue;
             e.put("l", m.optString("l")).put("d", m.optString("d"));
-            if (m.has("r") && !m.optString("r").startsWith("ST")) e.put("m", m.optString("r"));
+            if (m.has("r") && !m.optString("r").startsWith("ST") && !MasrviRead.marked(m.optString("r"))) e.put("m", m.optString("r"));
         }
     }
 
