@@ -846,7 +846,7 @@ final class KlasPanel {
         if (receipt.ref != null) facts.addView(text(MasrviRead.marked(receipt.ref) ? "🔢 بلا رقم عملية" : "🔢 \u2066" + receipt.ref + "\u2069", 14, Color.WHITE, false), wide(3));
         if (receipt.on != null) facts.addView(text("📅 \u2066" + receipt.on.replace('T', ' ') + "\u2069", 14, Color.WHITE, false), wide(3));
         if (receipt.from != null) facts.addView(text("📤 المرسل \u2066" + receipt.from + "\u2069", 14, Color.WHITE, false), wide(3));
-        if (receipt.to != null) facts.addView(text("👤 المستلم \u2066" + receipt.to + "\u2069" + (known.mine ? " · ✅ أنت" : ""), 14, Color.WHITE, false), wide(3));
+        if (receipt.to != null) facts.addView(text("👤 المستلم \u2066" + receipt.to.replaceFirst("^222(?=\\d{8}$)", "") + "\u2069" + (known.mine ? " · ✅ أنت" : ""), 14, Color.WHITE, false), wide(3));
         else if (receipt.name != null || (known.mine && receipt.letters != null)) facts.addView(text("👤 المستلم " + (receipt.name == null ? "" : "\u2068" + receipt.name + "\u2069") + (known.mine ? " · ✅ أنت" : ""), 14, Color.WHITE, false), wide(3));
         else if (!receipt.in) facts.addView(text("👤 لم أقرأ المستلم. تأكد أنه رقمك", 14, Color.WHITE, false), wide(3));
         if (known.came != null) facts.addView(text("📥 " + known.came, 14, Color.WHITE, false), wide(3));

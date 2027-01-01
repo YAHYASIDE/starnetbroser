@@ -24,8 +24,30 @@ export interface MasrviRead {
   top?: number;
 }
 
+/** «8.1OO, 00» → «8.100,00»: as the reader writes a zero, and the space it puts after a comma. */
+const figures = (row: string) => row.replace(/(?<=[\d.,])o{1,3}(?![a-z])/gi, (o) => "0".repeat(o.length)).replace(/(?<=\d)\s?([.,])\s?(?=\d{2,3}(?!\d))/g, "$1");
+
+/** What arrived (cents) of the page's figures; 0 = it was not read, null = not its page. A fee is never taken for the money: native MasrviRead.settle. */
+function settle(all: { cents: number; minus: boolean }[]): number | null {
+  const [whole, ...others] = [...all].sort((a, b) => b.cents - a.cents || Number(b.minus) - Number(a.minus));
+  const rest = others.map((m) => m.cents);
+  const sum = rest.reduce((n, c) => n + c, 0);
+  const sent = rest[0]!;
+  if (sum === whole!.cents && (whole!.minus || sum > sent)) return sent;
+  if (sent * 2 >= whole!.cents) return whole!.minus ? sent : null;
+  const makes = (of: number[], left: number): boolean => left === 0 || of.some((c, i) => c <= left && makes(of.slice(i + 1), left - c));
+  // the first tax is one in a thousand of what arrived
+  const proved = rest.find((t, i) => t * 1000 < whole!.cents && t * 2000 > whole!.cents && makes(rest.filter((_, j) => j !== i).slice(0, 9), whole!.cents - t * 1001));
+  if (proved) return proved * 1000;
+  if (!whole!.minus) return rest.includes(whole!.cents / 1000) ? whole!.cents : null;
+  const left = whole!.cents - sum;
+  if (left % 100 === 0 && left * 2 > whole!.cents && rest.length >= 3) return left;
+  const tax = rest.find((t) => whole!.cents >= t * 1001 && (whole!.cents - t * 1001) * 20 <= whole!.cents);
+  return tax ? tax * 1000 : 0;
+}
+
 const moneyOf = (rows: string[]) =>
-  rows.flatMap((r, row) => (UNIT.test(r) ? [...r.matchAll(MONEY)].map((m) => ({ cents: Number(m[2]!.replace(/\D/g, "") + m[3]!), minus: m[1] !== "", row })) : [])).filter((m) => m.cents > 0);
+  rows.flatMap((r, row) => (UNIT.test(r) ? [...figures(r).matchAll(MONEY)].map((m) => ({ cents: Number(m[2]!.replace(/\D/g, "") + m[3]!), minus: m[1] !== "", row })) : [])).filter((m) => m.cents > 0);
 
 function phoneOf(rows: string[]): string | undefined {
   for (const r of rows) {
@@ -43,9 +65,8 @@ export function readMasrvi(rows: string[], other: boolean): MasrviRead | null {
   const all = moneyOf(rows);
   const to = phoneOf(rows);
   if (to && all.length > 1) {
-    const sorted = [...all].sort((a, b) => b.cents - a.cents || Number(b.minus) - Number(a.minus));
-    const [whole, sent, ...fees] = sorted as [(typeof all)[number], (typeof all)[number], ...typeof all];
-    if (whole.minus || (fees.length > 0 && fees.reduce((n, f) => n + f.cents, sent.cents) === whole.cents)) return { amount: sent.cents / 100, to };
+    const sent = settle(all);
+    if (sent !== null) return { ...(sent > 0 ? { amount: sent / 100 } : {}), to };
   }
   if (!named) return null;
   const refs = [...new Set(rows.flatMap((r) => r.match(REFERENCE) ?? []).filter((n) => !/^222\d{8}$/.test(n)))];

@@ -12,7 +12,7 @@ import java.util.regex.Pattern;
  *
  * The page «تفاصيل التحويل» prints no transaction number, and its date in digits the phone's reader does not know. Its figures are known by what they add up
  * to: what left the sender (with a minus) = what arrived + the taxes and the fees. On an Arabic page the receiver's phone comes out with its groups
- * backwards («01 00 00 22 222+»). It gets a mark of its own («MV…») from the amounts, the phone and the minute the picture was sent.
+ * backwards («01 00 00 22 222+»). A figure the reader missed is worked out from the others (settle). It gets a mark of its own («MV…») from the amounts, the phone and the minute the picture was sent.
  *
  * The window «تحويل إلى حساب» prints the amount, the whole with its fees, the receiver's NAME only, and a reference of nine digits.
  *
@@ -54,11 +54,22 @@ final class MasrviRead {
         }
     }
 
+    private static final Pattern ROUND = Pattern.compile("(?<=[\\d.,])[oO]{1,3}(?![A-Za-z])");
+    private static final Pattern LOOSE = Pattern.compile("(?<=\\d)\\s?([.,])\\s?(?=\\d{2,3}(?!\\d))");
+
+    /** «8.1OO, 00» → «8.100,00»: as the reader writes a zero, and the space it puts after a comma. */
+    private static String figures(String row) {
+        StringBuilder out = new StringBuilder(row);
+        Matcher m = ROUND.matcher(row);
+        while (m.find()) for (int i = m.start(); i < m.end(); i++) out.setCharAt(i, '0');
+        return LOOSE.matcher(out).replaceAll("$1");
+    }
+
     private static List<Money> money(List<String> rows) {
         List<Money> out = new ArrayList<>();
         for (int i = 0; i < rows.size(); i++) {
             if (!UNIT.matcher(rows.get(i)).find()) continue;
-            Matcher m = MONEY.matcher(rows.get(i));
+            Matcher m = MONEY.matcher(figures(rows.get(i)));
             while (m.find()) {
                 long cents = Long.parseLong(m.group(2).replaceAll("\\D", "") + m.group(3));
                 if (cents > 0) out.add(new Money(cents, !m.group(1).isEmpty(), i));
@@ -89,27 +100,69 @@ final class MasrviRead {
         String to = phone(rows);
         List<Money> all = money(rows);
         if (to == null || all.size() < 2) return false;
-        Money whole = all.get(0);
-        for (Money m : all) if (m.cents > whole.cents || (m.cents == whole.cents && m.minus)) whole = m;
-        Money sent = null;
-        long rest = 0;
-        for (Money m : all) {
-            if (m == whole) continue;
-            if (sent == null || m.cents > sent.cents) {
-                rest += sent == null ? 0 : sent.cents;
-                sent = m;
-            } else rest += m.cents;
-        }
-        boolean adds = sent.cents + rest == whole.cents;
-        if (!whole.minus && !(adds && rest > 0)) return false;
+        long[] found = settle(all);
+        if (found == null) return false;
         out.bank = "masrvi";
         out.to = to;
-        out.amount = sent.cents / 100d;
+        out.amount = found[0] / 100d;
         out.unit = "MRU";
-        out.adds = adds;
-        out.odd = !adds;
-        out.ref = MARK + sent.cents + "T" + whole.cents + "R" + to.substring(to.length() - 4);
+        out.adds = found[2] == ADDS || found[2] == WORKED_OUT;
+        out.odd = found[2] == ODD;
+        out.figured = found[2] == WORKED_OUT ? "لم أقرأ المبلغ نفسه، فحسبته من المجموع ناقص الضرائب والرسوم" : found[2] == FROM_TAX ? "لم أقرأ المبلغ نفسه، فحسبته من سطر الضريبة. قارنه بالصورة" : found[2] == NO_WHOLE ? "لم أقرأ المجموع. المبلغ يوافق سطر الضريبة" : found[2] == UNREAD ? "لم أقرأ المبلغ، وما قرأته ضرائب ورسوم. كبّر الصورة وأعد الفحص" : null;
+        out.sure = found[2] == WORKED_OUT || found[2] == NO_WHOLE;
+        out.ref = MARK + found[0] + "T" + found[1] + "R" + to.substring(to.length() - 4);
         return true;
+    }
+
+    private static final int ADDS = 0, ODD = 1, WORKED_OUT = 2, FROM_TAX = 3, NO_WHOLE = 4, UNREAD = 5;
+    /** The first tax is one in a thousand of what arrived: 5.000,00 → 5,00. */
+    private static final long TAX = 1000;
+
+    /**
+     * What arrived, what left (cents), and how it is known; null = not its page. The reader may miss a figure: a fee is never taken for the money
+     * (his Jan 1 2027 picture: the amount was missed, and the 9 MRU of fees were shown as the payment).
+     */
+    private static long[] settle(List<Money> all) {
+        Money whole = all.get(0);
+        for (Money m : all) if (m.cents > whole.cents || (m.cents == whole.cents && m.minus)) whole = m;
+        List<Long> rest = new ArrayList<>();
+        long sum = 0, sent = 0;
+        for (Money m : all) {
+            if (m == whole) continue;
+            rest.add(m.cents);
+            sum += m.cents;
+            sent = Math.max(sent, m.cents);
+        }
+        if (sum == whole.cents && (whole.minus || sum > sent)) return new long[] { sent, whole.cents, ADDS };
+        if (sent * 2 >= whole.cents) return whole.minus ? new long[] { sent, whole.cents, ODD } : null;
+        // what arrived was not read: the whole without the fees, when the tax line says the same
+        for (long tax : rest) {
+            long amount = tax * TAX;
+            if (amount < whole.cents && amount * 2 > whole.cents && makes(rest, rest.indexOf(tax), whole.cents - amount - tax)) return new long[] { amount, whole.cents, WORKED_OUT };
+        }
+        if (!whole.minus) {
+            if (rest.contains(whole.cents / TAX) && whole.cents % TAX == 0) return new long[] { whole.cents, whole.cents + sum, NO_WHOLE };
+            return null;
+        }
+        long left = whole.cents - sum;
+        if (left % 100 == 0 && left * 2 > whole.cents && rest.size() >= 3) return new long[] { left, whole.cents, WORKED_OUT };
+        for (long tax : rest) {
+            long fees = whole.cents - tax * TAX - tax;
+            if (fees >= 0 && fees * 20 <= whole.cents) return new long[] { tax * TAX, whole.cents, FROM_TAX };
+        }
+        return new long[] { 0, whole.cents, UNREAD };
+    }
+
+    /** Some of `of`, without the one at `but`, make `sum` together. */
+    private static boolean makes(List<Long> of, int but, long sum) {
+        int n = Math.min(of.size(), 10);
+        for (int set = 0; set < 1 << n; set++) {
+            if (but < n && (set >> but & 1) == 1) continue;
+            long got = 0;
+            for (int i = 0; i < n; i++) if ((set >> i & 1) == 1) got += of.get(i);
+            if (got == sum) return true;
+        }
+        return false;
     }
 
     /** The window with a reference. The bank's name is printed in it. Gives the row its words start at. */

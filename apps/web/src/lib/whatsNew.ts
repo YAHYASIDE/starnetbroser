@@ -31,6 +31,20 @@ export interface WhatsNewRelease {
 /** Newest first. */
 export const WHATS_NEW: WhatsNewRelease[] = [
   {
+    id: "2027-01-01-masrvi-amount",
+    date: "2027-01-01",
+    title: "🏛️ المبلغ الصحيح في إيصال مصرفي",
+    steps: [
+      {
+        path: "/transfers",
+        target: "klas-receipts",
+        title: "الرسوم ليست المبلغ",
+        before: "أحيانًا كان يعرض رسوم المرسل (مثل 7,50) كأنها الدفعة.",
+        after: "يعرض ما وصل إليك فقط. إن لم يقرأ المبلغ يحسبه من المجموع ناقص الضرائب والرسوم، ويقول ذلك. وإن لم يستطع يقول «المبلغ غير مقروء».",
+      },
+    ],
+  },
+  {
     id: "2027-01-01-same-as-bank",
     date: "2027-01-01",
     title: "⚖️ كلاص يقول لماذا رصيد البنك مختلف",

@@ -73,6 +73,9 @@ final class ReceiptRead {
         String letters;
         /** What left = what arrived + the fees; `odd` = it does not add up. */
         boolean adds, odd;
+        /** How the amount is known when it, or the whole, was not read; `sure` = the other figures prove it. */
+        String figured;
+        boolean sure;
         /** The operations of a list page («Notifications», «Comptes»), top first. */
         final List<Receipt> ops = new ArrayList<>();
     }
@@ -710,6 +713,8 @@ final class ReceiptRead {
             else worse(v, WARN, "رقم سداد يكون " + ltr("TR") + " وبعده " + SEDAD_DIGITS + " رقمًا، وهذا " + n + ". كبّر الصورة وأعد الفحص");
         } else if (MasrviRead.marked(r.ref)) {
             if (r.odd) worse(v, WARN, "المبلغ والرسوم لا تساوي المجموع المكتوب. كبّر الصورة وأعد الفحص");
+            else if (r.figured != null && r.sure) v.why.add(r.figured);
+            else if (r.figured != null) worse(v, WARN, r.figured);
             else v.why.add("المبلغ والرسوم تساوي المجموع");
             v.why.add("هذا الشكل من مصرفي بلا رقم عملية" + (r.on == null ? "، ولا أقرأ تاريخه. انظر التاريخ في الصورة بنفسك" : "") + ". فحصت هل جاء نفس المبلغ من قبل");
         } else {

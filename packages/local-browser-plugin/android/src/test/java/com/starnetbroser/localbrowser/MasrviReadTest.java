@@ -59,6 +59,32 @@ public class MasrviReadTest {
         assertEquals(ReceiptRead.WARN, ReceiptRead.judge(read("02 00 00 33 222+  MRU 5,00", "MRU 5.000,00  -5.005,00 MRU"), MINE, NOW).level);
     }
 
+    /** His Jan 1 2027 picture: the reader missed what arrived, and a fee was shown as the payment. */
+    @Test
+    public void aFeeIsNeverThePayment() {
+        String ref = "MV640000T641540R0001", to = "01 00 00 22 222+  MRU 6,40";
+        // all read · the amount with letters, spaces · the amount missed · its row cut
+        for (String amount : new String[] { "MRU 6.400,00", "MRU 6.4OO,00", "MRU 6.400, 00", "MRU 6.400,OO", "MRU", "6.400,0", "MRU 400,00" }) {
+            ReceiptRead.Receipt r = read(to, amount, "pgw MRU 7,50  -6.415,40 MRU", "MRU 1,50");
+            assertEquals(amount, 6400, r.amount, 0);
+            assertEquals(amount, ref, r.ref);
+            assertEquals(amount, ReceiptRead.PLAIN, ReceiptRead.judge(r, MINE, NOW).level);
+        }
+        // the tax line missed: the whole without what was read is no round sum, and nothing says how much it is
+        ReceiptRead.Receipt none = read("01 00 00 22 222+", "MRU 7,50  -6.415,40 MRU", "MRU 1,50");
+        assertEquals(0, none.amount, 0);
+        assertEquals(ReceiptRead.WARN, ReceiptRead.judge(none, MINE, NOW).level);
+        // a fee missed too: from the tax, and he is told to look
+        ReceiptRead.Receipt tax = read(to, "MRU 7,50  -6.415,40 MRU");
+        assertEquals(6400, tax.amount, 0);
+        assertEquals(ReceiptRead.WARN, ReceiptRead.judge(tax, MINE, NOW).level);
+        // the minus, or the whole, was not read
+        assertEquals(6400, read(to, "MRU 7,50  6.415,40 MRU", "MRU 1,50").amount, 0);
+        assertEquals(ref, read(to, "MRU 6.400,00  MRU 7,50", "MRU 1,50").ref);
+        // figures that are no such page
+        assertNull(read("+222 22 00 00 01", "MRU 6.400,00", "MRU 20,00").ref);
+    }
+
     @Test
     public void theWindowWithAName() {
         ReceiptRead.Receipt r = read("MD HK", "10:05 ,2025/10/14", "Jlg> Jl Jug", "MRU 3000.00 Jlwl", "pguu JoLiw JLozVl", "Demo Personne JI (MRU 3005.00", "gzyoJI) Masrvi S", "14/10/2025 &L (160000123", ".09:20:31", "+222", "OK");

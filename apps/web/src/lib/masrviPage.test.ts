@@ -12,6 +12,14 @@ describe("🏛️ Masrvi's receipts (invented)", () => {
     expect(readWalletPage(PAGE, NOW)).toEqual({ bank: "masrvi", amount: 5000, unit: "MRU", to: "22222000001" });
     expect(readMasrvi(["+222 22 00 00 01  MRU 700,00", "-700,00 MRU"], false)).toEqual({ amount: 700, to: "22222000001" });
   });
+  it("a fee is never the payment, whatever was not read", () => {
+    const to = "01 00 00 22 222+  MRU 6,40";
+    for (const amount of ["MRU 6.400,00", "MRU 6.4OO,00", "MRU 6.400, 00", "MRU", "MRU 400,00"]) expect(readMasrvi([to, amount, "MRU 7,50  -6.415,40 MRU", "MRU 1,50"], false)?.amount).toBe(6400);
+    expect(readMasrvi([to, "MRU 7,50  -6.415,40 MRU"], false)?.amount).toBe(6400);
+    expect(readMasrvi([to, "MRU 6.400,00  MRU 7,50", "MRU 1,50"], false)?.amount).toBe(6400);
+    expect(readMasrvi(["01 00 00 22 222+", "MRU 7,50  -6.415,40 MRU", "MRU 1,50"], false)).toEqual({ to: "22222000001" });
+    expect(readMasrvi(["+222 22 00 00 01", "MRU 6.400,00", "MRU 20,00"], false)).toBeNull();
+  });
   it("the window: its reference, its day, and not the whole with the fees", () => {
     expect(readWalletPage(WINDOW, NOW)).toEqual({ bank: "masrvi", ref: "160000123", amount: 3000, unit: "MRU", at: "2025-10-14T09:20" });
   });
