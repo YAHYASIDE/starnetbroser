@@ -1,0 +1,1 @@
+package androidx.webkit; public class WebViewFeature { public static final String WEB_MESSAGE_LISTENER="a",DOCUMENT_START_SCRIPT="b"; public static boolean isFeatureSupported(String s){return true;} }

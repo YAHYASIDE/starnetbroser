@@ -52,6 +52,9 @@ what he means.
 - Native Android code lives in `packages/local-browser-plugin/android/...`. It can't be compiled in
   this container (no Android SDK) - CI compiles it, so keep native changes small and careful, and
   add the TS binding in `definitions.ts` + a stub in `web.ts`.
+  A Java test runs on the computer's regex engine, not on the phone's (ICU): on Dec 31 2026 one pattern the phone refuses
+  («[:.]» with a «:]» later) closed the app on every long press of «كلاص». Check new patterns on ICU too (Python `ctypes` +
+  `libicui18n`, `uregex_open`), and catch `LinkageError` as well as `RuntimeException` around what runs behind the floating buttons.
 - Never put a real password, email, card number, phone or rep code in code, tests or commits - even
   if it appears in his screenshots. Tests use fake values (`DemoPass-1`, `demo-sender`, `1234`).
   The only exception: his own public business contacts he asked to print (see
@@ -75,6 +78,17 @@ screenshots yourself, and stop the dev server afterwards (`pkill -f "next dev"` 
 normal, run it as its own command).
 
 ## 4. Ship
+
+- **🆕 Every update the operator will see gets a tour entry** (his Oct 2026 rule): add a release at the
+  TOP of `WHATS_NEW` in `apps/web/src/lib/whatsNew.ts` (new unique id, date, Arabic title) with one
+  step per visible change - `path` (the page), `target` (put `data-tour="<name>"` on the changed
+  element), `title`, `before` («كان») and `after` («الآن»), in his words. The app plays it once after
+  he installs the update; Settings → «🆕 ما الجديد» replays it. Several commits before one APK can
+  share one release (extend its steps). Check it with Playwright like any screen.
+
+- **📋 Keep «قائمة المتابعة» true** (his Nov 2026 rule - the list lives with Claude, NOT in the app):
+  `references/followups.md`. Finishing an item → remove it in the same commit; agreeing to something not built now,
+  postponing, or giving him steps to do → add it. Remind him of the open lines (Arabic, short) from time to time.
 
 - Commit on the working branch (`git branch --show-current`; at the time of writing
   `claude/local-isolated-browser`, PR #3). Message: an emoji + Arabic title line, then short Arabic
