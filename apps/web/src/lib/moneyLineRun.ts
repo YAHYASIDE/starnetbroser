@@ -20,7 +20,7 @@ import { writeCount } from "./linkDirty";
 import { statementNow, type ReadyStatement } from "./clientStatement";
 import { clientOfPick } from "./screenIndex";
 import { offerStatement, statementRoute, type StatementOf } from "./statementOffer";
-import { binanceForm, cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
+import { binanceForm, cleanLineSettings, lineChoices, lineForm, lineRows, lineTotal, MONEY_LINE_KEY, notInBooks, openMoves, recordPlaces, shortAmount, usdtForm, type Choice, type LineInput, type LineRow, type MoneyLineSettings } from "./moneyLine";
 import { answerNotices, cleanOps, receiptOf, saveQuickOp, usedReceipt, type OpResult, type PaidOp, type QuickOp } from "./moneyLineOps";
 import { loadAccountsBook, myMoneyNumbers } from "./moneyAccounts";
 import { loadRates } from "./myMoneyData";
@@ -172,7 +172,7 @@ async function makePicture(id: string, statement: ReadyStatement): Promise<void>
 
 /** Writes the operations waiting on the phone into «حسابي». `before`: read what the other page wrote first. Returns how many were written. */
 export async function takeQuickOps(before: () => Promise<void>): Promise<number> {
-  if (!lineAllowed()) return 0;
+  if (isRepWorkspace()) return 0;
   const ops = cleanOps((await askMoneyLine({ do: "take" }))?.ops);
   if (ops.length === 0) return 0;
   await before();
@@ -241,10 +241,25 @@ let last = { key: "", at: 0 };
 /** Without any sign of change the books are added up again this often. */
 const ANYWAY_MS = 5 * 60_000;
 
+let placesKey = "";
+
+/** 🧾 With the icons off, or on another manager's phone: «كلاص» still records a checked receipt over the apps, by the places' names alone. */
+async function sendPlaces(force: boolean): Promise<void> {
+  if (isRepWorkspace()) return;
+  const people = !lineAllowed();
+  const key = `${people}|${writeCount(["starnet_money_accounts_v1", "starnet_representatives_v1"])}`;
+  if (!force && key === placesKey) return;
+  const input: LineInput = { book: loadAccountsBook(), movements: [], moves: [] };
+  const { outCats, inCats, reps } = forms(input);
+  const state = await askMoneyLine({ do: "places", rows: recordPlaces(input.book, people), reps, ...(people ? {} : { outCats, inCats }) });
+  if (state) placesKey = key;
+}
+
 /** One look: nothing changed → nothing is added up. `force`: he just changed the settings. */
 export async function refreshMoneyLine(force = false): Promise<LineState | null> {
   const s = loadLineSettings();
   if (!s || (!s.line && !s.notice) || !lineAllowed()) {
+    await sendPlaces(force);
     // told once: a team phone that had it from before loses it, and is not told again every turn
     if (!force && (last.key === "off" || (!last.key && !(s?.line || s?.notice)))) return null;
     last = { key: "off", at: 0 };

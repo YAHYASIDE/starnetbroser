@@ -304,6 +304,26 @@ export function lineForm(input: LineInput, pick: string): LineForm {
   return { acts, to, said, ...(asks ? { asks } : {}) };
 }
 
+/** The ones about people: what another manager of the team records from the screen. */
+const PEOPLE: ActKind[] = ["client", "debt", "repin", "repout"];
+
+export type PlaceRow = Omit<LineRow, "value" | "text" | "open" | "untyped"> & { form: LineForm };
+
+/**
+ * 🧾 Where a checked receipt is recorded on a phone that does not show the icons (his Jan 2 2027 «لماذا يأخذني إلى هذا المكان؟»): each place by its
+ * name only. No balance and no amount goes to the phone - he does not want the others to see them («لا تجعل الخط يظهر لباقي المشرفين»). `people`: another
+ * manager's phone - a customer's or a rep's money only; nothing that takes from بينانس anywhere, for it is asked with its balance.
+ */
+export function recordPlaces(book: AccountsBook, people: boolean): PlaceRow[] {
+  const input: LineInput = { book, movements: [], moves: [] };
+  return lineChoices(input).flatMap(({ value: _v, text: _t, open: _o, untyped: _u, ...row }) => {
+    const form = lineForm(input, row.id);
+    if (form.asks || row.id.startsWith(`${CARD_PLACE}|`)) return [];
+    const acts = form.acts.filter((a) => a !== "usdt" && a !== "topup" && (!people || PEOPLE.includes(a)));
+    return acts.length ? [{ ...row, form: { acts, to: people ? [] : form.to, said: [] } }] : [];
+  });
+}
+
 /** 🔶 For a withdrawal the phone sees in Binance (BinanceWatch.java): بينانس in dollars, on the screen or not, and what left it lately - so the
  * same one is not written twice. */
 export function binanceForm(input: LineInput, choices: LineRow[], now: number): { row: LineRow & { short: string; form: LineForm }; outs: { v: number; at: number; label: string }[] } | null {

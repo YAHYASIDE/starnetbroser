@@ -15,6 +15,7 @@ import { CFA_PER_SIFA, receiptDateLabel } from "@/lib/receiptCheck";
 import { firstChecks, loadReceiptChecks, saveReceiptChecks, type CheckLevel, type ReceiptCheck, type ReceiptPay } from "@/lib/receiptChecks";
 import { receiptOuguiya } from "@/lib/receiptMoney";
 import { receiptMoneyNow } from "@/lib/receiptMoneyRun";
+import { devicesOfPick } from "@/lib/screenIndex";
 import { removePic } from "@/lib/receiptPics";
 import { loadAccounts } from "@/lib/telegramCommands";
 import { amountText, dayTime, SHOT_BANK_LABELS } from "@/lib/waReceipts";
@@ -76,6 +77,7 @@ export function ReceiptPaySheet({ pay, onClose }: { pay: ReceiptPay; onClose: ()
       accounts={accounts}
       clientStore={clients}
       ledgerStore={ledger}
+      first={devicesOfPick(pay.who, accounts)}
       onPick={(a) => router.push(homePaymentHref(a.id, prefillOf({ ...pay, amount: pay.amount ?? 0 })))}
       onClose={onClose}
     />

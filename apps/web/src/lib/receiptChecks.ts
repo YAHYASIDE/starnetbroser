@@ -173,16 +173,19 @@ export interface ReceiptPay {
   bank: string;
   amount?: number;
   unit?: "CFA" | "MRU";
+  /** Who «كلاص» knows it is from: a device, or `client:<id>`. */
+  who?: string;
 }
 
-/** `/transfers?pay=<number>&bank=…&amount=…&unit=…` */
+/** `/transfers?pay=<number>&bank=…&amount=…&unit=…&who=…` */
 export function parseReceiptPay(search: string): ReceiptPay | null {
   const q = new URLSearchParams(search);
   const ref = q.get("pay")?.trim() ?? "";
   if (normalizeRef(ref).length < 6) return null;
   const amount = Number(q.get("amount"));
   const unit = q.get("unit");
-  return { ref, bank: q.get("bank") ?? "other", ...(amount > 0 && Number.isFinite(amount) ? { amount } : {}), ...(unit === "CFA" || unit === "MRU" ? { unit } : {}) };
+  const who = q.get("who")?.trim().slice(0, 120);
+  return { ref, bank: q.get("bank") ?? "other", ...(amount > 0 && Number.isFinite(amount) ? { amount } : {}), ...(unit === "CFA" || unit === "MRU" ? { unit } : {}), ...(who ? { who } : {}) };
 }
 
 // ---- kept ----

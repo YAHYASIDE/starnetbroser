@@ -185,7 +185,7 @@ final class MoneyPanel {
 
         head.removeAllViews();
         head.addView(text(row == null ? "＋ على أي حساب؟" : row.optString("name"), 16, Color.WHITE, true), new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1));
-        if (row != null) head.addView(text("\u2066" + row.optString("text") + "\u2069 " + row.optString("unit"), 16, Color.WHITE, true));
+        if (row != null && row.has("text")) head.addView(text("\u2066" + row.optString("text") + "\u2069 " + row.optString("unit"), 16, Color.WHITE, true));
         TextView close = text("✕", 17, DIM, true);
         close.setGravity(Gravity.CENTER);
         close.setContentDescription("إغلاق");

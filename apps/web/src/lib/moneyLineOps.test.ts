@@ -7,8 +7,9 @@ import { loadLedgerStore } from "./ledgerStore";
 import { loadBankInbox, pendingSuggestions } from "./bankNotices";
 import { removeAdjustment, type AccountsBook, type MoneyAccount } from "./moneyAccounts";
 import { answerNotices, cleanOps, receiptOf, saveQuickOp, shareReceived, usedReceipt, type QuickOp } from "./moneyLineOps";
-import { lineAllowed, readLineChoices, usualChoices } from "./moneyLineRun";
-import { binanceForm, LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, shortAmount, shortName, usdtForm } from "./moneyLine";
+import { lineAllowed, readLineChoices, refreshMoneyLine, takeQuickOps, usualChoices } from "./moneyLineRun";
+import { devicesOfPick } from "./screenIndex";
+import { binanceForm, LINE_MOST, lineChoices, lineForm, lineTotal, placeColor, recordPlaces, shortAmount, shortName, usdtForm } from "./moneyLine";
 import { loadIncome } from "./myMoney";
 import { loadPartyAdjustments } from "./partyBalanceStore";
 import { loadPersonalExpenses } from "./personalExpenses";
@@ -415,5 +416,56 @@ describe("his phone only", () => {
     expect(lineAllowed()).toBe(true);
     link("m2");
     expect(lineAllowed()).toBe(false);
+  });
+});
+
+describe("🧾 a checked receipt on a phone without the icons", () => {
+  const link = (memberId: string) => window.localStorage.setItem("starnet.deviceLink", JSON.stringify({ apiKey: "demo", projectId: "demo", spaceId: "demo", key: "demo", memberId }));
+  /** The phone: what it was told, and what he wrote on it. */
+  const phone = (ops: QuickOp[] = []) => {
+    const told: Record<string, unknown>[] = [];
+    (window as unknown as Record<string, unknown>).StarnetLinkBg = {
+      moneyLine: (arg: string) => {
+        const ask = arg ? (JSON.parse(arg) as Record<string, unknown>) : { do: "off" };
+        told.push(ask);
+        return JSON.stringify({ canOverlay: true, canNotify: true, running: false, ...(ask.do === "take" ? { ops } : {}) });
+      },
+    };
+    return told;
+  };
+
+  it("another manager's phone gets the places by name: no balance, no amount, only people's money", async () => {
+    link("m2");
+    const told = phone();
+    await refreshMoneyLine(true);
+    const places = told.find((t) => t.do === "places")!;
+    const rows = places.rows as { id: string; bank?: string; form: { acts: string[] } }[];
+    expect(rows.find((r) => r.bank === "orange")).toMatchObject({ id: "o|SIFA", form: { acts: ["client", "debt", "repin", "repout"] } });
+    expect(rows.some((r) => r.id.startsWith("n|"))).toBe(false);
+    for (const r of rows) expect(Object.keys(r)).not.toEqual(expect.arrayContaining(["value"]));
+    expect(JSON.stringify(places)).not.toMatch(/100,?000|50,?000|"text"|"value"|"has"|بينانس/);
+  });
+
+  it("his own phone with the icons off records everything but what takes from بينانس", () => {
+    const rows = recordPlaces(book as unknown as AccountsBook, false);
+    expect(rows.find((r) => r.id === "b|MRU")!.form.acts).toEqual(["out", "client", "debt", "repin", "repout", "in", "move"]);
+    expect(rows.some((r) => r.id.startsWith("n|"))).toBe(false);
+  });
+
+  it("what another manager wrote over WhatsApp is recorded there, once", async () => {
+    link("m2");
+    window.localStorage.setItem("starnet_clients_v1", JSON.stringify({ c1: { id: "c1", name: "زبون تجريبي" } }));
+    const mine = op({ act: "client", to: "client:c1", pick: "o|SIFA", amount: 117_500, ref: "PP000000.0000.A00001", bank: "orange" });
+    phone([mine]);
+    expect(await takeQuickOps(async () => {})).toBe(1);
+    await takeQuickOps(async () => {});
+    expect(loadPartyAdjustments()).toMatchObject([{ partyId: "c1", direction: "weOwe", amount: 23_500, currencyCode: "SIFA", receiptRef: "PP000000.0000.A00001" }]);
+  });
+
+  it("in the app's own list: the devices of the one «كلاص» knew", () => {
+    const list = [{ id: "d1", clientId: "c1" }, { id: "d2", clientId: "c2" }, { id: "d3", clientId: "c1", deletedAt: "x" }];
+    expect(devicesOfPick("client:c1", list)).toEqual(["d1"]);
+    expect(devicesOfPick("d2", list)).toEqual(["d2"]);
+    expect(devicesOfPick(undefined, list)).toEqual([]);
   });
 });

@@ -115,6 +115,7 @@ describe("«سجّل دفعة زبون»", () => {
   it("the receipt comes to the page, then to the payment form", () => {
     expect(parseReceiptPay(`?pay=${TRUE}&bank=bankily&amount=1500&unit=MRU`)).toEqual({ ref: TRUE, bank: "bankily", amount: 1500, unit: "MRU" });
     expect(parseReceiptPay(`?pay=${TRUE}&bank=bankily`)).toEqual({ ref: TRUE, bank: "bankily" });
+    expect(parseReceiptPay(`?pay=${TRUE}&bank=orange&who=client%3Ac1`)).toEqual({ ref: TRUE, bank: "orange", who: "client:c1" });
     expect(parseReceiptPay("?q=x")).toBeNull();
     const href = homePaymentHref("d 1", { amount: 1500, currency: "MRU", method: "bankily", ref: TRUE });
     expect(parseHomePayment(href.slice(1))).toBe("d 1");

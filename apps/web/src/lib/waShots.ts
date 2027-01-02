@@ -133,7 +133,7 @@ export interface LineState {
   ops?: unknown;
 }
 
-type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "done"; results: { id: string; ok: boolean; text: string }[]; offer?: StatementOfferAsk } | { do: "picture"; id: string; base64?: string };
+type LineAsk = { line: boolean; notice: boolean; size: number; glass: number; rows: LineRow[]; [form: string]: unknown } | { do: "take" | "reset" } | { do: "places"; rows?: unknown[]; [form: string]: unknown } | { do: "done"; results: { id: string; ok: boolean; text: string }[]; offer?: StatementOfferAsk } | { do: "picture"; id: string; base64?: string };
 
 /** 🖼️ «أرسل له كشف حسابه», shown over the apps (native StatementOffer.java); `route` = where STAR NET shows the same when no picture could be made here. */
 export interface StatementOfferAsk {

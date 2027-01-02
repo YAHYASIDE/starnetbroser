@@ -65,6 +65,12 @@ export interface IndexedClient {
 const CLIENT_PICK = "client:";
 /** The customer he picked on the screen when it was not a device. */
 export const clientOfPick = (to: string | undefined): string | undefined => (to?.startsWith(CLIENT_PICK) ? to.slice(CLIENT_PICK.length) : undefined);
+/** The devices of whoever he picked, or whom «كلاص» knew: the customer's, or the device alone. */
+export function devicesOfPick(to: string | undefined, accounts: { id: string; clientId?: string | null; deletedAt?: string | null }[]): string[] {
+  if (!to) return [];
+  const client = clientOfPick(to);
+  return accounts.filter((a) => !a.deletedAt && (client ? a.clientId === client : a.id === to)).map((a) => a.id);
+}
 
 const plain = (v: string | undefined) => (v ?? "").toUpperCase().replace(/[^A-Z0-9]/g, "");
 /** A KIT is found with or without the word. */

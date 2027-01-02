@@ -54,6 +54,8 @@ public class MoneyLineService extends Service {
     private static final int NOTIFICATION_ID = 1006;
     private static final String PREFS = "starnet_money_line";
     private static final String KEY_STATE = "state";
+    /** 🧾 The banks a checked receipt is recorded on, where the icons are not shown (another manager's phone): names only, never an amount. */
+    private static final String KEY_PLACES = "places";
     private static final String KEY_FOLDED = "folded";
     private static final String KEY_OPS = "ops";
     /** The receipts recorded here: number → {at, id}, until the app's own list says it (ReceiptDesk). */
@@ -118,7 +120,7 @@ public class MoneyLineService extends Service {
 
     // ---- from the app ----
 
-    /** `arg` = {line, notice, size, glass, rows, outCats, inCats, usdt}; "" = stop; {do:"take"} = hand over what he wrote; {do:"done",
+    /** `arg` = {line, notice, size, glass, rows, outCats, inCats, usdt}; "" = stop; {do:"places", rows…} = where he may record with the icons off; {do:"take"} = hand over what he wrote; {do:"done",
      * results, offer?} = these are written, and whose statement he may send; {do:"picture", id, base64?} = that statement's picture; {do:"reset"} = the block back to the edge. Answers {canOverlay, canNotify, running, ops}. Any thread. */
     static JSONObject apply(Context context, String arg) {
         Context app = context.getApplicationContext();
@@ -133,6 +135,9 @@ public class MoneyLineService extends Service {
                 app.stopService(new Intent(app, MoneyLineService.class));
             } else if ("take".equals(what)) {
                 out.put("ops", take(app, System.currentTimeMillis()));
+            } else if ("places".equals(what)) {
+                if (ask.optJSONArray("rows") == null) prefs(app).edit().remove(KEY_PLACES).apply();
+                else prefs(app).edit().putString(KEY_PLACES, arg).apply();
             } else if ("done".equals(what)) {
                 written(app, ask.optJSONArray("results"));
                 if (ask.optJSONObject("offer") != null) StatementOffer.show(app, ask.optJSONObject("offer"));
@@ -209,9 +214,32 @@ public class MoneyLineService extends Service {
         return waits ? "سجّلته أنت · " + ReceiptDesk.when(r.optLong("at")) : null;
     }
 
-    /** The place a bank's receipts are recorded on, on the screen or not; null = this phone records none (not the main one, or the icons are off). */
+    /** He records from the screen here: the icons are on, or the app gave the places alone. */
+    static boolean records(Context context) {
+        return isWanted(context) || prefs(context).contains(KEY_PLACES);
+    }
+
+    /** What the small window is drawn from. */
+    static JSONObject recordState(Context context) {
+        if (isWanted(context)) return state(context);
+        try {
+            return new JSONObject(prefs(context).getString(KEY_PLACES, "{}"));
+        } catch (JSONException e) {
+            return new JSONObject();
+        }
+    }
+
+    /** The place a bank's receipts are recorded on, on any phone of his team; null = that bank is not in «حسابي». */
+    static JSONObject recordRow(Context context, String bank) {
+        return rowOf(records(context) ? recordState(context) : null, bank);
+    }
+
+    /** The same with its balance and its books: only where the icons are on. */
     static JSONObject bankRow(Context context, String bank) {
-        JSONObject state = isWanted(context) ? state(context) : null;
+        return rowOf(isWanted(context) ? state(context) : null, bank);
+    }
+
+    private static JSONObject rowOf(JSONObject state, String bank) {
         for (String list : new String[] {"rows", "more"}) {
             JSONArray all = state == null ? null : state.optJSONArray(list);
             for (int i = 0; all != null && i < all.length(); i++) {
@@ -956,7 +984,7 @@ public class MoneyLineService extends Service {
 
     /** 👤 From a customer's conversation: no receipt, he chooses where the money is; `act` is ready. */
     static View person(Context context, WindowManager windows, String act, java.util.List<WhoIsIt.Guess> who, MoneyPanel.Listener listener) {
-        return window(context, windows, state(context), null, null, null, who, act, listener);
+        return window(context, windows, recordState(context), null, null, null, who, act, listener);
     }
 
     /** `who`: the customers the receipt is likely from, the best first. */

@@ -304,7 +304,7 @@ public class FloatingAssistantService extends Service {
         });
     }
 
-    /** The customer whose conversation is on the screen: only where money is recorded from (his own phone). */
+    /** The customer whose conversation is on the screen: only where money is recorded from. */
     private List<WhoIsIt.Guess> chatWho = new java.util.ArrayList<>();
     private String talkingIn = "";
     /** ➕ {name, phone} of the one he talks with when they are no customer for sure; null = nobody to add. */
@@ -315,7 +315,7 @@ public class FloatingAssistantService extends Service {
         talkingIn = "";
         newcomer = null;
         AssistantAccessibilityService eyes = AssistantAccessibilityService.live();
-        if (eyes == null || lines == null || !MoneyLineService.isWanted(this) || !ChatEyes.isChat(eyes.appOnScreen())) return;
+        if (eyes == null || lines == null || !MoneyLineService.records(this) || !ChatEyes.isChat(eyes.appOnScreen())) return;
         try {
             WhoIsIt.Clues c = clues(eyes, lines);
             // the list of conversations names many: only inside one of them
@@ -898,21 +898,21 @@ public class FloatingAssistantService extends Service {
             k.fake = ReceiptRead.FAKE.equals(verdict(op, k, now).level);
             ops.add(k);
         }
-        JSONObject place = MoneyLineService.bankRow(this, r.ops.isEmpty() ? r.bank : r.ops.get(0).bank);
-        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).who(r.ops.isEmpty() && place != null ? guesses(java.util.Collections.singletonList(r)) : new java.util.ArrayList<>()).records(place, list != null && r != list && r.ops.isEmpty()));
+        JSONObject place = MoneyLineService.recordRow(this, r.ops.isEmpty() ? r.bank : r.ops.get(0).bank);
+        open(new KlasPanel(this, answers).receipt(r, verdict(r, known, now), known, LinkBackgroundService.isRunning()).operationsKnown(ops).who(r.ops.isEmpty() ? guesses(java.util.Collections.singletonList(r)) : new java.util.ArrayList<>()).records(place, list != null && r != list && r.ops.isEmpty()));
         receipt = r;
         receiptSaid = said(known);
     }
 
     /** 💸 The amount is written in the icons' own small window, on the receipt's bank. */
     private void openMoney(String act, List<ReceiptRead.Receipt> receipts) {
-        JSONObject row = MoneyLineService.bankRow(this, receipts.get(0).bank);
+        JSONObject row = MoneyLineService.recordRow(this, receipts.get(0).bank);
         if (row == null) return;
         List<WhoIsIt.Guess> who = guesses(receipts);
         final String chat = statement == null && around != null ? around.title : "";
         closePanel();
         closeMoney();
-        money = MoneyLineService.window(this, windowManager, MoneyLineService.state(this), row, new MoneyPanel.Receipts(act, receipts), who, new MoneyPanel.Listener() {
+        money = MoneyLineService.window(this, windowManager, MoneyLineService.recordState(this), row, new MoneyPanel.Receipts(act, receipts), who, new MoneyPanel.Listener() {
             @Override
             public void onSave(List<JSONObject> ops, String said) {
                 closeMoney();

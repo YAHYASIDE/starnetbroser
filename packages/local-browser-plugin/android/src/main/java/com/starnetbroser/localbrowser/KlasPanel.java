@@ -287,10 +287,18 @@ final class KlasPanel {
         return this;
     }
 
+    /** What may be written on that place from this phone. */
+    private org.json.JSONArray acts;
+
+    private boolean can(String act) {
+        return MoneyPanel.has(acts, act);
+    }
+
     private void from(JSONObject row) {
         place = row == null ? null : row.optString("name");
         JSONObject form = row == null ? null : row.optJSONObject("form");
-        buys = form != null && MoneyPanel.has(form.optJSONArray("acts"), "usdt");
+        acts = form == null ? null : form.optJSONArray("acts");
+        buys = can("usdt");
     }
 
     private int dp(float v) {
@@ -606,7 +614,7 @@ final class KlasPanel {
     /** 💸 His Dec 31 2026 «إضافة المبلغ بعد الفحص إلى بنكيلي أو لزبون أو إزالته عن زبون»: came to him = off a customer's debt, or only into the bank; went to another = on a customer. */
     private void record() {
         if (place == null) {
-            if (!known.left) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt))), high(8));
+            if (!known.left) body.addView(wideButton("💵 سجّل دفعة زبون", GREEN, v -> listener.onRoute(payRoute(receipt) + (who.isEmpty() || !who.get(0).sure ? "" : "&who=" + android.net.Uri.encode(who.get(0).id())))), high(8));
             return;
         }
         List<ReceiptRead.Receipt> one = java.util.Collections.singletonList(receipt);
@@ -626,12 +634,12 @@ final class KlasPanel {
         if (came) {
             where.addView(wideButton(many ? "👤 كلها من زبون واحد · ينقص دينه" : "👤 دفعة من " + (one == null ? "زبون" : "«\u2068" + one.name() + "\u2069»") + " · ينقص دينه", GREEN, v -> listener.onMoney("client", list)), high(8));
             where.addView(wideButton("🧑‍💼 من مندوب · ينقص ما عليه", BLUE, v -> listener.onMoney("repin", list)), high(6));
-            where.addView(wideButton("➕ أضِف إلى " + place + " فقط", BLUE, v -> listener.onMoney("in", list)), high(6));
+            if (can("in")) where.addView(wideButton("➕ أضِف إلى " + place + " فقط", BLUE, v -> listener.onMoney("in", list)), high(6));
         } else {
             where.addView(wideButton(many ? "📈 كلها على زبون واحد · يزيد دينه" : "📈 على " + (one == null ? "زبون" : "«\u2068" + one.name() + "\u2069»") + " · يزيد دينه", ORANGE, v -> listener.onMoney("debt", list)), high(8));
             where.addView(wideButton("🧑‍💼 دفعت لمندوب", BLUE, v -> listener.onMoney("repout", list)), high(6));
             if (buys) where.addView(wideButton("💱 اشتريت به USDT · يزيد بينانس", Color.parseColor("#8A6A00"), v -> listener.onMoney("usdt", list)), high(6));
-            where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
+            if (can("out")) where.addView(wideButton("➖ مصروف من " + place, BLUE, v -> listener.onMoney("out", list)), high(6));
         }
     }
 

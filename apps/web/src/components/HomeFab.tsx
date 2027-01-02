@@ -29,21 +29,27 @@ export function PaymentPickerSheet({
   accounts,
   clientStore,
   ledgerStore,
+  first = [],
   onPick,
   onClose,
 }: {
   accounts: StarlinkAccountSummary[];
   clientStore: ClientStore;
   ledgerStore: LedgerByAccount;
+  /** 💡 The devices of the one «كلاص» knows it is from: alone until he looks for another. */
+  first?: string[];
   onPick: (account: StarlinkAccountSummary) => void;
   onClose: () => void;
 }) {
   const [query, setQuery] = useState("");
+  const [others, setOthers] = useState(false);
   const numbers = loadClientNumbers();
-  const targets = useMemo(
+  const all = useMemo(
     () => codeFirst(listPaymentTargets(accounts, withNumbers(clientStore, numbers), ledgerStore, query), query, (t) => t.account.clientId, numbers),
     [accounts, clientStore, ledgerStore, query, numbers],
   );
+  const known = query || others ? [] : all.filter((t) => first.includes(t.account.id));
+  const targets = known.length > 0 ? known : all;
   return (
     <PartySheet title="💵 دفعة من زبون - اختر الجهاز" onClose={onClose}>
       <input
@@ -52,6 +58,7 @@ export function PaymentPickerSheet({
         value={query}
         onChange={(e) => setQuery(e.target.value)}
       />
+      {known.length > 0 && <p className="settings-hint">💡 عرفه كلاص من المحادثة. اختر جهازه:</p>}
       {targets.length === 0 ? (
         <p className="party-empty">{query ? "لا توجد نتائج مطابقة." : "لا توجد أجهزة بعد."}</p>
       ) : (
@@ -84,6 +91,11 @@ export function PaymentPickerSheet({
             </li>
           ))}
         </ul>
+      )}
+      {known.length > 0 && (
+        <button type="button" className="dialog-secondary" onClick={() => setOthers(true)}>
+          ليس هو؟ أظهر كل الزبائن
+        </button>
       )}
     </PartySheet>
   );
