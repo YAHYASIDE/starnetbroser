@@ -83,8 +83,14 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
   };
   closeLostTasks();
   const record: KlasTask = newTask(task.id, task.text || "رد عليه", task.reply ? "reply" : "job");
-  keepTask(record);
-  const close = (state: "done" | "failed" | "stopped", why?: string) => keepTask(endTask(record, state, why));
+  let ended: { state: "done" | "failed" | "stopped"; why?: string } | null = null;
+  // a step he stopped half way may end after the job: it is added to the ended record, never opens it again
+  const note = () => keepTask(ended ? endTask(record, ended.state, ended.why) : record);
+  const close = (state: "done" | "failed" | "stopped", why?: string) => {
+    ended = { state, why };
+    note();
+  };
+  note();
   const alive = window.setInterval(() => void phone({ do: "alive" }), ALIVE_MS);
   const started = new Date().toISOString();
   const end = (text: string) =>
@@ -124,6 +130,7 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
         if (host.signal?.aborted) return "أوقفك هو - لا تكمل.";
         await phone({ do: "step", text: `${WORDS[tool.name] ?? "📖 يقرأ بيانات STAR NET"}…` });
         await host.before();
+        if (host.signal?.aborted) return "أوقفك هو - لا تكمل.";
         effects.wrote = undefined;
         let said: Awaited<ReturnType<AssistantTool["run"]>>;
         let broke: unknown = null;
@@ -173,7 +180,7 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
       ...tool,
       run: async (input) => {
         const step = startStep(record, tool.name);
-        keepTask(record);
+        note();
         const at = Date.now();
         try {
           const said = await tool.run(input);
@@ -187,7 +194,7 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
           throw err;
         } finally {
           if (step) step.ms = Date.now() - at;
-          keepTask(record);
+          note();
         }
       },
     });

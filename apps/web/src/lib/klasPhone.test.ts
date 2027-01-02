@@ -189,6 +189,25 @@ describe("🧾 what stays of a job", () => {
   });
 });
 
+describe("⏹ stopped just before a record", () => {
+  it("is not written, and a late step does not open the ended job again", async () => {
+    const stopper = new AbortController();
+    claude(calls(["add_customer", { name: "زبون تجريبي", phone: "22000002" }]), says("تم"));
+    const p = phone({ id: "j1", text: "سجّله" });
+    let looks = 0;
+    p.host.before = async () => {
+      if (++looks === 2) {
+        stopper.abort();
+        await new Promise((done) => setTimeout(done, 20));
+      }
+    };
+    await phoneRounds(p.host, () => stopper.signal);
+    await new Promise((done) => setTimeout(done, 60));
+    expect(loadClientStore()).toEqual({});
+    expect(loadTasks()[0]!.state).toBe("stopped");
+  });
+});
+
 describe("👁 the screen's words", () => {
   it("a long one comes in parts and can be searched", () => {
     const a = { lines: Array.from({ length: 400 }, (_, i) => `سطر رقم ${i} من هذه الشاشة الطويلة`), app: "x" };

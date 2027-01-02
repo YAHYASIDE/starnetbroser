@@ -19,7 +19,7 @@ packages/local-browser-plugin/android/emulator-tests/run.sh fetch && packages/lo
 
 | المجموعة | قبل | بعد |
 |---|---|---|
-| التطبيق (`apps/web`) | 3370 ناجح | 3406 ناجح |
+| التطبيق (`apps/web`) | 3370 ناجح | 3407 ناجح |
 | الإضافة (`local-browser-plugin`) | 360 ناجح | 360 ناجح |
 | المشترك (`shared`) | 9 ناجح | 9 ناجح |
 | نوافذ «كلاص» على المحاكي | 65، خارج المستودع | داخل المستودع وفي CI |
