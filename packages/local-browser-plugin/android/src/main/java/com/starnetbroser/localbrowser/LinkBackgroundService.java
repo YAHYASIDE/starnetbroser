@@ -300,6 +300,12 @@ public class LinkBackgroundService extends Service {
             return PhoneContacts.apply(LinkBackgroundService.this, arg).toString();
         }
 
+        /** 🔐 A secret in the phone's vault (PhoneVault), answered at once: {ok, value}. */
+        @JavascriptInterface
+        public String phoneSecret(String op, String name, String value) {
+            return PhoneVault.apply(LinkBackgroundService.this, op, name, value).toString();
+        }
+
         /** 📱 «كلاص» over any app (FloatingAssistantService.phone); the answer comes as window.__starnetKlas(ticket, answer). */
         @JavascriptInterface
         public void klasPhone(String arg, int ticket) {

@@ -15,6 +15,7 @@ import { openText, sealText, type Sealed } from "./deviceSyncCrypto";
 import { cloudProblems, newCloudConfig, waCloudEvents, type CloudConfig, type CloudEvent } from "./waCloudPure";
 
 export { cloudProblems, newCloudConfig, waCloudEvents, type CloudConfig, type CloudEvent };
+import { hasClaudeKey } from "./claudeKey";
 import { addLog, buildPackJson, recordSpend } from "./whatsappAgentLink";
 
 const CONFIG_KEY = "starnet.waCloud";
@@ -98,7 +99,9 @@ export async function pushCloudPack(force = false): Promise<boolean> {
   const menus = loadMenus();
   const images: Record<string, string> = {};
   for (const p of menus.published?.products ?? []) if (p.enabled && p.image) images[p.id] = p.image;
-  const pack = { ...JSON.parse(buildPackJson().json), tz: -new Date().getTimezoneOffset(), images, cloud: { token: c.token.trim(), phoneNumberId: c.phoneNumberId.trim(), appSecret: c.appSecret.trim(), verifyToken: c.verifyToken.trim() } };
+  const own = JSON.parse((await buildPackJson()).json) as { apiKey?: string };
+  if (!own.apiKey && hasClaudeKey()) return false; // the vault did not open this time: what the Worker has stays
+  const pack = { ...own, tz: -new Date().getTimezoneOffset(), images, cloud: { token: c.token.trim(), phoneNumberId: c.phoneNumberId.trim(), appSecret: c.appSecret.trim(), verifyToken: c.verifyToken.trim() } };
   const text = JSON.stringify(pack);
   if (!force && text === lastPack) return true;
   try {

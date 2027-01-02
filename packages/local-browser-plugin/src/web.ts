@@ -354,6 +354,10 @@ export class LocalBrowserWeb extends WebPlugin implements LocalBrowserPlugin {
     return { on: false };
   }
 
+  async phoneSecret(): Promise<{ ok: boolean; value?: string | null }> {
+    return { ok: false };
+  }
+
   async phoneContacts(): Promise<{ answer: Record<string, unknown> }> {
     return { answer: { error: "no phone" } };
   }

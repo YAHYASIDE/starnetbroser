@@ -7,6 +7,7 @@
  */
 
 import { foldArabic } from "./arabicWords";
+import { withoutSeen } from "./klasSeen";
 
 export const KLAS_FACTS_KEY = "starnet.klasFacts";
 export const MAX_FACTS = 200;
@@ -21,7 +22,8 @@ export interface KlasFact {
 // ───────────── facts ─────────────
 
 export function addFact(list: KlasFact[], text: string, now = new Date()): KlasFact[] {
-  const clean = text.replace(/\s+/g, " ").trim().slice(0, MAX_FACT_LENGTH);
+  // a secret told by mistake is not kept, nor sent with every next job
+  const clean = withoutSeen(text).replace(/\s+/g, " ").trim().slice(0, MAX_FACT_LENGTH);
   if (!clean || list.some((f) => f.text === clean)) return list;
   const fact = { id: `f${now.getTime()}${Math.floor(Math.random() * 1000)}`, text: clean, at: now.toISOString() };
   return [...list, fact].slice(-MAX_FACTS);

@@ -10,12 +10,13 @@
 import Anthropic from "@anthropic-ai/sdk";
 import { betaTool } from "@anthropic-ai/sdk/helpers/beta/json-schema";
 import { parseJsonAnswer } from "./claudeAssist";
+import { withoutSeen } from "./klasSeen";
 import type { ToolAnswer } from "./toolAnswer";
 
 export type { ToolAnswer } from "./toolAnswer";
-import { hasClaudeKey, loadClaudeKey } from "./claudeKey";
+import { hasClaudeKey, readClaudeKey } from "./claudeKey";
 
-export { hasClaudeKey, loadClaudeKey, saveClaudeKey } from "./claudeKey";
+export { hasClaudeKey, saveClaudeKey } from "./claudeKey";
 
 export const CLAUDE_MODEL = "claude-opus-5-5";
 /** 🤖 The WhatsApp agent's model (his Nov 21 2026 choice): Claude Haiku 5.5, about 40 times cheaper per reply. It has
@@ -23,14 +24,19 @@ export const CLAUDE_MODEL = "claude-opus-5-5";
 export const AGENT_MODEL = "claude-haiku-5-5";
 const FALLBACK_BETA = "server-side-fallback-2026-07-01";
 
-function client(): Anthropic {
-  return new Anthropic({ apiKey: loadClaudeKey(), dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 120_000 });
+async function client(): Promise<Anthropic> {
+  const apiKey = await readClaudeKey();
+  if (!apiKey) throw new Error(NO_KEY);
+  return new Anthropic({ apiKey, dangerouslyAllowBrowser: true, maxRetries: 2, timeout: 120_000 });
 }
 
 export type ClaudeResult<T> = { ok: true; value: T; usage?: { model: string; input: number; output: number } } | { ok: false; message: string };
 
+const NO_KEY = "تعذّر فتح مفتاح Claude على هذا الهاتف - أعد لصقه: الإعدادات ← 🤖 مساعد Claude";
+
 /** What went wrong, in his words. */
 function failure(err: unknown): string {
+  if (err instanceof Error && err.message === NO_KEY) return NO_KEY;
   if (err instanceof Anthropic.AuthenticationError) return "مفتاح Claude غير صحيح - تأكد منه في الإعدادات";
   if (err instanceof Anthropic.PermissionDeniedError) return "المفتاح لا يملك صلاحية - تحقق من حسابك في console.anthropic.com";
   if (err instanceof Anthropic.RateLimitError) return "طلبات كثيرة - انتظر دقيقة وأعد";
@@ -55,7 +61,7 @@ export async function askClaudeJson<T>(input: {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   if (input.model && input.model !== CLAUDE_MODEL) {
     try {
-      const message = await client().messages.create({
+      const message = await (await client()).messages.create({
         model: input.model,
         max_tokens: 4000,
         system: input.system,
@@ -73,7 +79,7 @@ export async function askClaudeJson<T>(input: {
     }
   }
   try {
-    const message = await client().beta.messages.create({
+    const message = await (await client()).beta.messages.create({
       model: CLAUDE_MODEL,
       max_tokens: 16000,
       betas: [FALLBACK_BETA],
@@ -109,7 +115,7 @@ export async function askClaudeJson<T>(input: {
 export async function testClaudeKey(): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "المفتاح يبدأ بـ sk-ant-" };
   try {
-    const message = await client().messages.create({
+    const message = await (await client()).messages.create({
       model: CLAUDE_MODEL,
       max_tokens: 2000,
       output_config: { effort: "low" },
@@ -146,7 +152,7 @@ export async function askAssistant(
 ): Promise<ClaudeResult<string>> {
   if (!hasClaudeKey()) return { ok: false, message: "ضع مفتاح Claude أولًا: الإعدادات ← 🤖 مساعد Claude" };
   try {
-    const runner = client().beta.messages.toolRunner(
+    const runner = (await client()).beta.messages.toolRunner(
       {
         // the tools and what it knows are the same from one step to the next: read again at a tenth of the price
         cache_control: { type: "ephemeral" },
@@ -170,8 +176,9 @@ export async function askAssistant(
                   { type: "text" as const, text: answer.caption },
                   { type: "image" as const, source: { type: "base64" as const, media_type: "image/jpeg" as const, data: answer.jpegBase64 } },
                 ];
-              } catch {
-                return "تعذّر قراءة هذه البيانات.";
+              } catch (err) {
+                // the reason goes with it, so it does not guess; its secrets are covered
+                return `تعذّر: ${withoutSeen(err instanceof Error ? err.message : "سبب غير معروف").slice(0, 160)}`;
               }
             },
           }),

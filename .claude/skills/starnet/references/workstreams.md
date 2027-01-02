@@ -238,8 +238,9 @@ Another chat that gets such a request → send him there.
 
 - His decisions: in `business.md`, `grep -n "^## .*\(كلاص\|إيصال\|كشف البنك\|رموز KAST\|الوصفات\|المتابعات\|SL-KIT\|المندوبين من\)"` and read
   each of those sections before changing it. Open trials: `followups.md`, `grep -n "كلاص"`.
-- CLASS-000 (Jan 2 2027): a full technical audit was written and given to him, to plan the next version with. The chat has it.
-  **His rule: «لا تبدأ أي تطوير حتى تتم مراجعة التقرير»** - nothing is built for it before he comes back with the plan.
+- CLASS is built in stages: `docs/class/` (plan, roadmap, changelog, tests). One stage at a time, each on its own `claude/class-*` branch (tests only, nothing
+  published); merged into `claude/app-control-wnkqnh` after he approves. **No stage starts before he tried the one before and says so.** He decides with Claude directly now, not through ChatGPT.
+- CLASS-000 (audit) is his private page. CLASS-001 was published at his word (Jan 2 2027) and waits for his trial on the phone.
 - Code: `apps/web/src/lib/klas*.ts`, `assistant*.ts`, `receipt*.ts`, `moneyLine*.ts`; Java `FloatingAssistantService`, `Klas*`,
   `Phone*`, `Receipt*`, `Statement*`, `Lesson*`, `CardCode*`.
 

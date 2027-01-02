@@ -3,6 +3,7 @@
 import { FormEvent, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
 import { canUndoKlas, loadKlasLog, undoKlasAction } from "@/lib/klasLog";
+import { loadTasks, stepWords, taskAdvice, taskStateWords } from "@/lib/klasTasks";
 import { addFact, forgetFact, forgetWay, loadFacts, loadWays, saveFacts, saveWays } from "@/lib/klasMemory";
 
 /** 🧠 What «كلاص» learned, in his hands: the jobs it knows (with their presses), what he told it, what it recorded - each can be forgotten or
@@ -11,6 +12,7 @@ export function KlasMemory({ onClose }: { onClose: () => void }) {
   const [facts, setFacts] = useState(loadFacts);
   const [ways, setWays] = useState(loadWays);
   const [log, setLog] = useState(() => loadKlasLog().slice(0, 30));
+  const [tasks] = useState(() => loadTasks().slice(0, 20));
   const [fact, setFact] = useState("");
 
   function teach(event: FormEvent) {
@@ -102,6 +104,35 @@ export function KlasMemory({ onClose }: { onClose: () => void }) {
             </button>
           )}
         </div>
+      ))}
+
+      <h3 data-tour="klas-tasks">🧾 آخر أعماله ({tasks.length})</h3>
+      {tasks.length === 0 && <p className="klas-note">لا أعمال بعد. كل طلب تعطيه له يظهر هنا: ماذا فعل، ولماذا توقف، وكم كلّف.</p>}
+      {tasks.map((t) => (
+        <details key={t.id} className="klas-item">
+          <summary>
+            <span>
+              <bdi>{t.words}</bdi>
+              <small>
+                {taskStateWords(t)} · <bdi dir="ltr">{new Date(t.at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" })}</bdi>
+              </small>
+            </span>
+          </summary>
+          {t.why && <p className="klas-note">السبب: {t.why}</p>}
+          {taskAdvice(t) && <p className="klas-note">{taskAdvice(t)}</p>}
+          {t.steps.length > 0 && (
+            <ol>
+              {t.steps.map((s, i) => (
+                <li key={i}>
+                  <bdi>{stepWords(s)}</bdi>
+                </li>
+              ))}
+            </ol>
+          )}
+          <p className="klas-note">
+            {t.more ? `وخطوات أخرى: ${t.more} · ` : ""}سأل Claude: {t.calls} · الكلفة تقريبًا <bdi dir="ltr">{t.cost.toFixed(3)}$</bdi>
+          </p>
+        </details>
       ))}
     </div>
     </PartySheet>

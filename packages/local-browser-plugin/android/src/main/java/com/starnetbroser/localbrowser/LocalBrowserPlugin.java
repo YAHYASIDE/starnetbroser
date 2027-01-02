@@ -592,6 +592,16 @@ public class LocalBrowserPlugin extends Plugin {
         }
     }
 
+    /** 🔐 A secret in the phone's vault (PhoneVault) - resolves {ok, value}. */
+    @PluginMethod
+    public void phoneSecret(PluginCall call) {
+        try {
+            call.resolve(JSObject.fromJSONObject(PhoneVault.apply(getContext(), call.getString("op", ""), call.getString("name", ""), call.getString("value", ""))));
+        } catch (org.json.JSONException e) {
+            call.reject("failed");
+        }
+    }
+
     /** 📇 The phone's contacts (PhoneContacts.apply) - resolves {answer}; «ask» opens Android's question, `status` is read again when he comes back. */
     @PluginMethod
     public void phoneContacts(PluginCall call) {
