@@ -24,7 +24,7 @@ export function KlasPhoneRunner() {
       try {
         do {
           again = false;
-          await phoneRounds({ phone: askPhone, before: () => readOtherPage(true), saved: async () => void (await savedToDisk()) }, () => (stopper = new AbortController()).signal);
+          await phoneRounds({ phone: askPhone, before: () => readOtherPage(true), saved: savedToDisk }, () => (stopper = new AbortController()).signal);
         } while (again);
       } finally {
         running = false;

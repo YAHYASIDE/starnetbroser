@@ -246,11 +246,24 @@ final class WhatsAppStore {
     /** The app's pack (his key, model, words, lessons, customers' facts, chats). Phone-only, never in a backup. A new
      * pack holds everything the reader did before (the app took it in) - its own turns and hand-offs start again. */
     static synchronized void agentSetPack(Context context, String pack) {
-        prefs(context).edit().putString("agent_pack", pack).remove("agent_native_chats").remove("agent_native_handoffs").remove("menu_handoffs").apply();
+        prefs(context).edit().putString("agent_pack", sealedPack(pack)).remove("agent_native_chats").remove("agent_native_handoffs").remove("menu_handoffs").apply();
+    }
+
+    private static final String PACK = "agent-pack";
+
+    /** 🔐 The pack holds his key: sealed by the phone (PhoneVault); as it was when the phone refuses. */
+    private static String sealedPack(String pack) {
+        if (pack == null || !pack.startsWith("{")) return pack;
+        String sealed = PhoneVault.seal(PACK, pack);
+        return sealed == null ? pack : sealed;
     }
 
     static synchronized JSONObject agentPack(Context context) {
         String raw = prefs(context).getString("agent_pack", null);
+        if (raw == null) return null;
+        if (!raw.startsWith("{")) raw = PhoneVault.open(PACK, raw).text;
+        // kept before the vault was there: sealed now
+        else prefs(context).edit().putString("agent_pack", sealedPack(raw)).apply();
         if (raw == null) return null;
         try {
             JSONObject p = new JSONObject(raw);

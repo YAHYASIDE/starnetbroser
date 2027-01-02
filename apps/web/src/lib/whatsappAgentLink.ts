@@ -8,7 +8,7 @@
  */
 
 import { LocalBrowser } from "@starnet/local-browser-plugin";
-import { hasClaudeKey, loadClaudeKey } from "./claudeKey";
+import { hasClaudeKey, readClaudeKey } from "./claudeKey";
 
 /** ⚡ The Claude SDK loads only when Claude is really asked - this runs on every page (his Dec 30 2026 «التطبيق بطيء جدًا»). */
 async function askClaudeJson<T>(input: Parameters<typeof import("./claudeClient").askClaudeJson>[0]) {
@@ -370,7 +370,8 @@ const PACK_EVERY_MS = 60_000;
 
 /** Everything the reader needs to answer alone - pushed when it changed, at most once a minute (or `force`). */
 /** Everything an agent away from this screen needs (the phone's reader, the Cloud API Worker), as one JSON text. */
-export function buildPackJson(): { json: string; customers: number } {
+export async function buildPackJson(): Promise<{ json: string; customers: number }> {
+  const apiKey = await readClaudeKey();
   const settings = loadAgentSettings();
   const facts: Record<string, string> = {};
   const data = factsData();
@@ -388,7 +389,7 @@ export function buildPackJson(): { json: string; customers: number } {
   const questions = loadQuestions();
   for (const q of questions) open[q.key] = openFrom(questions, q.key, Date.now()).length;
   const pack = buildAgentPack({
-    apiKey: loadClaudeKey(),
+    apiKey,
     model: agentModel(settings),
     business: loadBusinessProfile().name,
     payment: paymentInstructions(),
@@ -410,8 +411,9 @@ export async function pushAgentPack(force = false): Promise<void> {
   if (!settings.on || !hasClaudeKey()) return;
   if (!force && Date.now() - lastPackAt < PACK_EVERY_MS) return;
   lastPackAt = Date.now();
-  const { json: pack, customers } = buildPackJson();
-  if (pack === lastPack) return;
+  const { json: pack, customers } = await buildPackJson();
+  // the vault did not open this time: the reader keeps the pack it has
+  if (pack === lastPack || !(JSON.parse(pack) as { apiKey?: string }).apiKey) return;
   try {
     await LocalBrowser.whatsappAgentPack({ pack });
     lastPack = pack;

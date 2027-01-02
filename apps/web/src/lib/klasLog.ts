@@ -11,10 +11,12 @@ import { getAccountEntries, loadLedgerStore, removeEntry, saveLedgerStore, withA
 import { loadAllocationStore, removeAllocationsForEntryFromStore, saveAllocationStore } from "./paymentAllocationStore";
 import { deleteFollowUp, updateFollowUps, type FollowUp } from "./followUps";
 import { deleteReminder, remindFollowUp, updateMyReminders } from "./myReminders";
+import { deletePersonalExpense, loadPersonalExpenses, savePersonalExpenses } from "./personalExpenses";
 import { carryBase } from "./storeMerge";
 import { commitClientStore, deleteClient, loadClientStore, updateClient } from "./clientStore";
 import { commitDemoAccounts, loadDemoAccounts } from "./demoAccountStore";
 import { loadInvoices } from "./invoiceStore";
+import { withoutSeen } from "./klasSeen";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
 export const KLAS_LOG_KEY = "starnet.klasLog";
@@ -23,6 +25,7 @@ const MAX_LOG = 200;
 export type KlasUndo =
   | { kind: "payment"; deviceId: string; entryId: string }
   | { kind: "cash"; entryId: string }
+  | { kind: "expense"; id: string }
   | { kind: "reminder"; id: string }
   /** `before` absent = it was new. */
   | { kind: "follow"; id: string; before?: FollowUp }
@@ -63,7 +66,7 @@ function saveKlasLog(list: KlasAction[]): void {
 
 export function logKlasAction(action: { text: string; undo?: KlasUndo }, now = new Date()): string {
   const id = `k${now.getTime()}${Math.floor(Math.random() * 1000)}`;
-  saveKlasLog([{ id, at: now.toISOString(), ...action }, ...loadKlasLog()]);
+  saveKlasLog([{ id, at: now.toISOString(), ...action, text: withoutSeen(action.text) }, ...loadKlasLog()]);
   return id;
 }
 
@@ -82,6 +85,9 @@ export function undoKlasAction(id: string, now = new Date()): boolean {
     saveCashEntries(removeLinkedCashEntries(loadCashEntries(), undo.entryId));
   } else if (undo.kind === "cash") {
     saveCashEntries(deleteCashEntry(loadCashEntries(), undo.entryId));
+  } else if (undo.kind === "expense") {
+    savePersonalExpenses(deletePersonalExpense(loadPersonalExpenses(), undo.id));
+    saveCashEntries(removeLinkedCashEntries(loadCashEntries(), undo.id));
   } else if (undo.kind === "follow") {
     const { id: followId, before } = undo;
     updateFollowUps((l) => (before ? l.map((f) => (f.id === followId ? before : f)) : deleteFollowUp(l, followId)));

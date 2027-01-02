@@ -2,6 +2,7 @@
 
 import { useEffect } from "react";
 import { appIsFrontNative, inLinkBg } from "@/lib/linkBackground";
+import { sealOldClaudeKey } from "@/lib/claudeKey";
 import { refreshScreenIndex } from "@/lib/screenIndexRun";
 import { tracked } from "@/lib/workSpans";
 import { readOtherPage } from "./DeviceLinkRunner";
@@ -25,6 +26,8 @@ export function ScreenIndexRunner() {
         running = false;
       }
     };
+    // 🔐 a Claude key kept the old way goes into the phone's vault
+    if (!bg) void sealOldClaudeKey();
     void turn();
     const timer = window.setInterval(() => void turn(), EVERY_MS);
     const left = () => document.visibilityState === "hidden" && !bg && void turn();

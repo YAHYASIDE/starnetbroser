@@ -130,7 +130,7 @@ function ratesNow(currency: string): Record<string, number> {
 }
 
 /** The customers' سيفا rate now, locked on what is written («سعر سيفا للزبائن»). */
-function customersSifaRate(currency: string): number | undefined {
+export function customersSifaRate(currency: string): number | undefined {
   if (currency !== "SIFA") return undefined;
   const all = loadCurrencyStore();
   return customerSifaRateForForm(mruQuoteFor("SIFA", getCurrency(all, "SIFA")?.rateFromUsd, getCurrency(all, "MRU")?.rateFromUsd)?.mru);

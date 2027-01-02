@@ -1,0 +1,116 @@
+name: CLASS tests
+
+# 👁 «كلاص»: every test, and nothing published - a stage of CLASS is built on its own branch (docs/class/CLASS-ROADMAP.md) and reaches his phone only after he
+# approves it. The windows' tests run on the publishing branch too.
+on:
+  push:
+    branches: ["claude/class-**", claude/app-control-wnkqnh]
+  workflow_dispatch: {}
+
+permissions:
+  contents: read
+
+concurrency:
+  group: class-tests-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows:
+    name: Windows on an emulated Android (${{ matrix.part }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { part: klas-1, run: "klas the[A-P].*" }
+          - { part: klas-2, run: "klas (the[Q-Z]|pictures|a[A-Z]|code).*" }
+          - { part: klas-3, run: "klas -(the|pictures|a[A-Z]|code).*" }
+          - { part: others, run: "lesson;money;vault" }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/starnet-robo
+          key: robo-${{ hashFiles('packages/local-browser-plugin/android/emulator-tests/classpath.txt', 'packages/local-browser-plugin/android/emulator-tests/run.sh') }}
+      - working-directory: packages/local-browser-plugin/android/emulator-tests
+        env:
+          PART: ${{ matrix.run }}
+        run: |
+          ./run.sh fetch
+          IFS=';' read -ra suites <<< "$PART"
+          for s in "${suites[@]}"; do
+            read -r name tests <<< "$s"
+            ./run.sh "$name" "${tests:-.*}"
+          done
+
+  app:
+    name: App and plugin tests
+    # the publishing branch runs these in preview.yml
+    if: startsWith(github.ref, 'refs/heads/claude/class-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - run: npm ci
+      - run: npm run build:packages
+      - run: npm run typecheck
+      - run: npm run test --workspace=@starnet/shared --workspace=@starnet/local-browser-plugin --workspace=@starnet/web
+
+  android:
+    name: Native unit tests and a debug build (not published)
+    if: startsWith(github.ref, 'refs/heads/claude/class-')
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "20"
+          cache: npm
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: "21"
+      - name: Android SDK packages
+        run: |
+          SDK_ROOT="${ANDROID_HOME:-$HOME/android-sdk}"
+          SDKMANAGER="$(find "$SDK_ROOT" -maxdepth 4 -name sdkmanager -type f 2>/dev/null | sort -V | tail -1)"
+          if [ -z "$SDKMANAGER" ]; then
+            mkdir -p "$SDK_ROOT/cmdline-tools"
+            curl -sSL -o /tmp/cmdline-tools.zip https://dl.google.com/android/repository/commandlinetools-linux-11076708_latest.zip
+            unzip -q /tmp/cmdline-tools.zip -d "$SDK_ROOT/cmdline-tools"
+            mv "$SDK_ROOT/cmdline-tools/cmdline-tools" "$SDK_ROOT/cmdline-tools/latest"
+            SDKMANAGER="$SDK_ROOT/cmdline-tools/latest/bin/sdkmanager"
+          fi
+          echo "ANDROID_HOME=$SDK_ROOT" >> "$GITHUB_ENV"
+          echo "ANDROID_SDK_ROOT=$SDK_ROOT" >> "$GITHUB_ENV"
+          yes | "$SDKMANAGER" --licenses > /dev/null || true
+          "$SDKMANAGER" "platforms;android-34" "build-tools;34.0.0"
+      - run: npm ci
+      - run: npm run build:packages
+      - name: The app's pages, as in the APK
+        working-directory: apps/web
+        env:
+          STATIC_EXPORT: "true"
+          NEXT_PUBLIC_DATA_SOURCE: demo
+          NEXT_PUBLIC_COMMIT_SHA: ${{ github.sha }}
+        run: npx next build
+      - name: The native project, as in preview.yml
+        run: |
+          rm -rf apps/android/www && cp -r apps/web/out apps/android/www
+          cd apps/android
+          npx cap add android
+          python3 scripts/dark-launch.py
+          npx cap sync android
+          chmod +x android/gradlew
+      - working-directory: apps/android/android
+        run: ./gradlew :starnet-local-browser-plugin:testDebugUnitTest --no-daemon
+      - working-directory: apps/android/android
+        run: ./gradlew assembleDebug --no-daemon

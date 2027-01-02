@@ -51,8 +51,8 @@ export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
           type="button"
           className="dialog-primary"
           disabled={!/^sk-ant-\S+$/.test(key.trim())}
-          onClick={() => {
-            saveClaudeKey(key);
+          onClick={async () => {
+            await saveClaudeKey(key);
             setKey("");
             setSaved(true);
             setNote("✓ حُفظ في هذا الهاتف");
@@ -79,8 +79,8 @@ export function ClaudeSection({ onSaved }: { onSaved?: () => void } = {}) {
           <button
             type="button"
             className="text-action"
-            onClick={() => {
-              saveClaudeKey("");
+            onClick={async () => {
+              await saveClaudeKey("");
               setSaved(false);
               setNote("أُزيل المفتاح من هذا الهاتف");
             }}

@@ -16,10 +16,26 @@ export function noteSeenIn(text: string): void {
   for (const m of text.matchAll(AFTER_LABEL)) if (/[A-Za-z0-9]/.test(m[1]!)) noteSeen(m[1]);
 }
 
-/** Words fit to be kept: the passwords it saw or was given are masked. */
+/** Secrets known by their shape, whoever wrote them: an API key, a bot's token, a signed token, a card's number. */
+const SHAPES = [/\bsk-[A-Za-z0-9_-]{8,}/g, /\b\d{6,12}:[A-Za-z0-9_-]{30,}/g, /\bAIza[A-Za-z0-9_-]{20,}/g, /\bey[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{10,}\.[A-Za-z0-9_-]{5,}/g];
+const CARD = /\b\d(?:[ -]?\d){12,18}\b/g;
+
+function isCard(text: string): boolean {
+  const d = text.replace(/\D/g, "");
+  let sum = 0;
+  for (let i = 0; i < d.length; i++) {
+    const n = Number(d[d.length - 1 - i]);
+    sum += i % 2 ? (n > 4 ? n * 2 - 9 : n * 2) : n;
+  }
+  return d.length >= 13 && d.length <= 19 && sum % 10 === 0;
+}
+
+/** Words fit to be kept: the passwords it saw or was given are masked, and what has the shape of a secret. */
 export function withoutSeen(text: string): string {
   noteSeenIn(text);
   let out = text;
+  for (const shape of SHAPES) out = out.replace(shape, "•••");
+  out = out.replace(CARD, (m) => (isCard(m) ? "•••" : m));
   for (const s of [...seen].sort((a, b) => b.length - a.length)) out = out.split(s).join("•••");
   return out;
 }

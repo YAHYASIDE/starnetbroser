@@ -13,8 +13,10 @@ import { loadFacts, loadWays } from "./klasMemory";
 import { phoneTools, screenText, type Phone, type PhoneAnswer } from "./klasPhone";
 import { askWhen, keepReply, replyContext, replyTools, type ReplyState } from "./klasReply";
 import { withoutSeen } from "./klasSeen";
-import { addKlasStep, OVER_LIMIT, overKlasLimit } from "./klasSpend";
-import { askForMany, klasTools, type KlasEffects } from "./klasTools";
+import { addKlasStep, OVER_LIMIT, overKlasLimit, stepCost } from "./klasSpend";
+import { allowedTools, changesRecords } from "./klasPolicy";
+import { closeLostTasks, endTask, keepTask, newTask, startStep, whyOf, type KlasTask } from "./klasTasks";
+import { askForMany, klasTools, wasKept, type KlasEffects } from "./klasTools";
 
 const CHAT_KEY = "starnet.klasPhoneChat";
 /** «وله أيضًا…» a few minutes later is the same talk; an hour later it is another. */
@@ -66,8 +68,8 @@ export interface PhoneRunHost {
   phone: Phone;
   /** What STAR NET's own page wrote meanwhile comes in first. */
   before(): Promise<void>;
-  /** On the phone's disk, for the other page and the team. */
-  saved(): Promise<void>;
+  /** On the phone's disk, for the other page and the team. false = the disk did not take it. */
+  saved(): Promise<boolean | void>;
   signal?: AbortSignal;
 }
 
@@ -79,6 +81,10 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
     if (state && a.sent) state.sent = a.sent;
     return a;
   };
+  closeLostTasks();
+  const record: KlasTask = newTask(task.id, task.text || "رد عليه", task.reply ? "reply" : "job");
+  keepTask(record);
+  const close = (state: "done" | "failed" | "stopped", why?: string) => keepTask(endTask(record, state, why));
   const alive = window.setInterval(() => void phone({ do: "alive" }), ALIVE_MS);
   const started = new Date().toISOString();
   const end = (text: string) =>
@@ -92,13 +98,20 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
     });
   try {
     await host.before();
-    if (overKlasLimit()) return void (await end(`⚠️ ${OVER_LIMIT}`));
-    const effects: KlasEffects = { changed: false };
+    if (overKlasLimit()) {
+      close("failed", OVER_LIMIT);
+      return void (await end(`⚠️ ${OVER_LIMIT}`));
+    }
+    const confirm = async (q: string) => (await phone({ do: "ask", text: q })).yes === true;
+    const effects: KlasEffects = { changed: false, jobId: task.id, confirm, fresh: () => host.before() };
     const now = Date.now();
     // a reply is about what is on the screen, not about what was said before
     const talk = state ? [] : loadTalk(now);
     const first = await phone({ do: "look" });
-    if (first.stopped) return void (await end("أوقفته."));
+    if (first.stopped) {
+      close("stopped");
+      return void (await end("أوقفته."));
+    }
     const message = `${task.text}\n\n${state ? `${replyContext(task.device)}\n\n` : ""}<phone_screen_now>\n${screenText({ ...first, said: "" })}\n</phone_screen_now>`;
 
     const ready = klasTools(effects);
@@ -111,10 +124,31 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
         if (host.signal?.aborted) return "أوقفك هو - لا تكمل.";
         await phone({ do: "step", text: `${WORDS[tool.name] ?? "📖 يقرأ بيانات STAR NET"}…` });
         await host.before();
-        const said = await tool.run(input);
-        if (effects.changed) {
+        effects.wrote = undefined;
+        let said: Awaited<ReturnType<AssistantTool["run"]>>;
+        let broke: unknown = null;
+        try {
+          said = await tool.run(input);
+        } catch (err) {
+          if (!changesRecords(tool.name)) throw err;
+          broke = err;
+          said = "";
+        }
+        // 🔎 what was written is looked for again after saving: the answer says what is in the books, not what was meant
+        const wrote = effects.wrote as KlasEffects["wrote"];
+        if (effects.changed || broke) {
           effects.changed = false;
-          await host.saved();
+          const onDisk = (await host.saved()) !== false;
+          const kept = onDisk && (wrote ? wasKept(wrote) : !broke);
+          const step = [...record.steps].reverse().find((s) => s.tool === tool.name && s.state === "running");
+          if (step) {
+            if (wrote) step.record = { kind: wrote.kind, id: wrote.id };
+            else if (!broke) step.record = { kind: tool.name, id: "" };
+            step.saved = kept;
+            if (broke) step.why = whyOf(broke);
+          }
+          if (broke) return kept ? `سُجّل رغم خطأ بعده (${whyOf(broke)}). لا تسجّله مرة ثانية.` : `خطأ أثناء التسجيل (${whyOf(broke)}). لا تُعد التسجيل: اقرأ السجلات أولًا، وقل له ما وجدت.`;
+          if (!kept) return `${typeof said === "string" ? said : said.caption}\n⚠️ لم يتأكد حفظه على الهاتف. لا تسجّله مرة ثانية، وقل له أن يراجعه.`;
         }
         if (tool.name === "prepare_whatsapp" && effects.whatsapp) {
           const { link } = effects.whatsapp;
@@ -124,13 +158,50 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
         return said;
       },
     }));
-    const tools = [...phoneTools(phone), ...(state ? replyTools(phone, state) : []), ...askForMany(own, async (q) => (await phone({ do: "ask", text: q })).yes === true)];
+    // one at a time: two questions never cover each other, and the second of two equal payments sees the first
+    let last: Promise<unknown> = Promise.resolve();
+    const inTurn = (tool: AssistantTool): AssistantTool => ({
+      ...tool,
+      run: (input) => {
+        const now = last.then(() => tool.run(input));
+        last = now.catch(() => undefined);
+        return now;
+      },
+    });
+    /** 🧾 Each tool it uses is a step of the job's record: its name and its end, never what it was given. */
+    const noted = (tool: AssistantTool): AssistantTool => ({
+      ...tool,
+      run: async (input) => {
+        const step = startStep(record, tool.name);
+        keepTask(record);
+        const at = Date.now();
+        try {
+          const said = await tool.run(input);
+          if (step) step.state = step.why ? "failed" : "ok";
+          return said;
+        } catch (err) {
+          if (step) {
+            step.state = "failed";
+            step.why = whyOf(err);
+          }
+          throw err;
+        } finally {
+          if (step) step.ms = Date.now() - at;
+          keepTask(record);
+        }
+      },
+    });
+    const tools = allowedTools([...phoneTools(phone), ...(state ? replyTools(phone, state) : []), ...askForMany(own, confirm)]).map(noted).map(inTurn);
 
     const answer = await askAssistant(
       klasSystem(loadFacts(), localDay(new Date()), loadWays(), true, Boolean(state)),
       [...talk.map(({ role, text }) => ({ role, text })), { role: "user", text: message }],
       tools,
-      { maxIterations: MAX_STEPS, effort: "low", signal: host.signal, onStep: addKlasStep, halt: () => (overKlasLimit() ? OVER_LIMIT : null) },
+      { maxIterations: MAX_STEPS, effort: "low", signal: host.signal, onStep: (used) => {
+        addKlasStep(used);
+        record.calls++;
+        record.cost += stepCost(used);
+      }, halt: () => (overKlasLimit() ? OVER_LIMIT : null) },
     );
     let said = answer.ok ? answer.value : host.signal?.aborted ? "أوقفته." : `⚠️ ${answer.message}`;
     saveTalk([...talk, { role: "user", text: task.text, at: now }, { role: "assistant", text: said, at: Date.now() }]);
@@ -144,9 +215,13 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
       }
     }
     await host.saved();
+    if (host.signal?.aborted) close("stopped");
+    else if (answer.ok) close("done");
+    else close("failed", answer.message);
     await end(said);
-  } catch {
-    await end("⚠️ تعذّر إكمال العمل. انظر ما تم ثم أعد الطلب.");
+  } catch (err) {
+    close(host.signal?.aborted ? "stopped" : "failed", whyOf(err));
+    await end(`⚠️ تعذّر إكمال العمل. السبب: ${whyOf(err)}\nانظر ما تم ثم أعد الطلب.`);
   } finally {
     window.clearInterval(alive);
   }

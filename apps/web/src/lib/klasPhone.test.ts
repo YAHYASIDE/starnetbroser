@@ -5,9 +5,12 @@ import { loadClientStore } from "./clientStore";
 import { loadKlasLog } from "./klasLog";
 import { phoneTools, screenText, type PhoneAnswer } from "./klasPhone";
 import { phoneRounds } from "./klasPhoneRun";
+import { loadLedgerStore } from "./ledgerStore";
+import { loadTasks } from "./klasTasks";
 import { addKlasStep, klasSpendLine, loadKlasSpend, overKlasLimit, saveKlasLimit, stepCost } from "./klasSpend";
 
 vi.mock("./assistantTools", () => ({ assistantTools: () => [] }));
+vi.mock("./telegramCommands", () => ({ loadAccounts: async () => [{ id: "d1", name: "جهاز سالم", clientId: "c1" }] }));
 
 const usage = { input_tokens: 1000, output_tokens: 100, cache_creation_input_tokens: 0, cache_read_input_tokens: 0 };
 const says = (text: string) => ({ stop_reason: "end_turn", content: [{ type: "text", text }] });
@@ -110,6 +113,79 @@ describe("📱 a job over another app", () => {
     await phoneRounds(p.host, () => stopper.signal);
     expect(p.did("end")[0]!.text).toBe("أوقفته.");
     expect(p.did("end")[0]!.undo).toHaveLength(1);
+  });
+});
+
+describe("🧾 what stays of a job", () => {
+  const device = () => {
+    window.localStorage.setItem("starnet_clients_v1", JSON.stringify({ c1: { id: "c1", name: "سالم التجريبي", phone: "22000009" } }));
+    window.localStorage.setItem("starnet_currencies_v1", JSON.stringify({ USD: { code: "USD", name: "$", symbol: "$", rateFromUsd: 1, updatedAt: "2026-01-01T00:00:00Z", enabled: true }, MRU: { code: "MRU", name: "أوقية", symbol: "MRU", rateFromUsd: 40, updatedAt: "2026-01-01T00:00:00Z", enabled: true } }));
+  };
+  const pay = ["record_payment", { who: "سالم", amount: 1500, currency: "MRU" }] as [string, Record<string, unknown>];
+  const run = async (p: ReturnType<typeof phone>, signal = new AbortController().signal) => phoneRounds(p.host, () => signal);
+
+  it("its steps, calls, cost and that the payment was seen again - and nothing that was said to a tool", async () => {
+    device();
+    claude(calls(pay), says("سجّلتها."));
+    await run(phone({ id: "j1", text: "سجّل له 1500 ورقمه 22000009" }));
+    const [t] = loadTasks();
+    expect(t).toMatchObject({ id: "j1", state: "done", check: "saved", calls: 2, words: "سجّل له 1500 ورقمه …009" });
+    expect(t!.cost).toBeGreaterThan(0);
+    expect(t!.steps).toMatchObject([{ tool: "record_payment", risk: "money", state: "ok", saved: true, record: { kind: "payment", id: loadLedgerStore().d1![0]!.id } }]);
+    expect(JSON.stringify(t!.steps)).not.toContain("سالم");
+  });
+
+  it("two equal payments asked for together: the second waits for the first and asks him", async () => {
+    device();
+    claude(calls(pay, pay), says("تم"));
+    const p = phone({ id: "j1", text: "سجّلها" }, (a) => (a.do === "ask" ? { yes: false } : null));
+    await run(p);
+    expect(p.did("ask")).toHaveLength(1);
+    expect(loadLedgerStore().d1).toHaveLength(1);
+  });
+
+  it("the same job handed over again records nothing new without his word", async () => {
+    device();
+    for (let i = 0; i < 2; i++) {
+      claude(calls(pay), says("تم"));
+      await run(phone({ id: "j1", text: "سجّلها" }, (a) => (a.do === "ask" ? { yes: false } : null)));
+    }
+    expect(loadLedgerStore().d1).toHaveLength(1);
+  });
+
+  it("the disk did not take it: the model is told not to record it again, and the job says «unsure»", async () => {
+    device();
+    const sent = claude(calls(pay), says("تم"));
+    const p = phone({ id: "j1", text: "سجّلها" });
+    p.host.saved = (async () => false) as unknown as typeof p.host.saved;
+    await run(p);
+    expect(sent[1]).toContain("لم يتأكد حفظه");
+    expect(loadTasks()[0]).toMatchObject({ check: "unsure" });
+  });
+
+  it("no internet: the reason is said and kept", async () => {
+    vi.stubGlobal("fetch", async () => new Response(JSON.stringify({ type: "error", error: { type: "authentication_error", message: "bad" } }), { status: 401, headers: { "content-type": "application/json" } }));
+    const p = phone({ id: "j1", text: "اقرأ" });
+    await run(p);
+    expect(p.did("end")[0]!.text).toContain("مفتاح Claude غير صحيح");
+    expect(loadTasks()[0]).toMatchObject({ state: "failed", why: expect.stringContaining("مفتاح Claude") });
+  });
+
+  it("something broke: he sees why, not only «تعذّر»", async () => {
+    const p = phone({ id: "j1", text: "اقرأ" });
+    p.host.before = async () => Promise.reject(new Error("القرص مشغول"));
+    await run(p);
+    expect(p.did("end")[0]!.text).toContain("القرص مشغول");
+    expect(loadTasks()[0]).toMatchObject({ state: "failed", resume: { safe: true } });
+  });
+
+  it("stopped while he is asked: nothing is written after it", async () => {
+    device();
+    const stopper = new AbortController();
+    claude(calls(pay), calls(pay), says("تم"));
+    await run(phone({ id: "j1", text: "سجّلها" }, (a) => (a.do === "ask" ? (stopper.abort(), { yes: false }) : null)), stopper.signal);
+    expect(loadLedgerStore().d1).toHaveLength(1);
+    expect(loadTasks()[0]!.state).toBe("stopped");
   });
 });
 

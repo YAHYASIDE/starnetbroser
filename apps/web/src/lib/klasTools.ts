@@ -16,7 +16,7 @@ import { loadAccounts } from "./telegramCommands";
 import { loadClientStore } from "./clientStore";
 import { loadRepresentativeStore } from "./repStore";
 import { loadLedgerStore, type LedgerCurrency, type PaymentMethod, PAYMENT_METHODS } from "./ledgerStore";
-import { loadCashEntries, recordCashEntry, saveCashEntries } from "./cashStore";
+import { loadCashEntries, saveCashEntries } from "./cashStore";
 import { cashInHandEntries, loadAccountsBook } from "./moneyAccounts";
 import { loadSessionCheckResults } from "./sessionCheck";
 import { loadPromises } from "./paymentPromises";
@@ -34,6 +34,14 @@ import { logKlasAction } from "./klasLog";
 import { withoutSeen } from "./klasSeen";
 import { klasRecordTools } from "./klasRecords";
 import { klasFollowTool } from "./klasFollow";
+import { expenseCategory, expensesLike, moneyId, nextMoneyId, paymentsLike } from "./klasMoney";
+import { changesRecords } from "./klasPolicy";
+import { loadExpenseTree } from "./expenseTreeStore";
+import { customersSifaRate } from "./moneyLineOps";
+import { isUsableRef, normalizeRef } from "./paymentRefs";
+import { addPersonalExpense, loadPersonalExpenses, savePersonalExpenses, syncExpenseCash } from "./personalExpenses";
+import { receiptDateLabel } from "./receiptCheck";
+import { receiptMoneyNow } from "./receiptMoneyRun";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
 /** What a run did besides its words: a WhatsApp message ready, whether records changed. */
@@ -44,6 +52,27 @@ export interface KlasEffects {
   followId?: string;
   /** the job whose way it kept (save_way) */
   learned?: string;
+  /** The job on the phone it works for: its records carry it. */
+  jobId?: string;
+  /** Asks him on the screen. Absent = it cannot be asked here: nothing is recorded. */
+  confirm?: (question: string) => Promise<boolean>;
+  /** What the app's own page wrote while he was answering comes in first. */
+  fresh?: () => Promise<void>;
+  /** The money record being written, set just before: it is looked for after saving (wasKept). */
+  wrote?: { kind: "payment" | "expense"; id: string; on?: string };
+}
+
+/** The record is really in the books now. */
+export function wasKept(w: NonNullable<KlasEffects["wrote"]>): boolean {
+  return w.kind === "payment" ? (loadLedgerStore()[w.on ?? ""] ?? []).some((e) => e.id === w.id) : loadPersonalExpenses().some((e) => e.id === w.id);
+}
+
+/** «هل هذه ثانية؟» - null = he said yes; else why nothing was recorded. */
+async function another(effects: KlasEffects, question: string): Promise<string | null> {
+  if (!effects.confirm) return `لم أسجّل شيئًا. ${question} اسأله، فلا يمكن سؤاله من هنا.`;
+  if (!(await effects.confirm(question))) return "لم أسجّل شيئًا: قال إنها نفسها أو لم يجب. لا تُعد المحاولة.";
+  await effects.fresh?.();
+  return null;
 }
 
 const str = (v: unknown) => (typeof v === "string" ? v.trim() : "");
@@ -136,10 +165,10 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
     {
       name: "record_payment",
       description:
-        "Records a customer's payment on one of his devices, by itself (he chose no confirmation). who = customer or device name; amount > 0; currency MRU|USD|SIFA; method cash|bankily|masrvi|sedad|orange|nita (default cash). If the name fits several devices it lists them and records nothing - ask him which (then call again with the device's exact name).",
+        "Records a customer's payment on one of his devices, by itself (he chose no confirmation). who = customer or device name; amount > 0; currency MRU|USD|SIFA; method cash|bankily|masrvi|sedad|orange|nita (default cash). If the name fits several devices it lists them and records nothing - ask him which (then call again with the device's exact name). receipt = the operation's number when it is paid by a receipt on the screen: one receipt is recorded once. A payment like one already there is asked about by itself.",
       schema: {
         type: "object",
-        properties: { who: { type: "string" }, amount: { type: "number" }, currency: { type: "string" }, method: { type: "string" } },
+        properties: { who: { type: "string" }, amount: { type: "number" }, currency: { type: "string" }, method: { type: "string" }, receipt: { type: "string" } },
         required: ["who", "amount", "currency"],
       },
       run: async (input) => {
@@ -147,38 +176,78 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
         const amount = num(input.amount);
         const currency = str(input.currency).toUpperCase() as LedgerCurrency;
         const method = (PAYMENT_METHODS.includes(str(input.method) as PaymentMethod) ? str(input.method) : "cash") as PaymentMethod;
+        const ref = str(input.receipt);
         if (!who || !(amount > 0) || !CURRENCIES.includes(currency)) return "ناقص: الاسم والمبلغ والعملة (MRU أو USD أو SIFA).";
         const devices = await devicesFor(who);
         if (devices.length === 0) return `لم أجد زبونًا أو جهازًا باسم «${who}».`;
         if (devices.length > 1) return `«${who}» له ${devices.length} أجهزة - على أيها؟\n${devices.slice(0, 12).map((d) => `- ${d.name}`).join("\n")}`;
         const device = devices[0]!;
+        const all = await liveDevices();
+        const used = () => (isUsableRef(ref) ? receiptMoneyNow((id) => all.find((d) => d.id === id)?.name ?? "").get(normalizeRef(ref)) : undefined);
+        const before = used();
+        if (before) return `لم أسجّلها: هذا الإيصال ${before.text}.`;
         const date = localDay(new Date());
-        const result = saveClientDevicePayment(
-          loadLedgerStore(),
-          { id: device.id, name: device.name, email: device.expectedEmail || device.starlinkAccountEmail || undefined },
-          { amount, currencyCode: currency, date, paymentMethod: method, cashMoved: method === "cash", note: "🤖 كلاص" },
+        const words = `${amount.toLocaleString("en-US")} ${currency}`;
+        // 🔒 the same customer, amount and days: his word first - it may be the payment of a receipt he checked a minute ago
+        const alike = paymentsLike(
+          { ledger: loadLedgerStore(), adjustments: loadPartyAdjustments() },
+          { devices: device.clientId ? all.filter((d) => d.clientId === device.clientId) : [device], clientId: device.clientId ?? undefined, amount, currency, date, ...(isUsableRef(ref) ? { receipt: ref } : {}) },
         );
-        if (!result.ok) return `لم أسجّلها: ${result.message}`;
+        if (alike.length > 0) {
+          const why = await another(effects, `💵 دفعة ${words} مسجّلة من قبل على ${alike[0]!.on} يوم ${receiptDateLabel(alike[0]!.date)}.\nهل هذه دفعة ثانية غيرها؟`);
+          if (why) return why;
+          const now = used();
+          if (now) return `لم أسجّلها: هذا الإيصال ${now.text}.`;
+        }
+        const ledger = loadLedgerStore();
+        const entryId = nextMoneyId(moneyId(effects.jobId, ["payment", device.id, amount, currency, method]), (id) => (ledger[device.id] ?? []).some((e) => e.id === id));
+        const rate = customersSifaRate(currency);
+        effects.wrote = { kind: "payment", id: entryId, on: device.id };
+        const result = saveClientDevicePayment(
+          ledger,
+          { id: device.id, name: device.name, email: device.expectedEmail || device.starlinkAccountEmail || undefined },
+          { amount, currencyCode: currency, date, paymentMethod: method, cashMoved: method === "cash", note: "🤖 كلاص", entryId, ...(isUsableRef(ref) ? { receiptRef: ref } : {}), ...(rate ? { sifaMruPer1000: rate } : {}) },
+        );
+        if (!result.ok) {
+          effects.wrote = undefined;
+          return `لم أسجّلها: ${result.message}`;
+        }
         effects.changed = true;
-        const text = `💵 دفعة ${amount.toLocaleString("en-US")} ${currency} على «${device.name}» (${method})`;
+        const text = `💵 دفعة ${words} على «${device.name}» (${method})`;
         logKlasAction({ text, undo: { kind: "payment", deviceId: device.id, entryId: result.entryId } });
-        return `تم: ${text}.`;
+        return `تم: ${text}.${currency === "SIFA" && !rate ? " لا يوجد «سعر سيفا للزبائن» مسجّل، فبقيت بلا سعر بالأوقية - قل له ذلك." : ""}`;
       },
     },
     {
       name: "add_expense",
       description: "Records an expense paid from «الكاش» (money out). amount > 0, currency MRU|USD|SIFA, category (e.g. نقل، أكل، رصيد هاتف), note.",
       schema: { type: "object", properties: { amount: { type: "number" }, currency: { type: "string" }, category: { type: "string" }, note: { type: "string" } }, required: ["amount", "currency"] },
-      run: (input) => {
+      run: async (input) => {
         const amount = num(input.amount);
         const currency = str(input.currency).toUpperCase();
         if (!(amount > 0) || !CURRENCIES.includes(currency as LedgerCurrency)) return "ناقص: المبلغ والعملة.";
-        const result = recordCashEntry(loadCashEntries(), { kind: "out", amount, currencyCode: currency, date: localDay(new Date()), category: str(input.category) || undefined, note: ["🤖 كلاص", str(input.note)].filter(Boolean).join(" · ") });
-        if (!result.ok) return `لم أسجّله: ${result.message}`;
-        saveCashEntries(result.entries);
+        const date = localDay(new Date());
+        const words = `${amount.toLocaleString("en-US")} ${currency}`;
+        const alike = expensesLike({ expenses: loadPersonalExpenses(), cash: loadCashEntries() }, { amount, currency, date });
+        if (alike.length > 0) {
+          const why = await another(effects, `🧾 مصروف ${words} مسجّل من قبل في ${alike[0]!.on} يوم ${receiptDateLabel(alike[0]!.date)}.\nهل هذا مصروف ثانٍ غيره؟`);
+          if (why) return why;
+        }
+        // the same record as «➖ مصروف» on the windows: in «المصروفات», with its line in «الكاش»
+        const tree = loadExpenseTree();
+        const said = str(input.category);
+        const category = expenseCategory(said, tree);
+        const list = loadPersonalExpenses();
+        const made = addPersonalExpense(list, { categoryId: category.id, amount, currencyCode: currency, date, fromCash: true, note: ["🤖 كلاص", category.known ? "" : said, str(input.note)].filter(Boolean).join(" · ") });
+        if (!made.ok) return `لم أسجّله: ${made.message}`;
+        const id = nextMoneyId(moneyId(effects.jobId, ["expense", amount, currency, said]), (x) => list.some((e) => e.id === x));
+        const expense = { ...made.expense, id };
+        effects.wrote = { kind: "expense", id };
+        saveCashEntries(syncExpenseCash(loadCashEntries(), expense, tree));
+        savePersonalExpenses([...list, expense]);
         effects.changed = true;
-        const text = `🧾 مصروف ${amount.toLocaleString("en-US")} ${currency}${str(input.category) ? ` (${str(input.category)})` : ""} من الكاش`;
-        logKlasAction({ text, undo: { kind: "cash", entryId: result.entry.id } });
+        const text = `🧾 مصروف ${words}${said ? ` (${said})` : ""} من الكاش`;
+        logKlasAction({ text, undo: { kind: "expense", id } });
         return `تم: ${text}.`;
       },
     },
@@ -213,7 +282,7 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
       schema: { type: "object", properties: { task: { type: "string" }, steps: { type: "string" } }, required: ["task", "steps"] },
       run: (input) => {
         const before = loadWays();
-        const next = addWay(before, str(input.task), str(input.steps).split(/←|\n/));
+        const next = addWay(before, str(input.task), withoutSeen(str(input.steps)).split(/←|\n/));
         if (next === before) return "لم أحفظها (الاسم أو الخطوات ناقصة، أو علّمك هو هذه الطريقة بنفسه).";
         saveWays(next);
         effects.learned = str(input.task);
@@ -227,7 +296,7 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
       run: (input) => {
         const text = str(input.text);
         if (!text) return "لا شيء لأتذكره.";
-        saveFacts(addFact(loadFacts(), withoutSeen(text)));
+        saveFacts(addFact(loadFacts(), text));
         return "تذكرت.";
       },
     },
@@ -252,7 +321,6 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
   return [...assistantTools(), ...own, ...klasRecordTools(effects), klasFollowTool(effects)];
 }
 
-const WRITES = new Set(["record_payment", "add_expense", "add_reminder", "add_customer", "edit_customer", "edit_device", "save_followup"]);
 /** This many changes in one job need no question; the next one asks once (his Dec 30 2026 «الحذف والإرسال والجملة»). */
 const FEW = 3;
 
@@ -261,7 +329,7 @@ export function askForMany(tools: AssistantTool[], confirm: (question: string) =
   let done = 0;
   let allowed: Promise<boolean> | null = null;
   return tools.map((t) =>
-    WRITES.has(t.name)
+    changesRecords(t.name)
       ? {
           ...t,
           run: async (input) => {
