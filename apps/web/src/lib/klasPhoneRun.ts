@@ -19,9 +19,13 @@ import { closeLostTasks, endTask, keepTask, newTask, startStep, whyOf, type Klas
 import { askForMany, klasTools, wasKept, type KlasEffects } from "./klasTools";
 
 const CHAT_KEY = "starnet.klasPhoneChat";
-/** «وله أيضًا…» a few minutes later is the same talk; an hour later it is another. */
-const SAME_TALK_MS = 30 * 60_000;
-const KEEP_TURNS = 8;
+/** His Jan 2 2027 choice: it remembers the last day's talk, with what it did. */
+const TALK_MS = 24 * 60 * 60_000;
+const KEEP_TURNS = 24;
+const TURN_CHARS = 600;
+const DID_CHARS = 120;
+/** «محادثة جديدة» alone: from here on nothing of before, and nothing is asked of Claude. */
+const NEW_TALK = /^\s*(?:ابد[أا]\s+)?محادث[ةه]\s+جديد[ةه]\s*[.!]?\s*$/;
 const MAX_STEPS = 45;
 /** The phone waits for a sign of life while it thinks. */
 const ALIVE_MS = 20_000;
@@ -30,13 +34,26 @@ interface Turn {
   role: "user" | "assistant";
   text: string;
   at: number;
+  /** Its answer: what it recorded in that job. His words: the app he said them over. */
+  did?: { id: string; text: string }[];
+  over?: string;
+}
+
+/** A turn as the model reads it: what was done is said as done, so it is not done again. */
+function turnText(t: Turn, undone: Set<string>): string {
+  const when = new Date(t.at).toLocaleString("en-GB", { day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+  if (t.role === "user") return `[${when}${t.over ? ` · ${t.over}` : ""}] ${t.text}`;
+  return t.did?.length ? `${t.text}\n(done then, already recorded: ${t.did.map((d) => (undone.has(d.id) ? `${d.text} [he took this back]` : d.text)).join(" ؛ ")})` : t.text;
 }
 
 function loadTalk(now: number): Turn[] {
   try {
     const v: unknown = JSON.parse(window.localStorage.getItem(CHAT_KEY) ?? "[]");
     const turns = Array.isArray(v) ? (v as Turn[]) : [];
-    return turns.length && now - turns[turns.length - 1]!.at < SAME_TALK_MS ? turns : [];
+    const day = turns.filter((t) => t && typeof t.text === "string" && now - t.at < TALK_MS);
+    // the model's talk starts with his words
+    const first = day.findIndex((t) => t.role === "user");
+    return first < 0 ? [] : day.slice(first);
   } catch {
     return [];
   }
@@ -44,7 +61,7 @@ function loadTalk(now: number): Turn[] {
 
 function saveTalk(turns: Turn[]): void {
   try {
-    window.localStorage.setItem(CHAT_KEY, JSON.stringify(turns.slice(-KEEP_TURNS).map((t) => ({ ...t, text: withoutSeen(t.text) }))));
+    window.localStorage.setItem(CHAT_KEY, JSON.stringify(turns.slice(-KEEP_TURNS).map((t) => ({ ...t, text: withoutSeen(t.text).slice(0, TURN_CHARS), ...(t.did ? { did: t.did.map((d) => ({ id: d.id, text: withoutSeen(d.text).slice(0, DID_CHARS) })) } : {}) }))));
   } catch {
     // storage full
   }
@@ -62,6 +79,7 @@ const WORDS: Record<string, string> = {
   find_customer: "🔎 يبحث عن الزبون",
   prepare_whatsapp: "💬 يفتح المحادثة",
   save_followup: "💬 يحفظ المتابعة",
+  remember_fact: "🧠 يحفظ ما علّمته",
 };
 
 export interface PhoneRunHost {
@@ -104,6 +122,11 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
     });
   try {
     await host.before();
+    if (!state && NEW_TALK.test(task.text)) {
+      saveTalk([]);
+      close("done");
+      return void (await end("🆕 بدأنا من جديد. ما علّمته لي باقٍ."));
+    }
     if (overKlasLimit()) {
       close("failed", OVER_LIMIT);
       return void (await end(`⚠️ ${OVER_LIMIT}`));
@@ -112,7 +135,9 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
     const effects: KlasEffects = { changed: false, jobId: task.id, confirm, fresh: () => host.before() };
     const now = Date.now();
     // a reply is about what is on the screen, not about what was said before
-    const talk = state ? [] : loadTalk(now);
+    const kept = loadTalk(now);
+    const talk = state ? [] : kept;
+    const undone = new Set(loadKlasLog().filter((a) => a.undoneAt).map((a) => a.id));
     const first = await phone({ do: "look" });
     if (first.stopped) {
       close("stopped");
@@ -202,7 +227,7 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
 
     const answer = await askAssistant(
       klasSystem(loadFacts(), localDay(new Date()), loadWays(), true, Boolean(state)),
-      [...talk.map(({ role, text }) => ({ role, text })), { role: "user", text: message }],
+      [...talk.map((t) => ({ role: t.role, text: turnText(t, undone) })), { role: "user", text: message }],
       tools,
       { maxIterations: MAX_STEPS, effort: "low", signal: host.signal, onStep: (used) => {
         addKlasStep(used);
@@ -211,7 +236,8 @@ export async function runPhoneJob(task: { id: string; text: string; reply?: bool
       }, halt: () => (overKlasLimit() ? OVER_LIMIT : null) },
     );
     let said = answer.ok ? answer.value : host.signal?.aborted ? "أوقفته." : `⚠️ ${answer.message}`;
-    saveTalk([...talk, { role: "user", text: task.text, at: now }, { role: "assistant", text: said, at: Date.now() }]);
+    const did = loadKlasLog().filter((a) => a.at >= started && !a.undoneAt).reverse().map(({ id, text }) => ({ id, text })).slice(0, 8);
+    saveTalk([...kept, { role: "user", text: task.text || "رد عليه", at: now, ...(first.label ? { over: first.label } : {}) }, { role: "assistant", text: said, at: Date.now(), ...(did.length ? { did } : {}) }]);
     if (state && !host.signal?.aborted) {
       await host.before();
       keepReply(state, effects);

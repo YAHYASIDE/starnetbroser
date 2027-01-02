@@ -16,6 +16,8 @@ import { carryBase } from "./storeMerge";
 import { commitClientStore, deleteClient, loadClientStore, updateClient } from "./clientStore";
 import { commitDemoAccounts, loadDemoAccounts } from "./demoAccountStore";
 import { loadInvoices } from "./invoiceStore";
+import { unnoteClient, unnoteDevice } from "./klasNotes";
+import type { DeviceNote } from "./deviceNotes";
 import { withoutSeen } from "./klasSeen";
 import type { StarlinkAccountSummary } from "@starnet/shared";
 
@@ -29,6 +31,8 @@ export type KlasUndo =
   | { kind: "reminder"; id: string }
   /** `before` absent = it was new. */
   | { kind: "follow"; id: string; before?: FollowUp }
+  | { kind: "client-note"; clientId: string; noteId: string }
+  | { kind: "device-note"; deviceId: string; before?: DeviceNote }
   | { kind: "client-new"; id: string }
   | { kind: "client"; id: string; before: { name?: string; phone?: string } }
   /** `secret`: passwords changed too - what they were stays in this page's memory only, so that undo works until the app is closed. */
@@ -92,6 +96,10 @@ export function undoKlasAction(id: string, now = new Date()): boolean {
     const { id: followId, before } = undo;
     updateFollowUps((l) => (before ? l.map((f) => (f.id === followId ? before : f)) : deleteFollowUp(l, followId)));
     if (!before) updateMyReminders((l) => remindFollowUp(l, { kind: "device", targetId: "", name: "", at: null, note: "", followId }));
+  } else if (undo.kind === "client-note") {
+    unnoteClient(undo.clientId, undo.noteId);
+  } else if (undo.kind === "device-note") {
+    unnoteDevice(undo.deviceId, undo.before);
   } else if (undo.kind === "client-new") {
     // he is in use already: taking him away would leave a device or an invoice with no one
     if (loadDemoAccounts([]).some((a) => a.clientId === undo.id) || loadInvoices().some((i) => i.clientId === undo.id)) return false;

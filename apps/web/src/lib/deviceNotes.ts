@@ -18,6 +18,8 @@ export interface DeviceNote {
   text?: string;
   /** ISO - when the text was last written. */
   noteAt?: string;
+  /** «كلاص» wrote it when he told it; his own edit takes this off. */
+  klas?: boolean;
   /** ISO - present = pinned. */
   pinnedAt?: string;
   /** yyyy-mm-dd - «⏰ حتى تاريخ»: from this day on the pin is a task in «خطة اليوم». */
@@ -65,6 +67,7 @@ function withEntry(store: DeviceNotesStore, id: string, entry: DeviceNote): Devi
   if (entry.text) {
     clean.text = entry.text;
     clean.noteAt = entry.noteAt;
+    if (entry.klas) clean.klas = true;
   }
   if (entry.pinnedAt) {
     clean.pinnedAt = entry.pinnedAt;
@@ -81,7 +84,7 @@ function withEntry(store: DeviceNotesStore, id: string, entry: DeviceNote): Devi
 export function saveDeviceNote(
   store: DeviceNotesStore,
   id: string,
-  input: { text: string; pin: boolean; until?: string },
+  input: { text: string; pin: boolean; until?: string; klas?: boolean },
   now: Date = new Date(),
 ): DeviceNotesStore {
   const current = store[id] ?? {};
@@ -89,7 +92,7 @@ export function saveDeviceNote(
   const changed = text !== (current.text ?? "");
   // The replaced (or deleted) note goes to the log with its own date.
   const history = changed && current.text ? [{ text: current.text, at: current.noteAt ?? now.toISOString() }, ...(current.history ?? [])] : current.history;
-  const entry: DeviceNote = { ...current, text: text || undefined, noteAt: text ? (changed ? now.toISOString() : current.noteAt) : undefined, history };
+  const entry: DeviceNote = { ...current, text: text || undefined, noteAt: text ? (changed ? now.toISOString() : current.noteAt) : undefined, history, klas: changed ? input.klas : current.klas };
   if (input.pin) {
     entry.pinnedAt = current.pinnedAt ?? now.toISOString();
     entry.pinUntil = input.until || undefined;

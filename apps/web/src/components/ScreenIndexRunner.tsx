@@ -3,6 +3,7 @@
 import { useEffect } from "react";
 import { appIsFrontNative, inLinkBg } from "@/lib/linkBackground";
 import { sealOldClaudeKey } from "@/lib/claudeKey";
+import { lessonsRound } from "@/lib/klasLessons";
 import { refreshScreenIndex } from "@/lib/screenIndexRun";
 import { tracked } from "@/lib/workSpans";
 import { readOtherPage } from "./DeviceLinkRunner";
@@ -20,6 +21,7 @@ export function ScreenIndexRunner() {
       try {
         if (bg) await readOtherPage(true);
         await tracked("كلاص: قائمة الأجهزة", () => refreshScreenIndex());
+        await tracked("كلاص: الدروس", () => lessonsRound());
       } catch {
         // the next turn tries again
       } finally {

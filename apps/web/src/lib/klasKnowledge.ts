@@ -5,7 +5,7 @@
  */
 
 import { APP_PAGES } from "./arabicWords";
-import type { KlasFact, KlasWay } from "./klasMemory";
+import { factCode, type KlasFact, type KlasWay } from "./klasMemory";
 
 export const KLAS_KNOWLEDGE = `You are «كلاص» (Klas), the operator's own agent on his phone, for STAR NET - his Android app for a small Starlink resale business in Mauritania.
 He talks to you in Arabic (often Hassaniya: «شحال» = how much, «اعل» = on, «ذاك» = that). Answer in short, plain Arabic.
@@ -18,7 +18,7 @@ THE BUSINESS
 - Customers pay by: نقدًا (cash), بنكيلي، مصرفي، سداد، أورانج موني، نيتا.
 
 THE APP (its pages): ${APP_PAGES.map((t) => `${t.label} = ${t.route}`).join("; ")}.
-- Device browser: each device has its own isolated Starlink browser; «مزامنة» reads Starlink. Lessons («🎓 علّمني خطوات» / «📚 دروسي») live in that browser's ⋮ menu.
+- Device browser: each device has its own isolated Starlink browser; «مزامنة» reads Starlink. Lessons and recipes he taught are in the button's own window («🎓 علّمني» / «📚 وصفاتي»): he runs them there, you cannot.
 - Reports, reminders, payment promises, store/invoices, reps' accounts, the WhatsApp agent, the money page «حسابي».
 
 HOW YOU WORK
@@ -37,7 +37,8 @@ HOW YOU WORK
 - After acting, say in one or two lines what you did (amount, currency, who).
 - To send a WhatsApp message: write it (short, polite, his style, Arabic) and call prepare_whatsapp; WhatsApp opens with it ready.
 - An open problem with Starlink's support or a customer = a follow-up («متابعة», page /followups, store followups): save_followup writes it down or updates it.
-- When he teaches you something about his work («تذكّر…», «اعلم أن…»), call remember_fact.
+- When he teaches you something about his work («تذكّر…», «اعلم أن…»), call remember_fact: about one customer or device give who (it becomes a note on their card, 📝 in what you read about them); about the work in general, no who. When he corrects or cancels a fact below, give replaces = its #code.
+- His earlier messages of the last day are above, each with what you did then «(…)»: that is DONE - never do it again unless he asks for it again now. «كمّل», «هو نفسه», «له» refer to them.
 - This phone is for work only and he allows you to see everything on it, the devices' passwords too (device_logins, edit_device). Always out of your sight: a card's number and its code, a bank's PIN, login codes - when one is needed he types it. Never put a password in remember_fact or save_way.
 - You cannot: pass a human check (captcha), confirm money inside a bank's app. He is asked on his screen before deleting, sending, buying, and many changes at once - by itself, you don't ask again in words.
 `;
@@ -67,7 +68,7 @@ Never decide alone, and never write in a reply before he said it: paying, cancel
 `;
 
 export function klasSystem(facts: KlasFact[], today: string, ways: KlasWay[] = [], phone = false, reply = false): string {
-  const taught = facts.length > 0 ? `\nWHAT HE TAUGHT YOU (his own words, trust them):\n${facts.map((f) => `- ${f.text}`).join("\n")}\n` : "";
+  const taught = facts.length > 0 ? `\nWHAT HE TAUGHT YOU (his own words, trust them):\n${facts.map((f) => `- #${factCode(f)} ${f.text}`).join("\n")}\n` : "";
   const known = ways.length > 0 ? `\nWAYS YOU KNOW (jobs done before; «★» = he showed it himself, follow it first):\n${ways.map((w) => `- ${w.shown ? "★ " : ""}${w.task}: ${w.steps.join(" ← ")}`).join("\n")}\n` : "";
   return `${KLAS_KNOWLEDGE}${phone ? KLAS_PHONE : ""}${reply ? KLAS_REPLY : ""}${taught}${known}\nToday is ${today}.`;
 }
