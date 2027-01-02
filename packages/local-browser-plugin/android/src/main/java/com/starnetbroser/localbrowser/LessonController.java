@@ -43,7 +43,7 @@ import org.json.JSONObject;
  *
  * - Recording: starnetLesson.js (lessonScript.ts) reports each press / box / list - its words, never what he typed; the
  *   page's picture is kept for the step unless the page shows a filled secret or the step is a password / card / code box.
- * - Kept on this phone only: files/starnet_lessons/<id>/lesson.json + step-N.jpg (not in the backup, never sent).
+ * - Kept in files/starnet_lessons/<id>/lesson.json + step-N.jpg; the steps are in the backup and with the team too (LessonFiles.apply), the pictures on this phone only.
  * - While teaching it asks after each step (his Jan 1 2027 choice): a box → «ماذا أضع هنا كل مرة؟» (the name, the KIT, a fixed word, his
  *   hand…), a button → why. What he types himself is never kept: only the box's name and his choice.
  * - «🤖 وحدك» presses everything and writes the boxes from the account he opened; a card, a code and what he kept for himself are his. It asks

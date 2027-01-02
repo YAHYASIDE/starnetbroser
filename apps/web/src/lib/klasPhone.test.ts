@@ -1,8 +1,8 @@
 // @vitest-environment jsdom
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { saveClaudeKey } from "./claudeClient";
 import { loadClientStore } from "./clientStore";
-import { loadKlasLog } from "./klasLog";
+import { loadKlasLog, undoKlasAction } from "./klasLog";
 import { phoneTools, screenText, type PhoneAnswer } from "./klasPhone";
 import { phoneRounds } from "./klasPhoneRun";
 import { loadLedgerStore } from "./ledgerStore";
@@ -186,6 +186,58 @@ describe("🧾 what stays of a job", () => {
     await run(phone({ id: "j1", text: "سجّلها" }, (a) => (a.do === "ask" ? (stopper.abort(), { yes: false }) : null)), stopper.signal);
     expect(loadLedgerStore().d1).toHaveLength(1);
     expect(loadTasks()[0]!.state).toBe("stopped");
+  });
+});
+
+describe("🧠 the last day's talk", () => {
+  const go = (p: ReturnType<typeof phone>) => phoneRounds(p.host, () => new AbortController().signal);
+  const first = async () => {
+    claude(calls(["add_customer", { name: "زبون تجريبي", phone: "22000002" }]), says("سجّلته."));
+    await go(phone({ id: "j1", text: "سجّل هذا الزبون" }));
+  };
+  const later = (ms: number) => vi.useFakeTimers({ toFake: ["Date"], now: Date.now() + ms });
+  afterEach(() => void vi.useRealTimers());
+
+  it("ten hours later it knows what was said, over which app, and what was done; two days later it does not", async () => {
+    await first();
+    later(10 * 3_600_000);
+    let sent = claude(says("نعم"));
+    await go(phone({ id: "j2", text: "وكم عليه هو؟" }));
+    expect(sent[0]).toContain("WhatsApp] سجّل هذا الزبون");
+    expect(sent[0]).toContain("already recorded: 👤 زبون جديد «زبون تجريبي»");
+    vi.useRealTimers();
+    later(48 * 3_600_000);
+    sent = claude(says("من؟"));
+    await go(phone({ id: "j3", text: "وكم عليه هو؟" }));
+    expect(sent[0]).not.toContain("سجّل هذا الزبون");
+  });
+
+  it("what he took back is said as taken back", async () => {
+    await first();
+    undoKlasAction(loadKlasLog()[0]!.id);
+    const sent = claude(says("نعم"));
+    await go(phone({ id: "j2", text: "سجّله" }));
+    expect(sent[0]).toContain("he took this back");
+  });
+
+  it("«محادثة جديدة» forgets the talk, not what he taught, and asks Claude nothing", async () => {
+    await first();
+    const sent = claude(says("x"));
+    const p = phone({ id: "j2", text: "محادثة جديدة" });
+    await go(p);
+    expect(sent).toHaveLength(0);
+    expect(p.did("end")[0]!.text).toContain("بدأنا من جديد");
+    await go(phone({ id: "j3", text: "من هو؟" }));
+    expect(sent[0]).not.toContain("سجّل هذا الزبون");
+  });
+
+  it("a reply to someone does not wipe it", async () => {
+    await first();
+    claude(says("رددت."));
+    await go(phone({ id: "j2", text: "", reply: true }));
+    const sent = claude(says("نعم"));
+    await go(phone({ id: "j3", text: "كمّل" }));
+    expect(sent[0]).toContain("سجّل هذا الزبون");
   });
 });
 

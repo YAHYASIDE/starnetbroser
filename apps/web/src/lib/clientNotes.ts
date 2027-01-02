@@ -10,6 +10,8 @@ export interface ClientNote {
   createdAt: string;
   /** Pinned notes stay on top. */
   pinned?: boolean;
+  /** Written by «كلاص» when he told it («تذكّر عن سالم…»). */
+  klas?: boolean;
 }
 
 export type ClientNotesStore = Record<string, ClientNote[]>;
@@ -35,11 +37,11 @@ export function saveClientNotes(store: ClientNotesStore): void {
   }
 }
 
-export function addClientNote(store: ClientNotesStore, clientId: string, text: string, now = new Date()): ClientNotesStore {
+export function addClientNote(store: ClientNotesStore, clientId: string, text: string, now = new Date(), klas = false): ClientNotesStore {
   const clean = text.trim().slice(0, MAX_TEXT);
   if (!clean) return store;
   const id = typeof crypto !== "undefined" && "randomUUID" in crypto ? crypto.randomUUID() : `cn-${now.getTime()}`;
-  return { ...store, [clientId]: [...(store[clientId] ?? []), { id, text: clean, createdAt: now.toISOString() }] };
+  return { ...store, [clientId]: [...(store[clientId] ?? []), { id, text: clean, createdAt: now.toISOString(), ...(klas ? { klas } : {}) }] };
 }
 
 export function deleteClientNote(store: ClientNotesStore, clientId: string, noteId: string): ClientNotesStore {

@@ -4,7 +4,10 @@ import { FormEvent, useState } from "react";
 import { PartySheet } from "@/components/AccountsSection";
 import { canUndoKlas, loadKlasLog, undoKlasAction } from "@/lib/klasLog";
 import { loadTasks, stepWords, taskAdvice, taskStateWords } from "@/lib/klasTasks";
-import { addFact, forgetFact, forgetWay, loadFacts, loadWays, saveFacts, saveWays } from "@/lib/klasMemory";
+import { loadClientStore } from "@/lib/clientStore";
+import { loadDemoAccounts } from "@/lib/demoAccountStore";
+import { addFact, factsFull, forgetFact, forgetWay, loadFacts, loadWays, updateFacts, updateWays } from "@/lib/klasMemory";
+import { dropKlasNote, klasNotes } from "@/lib/klasNotes";
 
 /** 🧠 What «كلاص» learned, in his hands: the jobs it knows (with their presses), what he told it, what it recorded - each can be forgotten or
  * taken back (settings ← «على شاشة الهاتف»: «كلاص» itself is only the button over the screen, his Jan 1 2027 choice). */
@@ -14,12 +17,12 @@ export function KlasMemory({ onClose }: { onClose: () => void }) {
   const [log, setLog] = useState(() => loadKlasLog().slice(0, 30));
   const [tasks] = useState(() => loadTasks().slice(0, 20));
   const [fact, setFact] = useState("");
+  const [notes, setNotes] = useState(klasNotes);
+  const [names] = useState(() => new Map([...Object.values(loadClientStore()).map((c) => [c.id, `👤 ${c.name}`] as const), ...loadDemoAccounts([]).map((d) => [d.id, `📡 ${d.name}`] as const)]));
 
   function teach(event: FormEvent) {
     event.preventDefault();
-    const next = addFact(facts, fact);
-    saveFacts(next);
-    setFacts(next);
+    setFacts(updateFacts((list) => addFact(list, fact)));
     setFact("");
   }
 
@@ -40,9 +43,7 @@ export function KlasMemory({ onClose }: { onClose: () => void }) {
               className="klas-chip"
               onClick={(e) => {
                 e.preventDefault();
-                const next = forgetWay(ways, w.id);
-                saveWays(next);
-                setWays(next);
+                setWays(updateWays((list) => forgetWay(list, w.id)));
               }}
             >
               انسَه
@@ -65,9 +66,7 @@ export function KlasMemory({ onClose }: { onClose: () => void }) {
             type="button"
             className="klas-chip"
             onClick={() => {
-              const next = forgetFact(facts, f.id);
-              saveFacts(next);
-              setFacts(next);
+              setFacts(updateFacts((list) => forgetFact(list, f.id)));
             }}
           >
             انسَه
@@ -76,10 +75,35 @@ export function KlasMemory({ onClose }: { onClose: () => void }) {
       ))}
       <form className="klas-teach" onSubmit={teach}>
         <input className="assistant-input" value={fact} onChange={(e) => setFact(e.target.value)} placeholder="علّمه: سالم يدفع دائمًا بنكيلي" aria-label="علّم كلاص شيئًا" />
-        <button type="submit" className="dialog-secondary" disabled={!fact.trim()}>
+        <button type="submit" className="dialog-secondary" disabled={!fact.trim() || factsFull(facts)}>
           احفظ
         </button>
       </form>
+      {factsFull(facts) && <p className="klas-note">⚠️ الذاكرة ممتلئة. احذف ما لا تحتاجه بـ«انسَه» ليتعلم الجديد.</p>}
+      <p className="klas-note">☁️ ما تعلّمه يدخل النسخة الاحتياطية، ويصل إلى هواتف الفريق. لا يصل إلى المندوبين.</p>
+
+      <h3 data-tour="klas-notes">📝 ملاحظاته على الزبائن والأجهزة ({notes.length})</h3>
+      {notes.length === 0 && <p className="klas-note">لا ملاحظات بعد. قل له: «تذكّر عن سالم أنه يدفع آخر الشهر».</p>}
+      {notes.map((n) => (
+        <div key={`${n.kind}${n.ownerId}${n.noteId ?? ""}`} className="klas-item klas-item-row">
+          <span>
+            <bdi>{n.text}</bdi>
+            <small>
+              <bdi>{names.get(n.ownerId) ?? "محذوف"}</bdi>
+            </small>
+          </span>
+          <button
+            type="button"
+            className="klas-chip"
+            onClick={() => {
+              dropKlasNote(n);
+              setNotes(klasNotes());
+            }}
+          >
+            انسَه
+          </button>
+        </div>
+      ))}
 
       <h3>📜 ما سجّله ({log.length})</h3>
       {log.length === 0 && <p className="klas-note">لم يسجّل شيئًا بعد.</p>}

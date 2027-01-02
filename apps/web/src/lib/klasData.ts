@@ -14,7 +14,7 @@ const SECRET_FIELD = /(pass(word|code)?|pwd|token|secret|cookie|session|otp|api.
 const SECRET_VALUE = /(sk-ant-[\w-]+|\b\d{8,10}:[\w-]{30,}\b|\beyJ[\w-]{20,}\.[\w-]{10,}\.[\w-]{10,})/g;
 const BUSINESS_KEY = /^starnet_[a-z0-9_]+_v\d+$/;
 /** Stores that are not business data (caches, logs of the app itself, pictures). */
-const SKIP_KEY = /(cache|seen|shots|image|photo|picture|thumb|backup|snapshot|migration|cursor|password|token|secret|cookie|session)/;
+const SKIP_KEY = /(cache|seen|shots|image|photo|picture|thumb|backup|snapshot|migration|cursor|password|token|secret|cookie|session|klas_)/;
 
 export interface DataStorage {
   keys(): string[];

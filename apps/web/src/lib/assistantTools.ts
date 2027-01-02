@@ -11,12 +11,14 @@ import { loadClientStore } from "./clientStore";
 import { listRepresentatives, loadRepresentativeStore } from "./repStore";
 import { repChatStatement } from "./repBotStatement";
 import { foldSearch } from "./chatList";
+import { clientNotesLine, deviceNotesLine } from "./klasNotes";
 import { suggestSearch } from "./searchSuggest";
 import { loadAccounts, repBotAccountsNow } from "./telegramCommands";
 
 type Device = StarlinkAccountSummary;
 
 function deviceLine(d: Device, clientName: (id?: string) => string, repName: (id?: string) => string): string {
+  const note = deviceNotesLine(d.id);
   const parts = [
     d.name,
     `id ${d.id}`,
@@ -30,6 +32,7 @@ function deviceLine(d: Device, clientName: (id?: string) => string, repName: (id
     d.representativeId ? `rep ${repName(d.representativeId)}` : "",
     d.alertReason ? `alert ${d.alertReason}` : "",
     d.lastUpdated ? `read ${d.lastUpdated.slice(0, 10)}` : "",
+    note ? `📝 ${note}` : "",
   ];
   return parts.filter(Boolean).join(" | ");
 }
@@ -88,7 +91,7 @@ export function assistantTools(): AssistantTool[] {
     },
     {
       name: "find_customer",
-      description: "A customer by name or phone: their phone and their devices.",
+      description: "A customer by name or phone: their phone, his notes about them (📝) and their devices.",
       schema: { type: "object", properties: { query: { type: "string", description: "Customer name or phone" } }, required: ["query"], additionalProperties: false },
       run: async (input) => {
         const { devices, clients, clientName, repName } = await context();
@@ -98,7 +101,7 @@ export function assistantTools(): AssistantTool[] {
           .slice(0, 5);
         if (!found.length) return "لا زبون بهذا الاسم.";
         return found
-          .map((c) => [`${c.name}${c.phone ? ` | phone ${c.phone}` : ""}`, ...devices.filter((d) => d.clientId === c.id).map((d) => `  - ${deviceLine(d, clientName, repName)}`)].join("\n"))
+          .map((c) => [`${c.name}${c.phone ? ` | phone ${c.phone}` : ""}`, ...(clientNotesLine(c.id) ? [`  📝 ${clientNotesLine(c.id)}`] : []), ...devices.filter((d) => d.clientId === c.id).map((d) => `  - ${deviceLine(d, clientName, repName)}`)].join("\n"))
           .join("\n");
       },
     },

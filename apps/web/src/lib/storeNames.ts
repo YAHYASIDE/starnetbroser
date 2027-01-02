@@ -38,6 +38,9 @@ const STORE_NAMES: Record<string, string> = {
   starnet_client_notes_v1: "ملاحظات الزبائن",
   starnet_reminders_v1: "التذكيرات",
   starnet_followups_v1: "المتابعات",
+  starnet_klas_facts_v1: "ما علّمته لكلاص",
+  starnet_klas_ways_v1: "طرق أعمال كلاص",
+  starnet_klas_lessons_v1: "دروس كلاص",
   starnet_message_templates_v1: "قوالب الرسائل",
 };
 

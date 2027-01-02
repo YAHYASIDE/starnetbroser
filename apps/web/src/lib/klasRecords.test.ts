@@ -11,6 +11,9 @@ const { createClient, loadClientStore, saveClientStore } = await import("./clien
 const { commitDemoAccounts, loadDemoAccounts } = await import("./demoAccountStore");
 const { withoutSeen } = await import("./klasSeen");
 const { loadFacts } = await import("./klasMemory");
+const { loadClientNotes } = await import("./clientNotes");
+const { loadDeviceNotes, saveDeviceNote, saveDeviceNotes } = await import("./deviceNotes");
+const { klasNotes } = await import("./klasNotes");
 
 // Fake people, devices and passwords only.
 const device = (id: string, name: string, more: Partial<StarlinkAccountSummary> = {}) =>
@@ -87,4 +90,48 @@ it("✋ the fourth change of one job asks once; «لا» stops the rest", async 
   yes = false;
   await add(askForMany(klasTools(effects()), async (q) => (asked.push(q), yes)), 20);
   expect([names().length, asked.length]).toEqual([9, 2]);
+});
+
+describe("🧠 what he teaches about one customer or device", () => {
+  const notes = () => loadClientNotes()[Object.keys(loadClientStore())[0]!] ?? [];
+
+  it("becomes a note on the customer's card, once, and «تراجع» takes it off", async () => {
+    expect(await run("remember_fact", { who: "سالم", text: "يدفع آخر الشهر" })).toContain("تم");
+    // «جهاز سالم» is his device: the customer comes first
+    expect(notes()).toMatchObject([{ text: "يدفع آخر الشهر", klas: true }]);
+    expect(loadFacts()).toEqual([]);
+    expect(await run("remember_fact", { who: "سالم", text: "يدفع آخر الشهر" })).toContain("من قبل");
+    expect(notes()).toHaveLength(1);
+    expect(klasNotes().map((n) => n.text)).toEqual(["يدفع آخر الشهر"]);
+    undoKlasAction(loadKlasLog()[0]!.id);
+    expect(notes()).toEqual([]);
+  });
+
+  it("a device's goes after his own words, and back", async () => {
+    saveDeviceNotes(saveDeviceNote({}, "d2", { text: "على السطح", pin: true }));
+    await run("remember_fact", { who: "جهاز أحمد", text: "طبقه مكسور" });
+    expect(loadDeviceNotes().d2).toMatchObject({ text: "على السطح · طبقه مكسور", klas: true, pinnedAt: expect.any(String) });
+    undoKlasAction(loadKlasLog()[0]!.id);
+    expect(loadDeviceNotes().d2!.text).toBe("على السطح");
+    // one that does not fit: his is kept in the device's log
+    saveDeviceNotes(saveDeviceNote({}, "d2", { text: "ط".repeat(295), pin: false }));
+    await run("remember_fact", { who: "جهاز أحمد", text: "طبقه مكسور" });
+    expect(loadDeviceNotes().d2).toMatchObject({ text: "طبقه مكسور", history: [{ text: "ط".repeat(295) }] });
+  });
+
+  it("someone unknown is asked about; a password in it is not kept", async () => {
+    expect(await run("remember_fact", { who: "مجهول تمامًا", text: "x" })).toContain("لم أجد");
+    await run("remember_fact", { who: "سالم", text: "كلمة المرور: DemoPass-9" });
+    expect(JSON.stringify(loadClientNotes())).not.toContain("DemoPass-9");
+  });
+
+  it("a correction replaces the old fact; «انسَ» takes it away; a wrong code changes nothing", async () => {
+    await run("remember_fact", { text: "سعر الشهر 4500" });
+    const code = `#${loadFacts()[0]!.id.slice(-5)}`;
+    expect(await run("remember_fact", { text: "سعر الشهر 5000", replaces: "#zzzzz" })).toContain("لم أغيّر");
+    expect(await run("remember_fact", { text: "سعر الشهر 5000", replaces: code })).toBe("صحّحتها.");
+    expect(loadFacts().map((f) => f.text)).toEqual(["سعر الشهر 5000"]);
+    expect(await run("remember_fact", { text: "", replaces: `#${loadFacts()[0]!.id.slice(-5)}` })).toBe("نسيتها.");
+    expect(loadFacts()).toEqual([]);
+  });
 });

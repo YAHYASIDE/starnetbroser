@@ -29,10 +29,11 @@ import { loadPartyAdjustments } from "./partyBalanceStore";
 import { saveClientDevicePayment } from "./clientDevicePaymentSave";
 import { fuzzyMatches, matches } from "./homeInsights";
 import { buildWhatsAppLink } from "./whatsapp";
-import { addFact, addWay, loadFacts, loadWays, saveFacts, saveWays } from "./klasMemory";
+import { addFact, addWay, factByCode, factsFull, forgetFact, loadFacts, updateFacts, updateWays } from "./klasMemory";
+import { clientNotesLine, noteClient, noteDevice } from "./klasNotes";
 import { logKlasAction } from "./klasLog";
 import { withoutSeen } from "./klasSeen";
-import { klasRecordTools } from "./klasRecords";
+import { clientsOf, devicesOf, klasRecordTools, several } from "./klasRecords";
 import { klasFollowTool } from "./klasFollow";
 import { expenseCategory, expensesLike, moneyId, nextMoneyId, paymentsLike } from "./klasMoney";
 import { changesRecords } from "./klasPolicy";
@@ -145,7 +146,8 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
         const intent: AssistantIntent =
           kind === "devices" ? { kind, which } : kind === "owe" || kind === "repDevices" || kind === "find" ? { kind, name } : { kind };
         const answer = answerIntent(intent, await records());
-        return [answer.title, answer.hint ?? "", ...answer.lines.slice(0, 40).map((l) => `- ${l.text}`)].filter(Boolean).join("\n");
+        const noted = name && (kind === "owe" || kind === "find") ? clientsOf(name).slice(0, 5).map((c) => [c.name, clientNotesLine(c.id)]).filter(([, n]) => n).map(([who, n]) => `📝 ملاحظات «${who}»: ${n}`) : [];
+        return [answer.title, answer.hint ?? "", ...answer.lines.slice(0, 40).map((l) => `- ${l.text}`), ...noted].filter(Boolean).join("\n");
       },
     },
     {
@@ -281,23 +283,61 @@ export function klasTools(effects: KlasEffects): AssistantTool[] {
       description: "Keeps how a job is done on the app's pages, after you did it by hand and it worked: its short name (his words) and the presses in order, separated by «←». No names or amounts of this time.",
       schema: { type: "object", properties: { task: { type: "string" }, steps: { type: "string" } }, required: ["task", "steps"] },
       run: (input) => {
-        const before = loadWays();
-        const next = addWay(before, str(input.task), withoutSeen(str(input.steps)).split(/←|\n/));
-        if (next === before) return "لم أحفظها (الاسم أو الخطوات ناقصة، أو علّمك هو هذه الطريقة بنفسه).";
-        saveWays(next);
+        let kept = false;
+        updateWays((list) => {
+          const next = addWay(list, str(input.task), withoutSeen(str(input.steps)).split(/←|\n/));
+          kept = next !== list;
+          return next;
+        });
+        if (!kept) return "لم أحفظها (الاسم أو الخطوات ناقصة، أو علّمك هو هذه الطريقة بنفسه).";
+        effects.changed = true;
         effects.learned = str(input.task);
         return "حفظت الطريقة.";
       },
     },
     {
       name: "remember_fact",
-      description: "Keeps something he taught you about his work, for every next command.",
-      schema: { type: "object", properties: { text: { type: "string" } }, required: ["text"] },
+      description:
+        "Keeps something he taught you, for good. About ONE customer or device: who = their name / email / KIT - it becomes a note on their card, and you see it when you look for them. About the work in general: no who - it comes with every command. replaces = the #code of a fact above that is no longer true (his correction); with an empty text it is forgotten.",
+      schema: { type: "object", properties: { text: { type: "string" }, who: { type: "string" }, replaces: { type: "string" } }, required: ["text"] },
       run: (input) => {
         const text = str(input.text);
-        if (!text) return "لا شيء لأتذكره.";
-        saveFacts(addFact(loadFacts(), text));
-        return "تذكرت.";
+        const who = str(input.who);
+        const code = str(input.replaces);
+        if (who) {
+          if (!text) return "لا شيء لأتذكره.";
+          const clients = clientsOf(who);
+          const devices = clients.length === 0 ? devicesOf(who) : [];
+          if (clients.length + devices.length === 0) return `لم أجد «${who}». اسأله من يقصد، أو احفظها عامة بلا who.`;
+          if (clients.length + devices.length > 1) return several(who, [...clients, ...devices].map((x) => x.name));
+          const owner = (clients[0] ?? devices[0])!;
+          const words = `📝 ملاحظة على «${owner.name}»: ${text}`;
+          if (clients[0]) {
+            const noteId = noteClient(owner.id, text);
+            if (!noteId) return "هذه الملاحظة موجودة عنده من قبل.";
+            logKlasAction({ text: words, undo: { kind: "client-note", clientId: owner.id, noteId } });
+          } else {
+            const made = noteDevice(owner.id, text);
+            if (!made) return "هذه الملاحظة موجودة على الجهاز من قبل.";
+            logKlasAction({ text: words, undo: { kind: "device-note", deviceId: owner.id, ...made } });
+          }
+          effects.changed = true;
+          return `تم: ${words}.`;
+        }
+        const facts = loadFacts();
+        const old = code ? factByCode(facts, code) : undefined;
+        if (code && !old) return "لا معلومة بهذا الرمز. لم أغيّر شيئًا.";
+        if (!text && !old) return "لا شيء لأتذكره.";
+        const left = old ? forgetFact(facts, old.id) : facts;
+        if (text && factsFull(left)) return "ذاكرتي ممتلئة، لم أحفظها. قل له أن يحذف ما لا يلزم: الإعدادات ← الاختصارات ← 🧠 ما تعلّمه وما سجّله.";
+        const wanted = text ? addFact(left, text) : left;
+        updateFacts((list) => {
+          const rest = old ? forgetFact(list, old.id) : list;
+          return text ? addFact(rest, text) : rest;
+        });
+        effects.changed = true;
+        if (!text) return "نسيتها.";
+        return wanted === left ? "أعرفها من قبل." : old ? "صحّحتها." : "تذكرت.";
       },
     },
     {

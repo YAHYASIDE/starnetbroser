@@ -115,6 +115,8 @@ public class FloatingAssistantService extends Service {
         try {
             boolean on = isWanted(context);
             JSONObject ask = new JSONObject(arg);
+            // 📚 his lessons, whether the button is on or not
+            if (ask.has("lessons")) return answer.put("on", on).put("lessons", LessonFiles.apply(context.getFilesDir(), ask.getJSONObject("lessons")));
             if (!on) ask.remove("known");
             ReceiptDesk.apply(context, ask, answer);
             answer.put("on", on);
